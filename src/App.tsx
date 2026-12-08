@@ -522,6 +522,11 @@ export default function App() {
   const [commentError, setCommentError] = useState("");
   const [sharePost, setSharePost] = useState<(typeof posts)[number] | null>(null);
   const [shareMessage, setShareMessage] = useState("");
+  const [spotlightPost, setSpotlightPost] = useState<(typeof posts)[number] | null>(null);
+  const [postSpotlightId, setPostSpotlightId] = useState<string | null>(null);
+  const [postSpotlightExpiry, setPostSpotlightExpiry] = useState<string | null>(null);
+  const [postSpotlightBusy, setPostSpotlightBusy] = useState(false);
+  const [postSpotlightError, setPostSpotlightError] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -668,6 +673,73 @@ export default function App() {
     }
   }
 
+  async function openPostSpotlight(post: (typeof posts)[number]) {
+    setSpotlightPost(post);
+    setPostSpotlightBusy(true);
+    setPostSpotlightError("");
+    setPostSpotlightId(null);
+    setPostSpotlightExpiry(null);
+    try {
+      const userId = await getOrCreatePassogramUserId();
+      const { data, error } = await supabase
+        .from("post_spotlights")
+        .select("id, expires_at")
+        .eq("post_id", post.id)
+        .eq("user_id", userId)
+        .gt("expires_at", new Date().toISOString())
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (error) throw error;
+      setPostSpotlightId(data?.id ?? null);
+      setPostSpotlightExpiry(data?.expires_at ?? null);
+    } catch (error) {
+      console.error("Passogram could not load post Spotlight status:", error);
+      setPostSpotlightError("Spotlight status couldn't load. Please try again.");
+    } finally {
+      setPostSpotlightBusy(false);
+    }
+  }
+
+  async function publishPostSpotlight() {
+    if (!spotlightPost || postSpotlightBusy || postSpotlightId) return;
+    setPostSpotlightBusy(true);
+    setPostSpotlightError("");
+    try {
+      const userId = await getOrCreatePassogramUserId();
+      const { data, error } = await supabase
+        .from("post_spotlights")
+        .insert({ post_id: spotlightPost.id, user_id: userId })
+        .select("id, expires_at")
+        .single();
+      if (error) throw error;
+      setPostSpotlightId(data.id);
+      setPostSpotlightExpiry(data.expires_at);
+    } catch (error) {
+      console.error("Passogram could not publish post Spotlight:", error);
+      setPostSpotlightError("This post couldn't be added to Spotlight. Please try again.");
+    } finally {
+      setPostSpotlightBusy(false);
+    }
+  }
+
+  async function removePostSpotlight() {
+    if (!postSpotlightId || postSpotlightBusy) return;
+    setPostSpotlightBusy(true);
+    setPostSpotlightError("");
+    try {
+      const { error } = await supabase.from("post_spotlights").delete().eq("id", postSpotlightId);
+      if (error) throw error;
+      setPostSpotlightId(null);
+      setPostSpotlightExpiry(null);
+    } catch (error) {
+      console.error("Passogram could not remove post Spotlight:", error);
+      setPostSpotlightError("Spotlight couldn't be removed. Please try again.");
+    } finally {
+      setPostSpotlightBusy(false);
+    }
+  }
+
   function getPostShareUrl(post: (typeof posts)[number]) {
     const url = new URL(window.location.href);
     url.hash = post.id;
@@ -808,6 +880,7 @@ export default function App() {
                       <button className={`action-button ${liked.includes(post.id) ? "liked" : ""}`} type="button" onClick={() => toggleLike(post.id)} aria-label={liked.includes(post.id) ? "Unlike post" : "Like post"}><Heart size={22} fill={liked.includes(post.id) ? "currentColor" : "none"} /></button>
                       <button className="action-button" type="button" aria-label="Comments" onClick={() => openComments(post)}><MessageCircle size={22} /></button>
                       <button className="action-button" type="button" aria-label="Share post" onClick={() => { setSharePost(post); setShareMessage(""); }}><Send size={21} /></button>
+                      <button className="action-button spotlight-post-button" type="button" aria-label="Add post to Spotlight" onClick={() => void openPostSpotlight(post)}><Star size={21} /></button>
                     </div>
                     <button className="action-button" type="button" aria-label="More sharing options" onClick={() => { setSharePost(post); setShareMessage(""); }}><Share2 size={20} /></button>
                   </div>
@@ -816,6 +889,29 @@ export default function App() {
             </div>
           </section>
         </>
+      )}
+
+      {spotlightPost && (
+        <div className="share-backdrop" onClick={() => setSpotlightPost(null)}>
+          <section className="share-sheet post-spotlight-editor" onClick={event => event.stopPropagation()} aria-label="Post Spotlight editor">
+            <div className="share-sheet-heading">
+              <div><span className="section-kicker">SPOTLIGHT STUDIO</span><h2>{postSpotlightId ? "Post is in Spotlight" : "Prepare for Spotlight"}</h2></div>
+              <button className="comments-close" type="button" aria-label="Close Spotlight editor" onClick={() => setSpotlightPost(null)}>×</button>
+            </div>
+            <div className="post-spotlight-preview">
+              <img src={spotlightPost.image} alt={spotlightPost.alt} />
+              <div><strong>{spotlightPost.name}</strong><p>{spotlightPost.caption}</p></div>
+            </div>
+            <p className="spotlight-editor-note">{postSpotlightId ? "Your post is visible in Spotlight and will expire automatically after 24 hours." : "Review your post preview. Publishing adds it to Spotlight for 24 hours."}</p>
+            {postSpotlightExpiry && <p className="spotlight-expiry">Expires {new Date(postSpotlightExpiry).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}</p>}
+            {postSpotlightError && <p className="comments-error" role="status">{postSpotlightError}</p>}
+            {postSpotlightId ? (
+              <button type="button" className="follow-button" onClick={() => void removePostSpotlight()} disabled={postSpotlightBusy}>{postSpotlightBusy ? "Please wait…" : "Remove Spotlight"}</button>
+            ) : (
+              <button type="button" className="follow-button" onClick={() => void publishPostSpotlight()} disabled={postSpotlightBusy}>{postSpotlightBusy ? "Publishing…" : "Publish Spotlight"}</button>
+            )}
+          </section>
+        </div>
       )}
 
       {sharePost && (
