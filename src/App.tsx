@@ -95,6 +95,10 @@ function ReelsScreen() {
   const [progress, setProgress] = useState(0);
   const [duration, setDuration] = useState(0);
   const [spotlightOpen, setSpotlightOpen] = useState(false);
+  const [spotlightId, setSpotlightId] = useState<string | null>(null);
+  const [spotlightExpiresAt, setSpotlightExpiresAt] = useState<string | null>(null);
+  const [spotlightBusy, setSpotlightBusy] = useState(false);
+  const [spotlightError, setSpotlightError] = useState("");
   const videoRef = useMemo(() => ({ current: null as HTMLVideoElement | null }), []);
 
   useEffect(() => {
@@ -172,6 +176,74 @@ function ReelsScreen() {
     void loadReelSave();
     return () => { active = false; };
   }, []);
+
+  async function openReelSpotlight() {
+    setSpotlightOpen(true);
+    setSpotlightBusy(true);
+    setSpotlightError("");
+    try {
+      const userId = await getOrCreatePassogramUserId();
+      const { data, error } = await supabase
+        .from("reel_spotlights")
+        .select("id, expires_at")
+        .eq("reel_id", ACTIVE_REEL_ID)
+        .eq("user_id", userId)
+        .gt("expires_at", new Date().toISOString())
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (error) throw error;
+      setSpotlightId(data?.id ?? null);
+      setSpotlightExpiresAt(data?.expires_at ?? null);
+    } catch (error) {
+      console.error("Passogram could not load Spotlight status:", error);
+      setSpotlightError("Spotlight status couldn't load. Please try again.");
+    } finally {
+      setSpotlightBusy(false);
+    }
+  }
+
+  async function publishReelSpotlight() {
+    if (spotlightBusy || spotlightId) return;
+    setSpotlightBusy(true);
+    setSpotlightError("");
+    try {
+      const userId = await getOrCreatePassogramUserId();
+      const { data, error } = await supabase
+        .from("reel_spotlights")
+        .insert({ reel_id: ACTIVE_REEL_ID, user_id: userId })
+        .select("id, expires_at")
+        .single();
+      if (error) throw error;
+      setSpotlightId(data.id);
+      setSpotlightExpiresAt(data.expires_at);
+    } catch (error) {
+      console.error("Passogram could not publish this Reel to Spotlight:", error);
+      setSpotlightError("Spotlight couldn't be published. Please try again.");
+    } finally {
+      setSpotlightBusy(false);
+    }
+  }
+
+  async function removeReelSpotlight() {
+    if (!spotlightId || spotlightBusy) return;
+    setSpotlightBusy(true);
+    setSpotlightError("");
+    try {
+      const { error } = await supabase
+        .from("reel_spotlights")
+        .delete()
+        .eq("id", spotlightId);
+      if (error) throw error;
+      setSpotlightId(null);
+      setSpotlightExpiresAt(null);
+    } catch (error) {
+      console.error("Passogram could not remove this Reel Spotlight:", error);
+      setSpotlightError("Spotlight couldn't be removed. Please try again.");
+    } finally {
+      setSpotlightBusy(false);
+    }
+  }
 
   async function toggleReelSave() {
     if (saveBusy) return;
@@ -378,7 +450,7 @@ function ReelsScreen() {
         <button type="button" className={reposted ? "reel-action is-active" : "reel-action"} onClick={() => void toggleReelRepost()} disabled={repostBusy} aria-pressed={reposted} aria-label={reposted ? "Undo repost" : "Repost Reel"}><Repeat2 /><small>{repostCount > 0 ? repostCount : "Repost"}</small></button>
         <button type="button" className="reel-action" onClick={shareReel} aria-label="Share Reel"><Send /><small>Share</small></button>
         <button type="button" className={saved ? "reel-action is-active" : "reel-action"} onClick={() => void toggleReelSave()} disabled={saveBusy} aria-pressed={saved} aria-label={saved ? "Remove Reel from Saved" : "Save Reel"}><Bookmark fill={saved ? "currentColor" : "none"} /><small>{saved ? "Saved" : "Save"}</small></button>
-        <button type="button" className="reel-action spotlight-orb" onClick={() => setSpotlightOpen(true)} aria-label="Add Reel as Spotlight"><span><Star fill="currentColor" /></span><small>Spotlight</small></button>
+        <button type="button" className="reel-action spotlight-orb" onClick={() => void openReelSpotlight()} aria-label="Add Reel as Spotlight"><span><Star fill="currentColor" /></span><small>Spotlight</small></button>
         <button type="button" className="reel-action reel-sound" onClick={() => setMuted(value => !value)} aria-label={muted ? "Unmute Reel" : "Mute Reel"}><Volume2 /><small>{muted ? "Sound off" : "Sound on"}</small></button>
         {(likeError || repostError || saveError) && <small className="reel-feedback" role="status">{likeError || repostError || saveError}</small>}
       </div>
@@ -422,9 +494,15 @@ function ReelsScreen() {
           <section className="reel-spotlight-modal" onClick={event => event.stopPropagation()}>
             <button className="comments-close" type="button" onClick={() => setSpotlightOpen(false)} aria-label="Close Spotlight preview">×</button>
             <span className="spotlight-modal-star">⭐</span>
-            <h2>Add to Spotlight</h2>
-            <p>This Reel will open in the Spotlight editor first. You can review it before publishing.</p>
-            <button type="button" className="follow-button" onClick={() => setSpotlightOpen(false)}>Continue</button>
+            <h2>{spotlightId ? "Spotlight is live" : "Review your Spotlight"}</h2>
+            <p>{spotlightId ? "Your Reel is visible in Spotlight and will expire automatically after 24 hours." : "Review this Reel before publishing. Once live, it will be visible in Spotlight for 24 hours."}</p>
+            {spotlightExpiresAt && <p className="spotlight-expiry">Expires {new Date(spotlightExpiresAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}</p>}
+            {spotlightError && <p className="comments-error" role="status">{spotlightError}</p>}
+            {spotlightId ? (
+              <button type="button" className="follow-button" onClick={() => void removeReelSpotlight()} disabled={spotlightBusy}>{spotlightBusy ? "Please wait…" : "Remove Spotlight"}</button>
+            ) : (
+              <button type="button" className="follow-button" onClick={() => void publishReelSpotlight()} disabled={spotlightBusy}>{spotlightBusy ? "Publishing…" : "Publish Spotlight"}</button>
+            )}
           </section>
         </div>
       )}
