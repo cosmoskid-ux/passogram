@@ -3,7 +3,8 @@ import { supabase } from "./lib/supabase";
 import {
   ArrowLeft, Bookmark, Heart, House, MessageCircle, MoreHorizontal, Plus,
   Repeat2, Search, Send, Share2, Star, UserRound, Video, Volume2, Gauge,
-  ImagePlus, Clapperboard, Sparkles, Camera
+  ImagePlus, Clapperboard, Sparkles, Camera, Users, Gamepad2, DoorOpen,
+  GraduationCap, Pin
 } from "lucide-react";
 
 type Comment = { id: string; post_id: string; user_id: string; parent_id: string | null; content: string; created_at: string; };
@@ -533,6 +534,79 @@ function ReelsScreen() {
   );
 }
 
+
+function MessagesScreen() {
+  const [query, setQuery] = useState("");
+  const shortcuts = [
+    { label: "New Group", icon: Users },
+    { label: "Groups", icon: Users },
+    { label: "Games", icon: Gamepad2 },
+    { label: "Rooms", icon: DoorOpen },
+    { label: "Education", icon: GraduationCap }
+  ];
+  const conversations = [
+    { name: "Amara", handle: "@amara", initials: "A", tone: "rose", online: true, pinned: true, message: "That sounds lovely ✨", time: "2m", unread: 2 },
+    { name: "Nia", handle: "@nia", initials: "N", tone: "blue", online: true, pinned: false, message: "I'll send you the notes.", time: "18m", unread: 0 },
+    { name: "Kai", handle: "@kai", initials: "K", tone: "gold", online: false, pinned: false, message: "Are we still meeting tomorrow?", time: "1h", unread: 1 },
+    { name: "Mika", handle: "@mika", initials: "M", tone: "green", online: false, pinned: false, message: "You: Thanks! Talk soon.", time: "3h", unread: 0 },
+    { name: "Eli", handle: "@eli", initials: "E", tone: "plum", online: false, pinned: false, message: "Shared a photo", time: "Yesterday", unread: 0 }
+  ];
+  const filtered = conversations.filter(chat =>
+    `${chat.name} ${chat.handle} ${chat.message}`.toLowerCase().includes(query.trim().toLowerCase())
+  );
+
+  return (
+    <section className="messages-screen" aria-label="Messages inbox">
+      <div className="messages-header">
+        <div className="messages-shortcuts" aria-label="Message shortcuts">
+          {shortcuts.map(({ label, icon: Icon }) => (
+            <div className="messages-shortcut" key={label}>
+              <span className="messages-shortcut-icon"><Icon size={19} strokeWidth={1.75} /></span>
+              <span>{label}</span>
+            </div>
+          ))}
+        </div>
+        <div className="thoughts-header">
+          <div className="thoughts-heading"><span>Thoughts</span><span className="thoughts-subtitle">Your circle, at a glance</span></div>
+          <div className="thoughts-strip">
+            <div className="thought-bubble-item own-thought">
+              <span className="thought-avatar-wrap"><Avatar profile={profiles[0]} large /><span className="thought-add"><Plus size={12} /></span></span>
+              <span className="thought-name">Your thought</span>
+            </div>
+            {profiles.slice(1).map(profile => (
+              <div className="thought-bubble-item" key={profile.handle}>
+                <span className="thought-avatar-wrap"><Avatar profile={profile} large />{profile.online && <span className="thought-online-dot" />}</span>
+                <span className="thought-name">{profile.name}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div className="messages-title-row"><h1>Messages</h1><span className="messages-count">Inbox</span></div>
+      <label className="inbox-search">
+        <Search size={18} />
+        <input value={query} onChange={event => setQuery(event.target.value)} placeholder="Search conversations" aria-label="Search conversations" />
+      </label>
+      <div className="conversation-list" aria-label="Recent conversations">
+        {filtered.length ? filtered.map(chat => (
+          <article className="conversation-row" key={chat.handle}>
+            <span className="conversation-avatar-wrap">
+              <Avatar profile={chat} large />
+              {chat.online && <span className="conversation-online-dot" />}
+            </span>
+            <span className="conversation-copy">
+              <span className="conversation-name-line"><strong>{chat.name}</strong>{chat.pinned && <Pin className="conversation-pin" size={13} fill="currentColor" />}</span>
+              <span className="conversation-preview">{chat.message}</span>
+            </span>
+            <span className="conversation-meta"><time>{chat.time}</time>{chat.unread > 0 && <span className="conversation-unread">{chat.unread}</span>}</span>
+          </article>
+        )) : <p className="messages-empty">No conversations match your search.</p>}
+      </div>
+    </section>
+  );
+}
+
 export default function App() {
   const [liked, setLiked] = useState<string[]>([]);
   const [activeTab, setActiveTab] = useState("Home");
@@ -851,6 +925,8 @@ export default function App() {
         </section>
       ) : activeTab === "Reels" ? (
         <ReelsScreen />
+      ) : activeTab === "Messages" ? (
+        <MessagesScreen />
       ) : selectedProfile ? (
         <section className="screen-section profile-page" aria-label={`${selectedProfile.name} profile`}>
           <button className="back-button" type="button" onClick={goHome}><ArrowLeft size={19} /> Back to Home</button>
