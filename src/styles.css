@@ -81,3 +81,32 @@ button { color: inherit; cursor: pointer; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
+
+/* Functional profile and search screens */
+.screen-section { padding: 12px 18px 28px; min-height: 58vh; }
+.screen-heading h1 { margin: 5px 0 18px; font-size: 1.55rem; letter-spacing: -.04em; }
+.search-results h2 { margin: 22px 0 10px; color: var(--gold); font-size: .78rem; letter-spacing: .08em; text-transform: uppercase; }
+.search-account, .search-post { display: flex; width: 100%; align-items: center; gap: 12px; padding: 11px 0; border: 0; border-bottom: 1px solid var(--line); color: var(--pearl); text-align: left; background: transparent; }
+.search-account-copy, .search-post span { display: grid; flex: 1; gap: 4px; min-width: 0; }
+.search-account-copy small, .search-post small { overflow: hidden; color: var(--muted); font-size: .72rem; text-overflow: ellipsis; white-space: nowrap; }
+.search-open-label { color: #c8b8f5; font-size: .7rem; }
+.search-post img { width: 58px; height: 58px; border-radius: 10px; object-fit: cover; }
+.search-post strong { font-size: .82rem; }
+.empty-state { padding: 16px 0; color: var(--muted); font-size: .85rem; }
+.back-button { display: inline-flex; align-items: center; gap: 8px; padding: 8px 0 18px; border: 0; color: #d9dced; background: transparent; font-size: .82rem; }
+.profile-hero { display: flex; flex-direction: column; align-items: center; padding: 14px 10px 24px; text-align: center; }
+.profile-hero-avatar { position: relative; width: 112px; height: 142px; padding: 3px; border: 1px solid rgba(217,182,107,.72); border-radius: 48% / 38%; }
+.profile-hero-avatar .avatar-large { font-size: 1.6rem; }
+.profile-hero h1 { margin: 13px 0 3px; font-size: 1.4rem; }
+.profile-handle { margin: 0; color: var(--muted); font-size: .78rem; }
+.profile-bio { margin: 13px 0; color: #d8dced; font-size: .86rem; }
+.profile-stats { display: flex; justify-content: center; gap: 28px; margin: 9px 0 17px; color: var(--muted); font-size: .7rem; }
+.profile-stats span { display: grid; gap: 3px; }
+.profile-stats strong { color: var(--pearl); font-size: .92rem; }
+.follow-button { min-width: 145px; padding: 10px 20px; border: 1px solid rgba(217,182,107,.55); border-radius: 12px; color: var(--pearl); background: rgba(139,114,232,.2); }
+.profile-posts-heading { padding: 13px 0; border-top: 1px solid var(--line); color: var(--gold); font-size: .75rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
+.profile-post-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; }
+.profile-post-grid img { width: 100%; aspect-ratio: 1; object-fit: cover; }
+.post-author-button { width: 100%; border: 0; color: inherit; text-align: left; cursor: pointer; }
+.post-author-more { margin-left: auto; color: #d9dced; }
