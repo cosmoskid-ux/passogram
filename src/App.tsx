@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "./lib/supabase";
 import {
   ArrowLeft, Bookmark, Heart, House, MessageCircle, MoreHorizontal, Plus,
-  Repeat2, Search, Send, Share2, Star, UserRound, Video, Volume2, Gauge
+  Repeat2, Search, Send, Share2, Star, UserRound, Video, Volume2, Gauge,
+  ImagePlus, Clapperboard, Sparkles, Camera
 } from "lucide-react";
 
 type Comment = { id: string; post_id: string; user_id: string; parent_id: string | null; content: string; created_at: string; };
@@ -535,6 +536,8 @@ function ReelsScreen() {
 export default function App() {
   const [liked, setLiked] = useState<string[]>([]);
   const [activeTab, setActiveTab] = useState("Home");
+  const [createOpen, setCreateOpen] = useState(false);
+  const [createSelection, setCreateSelection] = useState<"Post" | "Reel" | "Spotlight" | "Moments" | null>(null);
   const [activeCommentPost, setActiveCommentPost] = useState<(typeof posts)[number] | null>(null);
   const [comments, setComments] = useState<Comment[]>([]);
   const [commentsLoading, setCommentsLoading] = useState(false);
@@ -931,6 +934,39 @@ export default function App() {
               <button type="button" className="follow-button" onClick={() => void removePostSpotlight()} disabled={postSpotlightBusy}>{postSpotlightBusy ? "Please wait…" : "Remove Spotlight"}</button>
             ) : (
               <button type="button" className="follow-button" onClick={() => void publishPostSpotlight()} disabled={postSpotlightBusy}>{postSpotlightBusy ? "Publishing…" : "Publish Spotlight"}</button>
+            )}
+          </section>
+        </div>
+      )}
+
+      {createOpen && (
+        <div className="create-backdrop" onClick={() => { setCreateOpen(false); setCreateSelection(null); }}>
+          <section className="create-sheet" onClick={event => event.stopPropagation()} aria-label="Create menu">
+            <div className="create-sheet-heading">
+              <div><span className="section-kicker">MAKE IT YOURS</span><h2>{createSelection ? `Create ${createSelection}` : "Create something"}</h2></div>
+              <button className="comments-close" type="button" aria-label="Close create menu" onClick={() => { setCreateOpen(false); setCreateSelection(null); }}>×</button>
+            </div>
+            {createSelection ? (
+              <div className="create-selected">
+                <p><strong>{createSelection}</strong> selected.</p>
+                <p>The {createSelection.toLowerCase()} creation studio will open here. We're building each creation flow step by step.</p>
+                <button className="create-back-option" type="button" onClick={() => setCreateSelection(null)}><ArrowLeft size={17} /> Back to options</button>
+              </div>
+            ) : (
+              <div className="create-options">
+                <button className="create-option" type="button" onClick={() => setCreateSelection("Post")}>
+                  <span className="create-option-icon"><ImagePlus size={23} /></span><span><strong>Post</strong><small>Share a photo or thought</small></span><ArrowLeft className="create-option-arrow" size={17} />
+                </button>
+                <button className="create-option" type="button" onClick={() => setCreateSelection("Reel")}>
+                  <span className="create-option-icon"><Clapperboard size={23} /></span><span><strong>Reel</strong><small>Make a video worth replaying</small></span><ArrowLeft className="create-option-arrow" size={17} />
+                </button>
+                <button className="create-option" type="button" onClick={() => setCreateSelection("Spotlight")}>
+                  <span className="create-option-icon"><Sparkles size={23} /></span><span><strong>Spotlight</strong><small>Share something that shines</small></span><ArrowLeft className="create-option-arrow" size={17} />
+                </button>
+                <button className="create-option" type="button" onClick={() => setCreateSelection("Moments")}>
+                  <span className="create-option-icon"><Camera size={23} /></span><span><strong>Moments</strong><small>Capture a passing moment</small></span><ArrowLeft className="create-option-arrow" size={17} />
+                </button>
+              </div>
             )}
           </section>
         </div>
