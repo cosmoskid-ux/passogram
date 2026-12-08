@@ -335,7 +335,7 @@ export default function App() {
 
           <section className="feed-section" aria-label="Your feed">
             <div className="feed-heading">
-              <div><h1>Your feed</h1></div>
+              <div></div>
               <button className="subtle-button" type="button" aria-label="More feed options"><MoreHorizontal size={21} /></button>
             </div>
             <div className="posts-list">
