@@ -363,3 +363,11 @@ button { color: inherit; cursor: pointer; }
 .thought-private-replies strong { color:#e8c879; font-size:.72rem; }
 .thought-private-replies p { margin:0; color:#dce1ef; font-size:.75rem; }
 @media (max-width:380px) { .thought-viewer { padding-right:16px; padding-left:16px; } .thought-viewer-actions { gap:7px; } .thought-viewer-like { padding:9px 10px; } }
+
+
+/* Instagram-Notes-style floating Thought bubble; keep the profile photo ring-free */
+.own-thought { position:relative; padding-top:48px; overflow:visible; }
+.own-thought .thought-avatar-wrap { padding:2px; border:1.5px solid rgba(247,251,253,.9); background:transparent; box-shadow:none; }
+.own-thought.has-active-thought .thought-avatar-wrap { padding:2px; border:1.5px solid rgba(247,251,253,.9); background:transparent; box-shadow:none; }
+.thought-note-bubble { position:absolute; z-index:2; top:0; left:50%; display:-webkit-box; width:96px; max-height:43px; padding:7px 8px; overflow:hidden; transform:translateX(-50%); border:1.4px solid #9d79ef; border-radius:13px; color:#f7fbfd; background:linear-gradient(145deg,#1b2042,#11172f); box-shadow:0 0 10px rgba(157,121,239,.24); font-size:.59rem; font-weight:550; line-height:1.25; text-align:center; overflow-wrap:anywhere; -webkit-box-orient:vertical; -webkit-line-clamp:3; }
+.thought-note-bubble::after { position:absolute; bottom:-5px; left:calc(50% - 5px); width:8px; height:8px; border-right:1.3px solid #9d79ef; border-bottom:1.3px solid #9d79ef; background:#151a36; content:""; transform:rotate(45deg); }
