@@ -211,11 +211,11 @@ button { color: inherit; cursor: pointer; }
 }
 
 /* Passogram Galaxy Heart: appears at the exact double-tap point */
-.reel-heart-burst { position: absolute; z-index: 6; display: grid; width: 84px; height: 84px; place-items: center; pointer-events: none; transform: translate(-50%, -50%); animation: reel-heart-burst .82s ease-out forwards; }
-.reel-galaxy-heart { display: block; font-family: Arial, sans-serif; font-size: 76px; line-height: 1; background: linear-gradient(145deg, #a875ff 8%, #c17bfa 30%, #f18b49 62%, #ffd66e 94%); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 0 7px rgba(185,130,255,.75)) drop-shadow(0 0 17px rgba(255,166,76,.48)); animation: reel-heart-throb .82s cubic-bezier(.18,.8,.25,1) both; }
-.reel-heart-burst i, .reel-heart-burst b { position: absolute; color: #ffd77a; font-style: normal; font-size: 20px; text-shadow: 0 0 10px rgba(255,190,90,.9); }
+.reel-heart-burst { position: absolute; z-index: 6; display: grid; width: 112px; height: 112px; place-items: center; pointer-events: none; transform: translate(-50%, -50%); animation: reel-heart-burst .82s ease-out forwards; }
+.reel-galaxy-heart { display: block; font-family: Arial, sans-serif; font-size: 98px; line-height: 1; background: linear-gradient(145deg, #d0aaff 5%, #d9b5ff 30%, #ffb078 64%, #ffe7a0 96%); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 0 8px rgba(211,174,255,.82)) drop-shadow(0 0 20px rgba(255,190,125,.62)); animation: reel-heart-throb .82s cubic-bezier(.18,.8,.25,1) both; }
+.reel-heart-burst i, .reel-heart-burst b { position: absolute; color: #fff2b8; font-style: normal; font-size: 25px; text-shadow: 0 0 7px rgba(255,255,255,.95), 0 0 16px rgba(255,214,112,1), 0 0 25px rgba(255,174,93,.85); }
 .reel-heart-burst i { top: 5px; right: 5px; animation: reel-heart-spark .82s ease-out both; }
-.reel-heart-burst b { bottom: 7px; left: 3px; color: #c9a0ff; animation: reel-heart-spark .82s ease-out both; }
+.reel-heart-burst b { bottom: 7px; left: 3px; color: #e8d4ff; text-shadow: 0 0 8px rgba(255,255,255,.95), 0 0 17px rgba(201,160,255,1), 0 0 26px rgba(255,183,112,.8); animation: reel-heart-spark .82s ease-out both; }
 @keyframes reel-heart-burst { 0% { opacity: 0; transform: translate(-50%,-50%) scale(.35); } 22% { opacity: 1; transform: translate(-50%,-50%) scale(1.16); } 62% { opacity: 1; transform: translate(-50%,-50%) scale(1); } 100% { opacity: 0; transform: translate(-50%,-58%) scale(.88); } }
 @keyframes reel-heart-throb { 0% { transform: scale(.55); } 28% { transform: scale(1.16); } 48% { transform: scale(.98); } 68% { transform: scale(1.04); } 100% { transform: scale(1); } }
 @keyframes reel-heart-spark { 0% { opacity: 0; transform: scale(.2) rotate(-35deg); } 30% { opacity: 1; transform: scale(1.1) rotate(0); } 100% { opacity: 0; transform: translate(8px,-10px) scale(.4) rotate(35deg); } }
