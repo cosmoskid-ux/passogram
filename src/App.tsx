@@ -568,6 +568,7 @@ function MessagesScreen() {
   const [thoughtViewsCount, setThoughtViewsCount] = useState(0);
   const [thoughtLikesCount, setThoughtLikesCount] = useState(0);
   const [thoughtMenuOpen, setThoughtMenuOpen] = useState(false);
+  const thoughtTouchStartY = useRef<number | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -764,10 +765,26 @@ function MessagesScreen() {
       </div>
 
       {thoughtViewerOpen && ownThought && (
-        <div className="thought-viewer-backdrop" role="presentation">
-          <section className="thought-viewer" aria-label="Passogram Thought preview">
+        <div className="thought-viewer-backdrop" role="presentation" onClick={() => setThoughtViewerOpen(false)}>
+          <section
+            className="thought-viewer thought-viewer-sheet"
+            aria-label="Passogram Thought preview"
+            role="dialog"
+            aria-modal="true"
+            onClick={event => event.stopPropagation()}
+            onTouchStart={event => { thoughtTouchStartY.current = event.currentTarget.scrollTop === 0 ? event.touches[0]?.clientY ?? null : null; }}
+            onTouchEnd={event => {
+              const startY = thoughtTouchStartY.current;
+              const endY = event.changedTouches[0]?.clientY;
+              thoughtTouchStartY.current = null;
+              if (startY !== null && endY !== undefined && endY - startY > 85) setThoughtViewerOpen(false);
+            }}
+          >
+            <div className="thought-sheet-drag-area" aria-label="Swipe down to close Thought preview">
+              <span className="thought-sheet-drag-handle" />
+            </div>
             <header className="thought-viewer-topbar">
-              <button type="button" onClick={() => setThoughtViewerOpen(false)} aria-label="Close Thought"><ArrowLeft size={21}/></button>
+              <button type="button" onClick={() => setThoughtViewerOpen(false)} aria-label="Close Thought">×</button>
               <span>PASSOGRAM THOUGHT</span>
               <button type="button" onClick={() => setThoughtMenuOpen(open => !open)} aria-label="More Thought options"><MoreHorizontal size={22}/></button>
             </header>
