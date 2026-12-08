@@ -318,3 +318,48 @@ button { color: inherit; cursor: pointer; }
 .thought-editor-controls select { width:100%; padding:10px; border:1px solid rgba(190,169,255,.2); border-radius:10px; color:var(--pearl); background:#171e3a; }
 .thought-editor-controls input[type=color] { width:100%; height:38px; padding:3px; border:1px solid rgba(190,169,255,.2); border-radius:10px; background:#171e3a; }
 @media (max-width:380px) { .thought-composer,.thought-editor { padding-right:16px; padding-left:16px; } .thought-editor-controls { gap:11px; } }
+
+
+/* Passogram active Thought ring and full-screen preview */
+.has-active-thought .thought-avatar-wrap {
+  padding: 3px;
+  border: 2px solid transparent;
+  background: linear-gradient(#0b1026,#0b1026) padding-box, conic-gradient(from 20deg,#f0d18b,#b78aff,#7e65d9,#f0d18b) border-box;
+  box-shadow: 0 0 12px rgba(177,137,255,.34),0 0 18px rgba(231,190,95,.14);
+}
+.thought-viewer-backdrop { position:fixed; z-index:45; inset:0; display:flex; justify-content:center; overflow-y:auto; background:rgba(5,8,22,.98); }
+.thought-viewer { position:relative; display:flex; width:min(100%,560px); min-height:100%; flex-direction:column; padding:max(14px,env(safe-area-inset-top)) 20px max(20px,env(safe-area-inset-bottom)); color:var(--pearl); background:radial-gradient(ellipse at 50% 30%,rgba(87,62,151,.19),transparent 58%),#0b1026; }
+.thought-viewer-topbar { display:flex; min-height:44px; align-items:center; justify-content:space-between; color:#e8c879; font-size:.78rem; font-weight:850; letter-spacing:.12em; }
+.thought-viewer-topbar button { display:grid; width:38px; height:38px; place-items:center; border:0; color:#f7fbfd; background:transparent; }
+.thought-viewer-menu { align-self:flex-end; padding:10px 13px; border:1px solid rgba(199,172,255,.24); border-radius:12px; color:#d7dced; background:#171e3a; font-size:.73rem; }
+.thought-viewer-creator { display:flex; align-items:center; gap:11px; margin:22px 0 15px; }
+.thought-viewer-creator .avatar { width:44px; height:44px; }
+.thought-viewer-creator div { display:flex; flex-direction:column; gap:3px; }
+.thought-viewer-creator strong { font-size:.9rem; }
+.thought-viewer-creator span { color:#a6afc6; font-size:.72rem; }
+.thought-viewer-card { display:flex; min-height:230px; align-items:center; justify-content:center; padding:28px 22px; border:1px solid rgba(192,164,255,.7); border-radius:22px; box-shadow:0 0 22px rgba(155,111,255,.19),inset 0 0 22px rgba(155,111,255,.08); }
+.thought-viewer-card p { width:100%; margin:0; line-height:1.42; overflow-wrap:anywhere; }
+.thought-viewer-song { margin-top:22px; padding:15px 16px; border:1px solid rgba(194,169,255,.23); border-radius:17px; background:rgba(31,29,63,.64); }
+.thought-viewer-song-meta { display:flex; flex-direction:column; gap:4px; }
+.thought-viewer-song-meta strong { color:#f0d18b; font-size:.88rem; }
+.thought-viewer-song-meta span,.thought-viewer-song > small { color:#aeb6cb; font-size:.7rem; }
+.thought-viewer-audio { display:flex; align-items:center; gap:13px; margin:14px 0 7px; }
+.thought-viewer-audio button { display:grid; width:38px; height:38px; flex:0 0 38px; place-items:center; border:0; border-radius:50%; color:#171326; background:linear-gradient(145deg,#ffe7a5,#c79842); box-shadow:0 0 14px rgba(231,190,95,.25); }
+.thought-viewer-audio button:disabled { opacity:1; }
+.thought-waveform { display:flex; height:32px; flex:1; align-items:center; justify-content:space-between; gap:3px; overflow:hidden; }
+.thought-waveform i { width:3px; min-width:2px; border-radius:5px; background:linear-gradient(180deg,#d9b6ff,#8664d8); opacity:.9; }
+.thought-viewer-actions { display:flex; align-items:center; gap:10px; margin-top:auto; padding-top:24px; }
+.thought-reply-form { display:flex; min-width:0; flex:1; align-items:center; gap:8px; padding:5px 8px 5px 14px; border:1px solid rgba(191,169,255,.3); border-radius:24px; background:rgba(27,32,61,.82); }
+.thought-reply-form input { width:100%; min-width:0; border:0; outline:0; color:#f7fbfd; background:transparent; font:inherit; font-size:.78rem; }
+.thought-reply-form input::placeholder { color:#929bb9; }
+.thought-reply-form button { display:grid; width:32px; height:32px; flex:0 0 32px; place-items:center; border:0; border-radius:50%; color:#f0d18b; background:transparent; }
+.thought-reply-form button:disabled { opacity:.35; }
+.thought-viewer-like { display:flex; align-items:center; gap:6px; padding:10px 13px; border:1px solid rgba(231,190,95,.55); border-radius:22px; color:#f0d18b; background:rgba(231,190,95,.1); font-size:.75rem; }
+.thought-viewer-like.is-liked { color:#ff7897; border-color:rgba(255,120,151,.6); }
+.thought-private-stats { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-top:16px; padding-top:12px; border-top:1px solid rgba(191,169,255,.14); color:#c6cce0; font-size:.68rem; }
+.thought-private-stats span { color:#b99be9; font-size:.6rem; font-weight:800; letter-spacing:.1em; }
+.thought-private-stats b { font-weight:600; }
+.thought-private-replies { display:flex; flex-direction:column; gap:6px; margin-top:13px; padding:12px; border-radius:13px; background:rgba(30,34,65,.7); }
+.thought-private-replies strong { color:#e8c879; font-size:.72rem; }
+.thought-private-replies p { margin:0; color:#dce1ef; font-size:.75rem; }
+@media (max-width:380px) { .thought-viewer { padding-right:16px; padding-left:16px; } .thought-viewer-actions { gap:7px; } .thought-viewer-like { padding:9px 10px; } }
