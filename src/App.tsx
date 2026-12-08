@@ -789,21 +789,25 @@ function MessagesScreen() {
               <button type="button" onClick={() => setThoughtMenuOpen(open => !open)} aria-label="More Thought options"><MoreHorizontal size={22}/></button>
             </header>
             {thoughtMenuOpen && <div className="thought-viewer-menu">Your Thought is visible to your circle until it expires.</div>}
+            <div className="thought-message" style={{color:ownThought.text_color,fontSize:ownThought.text_size,textAlign:ownThought.text_align,fontStyle:ownThought.font_style}}>
+              {ownThought.content}
+            </div>
             <div className="thought-viewer-creator">
               <Avatar profile={profiles[0]} large />
               <div><strong>Your profile</strong><span>@you</span></div>
             </div>
-            <div className="thought-viewer-card" style={{background:ownThought.thought_background}}>
-              <p style={{color:ownThought.text_color,fontSize:ownThought.text_size,textAlign:ownThought.text_align,fontStyle:ownThought.font_style}}>{ownThought.content}</p>
-            </div>
             {(ownThought.song_title || ownThought.song_artist) && (
-              <div className="thought-viewer-song">
-                <div className="thought-viewer-song-meta"><strong>{ownThought.song_title || "Untitled song"}</strong><span>{ownThought.song_artist || "Artist not added"}</span></div>
-                <div className="thought-viewer-audio">
-                  <button type="button" disabled aria-label="Audio playback will be available when music is connected"><span>▶</span></button>
-                  <div className="thought-waveform" aria-hidden="true">{Array.from({length:28},(_,i)=><i key={i} style={{height:`${10+((i*17+7)%23)}px`}} />)}</div>
+              <div className="thought-song-line">
+                <span className="thought-song-note" aria-hidden="true">𝅘𝅥𝅯</span>
+                <div className="thought-song-line-meta">
+                  <strong>{ownThought.song_title || "Untitled song"}</strong>
+                  <span>{ownThought.song_artist || "Artist not added"}</span>
                 </div>
-                <small>Song playback connection coming next</small>
+              </div>
+            )}
+            {ownThought.lyrics?.trim() && (
+              <div className="thought-lyrics">
+                <p>{ownThought.lyrics}</p>
               </div>
             )}
             <div className="thought-viewer-actions">
