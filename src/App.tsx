@@ -5,6 +5,8 @@ import {
   Search, Send, Share2, UserRound, Video, Volume2
 } from "lucide-react";
 
+type Comment = { id: string; post_id: string; user_id: string; parent_id: string | null; content: string; created_at: string; };
+
 type Profile = {
   name: string;
   initials: string;
@@ -57,6 +59,13 @@ function Avatar({ profile, large = false }: { profile: Pick<Profile, "initials" 
 export default function App() {
   const [liked, setLiked] = useState<string[]>([]);
   const [activeTab, setActiveTab] = useState("Home");
+  const [activeCommentPost, setActiveCommentPost] = useState<(typeof posts)[number] | null>(null);
+  const [comments, setComments] = useState<Comment[]>([]);
+  const [commentsLoading, setCommentsLoading] = useState(false);
+  const [commentDraft, setCommentDraft] = useState("");
+  const [replyTo, setReplyTo] = useState<Comment | null>(null);
+  const [commentUserId, setCommentUserId] = useState<string | null>(null);
+  const [commentError, setCommentError] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -135,6 +144,71 @@ export default function App() {
       }
     } catch (error) {
       console.error("Passogram could not save this like:", error);
+    }
+  }
+
+  async function openComments(post: (typeof posts)[number]) {
+    setActiveCommentPost(post);
+    setComments([]);
+    setCommentDraft("");
+    setReplyTo(null);
+    setCommentError("");
+    setCommentsLoading(true);
+    try {
+      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError) throw sessionError;
+      let userId = sessionData.session?.user.id;
+      if (!userId) {
+        const { data, error } = await supabase.auth.signInAnonymously();
+        if (error) throw error;
+        userId = data.user?.id;
+      }
+      if (!userId) throw new Error("Could not establish your Passogram session.");
+      setCommentUserId(userId);
+      const { data, error } = await supabase.from("comments")
+        .select("id, post_id, user_id, parent_id, content, created_at")
+        .eq("post_id", post.id).order("created_at", { ascending: true });
+      if (error) throw error;
+      setComments((data ?? []) as Comment[]);
+    } catch (error) {
+      console.error("Passogram could not load comments:", error);
+      setCommentError("Comments could not be loaded. Please try again.");
+    } finally {
+      setCommentsLoading(false);
+    }
+  }
+
+  async function submitComment(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const content = commentDraft.trim();
+    if (!content || !activeCommentPost) return;
+    try {
+      let userId = commentUserId;
+      if (!userId) {
+        const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+        if (sessionError) throw sessionError;
+        userId = sessionData.session?.user.id ?? null;
+      }
+      if (!userId) {
+        const { data, error } = await supabase.auth.signInAnonymously();
+        if (error) throw error;
+        userId = data.user?.id ?? null;
+      }
+      if (!userId) throw new Error("Could not establish your Passogram session.");
+      setCommentUserId(userId);
+      const { data, error } = await supabase.from("comments").insert({
+        post_id: activeCommentPost.id,
+        user_id: userId,
+        parent_id: replyTo?.id ?? null,
+        content
+      }).select("id, post_id, user_id, parent_id, content, created_at").single();
+      if (error) throw error;
+      setComments(current => [...current, data as Comment]);
+      setCommentDraft("");
+      setReplyTo(null);
+    } catch (error) {
+      console.error("Passogram could not save this comment:", error);
+      setCommentError("Your comment couldn't be posted. Please try again.");
     }
   }
 
@@ -237,7 +311,7 @@ export default function App() {
                   <div className="post-actions">
                     <div className="post-actions-left">
                       <button className={`action-button ${liked.includes(post.id) ? "liked" : ""}`} type="button" onClick={() => toggleLike(post.id)} aria-label={liked.includes(post.id) ? "Unlike post" : "Like post"}><Heart size={22} fill={liked.includes(post.id) ? "currentColor" : "none"} /></button>
-                      <button className="action-button" type="button" aria-label="Comments"><MessageCircle size={22} /></button>
+                      <button className="action-button" type="button" aria-label="Comments" onClick={() => openComments(post)}><MessageCircle size={22} /></button>
                       <button className="action-button" type="button" aria-label="Share post"><Send size={21} /></button>
                     </div>
                     <button className="action-button" type="button" aria-label="More sharing options"><Share2 size={20} /></button>
@@ -247,6 +321,48 @@ export default function App() {
             </div>
           </section>
         </>
+      )}
+
+      {activeCommentPost && (
+        <div className="comments-backdrop" onClick={() => setActiveCommentPost(null)}>
+          <section className="comments-sheet" onClick={event => event.stopPropagation()} aria-label="Post comments">
+            <div className="comments-sheet-heading">
+              <div><span className="section-kicker">THE CONVERSATION</span><h2>Comments</h2></div>
+              <button className="comments-close" type="button" aria-label="Close comments" onClick={() => setActiveCommentPost(null)}>×</button>
+            </div>
+            <div className="comments-list">
+              {commentsLoading ? <p className="comments-status">Loading comments…</p> :
+                comments.filter(comment => !comment.parent_id).length === 0 ? <p className="comments-status">No comments yet. Start the conversation.</p> :
+                comments.filter(comment => !comment.parent_id).map(comment => (
+                  <div className="comment-thread" key={comment.id}>
+                    <div className="comment-row">
+                      <Avatar profile={profiles[0]} />
+                      <div className="comment-copy">
+                        <strong>{comment.user_id === commentUserId ? "You" : "Passogram member"}</strong>
+                        <p>{comment.content}</p>
+                        <button type="button" className="reply-link" onClick={() => setReplyTo(comment)}>Reply</button>
+                      </div>
+                    </div>
+                    {comments.filter(reply => reply.parent_id === comment.id).map(reply => (
+                      <div className="comment-row comment-reply" key={reply.id}>
+                        <Avatar profile={profiles[0]} />
+                        <div className="comment-copy">
+                          <strong>{reply.user_id === commentUserId ? "You" : "Passogram member"}</strong>
+                          <p>{reply.content}</p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ))}
+              {commentError && <p className="comments-error">{commentError}</p>}
+            </div>
+            {replyTo && <div className="replying-to">Replying to a comment <button type="button" onClick={() => setReplyTo(null)}>Cancel</button></div>}
+            <form className="comment-composer" onSubmit={submitComment}>
+              <input value={commentDraft} onChange={event => setCommentDraft(event.target.value)} maxLength={2000} placeholder={replyTo ? "Write a reply…" : "Add a comment…"} aria-label="Write a comment" />
+              <button type="submit" disabled={!commentDraft.trim()}>Send</button>
+            </form>
+          </section>
+        </div>
       )}
 
       <nav className="dock" aria-label="Main navigation">
