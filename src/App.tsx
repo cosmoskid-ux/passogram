@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
-  Compass, Heart, House, MessageCircle, MoreHorizontal, Plus,
+  ArrowLeft, Compass, Heart, House, MessageCircle, MoreHorizontal, Plus,
   Search, Send, Share2, UserRound, Video, Volume2
 } from "lucide-react";
 
@@ -10,41 +10,33 @@ type Profile = {
   tone: string;
   online?: boolean;
   spotlight?: boolean;
+  handle: string;
+  bio: string;
 };
 
 const profiles: Profile[] = [
-  { name: "Your profile", initials: "Y", tone: "violet", spotlight: false },
-  { name: "Amara", initials: "A", tone: "rose", online: true, spotlight: true },
-  { name: "Nia", initials: "N", tone: "blue", online: true },
-  { name: "Kai", initials: "K", tone: "gold", online: true, spotlight: true },
-  { name: "Mika", initials: "M", tone: "green", spotlight: true },
-  { name: "Eli", initials: "E", tone: "plum" }
+  { name: "Your profile", handle: "@you", initials: "Y", tone: "violet", spotlight: false, bio: "Your Passogram space." },
+  { name: "Amara", handle: "@amara", initials: "A", tone: "rose", online: true, spotlight: true, bio: "Collecting little moments ✨" },
+  { name: "Nia", handle: "@nia", initials: "N", tone: "blue", online: true, bio: "Finding beauty in the everyday." },
+  { name: "Kai", handle: "@kai", initials: "K", tone: "gold", online: true, spotlight: true, bio: "Out exploring." },
+  { name: "Mika", handle: "@mika", initials: "M", tone: "green", spotlight: true, bio: "Making memories." },
+  { name: "Eli", handle: "@eli", initials: "E", tone: "plum", bio: "Hello, world." }
 ];
 
 const posts = [
   {
-    id: "post-one",
-    name: "Amara",
-    handle: "@amara",
-    initials: "A",
-    tone: "rose",
+    id: "post-one", name: "Amara", handle: "@amara", initials: "A", tone: "rose",
     location: "Golden hour",
     image: "https://images.unsplash.com/photo-1470252649378-9c29740c9fa8?auto=format&fit=crop&w=1400&q=85",
     alt: "Warm golden sunlight over a peaceful landscape",
-    caption: "A little pause to take it all in. ✨",
-    track: "Soft Horizons · Passogram library"
+    caption: "A little pause to take it all in. ✨", track: "Soft Horizons · Passogram library"
   },
   {
-    id: "post-two",
-    name: "Kai",
-    handle: "@kai",
-    initials: "K",
-    tone: "gold",
+    id: "post-two", name: "Kai", handle: "@kai", initials: "K", tone: "gold",
     location: "Out exploring",
     image: "https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?auto=format&fit=crop&w=1400&q=85",
     alt: "A wide scenic mountain landscape",
-    caption: "Somewhere new, and exactly where I need to be.",
-    track: "Open Skies · Passogram library"
+    caption: "Somewhere new, and exactly where I need to be.", track: "Open Skies · Passogram library"
   }
 ];
 
@@ -65,84 +57,140 @@ export default function App() {
   const [liked, setLiked] = useState<string[]>([]);
   const [activeTab, setActiveTab] = useState("Home");
   const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [selectedProfile, setSelectedProfile] = useState<Profile | null>(null);
+
+  const filteredProfiles = useMemo(() => profiles.filter(profile =>
+    `${profile.name} ${profile.handle}`.toLowerCase().includes(searchQuery.trim().toLowerCase())
+  ), [searchQuery]);
+  const filteredPosts = useMemo(() => posts.filter(post =>
+    `${post.name} ${post.handle} ${post.caption} ${post.location}`.toLowerCase().includes(searchQuery.trim().toLowerCase())
+  ), [searchQuery]);
 
   function toggleLike(id: string) {
     setLiked(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id]);
   }
 
+  function openProfile(profile: Profile) {
+    setSelectedProfile(profile);
+    setSearchOpen(false);
+    setActiveTab("My Page");
+  }
+
+  function goHome() {
+    setSelectedProfile(null);
+    setSearchOpen(false);
+    setSearchQuery("");
+    setActiveTab("Home");
+  }
+
   return (
     <main className="app-shell">
       <header className="topbar">
-        <a className="wordmark" href="/passogram/" aria-label="Passogram home">Passogram</a>
+        <a className="wordmark" href="/passogram/" onClick={event => { event.preventDefault(); goHome(); }} aria-label="Passogram home">Passogram</a>
         <div className="top-actions">
-          {searchOpen && <input className="search-input" autoFocus placeholder="Search people and posts" aria-label="Search people and posts" />}
-          <button className={`icon-button ${searchOpen ? "icon-button-selected" : ""}`} type="button" aria-label="Search" onClick={() => setSearchOpen(value => !value)}><Search size={21} /></button>
+          {searchOpen && <input className="search-input" value={searchQuery} onChange={event => setSearchQuery(event.target.value)} autoFocus placeholder="Search people and posts" aria-label="Search people and posts" />}
+          <button className={`icon-button ${searchOpen ? "icon-button-selected" : ""}`} type="button" aria-label={searchOpen ? "Close search" : "Search"} onClick={() => { setSearchOpen(value => !value); setSelectedProfile(null); setActiveTab("Home"); if (searchOpen) setSearchQuery(""); }}><Search size={21} /></button>
         </div>
       </header>
 
-      <section className="profiles-section" aria-label="Profiles">
-        <div className="section-kicker">YOUR PEOPLE</div>
-        <div className="profile-strip">
-          {profiles.map((profile, index) => (
-            <button className="profile-item" type="button" key={profile.name} aria-label={profile.name}>
-              <span className="profile-frame">
-                <Avatar profile={profile} large />
-                {profile.online && <span className="online-dot" aria-label="Online" />}
-                {profile.spotlight && <span className="spotlight-star" aria-label="Spotlight active">★</span>}
-                {index === 0 && <span className="add-profile-mark"><Plus size={13} /></span>}
-              </span>
-              <span className="profile-name">{profile.name}</span>
-            </button>
-          ))}
-        </div>
-      </section>
-
-      <section className="feed-section" aria-label="Your feed">
-        <div className="feed-heading">
-          <div>
-            <div className="section-kicker">A LITTLE OF YOUR UNIVERSE</div>
-            <h1>Your feed</h1>
+      {searchOpen ? (
+        <section className="screen-section" aria-label="Search results">
+          <div className="screen-heading"><div><div className="section-kicker">FIND YOUR PEOPLE</div><h1>Search</h1></div></div>
+          <div className="search-results">
+            <h2>Accounts</h2>
+            {filteredProfiles.length ? filteredProfiles.map(profile => (
+              <button className="search-account" type="button" key={profile.handle} onClick={() => openProfile(profile)}>
+                <Avatar profile={profile} />
+                <span className="search-account-copy"><strong>{profile.name}</strong><small>{profile.handle}</small></span>
+                <span className="search-open-label">View profile</span>
+              </button>
+            )) : <p className="empty-state">No accounts match “{searchQuery}”.</p>}
+            <h2>Posts</h2>
+            {filteredPosts.length ? filteredPosts.map(post => (
+              <button className="search-post" type="button" key={post.id} onClick={() => { setSearchOpen(false); setSearchQuery(""); setSelectedProfile(profiles.find(p => p.name === post.name) ?? null); }}>
+                <img src={post.image} alt="" /><span><strong>{post.name}</strong><small>{post.caption}</small></span>
+              </button>
+            )) : <p className="empty-state">No posts match “{searchQuery}”.</p>}
           </div>
-          <button className="subtle-button" type="button" aria-label="More feed options"><MoreHorizontal size={21} /></button>
-        </div>
+        </section>
+      ) : selectedProfile ? (
+        <section className="screen-section profile-page" aria-label={`${selectedProfile.name} profile`}>
+          <button className="back-button" type="button" onClick={goHome}><ArrowLeft size={19} /> Back to Home</button>
+          <div className="profile-hero">
+            <div className="profile-hero-avatar"><Avatar profile={selectedProfile} large />{selectedProfile.spotlight && <span className="spotlight-star">★</span>}</div>
+            <h1>{selectedProfile.name}</h1>
+            <p className="profile-handle">{selectedProfile.handle}</p>
+            <p className="profile-bio">{selectedProfile.bio}</p>
+            <div className="profile-stats"><span><strong>{selectedProfile.name === "Your profile" ? "0" : "2"}</strong> Posts</span><span><strong>0</strong> Followers</span><span><strong>0</strong> Following</span></div>
+            {selectedProfile.name !== "Your profile" && <button className="follow-button" type="button" onClick={event => { const button = event.currentTarget; const following = button.dataset.following === "true"; button.dataset.following = String(!following); button.textContent = following ? "Follow" : "Following"; }}>{ "Follow" }</button>}
+          </div>
+          <div className="profile-posts-heading">Posts</div>
+          {posts.filter(post => post.name === selectedProfile.name).length ? (
+            <div className="profile-post-grid">{posts.filter(post => post.name === selectedProfile.name).map(post => <img key={post.id} src={post.image} alt={post.alt} />)}</div>
+          ) : <p className="empty-state">Your posts will appear here when you share them.</p>}
+        </section>
+      ) : (
+        <>
+          <section className="profiles-section" aria-label="Profiles">
+            <div className="section-kicker">YOUR PEOPLE</div>
+            <div className="profile-strip">
+              {profiles.map((profile, index) => (
+                <button className="profile-item" type="button" key={profile.name} aria-label={`Open ${profile.name} profile`} onClick={() => openProfile(profile)}>
+                  <span className="profile-frame">
+                    <Avatar profile={profile} large />
+                    {profile.online && <span className="online-dot" aria-label="Online" />}
+                    {profile.spotlight && <span className="spotlight-star" aria-label="Spotlight active">★</span>}
+                    {index === 0 && <span className="add-profile-mark"><Plus size={13} /></span>}
+                  </span>
+                  <span className="profile-name">{profile.name}</span>
+                </button>
+              ))}
+            </div>
+          </section>
 
-        <div className="posts-list">
-          {posts.map(post => (
-            <article className="post-card" key={post.id}>
-              <div className="post-author">
-                <Avatar profile={post} />
-                <div className="author-copy">
-                  <strong>{post.name}</strong>
-                  <span>{post.handle} · {post.location}</span>
-                </div>
-                <button className="icon-button post-more" type="button" aria-label={`More options for ${post.name}'s post`}><MoreHorizontal size={21} /></button>
-              </div>
-              <div className="post-media">
-                <img src={post.image} alt={post.alt} loading="lazy" />
-                <button className="sound-control" type="button" aria-label="Sound is off"><Volume2 size={17} /></button>
-                <div className="media-caption">
-                  <p>{post.caption}</p>
-                  <span>♫ {post.track}</span>
-                </div>
-              </div>
-              <div className="post-actions">
-                <div className="post-actions-left">
-                  <button className={`action-button ${liked.includes(post.id) ? "liked" : ""}`} type="button" onClick={() => toggleLike(post.id)} aria-label={liked.includes(post.id) ? "Unlike post" : "Like post"}><Heart size={22} fill={liked.includes(post.id) ? "currentColor" : "none"} /></button>
-                  <button className="action-button" type="button" aria-label="Comments"><MessageCircle size={22} /></button>
-                  <button className="action-button" type="button" aria-label="Share post"><Send size={21} /></button>
-                </div>
-                <button className="action-button" type="button" aria-label="More sharing options"><Share2 size={20} /></button>
-              </div>
-            </article>
-          ))}
-        </div>
-      </section>
+          <section className="feed-section" aria-label="Your feed">
+            <div className="feed-heading">
+              <div><div className="section-kicker">A LITTLE OF YOUR UNIVERSE</div><h1>Your feed</h1></div>
+              <button className="subtle-button" type="button" aria-label="More feed options"><MoreHorizontal size={21} /></button>
+            </div>
+            <div className="posts-list">
+              {posts.map(post => (
+                <article className="post-card" key={post.id}>
+                  <button className="post-author post-author-button" type="button" onClick={() => openProfile(profiles.find(profile => profile.name === post.name) ?? profiles[0])}>
+                    <Avatar profile={post} />
+                    <span className="author-copy"><strong>{post.name}</strong><span>{post.handle} · {post.location}</span></span>
+                    <MoreHorizontal className="post-author-more" size={21} />
+                  </button>
+                  <div className="post-media">
+                    <img src={post.image} alt={post.alt} loading="lazy" />
+                    <button className="sound-control" type="button" aria-label="Sound is off"><Volume2 size={17} /></button>
+                    <div className="media-caption"><p>{post.caption}</p><span>♫ {post.track}</span></div>
+                  </div>
+                  <div className="post-actions">
+                    <div className="post-actions-left">
+                      <button className={`action-button ${liked.includes(post.id) ? "liked" : ""}`} type="button" onClick={() => toggleLike(post.id)} aria-label={liked.includes(post.id) ? "Unlike post" : "Like post"}><Heart size={22} fill={liked.includes(post.id) ? "currentColor" : "none"} /></button>
+                      <button className="action-button" type="button" aria-label="Comments"><MessageCircle size={22} /></button>
+                      <button className="action-button" type="button" aria-label="Share post"><Send size={21} /></button>
+                    </div>
+                    <button className="action-button" type="button" aria-label="More sharing options"><Share2 size={20} /></button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </section>
+        </>
+      )}
 
       <nav className="dock" aria-label="Main navigation">
         {navigation.map(({ label, icon: Icon }) => (
-          <button className={activeTab === label ? "dock-item active" : "dock-item"} key={label} type="button" aria-label={label} onClick={() => setActiveTab(label)}>
-            <Icon size={20} strokeWidth={1.8} />
-            <span>{label}</span>
+          <button className={activeTab === label ? "dock-item active" : "dock-item"} key={label} type="button" aria-label={label} onClick={() => {
+            if (label === "Home") goHome();
+            else if (label === "My Page") openProfile(profiles[0]);
+            else if (label === "Discover") { setSearchOpen(true); setSelectedProfile(null); setActiveTab("Discover"); }
+            else setActiveTab(label);
+          }}>
+            <Icon size={20} strokeWidth={1.8} /><span>{label}</span>
           </button>
         ))}
       </nav>
