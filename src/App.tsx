@@ -726,7 +726,8 @@ function MessagesScreen() {
         <div className="thoughts-header">
           <div className="thoughts-heading"><span>Thoughts</span><span className="thoughts-subtitle">Your circle, at a glance</span></div>
           <div className="thoughts-strip">
-            <button className={ownThought ? "thought-bubble-item own-thought has-active-thought" : "thought-bubble-item own-thought"} type="button" onClick={() => void openOwnThought()} aria-label={ownThought ? "Open your Thought preview" : "Add a thought"}>
+            <button className={ownThought ? "thought-bubble-item own-thought has-active-thought" : "thought-bubble-item own-thought"} type="button" onClick={() => void openOwnThought()} aria-label={ownThought ? "Open your Thought: " + ownThought.content : "Add a thought"}>
+              {ownThought && <span className="thought-note-bubble">{ownThought.content}</span>}
               <span className="thought-avatar-wrap"><Avatar profile={profiles[0]} large /></span>
               <span className="thought-name">{ownThought ? "Your thought" : "Add a thought"}</span>
             </button>
