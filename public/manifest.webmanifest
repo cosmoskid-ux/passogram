@@ -1,0 +1,10 @@
+{
+  "name": "Passogram",
+  "short_name": "Passogram",
+  "description": "Share. Connect. Express.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#090d20",
+  "theme_color": "#090d20"
+}
