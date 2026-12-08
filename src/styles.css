@@ -365,17 +365,17 @@ button { color: inherit; cursor: pointer; }
 @media (max-width:380px) { .thought-viewer { padding-right:16px; padding-left:16px; } .thought-viewer-actions { gap:7px; } .thought-viewer-like { padding:9px 10px; } }
 
 
-/* Instagram-Notes-style floating Thought bubble; keep the profile photo ring-free */
-.own-thought { position:relative; padding-top:20px; overflow:visible; }
+/* Cloud-style Thought notes above the profile row */
+.own-thought,.thought-bubble-item.has-note { position:relative; padding-top:20px; overflow:visible; }
 .own-thought .thought-avatar-wrap { padding:2px; border:1.5px solid rgba(247,251,253,.9); background:transparent; box-shadow:none; }
 .own-thought.has-active-thought .thought-avatar-wrap { padding:2px; border:1.5px solid rgba(247,251,253,.9); background:transparent; box-shadow:none; }
 .thought-bubble-trail { position:absolute; z-index:1; top:0; left:50%; width:1px; height:1px; pointer-events:none; }
-.thought-bubble-trail i { position:absolute; display:block; border:1px solid rgba(205,181,255,.85); border-radius:50%; background:radial-gradient(circle at 35% 30%,#d8c5ff,#9473dc 72%,#59458f); box-shadow:0 0 8px rgba(157,121,239,.38); }
+.thought-bubble-trail i { position:absolute; display:block; border:1px solid rgba(205,181,255,.85); border-radius:50%; background:radial-gradient(circle at 35% 30%,#e2d5ff,#9473dc 72%,#59458f); box-shadow:0 0 8px rgba(157,121,239,.38); }
 .thought-bubble-trail i:nth-child(1) { width:4px; height:4px; left:-2px; top:12px; }
 .thought-bubble-trail i:nth-child(2) { width:6px; height:6px; left:-3px; top:0; }
 .thought-bubble-trail i:nth-child(3) { width:9px; height:9px; left:-4.5px; top:-14px; }
-.thought-note-bubble { position:absolute; z-index:2; top:-67px; left:50%; display:-webkit-box; width:96px; max-height:43px; padding:7px 8px; overflow:hidden; transform:translateX(-50%); border:1.4px solid #9d79ef; border-radius:13px; color:#f7fbfd; background:linear-gradient(145deg,#1b2042,#11172f); box-shadow:0 0 10px rgba(157,121,239,.24); font-size:.59rem; font-weight:550; line-height:1.25; text-align:center; overflow-wrap:anywhere; -webkit-box-orient:vertical; -webkit-line-clamp:3; }
-.thought-note-bubble::after { position:absolute; bottom:-5px; left:calc(50% - 5px); width:8px; height:8px; border-right:1.3px solid #9d79ef; border-bottom:1.3px solid #9d79ef; background:#151a36; content:""; transform:rotate(45deg); }
+.thought-note-bubble { position:absolute; z-index:2; top:-67px; left:50%; display:-webkit-box; width:96px; max-height:43px; padding:8px 9px; overflow:hidden; transform:translateX(-50%); border:1.4px solid #a98af0; border-radius:20px 20px 17px 17px / 18px 18px 15px 15px; color:#f7fbfd; background:radial-gradient(ellipse at 50% 0%,rgba(211,190,255,.15),transparent 65%),linear-gradient(145deg,#24204a,#11172f); box-shadow:0 0 12px rgba(157,121,239,.3),inset 0 1px 0 rgba(255,255,255,.08); font-size:.59rem; font-weight:550; line-height:1.25; text-align:center; overflow-wrap:anywhere; -webkit-box-orient:vertical; -webkit-line-clamp:3; }
+.thought-note-bubble::after { position:absolute; bottom:-5px; left:calc(50% - 5px); width:8px; height:8px; border-right:1.3px solid #a98af0; border-bottom:1.3px solid #a98af0; background:#171a38; content:""; transform:rotate(45deg); }
 
 
 /* Thought preview: Instagram-style bottom sheet */
