@@ -383,9 +383,9 @@ button { color: inherit; cursor: pointer; }
 }
 .thought-viewer-sheet {
   width: min(100%, 760px);
-  height: min(82vh, 760px);
+  height: 50vh;
   min-height: 0;
-  max-height: 82vh;
+  max-height: 50vh;
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 0 20px max(20px,env(safe-area-inset-bottom));
