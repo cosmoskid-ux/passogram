@@ -253,12 +253,12 @@ button { color: inherit; cursor: pointer; }
 .thoughts-subtitle { color: #8993ad; font-size: .65rem; font-weight: 450; }
 .thoughts-strip { display: flex; gap: 17px; overflow-x: auto; padding: 1px 1px 5px; scrollbar-width: none; }
 .thoughts-strip::-webkit-scrollbar { display: none; }
-.thought-bubble-item { display: flex; width: 144px; flex: 0 0 144px; flex-direction: column; align-items: center; gap: 6px; }
-.thought-avatar-wrap { position: relative; display: grid; width: 136px; height: 136px; place-items: center; padding: 3px; border: 1.5px solid rgba(247,251,253,.9); border-radius: 50%; }
+.thought-bubble-item { display: flex; width: 78px; flex: 0 0 78px; flex-direction: column; align-items: center; gap: 6px; }
+.thought-avatar-wrap { position: relative; display: grid; width: 65px; height: 65px; place-items: center; padding: 2px; border: 1.5px solid rgba(247,251,253,.9); border-radius: 50%; }
 .thought-avatar-wrap .avatar { width: 100%; height: 100%; border-radius: 50%; }
 .thought-add { position: absolute; right: -2px; bottom: -1px; display: grid; width: 19px; height: 19px; place-items: center; border: 1.5px solid #101329; border-radius: 50%; color: #101329; background: #e6c77f; }
-.thought-online-dot { position: absolute; right: 3px; bottom: 5px; width: 15px; height: 15px; border: 2px solid #101329; border-radius: 50%; background: #36d879 !important; box-shadow: 0 0 8px rgba(54,216,121,.35); }
-.thought-name { max-width: 140px; overflow: hidden; color: #e3e7f2; font-size: .63rem; text-overflow: ellipsis; white-space: nowrap; }
+.thought-online-dot { position: absolute; right: 1px; bottom: 2px; width: 11px; height: 11px; border: 2px solid #101329; border-radius: 50%; background: #36d879 !important; box-shadow: 0 0 6px rgba(54,216,121,.3); }
+.thought-name { max-width: 78px; overflow: hidden; color: #e3e7f2; font-size: .63rem; text-overflow: ellipsis; white-space: nowrap; }
 .messages-title-row { display: flex; align-items: center; justify-content: space-between; margin: 0 0 13px; }
 .messages-title-row h1 { margin: 0; color: var(--pearl); font-size: 1.45rem; font-weight: 780; letter-spacing: -.04em; }
 .messages-count { color: #aeb7ce; font-size: .67rem; }
