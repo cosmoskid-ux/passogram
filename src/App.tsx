@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { supabase } from "./lib/supabase";
 import {
   ArrowLeft, Compass, Heart, House, MessageCircle, MoreHorizontal, Plus,
   Search, Send, Share2, UserRound, Video, Volume2
@@ -56,6 +57,43 @@ function Avatar({ profile, large = false }: { profile: Pick<Profile, "initials" 
 export default function App() {
   const [liked, setLiked] = useState<string[]>([]);
   const [activeTab, setActiveTab] = useState("Home");
+
+  useEffect(() => {
+    let active = true;
+
+    async function loadSavedLikes() {
+      let { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError) throw sessionError;
+
+      let userId = sessionData.session?.user.id;
+      if (!userId) {
+        const { data, error } = await supabase.auth.signInAnonymously();
+        if (error) throw error;
+        userId = data.user?.id;
+      }
+      if (!userId) throw new Error("Passogram could not establish a user session.");
+
+      const { data, error } = await supabase
+        .from("post_likes")
+        .select("post_id, user_id")
+        .in("post_id", posts.map(post => post.id));
+      if (error) throw error;
+
+      if (active) {
+        setLiked((data ?? [])
+          .filter(like => like.user_id === userId)
+          .map(like => like.post_id));
+      }
+    }
+
+    loadSavedLikes().catch(error => {
+      console.error("Passogram could not load saved likes:", error);
+    });
+
+    return () => {
+      active = false;
+    };
+  }, []);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedProfile, setSelectedProfile] = useState<Profile | null>(null);
@@ -67,8 +105,37 @@ export default function App() {
     `${post.name} ${post.handle} ${post.caption} ${post.location}`.toLowerCase().includes(searchQuery.trim().toLowerCase())
   ), [searchQuery]);
 
-  function toggleLike(id: string) {
-    setLiked(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id]);
+  async function toggleLike(id: string) {
+    try {
+      let { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError) throw sessionError;
+
+      let userId = sessionData.session?.user.id;
+      if (!userId) {
+        const { data, error } = await supabase.auth.signInAnonymously();
+        if (error) throw error;
+        userId = data.user?.id;
+      }
+      if (!userId) throw new Error("Passogram could not establish a user session.");
+
+      if (liked.includes(id)) {
+        const { error } = await supabase
+          .from("post_likes")
+          .delete()
+          .eq("post_id", id)
+          .eq("user_id", userId);
+        if (error) throw error;
+        setLiked(current => current.filter(item => item !== id));
+      } else {
+        const { error } = await supabase
+          .from("post_likes")
+          .insert({ post_id: id, user_id: userId });
+        if (error) throw error;
+        setLiked(current => current.includes(id) ? current : [...current, id]);
+      }
+    } catch (error) {
+      console.error("Passogram could not save this like:", error);
+    }
   }
 
   function openProfile(profile: Profile) {
