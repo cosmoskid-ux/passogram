@@ -425,3 +425,81 @@ button { color: inherit; cursor: pointer; }
   .thought-viewer-sheet { padding-right: 16px; padding-left: 16px; }
   .thought-sheet-drag-area { margin-right: -16px; margin-left: -16px; }
 }
+
+
+/* Refined Notes-inspired Thought preview layout */
+.thought-viewer-sheet {
+  gap: 0;
+  border: 0;
+  border-radius: 24px 24px 0 0;
+  background: radial-gradient(ellipse at 50% 10%,rgba(106,76,174,.17),transparent 52%),#0b1026;
+}
+.thought-viewer-sheet .thought-viewer-topbar { margin-bottom: 8px; }
+.thought-viewer-sheet .thought-viewer-creator {
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  gap:8px;
+  margin:20px 0 17px;
+  text-align:center;
+}
+.thought-viewer-sheet .thought-viewer-creator .avatar {
+  display:grid;
+  width:88px;
+  height:116px;
+  flex:0 0 auto;
+  place-items:center;
+  border:1.5px solid rgba(205,177,255,.82);
+  border-radius:50% / 43%;
+  box-shadow:0 0 18px rgba(157,121,239,.2);
+  font-size:1.65rem;
+}
+.thought-viewer-sheet .thought-viewer-creator div { align-items:center; gap:3px; }
+.thought-viewer-sheet .thought-viewer-creator strong { font-size:.9rem; }
+.thought-message {
+  width:100%;
+  flex:0 0 auto;
+  margin:12px auto 4px;
+  padding:5px 4px;
+  line-height:1.48;
+  overflow-wrap:anywhere;
+  white-space:pre-wrap;
+}
+.thought-song-line {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:11px;
+  margin:4px auto 0;
+  padding:5px 0;
+  text-align:left;
+}
+.thought-song-note {
+  color:#e8c879;
+  font-size:1.65rem;
+  line-height:1;
+  text-shadow:0 0 12px rgba(231,190,95,.25);
+}
+.thought-song-line-meta { display:flex; min-width:0; flex-direction:column; gap:3px; }
+.thought-song-line-meta strong { color:#f0d18b; font-size:.84rem; font-weight:700; }
+.thought-song-line-meta span { color:#b8bfd2; font-size:.72rem; }
+.thought-lyrics {
+  width:100%;
+  margin:15px auto 8px;
+  padding:0 4px;
+  color:#e4def1;
+  text-align:center;
+}
+.thought-lyrics p {
+  margin:0;
+  font-size:.82rem;
+  line-height:1.75;
+  white-space:pre-wrap;
+  overflow-wrap:anywhere;
+}
+.thought-viewer-sheet .thought-viewer-actions { margin-top:20px; padding-top:12px; }
+@media (max-width:380px) {
+  .thought-viewer-sheet .thought-viewer-creator .avatar { width:80px; height:108px; }
+  .thought-lyrics p { font-size:.78rem; line-height:1.7; }
+}
