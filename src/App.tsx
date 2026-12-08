@@ -66,6 +66,8 @@ export default function App() {
   const [replyTo, setReplyTo] = useState<Comment | null>(null);
   const [commentUserId, setCommentUserId] = useState<string | null>(null);
   const [commentError, setCommentError] = useState("");
+  const [sharePost, setSharePost] = useState<(typeof posts)[number] | null>(null);
+  const [shareMessage, setShareMessage] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -212,6 +214,47 @@ export default function App() {
     }
   }
 
+  function getPostShareUrl(post: (typeof posts)[number]) {
+    const url = new URL(window.location.href);
+    url.hash = post.id;
+    return url.toString();
+  }
+
+  async function sharePostWithApps() {
+    if (!sharePost) return;
+    const shareData = {
+      title: `Passogram · ${sharePost.name}'s post`,
+      text: sharePost.caption,
+      url: getPostShareUrl(sharePost)
+    };
+    try {
+      if (navigator.share) {
+        await navigator.share(shareData);
+        setShareMessage("Share sheet opened.");
+      } else if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(shareData.url);
+        setShareMessage("Post link copied.");
+      } else {
+        setShareMessage("Sharing isn't available in this browser.");
+      }
+    } catch (error) {
+      if (error instanceof Error && error.name === "AbortError") return;
+      console.error("Passogram could not share this post:", error);
+      setShareMessage("Couldn't open sharing. Try copying the link instead.");
+    }
+  }
+
+  async function copyPostLink() {
+    if (!sharePost) return;
+    try {
+      await navigator.clipboard.writeText(getPostShareUrl(sharePost));
+      setShareMessage("Post link copied. You can paste it anywhere.");
+    } catch (error) {
+      console.error("Passogram could not copy this post link:", error);
+      setShareMessage("Copy isn't available here. Try Share with other apps.");
+    }
+  }
+
   function openProfile(profile: Profile) {
     setSelectedProfile(profile);
     setSearchOpen(false);
@@ -297,7 +340,7 @@ export default function App() {
             </div>
             <div className="posts-list">
               {posts.map(post => (
-                <article className="post-card" key={post.id}>
+                <article className="post-card" id={post.id} key={post.id}>
                   <button className="post-author post-author-button" type="button" onClick={() => openProfile(profiles.find(profile => profile.name === post.name) ?? profiles[0])}>
                     <Avatar profile={post} />
                     <span className="author-copy"><strong>{post.name}</strong><span>{post.handle} · {post.location}</span></span>
@@ -312,15 +355,33 @@ export default function App() {
                     <div className="post-actions-left">
                       <button className={`action-button ${liked.includes(post.id) ? "liked" : ""}`} type="button" onClick={() => toggleLike(post.id)} aria-label={liked.includes(post.id) ? "Unlike post" : "Like post"}><Heart size={22} fill={liked.includes(post.id) ? "currentColor" : "none"} /></button>
                       <button className="action-button" type="button" aria-label="Comments" onClick={() => openComments(post)}><MessageCircle size={22} /></button>
-                      <button className="action-button" type="button" aria-label="Share post"><Send size={21} /></button>
+                      <button className="action-button" type="button" aria-label="Share post" onClick={() => { setSharePost(post); setShareMessage(""); }}><Send size={21} /></button>
                     </div>
-                    <button className="action-button" type="button" aria-label="More sharing options"><Share2 size={20} /></button>
+                    <button className="action-button" type="button" aria-label="More sharing options" onClick={() => { setSharePost(post); setShareMessage(""); }}><Share2 size={20} /></button>
                   </div>
                 </article>
               ))}
             </div>
           </section>
         </>
+      )}
+
+      {sharePost && (
+        <div className="share-backdrop" onClick={() => setSharePost(null)}>
+          <section className="share-sheet" onClick={event => event.stopPropagation()} aria-label="Share post">
+            <div className="share-sheet-heading">
+              <div><span className="section-kicker">PASS IT ALONG</span><h2>Share post</h2></div>
+              <button className="comments-close" type="button" aria-label="Close share options" onClick={() => setSharePost(null)}>×</button>
+            </div>
+            <div className="share-preview">
+              <img src={sharePost.image} alt="" />
+              <div><strong>{sharePost.name}</strong><p>{sharePost.caption}</p></div>
+            </div>
+            <button className="share-option" type="button" onClick={sharePostWithApps}><Send size={19} /> Share with other apps</button>
+            <button className="share-option" type="button" onClick={copyPostLink}><Share2 size={19} /> Copy post link</button>
+            {shareMessage && <p className="share-status" role="status">{shareMessage}</p>}
+          </section>
+        </div>
       )}
 
       {activeCommentPost && (
