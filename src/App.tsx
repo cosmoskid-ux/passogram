@@ -76,6 +76,13 @@ function ReelsScreen() {
   const [likeCount, setLikeCount] = useState(0);
   const [likeBusy, setLikeBusy] = useState(false);
   const [likeError, setLikeError] = useState("");
+  const [commentsOpen, setCommentsOpen] = useState(false);
+  const [reelComments, setReelComments] = useState<Comment[]>([]);
+  const [commentsLoading, setCommentsLoading] = useState(false);
+  const [commentDraft, setCommentDraft] = useState("");
+  const [commentUserId, setCommentUserId] = useState<string | null>(null);
+  const [commentSending, setCommentSending] = useState(false);
+  const [commentError, setCommentError] = useState("");
   const [saved, setSaved] = useState(false);
   const [reposted, setReposted] = useState(false);
   const [muted, setMuted] = useState(true);
@@ -144,6 +151,53 @@ function ReelsScreen() {
     }
   }
 
+  async function openReelComments() {
+    setCommentsOpen(true);
+    setCommentsLoading(true);
+    setCommentError("");
+    try {
+      const userId = await getOrCreatePassogramUserId();
+      setCommentUserId(userId);
+      const { data, error } = await supabase
+        .from("comments")
+        .select("id, post_id, user_id, parent_id, content, created_at")
+        .eq("post_id", ACTIVE_REEL_ID)
+        .order("created_at", { ascending: true });
+      if (error) throw error;
+      setReelComments((data ?? []) as Comment[]);
+    } catch (error) {
+      console.error("Passogram could not load Reel comments:", error);
+      setCommentError("Comments couldn't load. Please try again.");
+    } finally {
+      setCommentsLoading(false);
+    }
+  }
+
+  async function submitReelComment(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const content = commentDraft.trim();
+    if (!content || commentSending) return;
+    setCommentSending(true);
+    setCommentError("");
+    try {
+      const userId = commentUserId ?? await getOrCreatePassogramUserId();
+      setCommentUserId(userId);
+      const { data, error } = await supabase
+        .from("comments")
+        .insert({ post_id: ACTIVE_REEL_ID, user_id: userId, content })
+        .select("id, post_id, user_id, parent_id, content, created_at")
+        .single();
+      if (error) throw error;
+      setReelComments(current => [...current, data as Comment]);
+      setCommentDraft("");
+    } catch (error) {
+      console.error("Passogram could not save Reel comment:", error);
+      setCommentError("Your comment couldn't be posted. Please try again.");
+    } finally {
+      setCommentSending(false);
+    }
+  }
+
   function togglePlayback() {
     const video = videoRef.current;
     if (!video) return;
@@ -207,7 +261,7 @@ function ReelsScreen() {
       </div>
       <div className="reel-actions" aria-label="Reel actions">
         <button type="button" className={liked ? "reel-action is-liked" : "reel-action"} onClick={() => void toggleReelLike()} disabled={likeBusy} aria-pressed={liked} aria-label={liked ? "Unlike Reel" : "Like Reel"}><Heart fill={liked ? "currentColor" : "none"} /><small>{likeCount > 0 ? likeCount : "Like"}</small></button>
-        <button type="button" className="reel-action" onClick={() => window.dispatchEvent(new CustomEvent("passogram-reel-comments"))} aria-label="Comment on Reel"><MessageCircle /><small>Comment</small></button>
+        <button type="button" className="reel-action" onClick={() => void openReelComments()} aria-label="Comment on Reel"><MessageCircle /><small>{reelComments.length > 0 ? reelComments.length : "Comment"}</small></button>
         <button type="button" className={reposted ? "reel-action is-active" : "reel-action"} onClick={() => setReposted(value => !value)} aria-label="Repost Reel"><Repeat2 /><small>Repost</small></button>
         <button type="button" className="reel-action" onClick={shareReel} aria-label="Share Reel"><Send /><small>Share</small></button>
         <button type="button" className={saved ? "reel-action is-active" : "reel-action"} onClick={() => setSaved(value => !value)} aria-label="Save Reel"><Bookmark fill={saved ? "currentColor" : "none"} /><small>Save</small></button>
@@ -218,6 +272,38 @@ function ReelsScreen() {
       <div className="reel-progress-wrap">
         <input aria-label="Reel playback position" type="range" min="0" max={duration || 1} step="0.1" value={Math.min(progress, duration || 1)} onChange={event => seek(Number(event.target.value))} className="reel-progress" />
       </div>
+      {commentsOpen && (
+        <div className="comments-backdrop" onClick={() => setCommentsOpen(false)}>
+          <section className="comments-sheet reel-comments-sheet" onClick={event => event.stopPropagation()} aria-label="Reel comments">
+            <div className="comments-sheet-heading">
+              <div><span className="section-kicker">THE CONVERSATION</span><h2>Comments <span className="reel-comment-total">{reelComments.length}</span></h2></div>
+              <button className="comments-close" type="button" aria-label="Close comments" onClick={() => setCommentsOpen(false)}>×</button>
+            </div>
+            <div className="comments-list">
+              {commentsLoading ? <p className="comments-status">Loading comments…</p> :
+                reelComments.length === 0 ? <p className="comments-status">No comments yet. Start the conversation.</p> :
+                reelComments.map(comment => (
+                  <div className="comment-thread" key={comment.id}>
+                    <div className="comment-row">
+                      <Avatar profile={{ initials: comment.user_id === commentUserId ? "Y" : "P", tone: comment.user_id === commentUserId ? "violet" : "plum" }} />
+                      <div className="comment-copy">
+                        <strong>{comment.user_id === commentUserId ? "You" : "Passogram member"}</strong>
+                        <p>{comment.content}</p>
+                        <small className="comment-time">{new Date(comment.created_at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}</small>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              {commentError && <p className="comments-error" role="status">{commentError}</p>}
+            </div>
+            <form className="comment-composer" onSubmit={submitReelComment}>
+              <input value={commentDraft} onChange={event => setCommentDraft(event.target.value)} maxLength={2000} placeholder="Add a comment…" aria-label="Write a comment" />
+              <button type="submit" disabled={!commentDraft.trim() || commentSending}>{commentSending ? "Sending…" : "Post"}</button>
+            </form>
+          </section>
+        </div>
+      )}
+
       {spotlightOpen && (
         <div className="reel-modal-backdrop" onClick={() => setSpotlightOpen(false)}>
           <section className="reel-spotlight-modal" onClick={event => event.stopPropagation()}>
