@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "./lib/supabase";
 import {
-  ArrowLeft, Heart, House, MessageCircle, MoreHorizontal, Plus,
-  Search, Send, Share2, UserRound, Video, Volume2
+  ArrowLeft, Bookmark, Heart, House, MessageCircle, MoreHorizontal, Plus,
+  Repeat2, Search, Send, Share2, Star, UserRound, Video, Volume2, Gauge
 } from "lucide-react";
 
 type Comment = { id: string; post_id: string; user_id: string; parent_id: string | null; content: string; created_at: string; };
@@ -53,6 +53,111 @@ const navigation = [
 
 function Avatar({ profile, large = false }: { profile: Pick<Profile, "initials" | "tone">; large?: boolean }) {
   return <span className={`avatar avatar-${profile.tone} ${large ? "avatar-large" : ""}`}>{profile.initials}</span>;
+}
+
+
+function ReelsScreen() {
+  const [playing, setPlaying] = useState(true);
+  const [liked, setLiked] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [reposted, setReposted] = useState(false);
+  const [muted, setMuted] = useState(true);
+  const [speed, setSpeed] = useState("1");
+  const [progress, setProgress] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [spotlightOpen, setSpotlightOpen] = useState(false);
+  const videoRef = useMemo(() => ({ current: null as HTMLVideoElement | null }), []);
+
+  useEffect(() => {
+    if (videoRef.current) videoRef.current.playbackRate = Number(speed);
+  }, [speed, videoRef]);
+
+  function togglePlayback() {
+    const video = videoRef.current;
+    if (!video) return;
+    if (video.paused) {
+      void video.play().then(() => setPlaying(true)).catch(() => setPlaying(false));
+    } else {
+      video.pause();
+      setPlaying(false);
+    }
+  }
+
+  function seek(value: number) {
+    const video = videoRef.current;
+    if (!video || !Number.isFinite(video.duration)) return;
+    video.currentTime = value;
+    setProgress(value);
+  }
+
+  async function shareReel() {
+    const data = { title: "Passogram Reel", text: "Watch this Reel on Passogram", url: window.location.href };
+    try {
+      if (navigator.share) await navigator.share(data);
+      else if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(data.url);
+    } catch (error) {
+      if (!(error instanceof Error && error.name === "AbortError")) console.error("Reel share failed:", error);
+    }
+  }
+
+  return (
+    <section className="reels-screen" aria-label="Reels">
+      <video
+        ref={node => { videoRef.current = node; }}
+        className="reel-video"
+        src="https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4"
+        autoPlay
+        muted={muted}
+        loop
+        playsInline
+        onPlay={() => setPlaying(true)}
+        onPause={() => setPlaying(false)}
+        onTimeUpdate={event => setProgress(event.currentTarget.currentTime)}
+        onLoadedMetadata={event => setDuration(event.currentTarget.duration || 0)}
+        onClick={togglePlayback}
+        onDoubleClick={() => setLiked(true)}
+        aria-label="Sample Reel video. Tap to pause or resume; double-tap to like."
+      />
+      {!playing && <button className="reel-play-indicator" type="button" onClick={togglePlayback} aria-label="Resume Reel">▶</button>}
+      <div className="reel-topbar">
+        <span className="reel-heading">Reels</span>
+        <button className="reel-speed" type="button" onClick={() => setSpeed(current => current === "1" ? "1.5" : current === "1.5" ? "2" : "0.5")} aria-label={`Playback speed ${speed} times. Tap to change.`}><Gauge size={16} /> {speed}×</button>
+      </div>
+      <div className="reel-gradient" />
+      <div className="reel-details">
+        <div className="reel-creator">
+          <Avatar profile={{ initials: "P", tone: "violet" }} />
+          <strong>@passogram</strong>
+          <span className="reel-follow-label">• For You</span>
+        </div>
+        <p className="reel-caption">A little colour, a little calm. Welcome to your For You feed. ✨</p>
+        <div className="reel-audio"><span className="reel-disc">♫</span><span>Original audio · Passogram</span></div>
+      </div>
+      <div className="reel-actions" aria-label="Reel actions">
+        <button type="button" className={liked ? "reel-action is-liked" : "reel-action"} onClick={() => setLiked(value => !value)} aria-label="Like Reel"><Heart fill={liked ? "currentColor" : "none"} /><small>Like</small></button>
+        <button type="button" className="reel-action" onClick={() => window.dispatchEvent(new CustomEvent("passogram-reel-comments"))} aria-label="Comment on Reel"><MessageCircle /><small>Comment</small></button>
+        <button type="button" className={reposted ? "reel-action is-active" : "reel-action"} onClick={() => setReposted(value => !value)} aria-label="Repost Reel"><Repeat2 /><small>Repost</small></button>
+        <button type="button" className="reel-action" onClick={shareReel} aria-label="Share Reel"><Send /><small>Share</small></button>
+        <button type="button" className={saved ? "reel-action is-active" : "reel-action"} onClick={() => setSaved(value => !value)} aria-label="Save Reel"><Bookmark fill={saved ? "currentColor" : "none"} /><small>Save</small></button>
+        <button type="button" className="reel-action spotlight-orb" onClick={() => setSpotlightOpen(true)} aria-label="Add Reel as Spotlight"><span><Star fill="currentColor" /></span><small>Spotlight</small></button>
+        <button type="button" className="reel-action reel-sound" onClick={() => setMuted(value => !value)} aria-label={muted ? "Unmute Reel" : "Mute Reel"}><Volume2 /><small>{muted ? "Sound off" : "Sound on"}</small></button>
+      </div>
+      <div className="reel-progress-wrap">
+        <input aria-label="Reel playback position" type="range" min="0" max={duration || 1} step="0.1" value={Math.min(progress, duration || 1)} onChange={event => seek(Number(event.target.value))} className="reel-progress" />
+      </div>
+      {spotlightOpen && (
+        <div className="reel-modal-backdrop" onClick={() => setSpotlightOpen(false)}>
+          <section className="reel-spotlight-modal" onClick={event => event.stopPropagation()}>
+            <button className="comments-close" type="button" onClick={() => setSpotlightOpen(false)} aria-label="Close Spotlight preview">×</button>
+            <span className="spotlight-modal-star">⭐</span>
+            <h2>Add to Spotlight</h2>
+            <p>This Reel will open in the Spotlight editor first. You can review it before publishing.</p>
+            <button type="button" className="follow-button" onClick={() => setSpotlightOpen(false)}>Continue</button>
+          </section>
+        </div>
+      )}
+    </section>
+  );
 }
 
 export default function App() {
@@ -297,6 +402,8 @@ export default function App() {
             )) : <p className="empty-state">No posts match “{searchQuery}”.</p>}
           </div>
         </section>
+      ) : activeTab === "Reels" ? (
+        <ReelsScreen />
       ) : selectedProfile ? (
         <section className="screen-section profile-page" aria-label={`${selectedProfile.name} profile`}>
           <button className="back-button" type="button" onClick={goHome}><ArrowLeft size={19} /> Back to Home</button>
@@ -426,7 +533,7 @@ export default function App() {
           <button className={activeTab === label ? "dock-item active" : "dock-item"} key={label} type="button" aria-label={label} onClick={() => {
             if (label === "Home") goHome();
             else if (label === "My Page") openProfile(profiles[0]);
-            else setActiveTab(label);
+            else { setSelectedProfile(null); setActiveTab(label); }
           }}>
             <Icon size={20} strokeWidth={1.8} /><span>{label}</span>
           </button>
