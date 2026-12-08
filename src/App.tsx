@@ -327,7 +327,7 @@ export default function App() {
                     {profile.spotlight && <span className="spotlight-star" aria-label="Spotlight active">★</span>}
                     {index === 0 && <span className="add-profile-mark"><Plus size={13} /></span>}
                   </span>
-                  <span className="profile-name">{profile.name}</span>
+                  {index !== 0 && <span className="profile-name">{profile.name}</span>}
                 </button>
               ))}
             </div>
@@ -335,7 +335,7 @@ export default function App() {
 
           <section className="feed-section" aria-label="Your feed">
             <div className="feed-heading">
-              <div><div className="section-kicker">A LITTLE OF YOUR UNIVERSE</div><h1>Your feed</h1></div>
+              <div><h1>Your feed</h1></div>
               <button className="subtle-button" type="button" aria-label="More feed options"><MoreHorizontal size={21} /></button>
             </div>
             <div className="posts-list">
