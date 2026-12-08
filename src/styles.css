@@ -27,7 +27,7 @@ button { color: inherit; cursor: pointer; }
 .search-input { width: min(48vw, 260px); padding: 10px 13px; border: 1px solid var(--line); border-radius: 13px; outline: none; color: var(--pearl); background: #111832; font-size: .85rem; }
 .search-input:focus { border-color: rgba(217,182,107,.55); }
 
-.profiles-section { padding: 13px 0 20px; border-bottom: 1px solid rgba(255,255,255,.035); }
+.profiles-section { padding: 13px 0 0; border-bottom: 0; }
 .section-kicker { padding: 0 18px; color: var(--gold); font-size: .64rem; font-weight: 800; letter-spacing: .16em; }
 .profile-strip { display: flex; gap: 20px; overflow-x: auto; padding: 15px 18px 3px; scrollbar-width: none; }
 .profile-strip::-webkit-scrollbar { display: none; }
@@ -46,7 +46,7 @@ button { color: inherit; cursor: pointer; }
 .add-profile-mark { position: absolute; right: -4px; bottom: 4px; display: grid; width: 19px; height: 19px; place-items: center; border: 2px solid var(--night); border-radius: 50%; color: #171326; background: var(--gold); }
 .profile-name { max-width: 104px; overflow: hidden; color: #d8dced; font-size: .72rem; text-overflow: ellipsis; white-space: nowrap; }
 
-.feed-section { padding-top: 23px; }
+.feed-section { padding-top: 0; }
 .feed-heading { display: flex; align-items: center; justify-content: space-between; padding: 0 10px 13px 0; }
 .feed-heading h1 { margin: 5px 0 0; padding-left: 18px; font-size: 1.45rem; letter-spacing: -.04em; }
 .feed-heading .section-kicker { padding-left: 18px; }
