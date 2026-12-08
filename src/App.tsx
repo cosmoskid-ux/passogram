@@ -1034,8 +1034,9 @@ export default function App() {
 
       <nav className="dock" aria-label="Main navigation">
         {navigation.map(({ label, icon: Icon }) => (
-          <button className={activeTab === label ? "dock-item active" : "dock-item"} key={label} type="button" aria-label={label} onClick={() => {
+          <button className={activeTab === label || (label === "Create" && createOpen) ? "dock-item active" : "dock-item"} key={label} type="button" aria-label={label} onClick={() => {
             if (label === "Home") goHome();
+            else if (label === "Create") { setCreateSelection(null); setCreateOpen(true); }
             else if (label === "My Page") openProfile(profiles[0]);
             else { setSelectedProfile(null); setActiveTab(label); }
           }}>
