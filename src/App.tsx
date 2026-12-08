@@ -85,6 +85,9 @@ function ReelsScreen() {
   const [commentError, setCommentError] = useState("");
   const [saved, setSaved] = useState(false);
   const [reposted, setReposted] = useState(false);
+  const [repostCount, setRepostCount] = useState(0);
+  const [repostBusy, setRepostBusy] = useState(false);
+  const [repostError, setRepostError] = useState("");
   const [muted, setMuted] = useState(true);
   const [speed, setSpeed] = useState("1");
   const [progress, setProgress] = useState(0);
@@ -119,6 +122,61 @@ function ReelsScreen() {
     void loadReelLikes();
     return () => { active = false; };
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    async function loadReelReposts() {
+      try {
+        const userId = await getOrCreatePassogramUserId();
+        const { data, error } = await supabase
+          .from("reel_reposts")
+          .select("user_id")
+          .eq("reel_id", ACTIVE_REEL_ID);
+        if (error) throw error;
+        if (active) {
+          const rows = data ?? [];
+          setRepostCount(rows.length);
+          setReposted(rows.some(row => row.user_id === userId));
+        }
+      } catch (error) {
+        console.error("Passogram could not load Reel reposts:", error);
+        if (active) setRepostError("Reposts couldn't load. Please refresh and try again.");
+      }
+    }
+    void loadReelReposts();
+    return () => { active = false; };
+  }, []);
+
+  async function toggleReelRepost() {
+    if (repostBusy) return;
+    setRepostBusy(true);
+    setRepostError("");
+    try {
+      const userId = await getOrCreatePassogramUserId();
+      if (reposted) {
+        const { error } = await supabase
+          .from("reel_reposts")
+          .delete()
+          .eq("reel_id", ACTIVE_REEL_ID)
+          .eq("user_id", userId);
+        if (error) throw error;
+        setReposted(false);
+        setRepostCount(count => Math.max(0, count - 1));
+      } else {
+        const { error } = await supabase
+          .from("reel_reposts")
+          .insert({ reel_id: ACTIVE_REEL_ID, user_id: userId });
+        if (error) throw error;
+        setReposted(true);
+        setRepostCount(count => count + 1);
+      }
+    } catch (error) {
+      console.error("Passogram could not save this Reel repost:", error);
+      setRepostError("Repost couldn't be saved. Please try again.");
+    } finally {
+      setRepostBusy(false);
+    }
+  }
 
   async function toggleReelLike() {
     if (likeBusy) return;
@@ -262,12 +320,12 @@ function ReelsScreen() {
       <div className="reel-actions" aria-label="Reel actions">
         <button type="button" className={liked ? "reel-action is-liked" : "reel-action"} onClick={() => void toggleReelLike()} disabled={likeBusy} aria-pressed={liked} aria-label={liked ? "Unlike Reel" : "Like Reel"}><Heart fill={liked ? "currentColor" : "none"} /><small>{likeCount > 0 ? likeCount : "Like"}</small></button>
         <button type="button" className="reel-action" onClick={() => void openReelComments()} aria-label="Comment on Reel"><MessageCircle /><small>{reelComments.length > 0 ? reelComments.length : "Comment"}</small></button>
-        <button type="button" className={reposted ? "reel-action is-active" : "reel-action"} onClick={() => setReposted(value => !value)} aria-label="Repost Reel"><Repeat2 /><small>Repost</small></button>
+        <button type="button" className={reposted ? "reel-action is-active" : "reel-action"} onClick={() => void toggleReelRepost()} disabled={repostBusy} aria-pressed={reposted} aria-label={reposted ? "Undo repost" : "Repost Reel"}><Repeat2 /><small>{repostCount > 0 ? repostCount : "Repost"}</small></button>
         <button type="button" className="reel-action" onClick={shareReel} aria-label="Share Reel"><Send /><small>Share</small></button>
         <button type="button" className={saved ? "reel-action is-active" : "reel-action"} onClick={() => setSaved(value => !value)} aria-label="Save Reel"><Bookmark fill={saved ? "currentColor" : "none"} /><small>Save</small></button>
         <button type="button" className="reel-action spotlight-orb" onClick={() => setSpotlightOpen(true)} aria-label="Add Reel as Spotlight"><span><Star fill="currentColor" /></span><small>Spotlight</small></button>
         <button type="button" className="reel-action reel-sound" onClick={() => setMuted(value => !value)} aria-label={muted ? "Unmute Reel" : "Mute Reel"}><Volume2 /><small>{muted ? "Sound off" : "Sound on"}</small></button>
-        {likeError && <small className="reel-feedback" role="status">{likeError}</small>}
+        {(likeError || repostError) && <small className="reel-feedback" role="status">{likeError || repostError}</small>}
       </div>
       <div className="reel-progress-wrap">
         <input aria-label="Reel playback position" type="range" min="0" max={duration || 1} step="0.1" value={Math.min(progress, duration || 1)} onChange={event => seek(Number(event.target.value))} className="reel-progress" />
