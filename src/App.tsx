@@ -301,7 +301,7 @@ export default function App() {
         <section className="screen-section profile-page" aria-label={`${selectedProfile.name} profile`}>
           <button className="back-button" type="button" onClick={goHome}><ArrowLeft size={19} /> Back to Home</button>
           <div className="profile-hero">
-            <div className="profile-hero-avatar"><Avatar profile={selectedProfile} large />{selectedProfile.spotlight && <span className="spotlight-star">★</span>}</div>
+            <div className="profile-hero-avatar"><Avatar profile={selectedProfile} large />{selectedProfile.spotlight && <span className="spotlight-star">⭐</span>}</div>
             <h1>{selectedProfile.name}</h1>
             <p className="profile-handle">{selectedProfile.handle}</p>
             <p className="profile-bio">{selectedProfile.bio}</p>
