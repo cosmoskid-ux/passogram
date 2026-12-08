@@ -954,17 +954,17 @@ export default function App() {
               </div>
             ) : (
               <div className="create-options">
-                <button className="create-option" type="button" onClick={() => setCreateSelection("Post")}>
-                  <span className="create-option-icon"><ImagePlus size={23} /></span><span><strong>Post</strong><small>Share a photo or thought</small></span><ArrowLeft className="create-option-arrow" size={17} />
+                <button className="create-option create-option-post" type="button" onClick={() => setCreateSelection("Post")}>
+                  <span className="create-option-icon"><ImagePlus size={29} strokeWidth={1.8} /></span><strong>Post</strong>
                 </button>
-                <button className="create-option" type="button" onClick={() => setCreateSelection("Reel")}>
-                  <span className="create-option-icon"><Clapperboard size={23} /></span><span><strong>Reel</strong><small>Make a video worth replaying</small></span><ArrowLeft className="create-option-arrow" size={17} />
+                <button className="create-option create-option-reel" type="button" onClick={() => setCreateSelection("Reel")}>
+                  <span className="create-option-icon"><Clapperboard size={29} strokeWidth={1.8} /></span><strong>Reel</strong>
                 </button>
-                <button className="create-option" type="button" onClick={() => setCreateSelection("Spotlight")}>
-                  <span className="create-option-icon"><Sparkles size={23} /></span><span><strong>Spotlight</strong><small>Share something that shines</small></span><ArrowLeft className="create-option-arrow" size={17} />
+                <button className="create-option create-option-spotlight" type="button" onClick={() => setCreateSelection("Spotlight")}>
+                  <span className="create-option-icon"><Sparkles size={29} strokeWidth={1.8} /></span><strong>Spotlight</strong>
                 </button>
-                <button className="create-option" type="button" onClick={() => setCreateSelection("Moments")}>
-                  <span className="create-option-icon"><Camera size={23} /></span><span><strong>Moments</strong><small>Capture a passing moment</small></span><ArrowLeft className="create-option-arrow" size={17} />
+                <button className="create-option create-option-moments" type="button" onClick={() => setCreateSelection("Moments")}>
+                  <span className="create-option-icon"><Camera size={29} strokeWidth={1.8} /></span><strong>Moments</strong>
                 </button>
               </div>
             )}
