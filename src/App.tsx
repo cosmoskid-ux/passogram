@@ -334,10 +334,6 @@ export default function App() {
           </section>
 
           <section className="feed-section" aria-label="Your feed">
-            <div className="feed-heading">
-              <div></div>
-              <button className="subtle-button" type="button" aria-label="More feed options"><MoreHorizontal size={21} /></button>
-            </div>
             <div className="posts-list">
               {posts.map(post => (
                 <article className="post-card" id={post.id} key={post.id}>
