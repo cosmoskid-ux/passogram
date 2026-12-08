@@ -29,10 +29,10 @@ button { color: inherit; cursor: pointer; }
 
 .profiles-section { padding: 13px 0 20px; border-bottom: 1px solid rgba(255,255,255,.035); }
 .section-kicker { padding: 0 18px; color: var(--gold); font-size: .64rem; font-weight: 800; letter-spacing: .16em; }
-.profile-strip { display: flex; gap: 17px; overflow-x: auto; padding: 13px 18px 2px; scrollbar-width: none; }
+.profile-strip { display: flex; gap: 19px; overflow-x: auto; padding: 15px 18px 3px; scrollbar-width: none; }
 .profile-strip::-webkit-scrollbar { display: none; }
-.profile-item { display: flex; min-width: 74px; flex-direction: column; align-items: center; gap: 7px; padding: 0; border: 0; background: transparent; }
-.profile-frame { position: relative; display: block; width: 68px; height: 91px; padding: 3px; border: 1px solid rgba(217,182,107,.72); border-radius: 48% / 38%; background: linear-gradient(150deg, rgba(139,114,232,.24), rgba(217,182,107,.08)); }
+.profile-item { display: flex; min-width: 88px; flex-direction: column; align-items: center; gap: 7px; padding: 0; border: 0; background: transparent; }
+.profile-frame { position: relative; display: block; width: 82px; height: 110px; padding: 3px; border: 1px solid rgba(217,182,107,.72); border-radius: 48% / 38%; background: linear-gradient(150deg, rgba(139,114,232,.24), rgba(217,182,107,.08)); }
 .avatar { display: grid; flex: 0 0 auto; width: 37px; height: 37px; place-items: center; border: 1px solid rgba(255,255,255,.2); border-radius: 50%; color: white; font-size: .82rem; font-weight: 800; }
 .avatar-large { width: 100%; height: 100%; border: 0; border-radius: 48% / 38%; font-size: 1.1rem; }
 .avatar-violet { background: linear-gradient(145deg,#7862bd,#2d315f); }
@@ -44,7 +44,7 @@ button { color: inherit; cursor: pointer; }
 .online-dot { position: absolute; right: 1px; bottom: 5px; width: 11px; height: 11px; border: 2px solid var(--night); border-radius: 50%; background: #4fca83; }
 .spotlight-star { position: absolute; left: -5px; bottom: 4px; display: grid; width: 21px; height: 21px; place-items: center; border: 1px solid #e8c878; border-radius: 50%; color: #f4d98f; background: #342b40; font-size: .72rem; line-height: 1; }
 .add-profile-mark { position: absolute; right: -4px; bottom: 4px; display: grid; width: 19px; height: 19px; place-items: center; border: 2px solid var(--night); border-radius: 50%; color: #171326; background: var(--gold); }
-.profile-name { max-width: 82px; overflow: hidden; color: #d8dced; font-size: .68rem; text-overflow: ellipsis; white-space: nowrap; }
+.profile-name { max-width: 92px; overflow: hidden; color: #d8dced; font-size: .72rem; text-overflow: ellipsis; white-space: nowrap; }
 
 .feed-section { padding-top: 23px; }
 .feed-heading { display: flex; align-items: center; justify-content: space-between; padding: 0 10px 13px 0; }
