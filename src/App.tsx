@@ -17,13 +17,14 @@ type Profile = {
   spotlight?: boolean;
   handle: string;
   bio: string;
+  thought?: string;
 };
 
 const profiles: Profile[] = [
   { name: "Your profile", handle: "@you", initials: "Y", tone: "violet", spotlight: false, bio: "Your Passogram space." },
-  { name: "Amara", handle: "@amara", initials: "A", tone: "rose", online: true, spotlight: true, bio: "Collecting little moments ✨" },
-  { name: "Nia", handle: "@nia", initials: "N", tone: "blue", online: true, bio: "Finding beauty in the everyday." },
-  { name: "Kai", handle: "@kai", initials: "K", tone: "gold", online: true, spotlight: true, bio: "Out exploring." },
+  { name: "Amara", handle: "@amara", initials: "A", tone: "rose", online: true, spotlight: true, bio: "Collecting little moments ✨", thought: "Golden hour kind of mood ✨" },
+  { name: "Nia", handle: "@nia", initials: "N", tone: "blue", online: true, bio: "Finding beauty in the everyday.", thought: "Taking the scenic route." },
+  { name: "Kai", handle: "@kai", initials: "K", tone: "gold", online: true, spotlight: true, bio: "Out exploring.", thought: "A little adventure today." },
   { name: "Mika", handle: "@mika", initials: "M", tone: "green", spotlight: true, bio: "Making memories." },
   { name: "Eli", handle: "@eli", initials: "E", tone: "plum", bio: "Hello, world." }
 ];
@@ -733,7 +734,8 @@ function MessagesScreen() {
               <span className="thought-name">{ownThought ? "Your thought" : "Add a thought"}</span>
             </button>
             {profiles.slice(1).map(profile => (
-              <div className="thought-bubble-item" key={profile.handle}>
+              <div className={profile.thought ? "thought-bubble-item has-note" : "thought-bubble-item"} key={profile.handle}>
+                {profile.thought && <><span className="thought-bubble-trail" aria-hidden="true"><i /><i /><i /></span><span className="thought-note-bubble">{profile.thought}</span></>}
                 <span className="thought-avatar-wrap"><Avatar profile={profile} large />{profile.online && <span className="thought-online-dot" />}</span>
                 <span className="thought-name">{profile.name}</span>
               </div>
