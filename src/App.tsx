@@ -4,7 +4,7 @@ import {
   ArrowLeft, Bookmark, Heart, House, MessageCircle, MoreHorizontal, Plus,
   Repeat2, Search, Send, Share2, Star, UserRound, Video, Volume2, Gauge,
   ImagePlus, Clapperboard, Sparkles, Camera, Users, Gamepad2, DoorOpen,
-  GraduationCap, Pin
+  GraduationCap, Pin, Paintbrush, Music2
 } from "lucide-react";
 
 type Comment = { id: string; post_id: string; user_id: string; parent_id: string | null; content: string; created_at: string; };
@@ -537,6 +537,66 @@ function ReelsScreen() {
 
 function MessagesScreen() {
   const [query, setQuery] = useState("");
+  const [thoughtOpen, setThoughtOpen] = useState(false);
+  const [thoughtEditOpen, setThoughtEditOpen] = useState(false);
+  const [thoughtText, setThoughtText] = useState("");
+  const [songTitle, setSongTitle] = useState("");
+  const [songArtist, setSongArtist] = useState("");
+  const [lyrics, setLyrics] = useState("");
+  const [thoughtBusy, setThoughtBusy] = useState(false);
+  const [thoughtError, setThoughtError] = useState("");
+  const [thoughtStatus, setThoughtStatus] = useState("");
+  const [textColor, setTextColor] = useState("#f7fbfd");
+  const [textSize, setTextSize] = useState("1.35rem");
+  const [textAlign, setTextAlign] = useState<"left" | "center" | "right">("center");
+  const [thoughtBackground, setThoughtBackground] = useState("#171e3a");
+  const [fontStyle, setFontStyle] = useState("normal");
+  const [ownThought, setOwnThought] = useState<{content:string;song_title:string|null;song_artist:string|null;lyrics:string|null}|null>(null);
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const userId = await getOrCreatePassogramUserId();
+        const { data, error } = await supabase.from("thoughts")
+          .select("content,song_title,song_artist,lyrics")
+          .eq("user_id", userId).gt("expires_at", new Date().toISOString())
+          .order("created_at", { ascending: false }).limit(1).maybeSingle();
+        if (error) throw error;
+        if (active && data) {
+          setOwnThought(data);
+          setThoughtText(data.content);
+          setSongTitle(data.song_title ?? "");
+          setSongArtist(data.song_artist ?? "");
+          setLyrics(data.lyrics ?? "");
+        }
+      } catch (error) { console.error("Thought could not load:", error); }
+    })();
+    return () => { active = false; };
+  }, []);
+
+  async function submitThought() {
+    const content = thoughtText.trim();
+    if (!content || thoughtBusy) return;
+    setThoughtBusy(true); setThoughtError(""); setThoughtStatus("");
+    try {
+      const userId = await getOrCreatePassogramUserId();
+      const { error: expireError } = await supabase.from("thoughts")
+        .delete().eq("user_id", userId);
+      if (expireError) throw expireError;
+      const { data, error } = await supabase.from("thoughts").insert({
+        user_id: userId, content, song_title: songTitle.trim() || null,
+        song_artist: songArtist.trim() || null, lyrics: lyrics.trim() || null
+      }).select("content,song_title,song_artist,lyrics").single();
+      if (error) throw error;
+      setOwnThought(data);
+      setThoughtOpen(false); setThoughtEditOpen(false);
+      setThoughtStatus("Your Thought has been shared.");
+    } catch (error) {
+      console.error("Thought could not be published:", error);
+      setThoughtError("Your Thought couldn't be shared. Please try again.");
+    } finally { setThoughtBusy(false); }
+  }
   const shortcuts = [
     { label: "New Group", icon: Users },
     { label: "Groups", icon: Users },
@@ -569,10 +629,10 @@ function MessagesScreen() {
         <div className="thoughts-header">
           <div className="thoughts-heading"><span>Thoughts</span><span className="thoughts-subtitle">Your circle, at a glance</span></div>
           <div className="thoughts-strip">
-            <div className="thought-bubble-item own-thought">
-              <span className="thought-avatar-wrap"><Avatar profile={profiles[0]} large /><span className="thought-add"><Plus size={12} /></span></span>
-              <span className="thought-name">Your thought</span>
-            </div>
+            <button className="thought-bubble-item own-thought" type="button" onClick={() => setThoughtOpen(true)} aria-label="Add a thought">
+              <span className="thought-avatar-wrap"><Avatar profile={profiles[0]} large /></span>
+              <span className="thought-name">{ownThought ? "Your thought" : "Add a thought"}</span>
+            </button>
             {profiles.slice(1).map(profile => (
               <div className="thought-bubble-item" key={profile.handle}>
                 <span className="thought-avatar-wrap"><Avatar profile={profile} large />{profile.online && <span className="thought-online-dot" />}</span>
@@ -588,6 +648,7 @@ function MessagesScreen() {
         <Search size={18} />
         <input value={query} onChange={event => setQuery(event.target.value)} placeholder="Search conversations" aria-label="Search conversations" />
       </label>
+      {thoughtStatus && <p className="thought-success" role="status">{thoughtStatus}</p>}
       <div className="conversation-list" aria-label="Recent conversations">
         {filtered.length ? filtered.map(chat => (
           <article className="conversation-row" key={chat.handle}>
@@ -603,6 +664,55 @@ function MessagesScreen() {
           </article>
         )) : <p className="messages-empty">No conversations match your search.</p>}
       </div>
+
+      {thoughtOpen && (
+        <div className="thought-composer-backdrop">
+          <section className="thought-composer" aria-label="Create a Thought">
+            <header className="thought-composer-header">
+              <button type="button" onClick={() => { setThoughtOpen(false); setThoughtEditOpen(false); }} aria-label="Close"><ArrowLeft size={21}/></button>
+              <strong>Your Thought</strong>
+              <button type="button" className="thought-submit" onClick={() => void submitThought()} disabled={!thoughtText.trim() || thoughtBusy}>{thoughtBusy ? "Sharing…" : "Submit"}</button>
+            </header>
+            <textarea className="thought-text-input" value={thoughtText} maxLength={150} onChange={event => setThoughtText(event.target.value)} placeholder="What's on your mind?" aria-label="Write your thought"/>
+            <div className="thought-char-count">{thoughtText.length} / 150</div>
+            <div className="thought-composer-tools">
+              <button type="button" className="thought-song-disc" onClick={() => document.getElementById("thought-song-title")?.focus()} aria-label="Add a song"><span>𝅘𝅥𝅯</span></button>
+              <button type="button" className="thought-edit-button" onClick={() => setThoughtEditOpen(true)} aria-label="Edit Thought"><Paintbrush size={23}/></button>
+            </div>
+            {(songTitle || songArtist) && <div className="thought-song-selected"><Music2 size={15}/><span>{songTitle || "Song"}{songArtist ? ` · ${songArtist}` : ""}</span></div>}
+            <div className="thought-song-fields">
+              <input id="thought-song-title" value={songTitle} onChange={event => setSongTitle(event.target.value)} placeholder="Song title (music catalogue connection pending)" aria-label="Song title"/>
+              <input value={songArtist} onChange={event => setSongArtist(event.target.value)} placeholder="Artist" aria-label="Song artist"/>
+              <textarea value={lyrics} onChange={event => setLyrics(event.target.value)} placeholder="Lyrics (only use lyrics you have permission to share)" aria-label="Song lyrics"/>
+            </div>
+            {thoughtError && <p className="thought-error" role="alert">{thoughtError}</p>}
+          </section>
+        </div>
+      )}
+
+      {thoughtEditOpen && (
+        <div className="thought-editor-backdrop">
+          <section className="thought-editor" aria-label="Edit Thought">
+            <header className="thought-composer-header">
+              <button type="button" onClick={() => setThoughtEditOpen(false)} aria-label="Back"><ArrowLeft size={21}/></button>
+              <strong>Edit Thought</strong>
+              <button type="button" className="thought-submit" onClick={() => setThoughtEditOpen(false)}>Done</button>
+            </header>
+            <span className="thought-preview-label">LIVE PREVIEW</span>
+            <div className="thought-live-preview" style={{background:thoughtBackground}}>
+              <p style={{color:textColor,fontSize:textSize,textAlign:textAlign,fontStyle:fontStyle as "normal"|"italic"}}>{thoughtText || "Your thought appears here"}</p>
+              {(songTitle || songArtist) && <small>{songTitle}{songArtist ? ` · ${songArtist}` : ""}</small>}
+            </div>
+            <div className="thought-editor-controls">
+              <label>Font style<select value={fontStyle} onChange={event => setFontStyle(event.target.value)}><option value="normal">Regular</option><option value="italic">Italic</option></select></label>
+              <label>Text colour<input type="color" value={textColor} onChange={event => setTextColor(event.target.value)}/></label>
+              <label>Text size<select value={textSize} onChange={event => setTextSize(event.target.value)}><option value="1rem">Small</option><option value="1.35rem">Medium</option><option value="1.7rem">Large</option><option value="2rem">Extra large</option></select></label>
+              <label>Alignment<select value={textAlign} onChange={event => setTextAlign(event.target.value as "left"|"center"|"right")}><option value="left">Left</option><option value="center">Center</option><option value="right">Right</option></select></label>
+              <label>Background<input type="color" value={thoughtBackground} onChange={event => setThoughtBackground(event.target.value)}/></label>
+            </div>
+          </section>
+        </div>
+      )}
     </section>
   );
 }
