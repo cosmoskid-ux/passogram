@@ -369,6 +369,11 @@ button { color: inherit; cursor: pointer; }
 .own-thought { position:relative; padding-top:0; overflow:visible; }
 .own-thought .thought-avatar-wrap { padding:2px; border:1.5px solid rgba(247,251,253,.9); background:transparent; box-shadow:none; }
 .own-thought.has-active-thought .thought-avatar-wrap { padding:2px; border:1.5px solid rgba(247,251,253,.9); background:transparent; box-shadow:none; }
+.thought-bubble-trail { position:absolute; z-index:1; top:0; left:50%; width:1px; height:1px; pointer-events:none; }
+.thought-bubble-trail i { position:absolute; display:block; border:1px solid rgba(205,181,255,.85); border-radius:50%; background:radial-gradient(circle at 35% 30%,#d8c5ff,#9473dc 72%,#59458f); box-shadow:0 0 8px rgba(157,121,239,.38); }
+.thought-bubble-trail i:nth-child(1) { width:4px; height:4px; left:-2px; top:-14px; }
+.thought-bubble-trail i:nth-child(2) { width:6px; height:6px; left:-3px; top:-23px; }
+.thought-bubble-trail i:nth-child(3) { width:9px; height:9px; left:-4.5px; top:-34px; }
 .thought-note-bubble { position:absolute; z-index:2; top:-47px; left:50%; display:-webkit-box; width:96px; max-height:43px; padding:7px 8px; overflow:hidden; transform:translateX(-50%); border:1.4px solid #9d79ef; border-radius:13px; color:#f7fbfd; background:linear-gradient(145deg,#1b2042,#11172f); box-shadow:0 0 10px rgba(157,121,239,.24); font-size:.59rem; font-weight:550; line-height:1.25; text-align:center; overflow-wrap:anywhere; -webkit-box-orient:vertical; -webkit-line-clamp:3; }
 .thought-note-bubble::after { position:absolute; bottom:-5px; left:calc(50% - 5px); width:8px; height:8px; border-right:1.3px solid #9d79ef; border-bottom:1.3px solid #9d79ef; background:#151a36; content:""; transform:rotate(45deg); }
 
