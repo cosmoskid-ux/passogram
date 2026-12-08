@@ -153,6 +153,13 @@ button { color: inherit; cursor: pointer; }
 .share-preview img { width: 58px; height: 58px; border-radius: 11px; object-fit: cover; }
 .share-preview strong { font-size: .82rem; }
 .share-preview p { margin: 4px 0 0; color: var(--muted); font-size: .75rem; }
+.spotlight-post-button { color: #e8c66b; }
+.post-spotlight-editor { gap: 13px; }
+.post-spotlight-preview { display: flex; align-items: center; gap: 13px; padding: 8px 0; }
+.post-spotlight-preview img { width: 92px; height: 112px; border-radius: 12px; object-fit: cover; }
+.post-spotlight-preview strong { color: var(--text); font-size: .9rem; }
+.post-spotlight-preview p, .spotlight-editor-note { margin: 6px 0 0; color: var(--muted); font-size: .8rem; line-height: 1.5; }
+.spotlight-expiry { margin: 0; color: #e8c66b; font-size: .75rem; }
 .share-option { display: flex; width: 100%; align-items: center; gap: 12px; padding: 14px; border: 1px solid var(--line); border-radius: 14px; color: var(--pearl); text-align: left; background: rgba(255,255,255,.045); font-size: .85rem; }
 .share-option svg { color: var(--gold); }
 .share-status { margin: 2px 0 0; color: #d7c7ff; text-align: center; font-size: .76rem; }
