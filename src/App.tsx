@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "./lib/supabase";
 import {
   ArrowLeft, Bookmark, Heart, House, MessageCircle, MoreHorizontal, Plus,
@@ -100,10 +100,15 @@ function ReelsScreen() {
   const [spotlightBusy, setSpotlightBusy] = useState(false);
   const [spotlightError, setSpotlightError] = useState("");
   const videoRef = useMemo(() => ({ current: null as HTMLVideoElement | null }), []);
+  const videoTapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     if (videoRef.current) videoRef.current.playbackRate = Number(speed);
   }, [speed, videoRef]);
+
+  useEffect(() => () => {
+    if (videoTapTimer.current) clearTimeout(videoTapTimer.current);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -394,6 +399,19 @@ function ReelsScreen() {
     }
   }
 
+  function handleReelVideoTap() {
+    if (videoTapTimer.current) {
+      clearTimeout(videoTapTimer.current);
+      videoTapTimer.current = null;
+      void toggleReelLike();
+      return;
+    }
+    videoTapTimer.current = setTimeout(() => {
+      videoTapTimer.current = null;
+      togglePlayback();
+    }, 260);
+  }
+
   function seek(value: number) {
     const video = videoRef.current;
     if (!video || !Number.isFinite(video.duration)) return;
@@ -425,8 +443,7 @@ function ReelsScreen() {
         onPause={() => setPlaying(false)}
         onTimeUpdate={event => setProgress(event.currentTarget.currentTime)}
         onLoadedMetadata={event => setDuration(event.currentTarget.duration || 0)}
-        onClick={togglePlayback}
-        onDoubleClick={() => void toggleReelLike()}
+        onClick={handleReelVideoTap}
         aria-label="Sample Reel video. Tap to pause or resume; double-tap to like."
       />
       {!playing && <button className="reel-play-indicator" type="button" onClick={togglePlayback} aria-label="Resume Reel">▶</button>}
