@@ -42,7 +42,7 @@ button { color: inherit; cursor: pointer; }
 .avatar-green { background: linear-gradient(145deg,#5d947b,#274b49); }
 .avatar-plum { background: linear-gradient(145deg,#926eaa,#43345f); }
 .online-dot { position: absolute; right: 1px; bottom: 5px; width: 11px; height: 11px; border: 2px solid var(--night); border-radius: 50%; background: #4fca83; }
-.spotlight-star { position: absolute; left: -5px; bottom: 4px; display: grid; width: 21px; height: 21px; place-items: center; border: 1px solid #e8c878; border-radius: 50%; color: #f4d98f; background: #342b40; font-size: .72rem; line-height: 1; }
+.spotlight-star { position: absolute; left: -6px; bottom: 3px; display: grid; width: 24px; height: 24px; place-items: center; border: 0; border-radius: 0; color: #f4d276; background: transparent; font-size: 1.18rem; line-height: 1; text-shadow: 0 0 5px rgba(244,210,118,.55), 0 0 12px rgba(217,182,107,.35); }
 .add-profile-mark { position: absolute; right: -4px; bottom: 4px; display: grid; width: 19px; height: 19px; place-items: center; border: 2px solid var(--night); border-radius: 50%; color: #171326; background: var(--gold); }
 .profile-name { max-width: 104px; overflow: hidden; color: #d8dced; font-size: .72rem; text-overflow: ellipsis; white-space: nowrap; }
 
