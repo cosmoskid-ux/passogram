@@ -772,13 +772,14 @@ function MessagesScreen() {
             role="dialog"
             aria-modal="true"
             onClick={event => event.stopPropagation()}
-            onTouchStart={event => { thoughtTouchStartY.current = event.currentTarget.scrollTop === 0 ? event.touches[0]?.clientY ?? null : null; }}
+            onTouchStart={event => { thoughtTouchStartY.current = event.currentTarget.scrollTop <= 2 ? event.touches[0]?.clientY ?? null : null; }}
             onTouchEnd={event => {
               const startY = thoughtTouchStartY.current;
               const endY = event.changedTouches[0]?.clientY;
               thoughtTouchStartY.current = null;
-              if (startY !== null && endY !== undefined && endY - startY > 85) setThoughtViewerOpen(false);
+              if (startY !== null && endY !== undefined && endY - startY > 60 && event.currentTarget.scrollTop <= 2) setThoughtViewerOpen(false);
             }}
+            onTouchCancel={() => { thoughtTouchStartY.current = null; }}
           >
             <div className="thought-sheet-drag-area" aria-label="Swipe down to close Thought preview">
               <span className="thought-sheet-drag-handle" />
