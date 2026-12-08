@@ -137,6 +137,10 @@ button { color: inherit; cursor: pointer; }
 .comment-composer button:disabled { opacity: .45; }
 .replying-to { display: flex; justify-content: space-between; padding: 0 2px 8px; color: var(--muted); font-size: .72rem; }
 .comments-error { color: #ff9eae; font-size: .78rem; }
+.reel-comments-sheet { max-height: min(82vh, 760px); }
+.reel-comments-sheet .comments-list { flex: 1; min-height: 180px; }
+.reel-comment-total { color: #c8b8f5; font-size: .85rem; font-weight: 600; }
+.comment-time { display: block; margin-top: 3px; color: #8791ad; font-size: .63rem; }
 
 
 /* Post sharing sheet */
