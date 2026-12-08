@@ -102,7 +102,6 @@ function ReelsScreen() {
   const [spotlightError, setSpotlightError] = useState("");
   const videoRef = useMemo(() => ({ current: null as HTMLVideoElement | null }), []);
   const videoTapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const videoTapPoint = useRef({ x: 0, y: 0 });
 
   useEffect(() => {
     if (videoRef.current) videoRef.current.playbackRate = Number(speed);
@@ -411,7 +410,6 @@ function ReelsScreen() {
       void toggleReelLike();
       return;
     }
-    videoTapPoint.current = point;
     videoTapTimer.current = setTimeout(() => {
       videoTapTimer.current = null;
       togglePlayback();
