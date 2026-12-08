@@ -568,7 +568,6 @@ function MessagesScreen() {
   const [thoughtViewsCount, setThoughtViewsCount] = useState(0);
   const [thoughtLikesCount, setThoughtLikesCount] = useState(0);
   const [thoughtMenuOpen, setThoughtMenuOpen] = useState(false);
-  const [thoughtAudioPlaying, setThoughtAudioPlaying] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -635,7 +634,7 @@ function MessagesScreen() {
       const [likeResult, likesResult, viewsResult, repliesResult] = await Promise.all([
         supabase.from("thought_likes").select("id").eq("thought_id", ownThought.id).eq("user_id", userId).maybeSingle(),
         supabase.from("thought_likes").select("id").eq("thought_id", ownThought.id),
-        supabase.from("thought_views").select("id").eq("thought_id", ownThought.id),
+        supabase.from("thought_views").select("id").eq("thought_id", ownThought.id).neq("user_id", userId),
         supabase.from("thought_replies").select("id,content,created_at").eq("thought_id", ownThought.id).order("created_at", { ascending: true })
       ]);
       if (likeResult.error) throw likeResult.error;
