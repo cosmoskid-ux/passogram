@@ -55,10 +55,27 @@ function Avatar({ profile, large = false }: { profile: Pick<Profile, "initials" 
   return <span className={`avatar avatar-${profile.tone} ${large ? "avatar-large" : ""}`}>{profile.initials}</span>;
 }
 
+const ACTIVE_REEL_ID = "demo-reel-001";
+
+async function getOrCreatePassogramUserId() {
+  const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+  if (sessionError) throw sessionError;
+  let userId = sessionData.session?.user.id;
+  if (!userId) {
+    const { data, error } = await supabase.auth.signInAnonymously();
+    if (error) throw error;
+    userId = data.user?.id;
+  }
+  if (!userId) throw new Error("Passogram could not establish a user session.");
+  return userId;
+}
 
 function ReelsScreen() {
   const [playing, setPlaying] = useState(true);
   const [liked, setLiked] = useState(false);
+  const [likeCount, setLikeCount] = useState(0);
+  const [likeBusy, setLikeBusy] = useState(false);
+  const [likeError, setLikeError] = useState("");
   const [saved, setSaved] = useState(false);
   const [reposted, setReposted] = useState(false);
   const [muted, setMuted] = useState(true);
@@ -71,6 +88,61 @@ function ReelsScreen() {
   useEffect(() => {
     if (videoRef.current) videoRef.current.playbackRate = Number(speed);
   }, [speed, videoRef]);
+
+  useEffect(() => {
+    let active = true;
+    async function loadReelLikes() {
+      try {
+        const userId = await getOrCreatePassogramUserId();
+        const { data, error } = await supabase
+          .from("reel_likes")
+          .select("user_id")
+          .eq("reel_id", ACTIVE_REEL_ID);
+        if (error) throw error;
+        if (active) {
+          const rows = data ?? [];
+          setLikeCount(rows.length);
+          setLiked(rows.some(row => row.user_id === userId));
+        }
+      } catch (error) {
+        console.error("Passogram could not load Reel likes:", error);
+        if (active) setLikeError("Likes couldn't load. Please refresh and try again.");
+      }
+    }
+    void loadReelLikes();
+    return () => { active = false; };
+  }, []);
+
+  async function toggleReelLike() {
+    if (likeBusy) return;
+    setLikeBusy(true);
+    setLikeError("");
+    try {
+      const userId = await getOrCreatePassogramUserId();
+      if (liked) {
+        const { error } = await supabase
+          .from("reel_likes")
+          .delete()
+          .eq("reel_id", ACTIVE_REEL_ID)
+          .eq("user_id", userId);
+        if (error) throw error;
+        setLiked(false);
+        setLikeCount(count => Math.max(0, count - 1));
+      } else {
+        const { error } = await supabase
+          .from("reel_likes")
+          .insert({ reel_id: ACTIVE_REEL_ID, user_id: userId });
+        if (error) throw error;
+        setLiked(true);
+        setLikeCount(count => count + 1);
+      }
+    } catch (error) {
+      console.error("Passogram could not save this Reel like:", error);
+      setLikeError("Like couldn't be saved. Please try again.");
+    } finally {
+      setLikeBusy(false);
+    }
+  }
 
   function togglePlayback() {
     const video = videoRef.current;
@@ -115,7 +187,7 @@ function ReelsScreen() {
         onTimeUpdate={event => setProgress(event.currentTarget.currentTime)}
         onLoadedMetadata={event => setDuration(event.currentTarget.duration || 0)}
         onClick={togglePlayback}
-        onDoubleClick={() => setLiked(true)}
+        onDoubleClick={() => void toggleReelLike()}
         aria-label="Sample Reel video. Tap to pause or resume; double-tap to like."
       />
       {!playing && <button className="reel-play-indicator" type="button" onClick={togglePlayback} aria-label="Resume Reel">▶</button>}
@@ -134,13 +206,14 @@ function ReelsScreen() {
         <div className="reel-audio"><span className="reel-disc">♫</span><span>Original audio · Passogram</span></div>
       </div>
       <div className="reel-actions" aria-label="Reel actions">
-        <button type="button" className={liked ? "reel-action is-liked" : "reel-action"} onClick={() => setLiked(value => !value)} aria-label="Like Reel"><Heart fill={liked ? "currentColor" : "none"} /><small>Like</small></button>
+        <button type="button" className={liked ? "reel-action is-liked" : "reel-action"} onClick={() => void toggleReelLike()} disabled={likeBusy} aria-pressed={liked} aria-label={liked ? "Unlike Reel" : "Like Reel"}><Heart fill={liked ? "currentColor" : "none"} /><small>{likeCount > 0 ? likeCount : "Like"}</small></button>
         <button type="button" className="reel-action" onClick={() => window.dispatchEvent(new CustomEvent("passogram-reel-comments"))} aria-label="Comment on Reel"><MessageCircle /><small>Comment</small></button>
         <button type="button" className={reposted ? "reel-action is-active" : "reel-action"} onClick={() => setReposted(value => !value)} aria-label="Repost Reel"><Repeat2 /><small>Repost</small></button>
         <button type="button" className="reel-action" onClick={shareReel} aria-label="Share Reel"><Send /><small>Share</small></button>
         <button type="button" className={saved ? "reel-action is-active" : "reel-action"} onClick={() => setSaved(value => !value)} aria-label="Save Reel"><Bookmark fill={saved ? "currentColor" : "none"} /><small>Save</small></button>
         <button type="button" className="reel-action spotlight-orb" onClick={() => setSpotlightOpen(true)} aria-label="Add Reel as Spotlight"><span><Star fill="currentColor" /></span><small>Spotlight</small></button>
         <button type="button" className="reel-action reel-sound" onClick={() => setMuted(value => !value)} aria-label={muted ? "Unmute Reel" : "Mute Reel"}><Volume2 /><small>{muted ? "Sound off" : "Sound on"}</small></button>
+        {likeError && <small className="reel-feedback" role="status">{likeError}</small>}
       </div>
       <div className="reel-progress-wrap">
         <input aria-label="Reel playback position" type="range" min="0" max={duration || 1} step="0.1" value={Math.min(progress, duration || 1)} onChange={event => seek(Number(event.target.value))} className="reel-progress" />
