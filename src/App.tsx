@@ -84,6 +84,8 @@ function ReelsScreen() {
   const [commentSending, setCommentSending] = useState(false);
   const [commentError, setCommentError] = useState("");
   const [saved, setSaved] = useState(false);
+  const [saveBusy, setSaveBusy] = useState(true);
+  const [saveError, setSaveError] = useState("");
   const [reposted, setReposted] = useState(false);
   const [repostCount, setRepostCount] = useState(0);
   const [repostBusy, setRepostBusy] = useState(false);
@@ -146,6 +148,59 @@ function ReelsScreen() {
     void loadReelReposts();
     return () => { active = false; };
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    async function loadReelSave() {
+      try {
+        const userId = await getOrCreatePassogramUserId();
+        const { data, error } = await supabase
+          .from("reel_saves")
+          .select("reel_id")
+          .eq("reel_id", ACTIVE_REEL_ID)
+          .eq("user_id", userId)
+          .maybeSingle();
+        if (error) throw error;
+        if (active) setSaved(Boolean(data));
+      } catch (error) {
+        console.error("Passogram could not load this Reel save:", error);
+        if (active) setSaveError("Saved status couldn't load. Please refresh and try again.");
+      } finally {
+        if (active) setSaveBusy(false);
+      }
+    }
+    void loadReelSave();
+    return () => { active = false; };
+  }, []);
+
+  async function toggleReelSave() {
+    if (saveBusy) return;
+    setSaveBusy(true);
+    setSaveError("");
+    try {
+      const userId = await getOrCreatePassogramUserId();
+      if (saved) {
+        const { error } = await supabase
+          .from("reel_saves")
+          .delete()
+          .eq("reel_id", ACTIVE_REEL_ID)
+          .eq("user_id", userId);
+        if (error) throw error;
+        setSaved(false);
+      } else {
+        const { error } = await supabase
+          .from("reel_saves")
+          .insert({ reel_id: ACTIVE_REEL_ID, user_id: userId });
+        if (error) throw error;
+        setSaved(true);
+      }
+    } catch (error) {
+      console.error("Passogram could not save this Reel:", error);
+      setSaveError("Save couldn't be updated. Please try again.");
+    } finally {
+      setSaveBusy(false);
+    }
+  }
 
   async function toggleReelRepost() {
     if (repostBusy) return;
@@ -322,10 +377,10 @@ function ReelsScreen() {
         <button type="button" className="reel-action" onClick={() => void openReelComments()} aria-label="Comment on Reel"><MessageCircle /><small>{reelComments.length > 0 ? reelComments.length : "Comment"}</small></button>
         <button type="button" className={reposted ? "reel-action is-active" : "reel-action"} onClick={() => void toggleReelRepost()} disabled={repostBusy} aria-pressed={reposted} aria-label={reposted ? "Undo repost" : "Repost Reel"}><Repeat2 /><small>{repostCount > 0 ? repostCount : "Repost"}</small></button>
         <button type="button" className="reel-action" onClick={shareReel} aria-label="Share Reel"><Send /><small>Share</small></button>
-        <button type="button" className={saved ? "reel-action is-active" : "reel-action"} onClick={() => setSaved(value => !value)} aria-label="Save Reel"><Bookmark fill={saved ? "currentColor" : "none"} /><small>Save</small></button>
+        <button type="button" className={saved ? "reel-action is-active" : "reel-action"} onClick={() => void toggleReelSave()} disabled={saveBusy} aria-pressed={saved} aria-label={saved ? "Remove Reel from Saved" : "Save Reel"}><Bookmark fill={saved ? "currentColor" : "none"} /><small>{saved ? "Saved" : "Save"}</small></button>
         <button type="button" className="reel-action spotlight-orb" onClick={() => setSpotlightOpen(true)} aria-label="Add Reel as Spotlight"><span><Star fill="currentColor" /></span><small>Spotlight</small></button>
         <button type="button" className="reel-action reel-sound" onClick={() => setMuted(value => !value)} aria-label={muted ? "Unmute Reel" : "Mute Reel"}><Volume2 /><small>{muted ? "Sound off" : "Sound on"}</small></button>
-        {(likeError || repostError) && <small className="reel-feedback" role="status">{likeError || repostError}</small>}
+        {(likeError || repostError || saveError) && <small className="reel-feedback" role="status">{likeError || repostError || saveError}</small>}
       </div>
       <div className="reel-progress-wrap">
         <input aria-label="Reel playback position" type="range" min="0" max={duration || 1} step="0.1" value={Math.min(progress, duration || 1)} onChange={event => seek(Number(event.target.value))} className="reel-progress" />
