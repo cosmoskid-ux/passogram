@@ -137,3 +137,18 @@ button { color: inherit; cursor: pointer; }
 .comment-composer button:disabled { opacity: .45; }
 .replying-to { display: flex; justify-content: space-between; padding: 0 2px 8px; color: var(--muted); font-size: .72rem; }
 .comments-error { color: #ff9eae; font-size: .78rem; }
+
+
+/* Post sharing sheet */
+.share-backdrop { position: fixed; z-index: 21; inset: 0; display: flex; align-items: flex-end; justify-content: center; padding-top: 12vh; background: rgba(2,4,14,.68); backdrop-filter: blur(5px); }
+.share-sheet { display: flex; width: min(100%, 760px); flex-direction: column; gap: 10px; padding: 18px 16px max(18px, env(safe-area-inset-bottom)); border: 1px solid rgba(188,177,255,.18); border-bottom: 0; border-radius: 22px 22px 0 0; background: rgba(15,20,43,.98); box-shadow: 0 -16px 50px rgba(0,0,0,.38); }
+.share-sheet-heading { display: flex; align-items: center; justify-content: space-between; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.share-sheet-heading .section-kicker { padding: 0; }
+.share-sheet-heading h2 { margin: 4px 0 0; font-size: 1.2rem; }
+.share-preview { display: flex; align-items: center; gap: 12px; padding: 8px 0; }
+.share-preview img { width: 58px; height: 58px; border-radius: 11px; object-fit: cover; }
+.share-preview strong { font-size: .82rem; }
+.share-preview p { margin: 4px 0 0; color: var(--muted); font-size: .75rem; }
+.share-option { display: flex; width: 100%; align-items: center; gap: 12px; padding: 14px; border: 1px solid var(--line); border-radius: 14px; color: var(--pearl); text-align: left; background: rgba(255,255,255,.045); font-size: .85rem; }
+.share-option svg { color: var(--gold); }
+.share-status { margin: 2px 0 0; color: #d7c7ff; text-align: center; font-size: .76rem; }
