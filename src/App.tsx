@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "./lib/supabase";
 import {
-  ArrowLeft, Compass, Heart, House, MessageCircle, MoreHorizontal, Plus,
+  ArrowLeft, Heart, House, MessageCircle, MoreHorizontal, Plus,
   Search, Send, Share2, UserRound, Video, Volume2
 } from "lucide-react";
 
@@ -46,7 +46,6 @@ const posts = [
 const navigation = [
   { label: "Home", icon: House },
   { label: "Reels", icon: Video },
-  { label: "Discover", icon: Compass },
   { label: "Create", icon: Plus },
   { label: "Messages", icon: MessageCircle },
   { label: "My Page", icon: UserRound }
@@ -427,7 +426,6 @@ export default function App() {
           <button className={activeTab === label ? "dock-item active" : "dock-item"} key={label} type="button" aria-label={label} onClick={() => {
             if (label === "Home") goHome();
             else if (label === "My Page") openProfile(profiles[0]);
-            else if (label === "Discover") { setSearchOpen(true); setSelectedProfile(null); setActiveTab("Discover"); }
             else setActiveTab(label);
           }}>
             <Icon size={20} strokeWidth={1.8} /><span>{label}</span>
