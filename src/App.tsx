@@ -72,6 +72,7 @@ async function getOrCreatePassogramUserId() {
 
 function ReelsScreen() {
   const [playing, setPlaying] = useState(true);
+  const [heartBurst, setHeartBurst] = useState<{ x: number; y: number; key: number } | null>(null);
   const [liked, setLiked] = useState(false);
   const [likeCount, setLikeCount] = useState(0);
   const [likeBusy, setLikeBusy] = useState(false);
@@ -101,6 +102,7 @@ function ReelsScreen() {
   const [spotlightError, setSpotlightError] = useState("");
   const videoRef = useMemo(() => ({ current: null as HTMLVideoElement | null }), []);
   const videoTapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const videoTapPoint = useRef({ x: 0, y: 0 });
 
   useEffect(() => {
     if (videoRef.current) videoRef.current.playbackRate = Number(speed);
@@ -399,13 +401,17 @@ function ReelsScreen() {
     }
   }
 
-  function handleReelVideoTap() {
+  function handleReelVideoTap(event: React.MouseEvent<HTMLVideoElement>) {
+    const bounds = event.currentTarget.getBoundingClientRect();
+    const point = { x: event.clientX - bounds.left, y: event.clientY - bounds.top };
     if (videoTapTimer.current) {
       clearTimeout(videoTapTimer.current);
       videoTapTimer.current = null;
+      setHeartBurst(current => ({ ...point, key: (current?.key ?? 0) + 1 }));
       void toggleReelLike();
       return;
     }
+    videoTapPoint.current = point;
     videoTapTimer.current = setTimeout(() => {
       videoTapTimer.current = null;
       togglePlayback();
@@ -446,6 +452,7 @@ function ReelsScreen() {
         onClick={handleReelVideoTap}
         aria-label="Sample Reel video. Tap to pause or resume; double-tap to like."
       />
+      {heartBurst && <div key={heartBurst.key} className="reel-heart-burst" style={{ left: heartBurst.x, top: heartBurst.y }} aria-hidden="true"><span className="reel-galaxy-heart">♥</span><i>✦</i><b>✧</b></div>}
       {!playing && <button className="reel-play-indicator" type="button" onClick={togglePlayback} aria-label="Resume Reel">▶</button>}
       <div className="reel-topbar">
         <span className="reel-heading">Reels</span>
