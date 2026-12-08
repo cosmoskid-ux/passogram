@@ -551,7 +551,24 @@ function MessagesScreen() {
   const [textAlign, setTextAlign] = useState<"left" | "center" | "right">("center");
   const [thoughtBackground, setThoughtBackground] = useState("#171e3a");
   const [fontStyle, setFontStyle] = useState("normal");
-  const [ownThought, setOwnThought] = useState<{content:string;song_title:string|null;song_artist:string|null;lyrics:string|null}|null>(null);
+  type ThoughtRecord = {
+    id: string; user_id: string; content: string; song_title: string | null;
+    song_artist: string | null; lyrics: string | null; created_at: string; expires_at: string;
+    text_color: string; text_size: string; text_align: "left" | "center" | "right";
+    thought_background: string; font_style: "normal" | "italic";
+  };
+  const [ownThought, setOwnThought] = useState<ThoughtRecord | null>(null);
+  const [thoughtViewerOpen, setThoughtViewerOpen] = useState(false);
+  const [thoughtLiked, setThoughtLiked] = useState(false);
+  const [thoughtLikeBusy, setThoughtLikeBusy] = useState(false);
+  const [thoughtReplyDraft, setThoughtReplyDraft] = useState("");
+  const [thoughtReplyBusy, setThoughtReplyBusy] = useState(false);
+  const [thoughtReplyError, setThoughtReplyError] = useState("");
+  const [thoughtReplies, setThoughtReplies] = useState<{id:string;content:string;created_at:string}[]>([]);
+  const [thoughtViewsCount, setThoughtViewsCount] = useState(0);
+  const [thoughtLikesCount, setThoughtLikesCount] = useState(0);
+  const [thoughtMenuOpen, setThoughtMenuOpen] = useState(false);
+  const [thoughtAudioPlaying, setThoughtAudioPlaying] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -559,7 +576,7 @@ function MessagesScreen() {
       try {
         const userId = await getOrCreatePassogramUserId();
         const { data, error } = await supabase.from("thoughts")
-          .select("content,song_title,song_artist,lyrics")
+          .select("id,user_id,content,song_title,song_artist,lyrics,created_at,expires_at,text_color,text_size,text_align,thought_background,font_style")
           .eq("user_id", userId).gt("expires_at", new Date().toISOString())
           .order("created_at", { ascending: false }).limit(1).maybeSingle();
         if (error) throw error;
@@ -569,6 +586,11 @@ function MessagesScreen() {
           setSongTitle(data.song_title ?? "");
           setSongArtist(data.song_artist ?? "");
           setLyrics(data.lyrics ?? "");
+          setTextColor(data.text_color ?? "#f7fbfd");
+          setTextSize(data.text_size ?? "1.35rem");
+          setTextAlign(data.text_align ?? "center");
+          setThoughtBackground(data.thought_background ?? "#171e3a");
+          setFontStyle(data.font_style ?? "normal");
         }
       } catch (error) { console.error("Thought could not load:", error); }
     })();
@@ -586,8 +608,10 @@ function MessagesScreen() {
       if (expireError) throw expireError;
       const { data, error } = await supabase.from("thoughts").insert({
         user_id: userId, content, song_title: songTitle.trim() || null,
-        song_artist: songArtist.trim() || null, lyrics: lyrics.trim() || null
-      }).select("content,song_title,song_artist,lyrics").single();
+        song_artist: songArtist.trim() || null, lyrics: lyrics.trim() || null,
+        text_color: textColor, text_size: textSize, text_align: textAlign,
+        thought_background: thoughtBackground, font_style: fontStyle
+      }).select("id,user_id,content,song_title,song_artist,lyrics,created_at,expires_at,text_color,text_size,text_align,thought_background,font_style").single();
       if (error) throw error;
       setOwnThought(data);
       setThoughtOpen(false); setThoughtEditOpen(false);
@@ -597,6 +621,80 @@ function MessagesScreen() {
       setThoughtError("Your Thought couldn't be shared. Please try again.");
     } finally { setThoughtBusy(false); }
   }
+  async function openOwnThought() {
+    if (!ownThought) { setThoughtOpen(true); return; }
+    setThoughtViewerOpen(true);
+    setThoughtMenuOpen(false);
+    setThoughtReplyError("");
+    try {
+      const userId = await getOrCreatePassogramUserId();
+      await supabase.from("thought_views").upsert(
+        { thought_id: ownThought.id, user_id: userId },
+        { onConflict: "thought_id,user_id", ignoreDuplicates: true }
+      );
+      const [likeResult, likesResult, viewsResult, repliesResult] = await Promise.all([
+        supabase.from("thought_likes").select("id").eq("thought_id", ownThought.id).eq("user_id", userId).maybeSingle(),
+        supabase.from("thought_likes").select("id").eq("thought_id", ownThought.id),
+        supabase.from("thought_views").select("id").eq("thought_id", ownThought.id),
+        supabase.from("thought_replies").select("id,content,created_at").eq("thought_id", ownThought.id).order("created_at", { ascending: true })
+      ]);
+      if (likeResult.error) throw likeResult.error;
+      if (likesResult.error) throw likesResult.error;
+      if (viewsResult.error) throw viewsResult.error;
+      if (repliesResult.error) throw repliesResult.error;
+      setThoughtLiked(Boolean(likeResult.data));
+      setThoughtLikesCount(likesResult.data?.length ?? 0);
+      setThoughtViewsCount(viewsResult.data?.length ?? 0);
+      setThoughtReplies(repliesResult.data ?? []);
+    } catch (error) {
+      console.error("Thought preview engagement could not load:", error);
+      setThoughtReplyError("Some Thought activity couldn't load. Please try again.");
+    }
+  }
+
+  async function toggleThoughtLike() {
+    if (!ownThought || thoughtLikeBusy) return;
+    setThoughtLikeBusy(true);
+    try {
+      const userId = await getOrCreatePassogramUserId();
+      if (thoughtLiked) {
+        const { error } = await supabase.from("thought_likes").delete()
+          .eq("thought_id", ownThought.id).eq("user_id", userId);
+        if (error) throw error;
+        setThoughtLiked(false);
+        setThoughtLikesCount(count => Math.max(0, count - 1));
+      } else {
+        const { error } = await supabase.from("thought_likes").insert({ thought_id: ownThought.id, user_id: userId });
+        if (error) throw error;
+        setThoughtLiked(true);
+        setThoughtLikesCount(count => count + 1);
+      }
+    } catch (error) {
+      console.error("Thought like could not be updated:", error);
+      setThoughtReplyError("Your Like couldn't be saved. Please try again.");
+    } finally { setThoughtLikeBusy(false); }
+  }
+
+  async function submitThoughtReply(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const content = thoughtReplyDraft.trim();
+    if (!ownThought || !content || thoughtReplyBusy) return;
+    setThoughtReplyBusy(true);
+    setThoughtReplyError("");
+    try {
+      const userId = await getOrCreatePassogramUserId();
+      const { data, error } = await supabase.from("thought_replies")
+        .insert({ thought_id: ownThought.id, user_id: userId, content })
+        .select("id,content,created_at").single();
+      if (error) throw error;
+      setThoughtReplies(rows => [...rows, data]);
+      setThoughtReplyDraft("");
+    } catch (error) {
+      console.error("Thought reply could not be sent:", error);
+      setThoughtReplyError("Your reply couldn't be sent. Please try again.");
+    } finally { setThoughtReplyBusy(false); }
+  }
+
   const shortcuts = [
     { label: "New Group", icon: Users },
     { label: "Groups", icon: Users },
@@ -629,7 +727,7 @@ function MessagesScreen() {
         <div className="thoughts-header">
           <div className="thoughts-heading"><span>Thoughts</span><span className="thoughts-subtitle">Your circle, at a glance</span></div>
           <div className="thoughts-strip">
-            <button className="thought-bubble-item own-thought" type="button" onClick={() => setThoughtOpen(true)} aria-label="Add a thought">
+            <button className={ownThought ? "thought-bubble-item own-thought has-active-thought" : "thought-bubble-item own-thought"} type="button" onClick={() => void openOwnThought()} aria-label={ownThought ? "Open your Thought preview" : "Add a thought"}>
               <span className="thought-avatar-wrap"><Avatar profile={profiles[0]} large /></span>
               <span className="thought-name">{ownThought ? "Your thought" : "Add a thought"}</span>
             </button>
@@ -664,6 +762,46 @@ function MessagesScreen() {
           </article>
         )) : <p className="messages-empty">No conversations match your search.</p>}
       </div>
+
+      {thoughtViewerOpen && ownThought && (
+        <div className="thought-viewer-backdrop" role="presentation">
+          <section className="thought-viewer" aria-label="Passogram Thought preview">
+            <header className="thought-viewer-topbar">
+              <button type="button" onClick={() => setThoughtViewerOpen(false)} aria-label="Close Thought"><ArrowLeft size={21}/></button>
+              <span>PASSOGRAM THOUGHT</span>
+              <button type="button" onClick={() => setThoughtMenuOpen(open => !open)} aria-label="More Thought options"><MoreHorizontal size={22}/></button>
+            </header>
+            {thoughtMenuOpen && <div className="thought-viewer-menu">Your Thought is visible to your circle until it expires.</div>}
+            <div className="thought-viewer-creator">
+              <Avatar profile={profiles[0]} large />
+              <div><strong>Your profile</strong><span>@you</span></div>
+            </div>
+            <div className="thought-viewer-card" style={{background:ownThought.thought_background}}>
+              <p style={{color:ownThought.text_color,fontSize:ownThought.text_size,textAlign:ownThought.text_align,fontStyle:ownThought.font_style}}>{ownThought.content}</p>
+            </div>
+            {(ownThought.song_title || ownThought.song_artist) && (
+              <div className="thought-viewer-song">
+                <div className="thought-viewer-song-meta"><strong>{ownThought.song_title || "Untitled song"}</strong><span>{ownThought.song_artist || "Artist not added"}</span></div>
+                <div className="thought-viewer-audio">
+                  <button type="button" disabled aria-label="Audio playback will be available when music is connected"><span>▶</span></button>
+                  <div className="thought-waveform" aria-hidden="true">{Array.from({length:28},(_,i)=><i key={i} style={{height:`${10+((i*17+7)%23)}px`}} />)}</div>
+                </div>
+                <small>Song playback connection coming next</small>
+              </div>
+            )}
+            <div className="thought-viewer-actions">
+              <form className="thought-reply-form" onSubmit={submitThoughtReply}>
+                <input value={thoughtReplyDraft} onChange={event => setThoughtReplyDraft(event.target.value)} maxLength={300} placeholder="Reply to this Thought…" aria-label="Reply to this Thought"/>
+                <button type="submit" disabled={!thoughtReplyDraft.trim() || thoughtReplyBusy} aria-label="Send reply"><Send size={18}/></button>
+              </form>
+              <button type="button" className={thoughtLiked ? "thought-viewer-like is-liked" : "thought-viewer-like"} onClick={() => void toggleThoughtLike()} disabled={thoughtLikeBusy} aria-pressed={thoughtLiked}><Heart size={19} fill={thoughtLiked ? "currentColor" : "none"}/><span>{thoughtLiked ? "Liked" : "Like"}</span></button>
+            </div>
+            {thoughtReplyError && <p className="thought-error" role="alert">{thoughtReplyError}</p>}
+            <div className="thought-private-stats"><span>PRIVATE TO YOU</span><b>{thoughtViewsCount} views</b><b>{thoughtLikesCount} likes</b><b>{thoughtReplies.length} replies</b></div>
+            {thoughtReplies.length > 0 && <div className="thought-private-replies"><strong>Your replies received</strong>{thoughtReplies.map(reply=><p key={reply.id}>{reply.content}</p>)}</div>}
+          </section>
+        </div>
+      )}
 
       {thoughtOpen && (
         <div className="thought-composer-backdrop">
