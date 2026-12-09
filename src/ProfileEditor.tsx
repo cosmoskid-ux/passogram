@@ -10,6 +10,7 @@ type Props = {
   avatarUrl: string | null;
   themeId: string;
   onBack: () => void;
+  onDraftSaved?: (profile: { name: string; handle: string; bio: string; avatarUrl: string | null; themeId: string }) => void;
   onSaved: (profile: { name: string; handle: string; bio: string; avatarUrl: string | null; themeId: string }) => void;
 };
 
@@ -68,36 +69,69 @@ export function ProfileEditor({ name, handle, bio, avatarUrl, themeId, onBack, o
     }
     setSaving(true);
     setErrorMessage("");
+    let detailsSaved = false;
+    const detailsAvatarUrl = removePhoto ? null : avatarUrl;
+    const savedProfile = {
+      name: cleanName,
+      handle: "@" + cleanHandle,
+      bio: editBio.trim().slice(0, 160),
+      avatarUrl: detailsAvatarUrl,
+      themeId: selectedTheme
+    };
     try {
       const userId = await getUserId();
-      let nextAvatarUrl = removePhoto ? null : avatarUrl;
-      if (photo) {
-        const extension = photo.type === "image/png" ? "png" : photo.type === "image/webp" ? "webp" : photo.type === "image/avif" ? "avif" : "jpg";
-        const path = userId + "/avatar-" + Date.now() + "." + extension;
-        const { error: uploadError } = await supabase.storage.from("profile-avatars").upload(path, photo, {
-          upsert: true, contentType: photo.type, cacheControl: "3600"
-        });
-        if (uploadError) throw uploadError;
-        nextAvatarUrl = supabase.storage.from("profile-avatars").getPublicUrl(path).data.publicUrl;
-      }
       const updates = {
         id: userId,
         username: cleanHandle,
         full_name: cleanName,
-        bio: editBio.trim().slice(0, 160),
-        avatar_url: nextAvatarUrl,
+        bio: savedProfile.bio,
+        avatar_url: detailsAvatarUrl,
         profile_theme_id: selectedTheme,
         updated_at: new Date().toISOString()
       };
-      const { error } = await supabase.from("profiles").upsert(updates, { onConflict: "id" });
-      if (error) throw error;
-      onSaved({ name: cleanName, handle: "@" + cleanHandle, bio: updates.bio, avatarUrl: nextAvatarUrl, themeId: selectedTheme });
+
+      // Save the profile details first so a photo-network issue cannot discard them.
+      const { error: profileError } = await supabase.from("profiles").upsert(updates, { onConflict: "id" });
+      if (profileError) throw profileError;
+      detailsSaved = true;
+      onDraftSaved?.(savedProfile);
+
+      let nextAvatarUrl = detailsAvatarUrl;
+      if (photo) {
+        try {
+          const extension = photo.type === "image/png" ? "png" : photo.type === "image/webp" ? "webp" : photo.type === "image/avif" ? "avif" : "jpg";
+          const path = userId + "/avatar-" + Date.now() + "." + extension;
+          const { error: uploadError } = await supabase.storage.from("profile-avatars").upload(path, photo, {
+            upsert: true, contentType: photo.type, cacheControl: "3600"
+          });
+          if (uploadError) throw uploadError;
+          nextAvatarUrl = supabase.storage.from("profile-avatars").getPublicUrl(path).data.publicUrl;
+        } catch (uploadError) {
+          console.error("Passogram profile details saved, but avatar upload failed:", uploadError);
+          setErrorMessage("Your profile details were saved, but your photo couldn't upload. Your name, username, bio and theme are safe. Try saving the photo again.");
+          return;
+        }
+
+        const { error: avatarUpdateError } = await supabase
+          .from("profiles")
+          .update({ avatar_url: nextAvatarUrl, updated_at: new Date().toISOString() })
+          .eq("id", userId);
+        if (avatarUpdateError) {
+          console.error("Passogram avatar uploaded, but its profile link failed:", avatarUpdateError);
+          setErrorMessage("Your profile details were saved, but the photo link couldn't be saved. Please try again.");
+          return;
+        }
+      }
+
+      onSaved({ ...savedProfile, avatarUrl: nextAvatarUrl });
     } catch (error) {
       console.error("Passogram profile could not be saved:", error);
       const message = error instanceof Error ? error.message : "Please try again.";
-      setErrorMessage(message.toLowerCase().includes("profiles_username_lower_unique") || message.toLowerCase().includes("duplicate key")
-        ? "That username is already taken. Try another one."
-        : "Your profile couldn't be saved. " + message);
+      setErrorMessage(detailsSaved
+        ? "Your profile details were saved, but another step failed: " + message
+        : message.toLowerCase().includes("profiles_username_lower_unique") || message.toLowerCase().includes("duplicate key")
+          ? "That username is already taken. Try another one."
+          : "Your profile couldn't be saved. " + message);
     } finally {
       setSaving(false);
     }
