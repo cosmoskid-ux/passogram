@@ -1,0 +1,344 @@
+import { useMemo, useState, type ChangeEvent, type CSSProperties, type FormEvent } from "react";
+import {
+  ArrowLeft, Phone, Video, Gamepad2, MoreHorizontal, Search, Pin, Image,
+  FileText, MapPin, Music2, CalendarDays, Camera, Mic, Send, PlusCircle,
+  ChevronRight, BellOff, Palette, Clock, ShieldCheck, UserRound, X, Check,
+  Copy, Forward, Trash2, Reply, Heart, Bookmark, Smile
+} from "lucide-react";
+
+export type ChatPerson = {
+  name: string;
+  handle: string;
+  initials: string;
+  tone: string;
+  online?: boolean;
+  bio?: string;
+};
+
+type ChatMessage = {
+  id: string;
+  text: string;
+  fromMe: boolean;
+  time: string;
+};
+
+type PrivateChatProps = {
+  person: ChatPerson;
+  initialPreview?: string;
+  onBack: () => void;
+  onOpenProfile: (person: ChatPerson) => void;
+};
+
+const chatThemes = [
+  { id: "midnight", name: "Midnight Purple", bg: "#0b1026", incoming: "#20243a", outgoing: "#51418b", accent: "#c5b2ff" },
+  { id: "gold", name: "Golden Hour", bg: "#111522", incoming: "#292a35", outgoing: "#66502f", accent: "#e8c879" },
+  { id: "ocean", name: "Ocean Glass", bg: "#0b1822", incoming: "#203440", outgoing: "#326b76", accent: "#9bd7dc" },
+  { id: "velvet", name: "Velvet", bg: "#1a1023", incoming: "#35243d", outgoing: "#75466e", accent: "#e0a8d4" }
+];
+
+const composerColours = ["#191e32", "#24233d", "#292f45", "#263b48", "#493047", "#49352b", "#315044", "#3b294b"];
+
+function TinyAvatar({ initials, tone, own = false }: { initials: string; tone: string; own?: boolean }) {
+  return <span className={`private-chat-avatar ${own ? "private-chat-avatar-own" : `avatar-${tone}`}`}>{initials}</span>;
+}
+
+function timeNow() {
+  return new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
+export function NewMessageScreen({
+  contacts, existingHandles, onBack, onSelect, onOpenProfile
+}: {
+  contacts: ChatPerson[];
+  existingHandles: string[];
+  onBack: () => void;
+  onSelect: (person: ChatPerson, hasHistory: boolean) => void;
+  onOpenProfile: (person: ChatPerson) => void;
+}) {
+  const [query, setQuery] = useState("");
+  const filtered = useMemo(() => contacts.filter(person =>
+    `${person.name} ${person.handle}`.toLowerCase().includes(query.trim().toLowerCase())
+  ), [contacts, query]);
+
+  return (
+    <section className="private-chat-screen new-message-screen" aria-label="New message">
+      <header className="private-chat-header">
+        <button type="button" className="private-icon-button" onClick={onBack} aria-label="Back"><ArrowLeft size={21}/></button>
+        <div className="private-chat-heading"><strong>New message</strong><span>Choose someone to message</span></div>
+      </header>
+      <label className="private-chat-search"><Search size={17}/><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Search people" aria-label="Search people"/></label>
+      <div className="new-message-list">
+        {filtered.map(person => (
+          <div className="new-message-person" key={person.handle}>
+            <button type="button" className="new-message-person-main" onClick={() => onSelect(person, existingHandles.includes(person.handle))}>
+              <TinyAvatar initials={person.initials} tone={person.tone}/>
+              <span><strong>{person.name}</strong><small>{person.handle}</small></span>
+            </button>
+            <button type="button" className="new-message-profile-link" onClick={() => onOpenProfile(person)}>Profile</button>
+          </div>
+        ))}
+        {!filtered.length && <p className="private-chat-muted">No people found.</p>}
+      </div>
+    </section>
+  );
+}
+
+export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfile }: PrivateChatProps) {
+  const [messages, setMessages] = useState<ChatMessage[]>(() => initialPreview ? [{
+    id: "opening-message",
+    text: initialPreview.replace(/^You:\s*/, ""),
+    fromMe: initialPreview.startsWith("You:"),
+    time: "10:42"
+  }] : []);
+  const [draft, setDraft] = useState("");
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [menuSection, setMenuSection] = useState("");
+  const [attachmentOpen, setAttachmentOpen] = useState(false);
+  const [gameOpen, setGameOpen] = useState(false);
+  const [selectedGame, setSelectedGame] = useState("Quick Quiz");
+  const [composerColour, setComposerColour] = useState(() => {
+    try { return localStorage.getItem(`passogram-composer-${person.handle}`) || "#191e32"; } catch { return "#191e32"; }
+  });
+  const [theme, setTheme] = useState(chatThemes[0]);
+  const [pendingTheme, setPendingTheme] = useState(chatThemes[0]);
+  const [backgroundImage, setBackgroundImage] = useState("");
+  const [viewedMessageId, setViewedMessageId] = useState<string | null>(null);
+  const [toast, setToast] = useState("");
+  const [searchText, setSearchText] = useState("");
+  const [pinnedMessages, setPinnedMessages] = useState<string[]>([]);
+  const [muted, setMuted] = useState(false);
+  const [expiry, setExpiry] = useState("Off");
+  const [selectedMessage, setSelectedMessage] = useState<string | null>(null);
+  const [replyDraft, setReplyDraft] = useState<string | null>(null);
+  const [cameraFile, setCameraFile] = useState<string | null>(null);
+
+  const lastOutgoing = [...messages].reverse().find(message => message.fromMe);
+  const groupedMessages = messages.filter(message => !searchText.trim() || message.text.toLowerCase().includes(searchText.toLowerCase()));
+  const themeStyle = {
+    "--private-chat-bg": theme.bg,
+    "--private-incoming": theme.incoming,
+    "--private-outgoing": theme.outgoing,
+    "--private-accent": theme.accent,
+    "--private-composer": composerColour
+  } as CSSProperties;
+
+  function sendMessage(event?: FormEvent<HTMLFormElement>, textOverride?: string) {
+    event?.preventDefault();
+    const text = (textOverride ?? draft).trim();
+    if (!text) return;
+    const next: ChatMessage = { id: `message-${Date.now()}`, text, fromMe: true, time: timeNow() };
+    setMessages(current => [...current, next]);
+    setDraft("");
+    setReplyDraft(null);
+    setAttachmentOpen(false);
+    setViewedMessageId(next.id);
+  }
+
+  function sendGreeting(greeting: string) {
+    sendMessage(undefined, greeting);
+  }
+
+  function showToast(message: string) {
+    setToast(message);
+    window.setTimeout(() => setToast(""), 2600);
+  }
+
+  function chooseComposerColour(colour: string) {
+    setComposerColour(colour);
+    try { localStorage.setItem(`passogram-composer-${person.handle}`, colour); } catch { /* local preference only */ }
+  }
+
+  function applyTheme() {
+    setTheme(pendingTheme);
+    setMenuSection("");
+    showToast("Shared chat theme updated in this preview.");
+  }
+
+  function selectBackground(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => setBackgroundImage(String(reader.result || ""));
+    reader.readAsDataURL(file);
+  }
+
+  function handleAttachment(label: string) {
+    setAttachmentOpen(false);
+    if (label === "Gallery" || label === "Camera") {
+      document.getElementById("private-chat-media-input")?.click();
+      return;
+    }
+    if (label === "Games") { setGameOpen(true); return; }
+    showToast(`${label} sharing will be connected with the messaging services.`);
+  }
+
+  function sendGameInvite() {
+    sendMessage(undefined, `🎮 Game invitation: ${selectedGame}`);
+    setGameOpen(false);
+  }
+
+  function handleMessageAction(action: string, message: ChatMessage) {
+    if (action === "Reply") setReplyDraft(message.text);
+    if (action === "Copy") {
+      void navigator.clipboard?.writeText(message.text).then(() => showToast("Message copied.")).catch(() => showToast("Copy isn't available here."));
+    }
+    if (action === "Pin") setPinnedMessages(current => current.includes(message.id) ? current : [...current, message.id]);
+    if (action === "Delete") setMessages(current => current.filter(item => item.id !== message.id));
+    if (action === "Forward") showToast("Choose a conversation to forward this message.");
+    setSelectedMessage(null);
+  }
+
+  const menuItems = [
+    { label: "Search conversation", icon: Search },
+    { label: "Pinned messages", icon: Pin },
+    { label: "Shared media", icon: Image },
+    { label: "View profile", icon: UserRound },
+    { label: muted ? "Unmute notifications" : "Mute notifications", icon: BellOff },
+    { label: "Chat appearance", icon: Palette },
+    { label: "Disappearing messages", icon: Clock },
+    { label: "Privacy and safety", icon: ShieldCheck }
+  ];
+
+  return (
+    <section className="private-chat-screen" aria-label={`Private chat with ${person.name}`} style={themeStyle}>
+      <header className="private-chat-header">
+        <button type="button" className="private-icon-button" onClick={onBack} aria-label="Back to Messages"><ArrowLeft size={21}/></button>
+        <button type="button" className="private-chat-person" onClick={() => onOpenProfile(person)} aria-label={`Open ${person.name}'s profile`}>
+          <TinyAvatar initials={person.initials} tone={person.tone}/>
+          <span><strong>{person.name}</strong><small>{person.online ? <><i className="private-online-dot"/>Active now</> : "Passogram member"}</small></span>
+        </button>
+        <div className="private-header-actions">
+          <button type="button" className="private-icon-button" onClick={() => showToast("Voice calling will be connected in a later build.")} aria-label="Voice call"><Phone size={19}/></button>
+          <button type="button" className="private-icon-button" onClick={() => showToast("Video calling will be connected in a later build.")} aria-label="Video call"><Video size={19}/></button>
+          <button type="button" className="private-icon-button private-game-button" onClick={() => setGameOpen(true)} aria-label="Invite to a game"><Gamepad2 size={19}/></button>
+          <button type="button" className="private-icon-button" onClick={() => { setMenuOpen(true); setMenuSection(""); }} aria-label="Chat options"><MoreHorizontal size={21}/></button>
+        </div>
+      </header>
+
+      {menuOpen && (
+        <div className="private-menu-backdrop" onClick={() => { setMenuOpen(false); setMenuSection(""); }}>
+          <section className="private-menu-panel" role="dialog" aria-modal="true" aria-label="Chat options" onClick={event => event.stopPropagation()}>
+            <header><strong>{menuSection || "Chat options"}</strong><button type="button" onClick={() => { setMenuOpen(false); setMenuSection(""); }} aria-label="Close menu"><X size={18}/></button></header>
+            {!menuSection ? menuItems.map(({label, icon: Icon}) => (
+              <button type="button" className="private-menu-row" key={label} onClick={() => {
+                if (label === "View profile") { setMenuOpen(false); onOpenProfile(person); }
+                else if (label.includes("notifications")) { setMuted(value => !value); showToast(muted ? "Notifications unmuted." : "Notifications muted."); }
+                else setMenuSection(label);
+              }}>
+                <Icon size={18}/><span>{label}</span><ChevronRight size={16}/>
+              </button>
+            )) : menuSection === "Chat appearance" ? (
+              <div className="private-appearance-content">
+                <strong className="private-section-label">SHARED CHAT THEME</strong>
+                <div className="private-theme-grid">
+                  {chatThemes.map(item => <button type="button" key={item.id} className={pendingTheme.id === item.id ? "private-theme-card is-selected" : "private-theme-card"} onClick={() => setPendingTheme(item)}>
+                    <span style={{background:item.bg}}><i style={{background:item.incoming}}/><i style={{background:item.outgoing}}/></span>
+                    <b>{item.name}</b>{pendingTheme.id === item.id && <Check size={14}/>}
+                  </button>)}
+                </div>
+                <button type="button" className="private-apply-theme" onClick={applyTheme}>Apply Theme</button>
+                <div className="private-appearance-divider"/>
+                <strong className="private-section-label">SHARED CHAT BACKGROUND</strong>
+                <label className="private-background-picker"><Image size={18}/><span>Choose background from this device</span><input type="file" accept="image/*" onChange={selectBackground}/></label>
+                <p className="private-setting-note">Applying a background is intended to update both participants' chat screens.</p>
+                <div className="private-appearance-divider"/>
+                <strong className="private-section-label">YOUR COMPOSER COLOUR</strong>
+                <div className="private-colour-grid">{composerColours.map(colour => <button type="button" key={colour} style={{background:colour}} className={composerColour === colour ? "is-selected" : ""} onClick={() => chooseComposerColour(colour)} aria-label={`Choose composer colour ${colour}`}>{composerColour === colour && <Check size={16}/>}</button>)}</div>
+                <p className="private-setting-note">Only you see your Composer colour. It does not change the other person's Composer.</p>
+              </div>
+            ) : menuSection === "Search conversation" ? (
+              <label className="private-chat-search"><Search size={16}/><input value={searchText} onChange={event => setSearchText(event.target.value)} placeholder="Find a message"/></label>
+            ) : menuSection === "Pinned messages" ? (
+              <div className="private-menu-detail">{pinnedMessages.length ? messages.filter(message => pinnedMessages.includes(message.id)).map(message => <p key={message.id}>{message.text}</p>) : <p>No pinned messages yet.</p>}</div>
+            ) : menuSection === "Shared media" ? (
+              <div className="private-menu-detail"><p>Photos, videos and files shared in this conversation will appear here.</p></div>
+            ) : menuSection === "Disappearing messages" ? (
+              <div className="private-menu-detail"><p>Choose when new messages expire.</p>{["Off","24 hours","7 days"].map(value => <button type="button" key={value} className={expiry === value ? "is-selected" : ""} onClick={() => setExpiry(value)}>{value}{expiry === value && <Check size={15}/>}</button>)}</div>
+            ) : (
+              <div className="private-menu-detail"><p>Manage your safety in this conversation.</p><button type="button" onClick={() => showToast("Block controls will be connected with account safety settings.")}>Block {person.name}</button><button type="button" onClick={() => showToast("Report options will be connected with account safety settings.")}>Report conversation</button></div>
+            )}
+          </section>
+        </div>
+      )}
+
+      <div className="private-chat-history" style={backgroundImage ? {backgroundImage:`linear-gradient(rgba(8,11,25,.48),rgba(8,11,25,.48)),url(${backgroundImage})`} : undefined}>
+        {searchText && menuSection === "Search conversation" && <p className="private-search-count">{groupedMessages.length} matching messages</p>}
+        {!messages.length ? (
+          <div className="private-first-contact">
+            <TinyAvatar initials={person.initials} tone={person.tone}/>
+            <strong>{person.name}</strong>
+            <span>{person.handle}</span>
+            <p>You're connected on Passogram</p>
+            <div className="private-greetings">
+              <span>Tap a greeting to start a conversation</span>
+              <button type="button" onClick={() => sendGreeting("Hiii 👋")}>Hiii 👋</button>
+              <button type="button" onClick={() => sendGreeting("Hey! ✨")}>Hey! ✨</button>
+              <button type="button" onClick={() => sendGreeting("Suuup? 😎")}>Suuup? 😎</button>
+              <button type="button" onClick={() => sendGreeting("Hello! 💜")}>Hello! 💜</button>
+              <button type="button" onClick={() => sendGreeting("What's up?")}>What's up?</button>
+            </div>
+          </div>
+        ) : (
+          <div className="private-message-list">
+            {groupedMessages.map((message, index) => {
+              const next = groupedMessages[index + 1];
+              const showAvatar = !next || next.fromMe !== message.fromMe;
+              return (
+                <div className={`private-message-row ${message.fromMe ? "is-outgoing" : "is-incoming"}`} key={message.id}>
+                  {message.fromMe && <div className="private-message-spacer"/>}
+                  {!message.fromMe && showAvatar && <TinyAvatar initials={person.initials} tone={person.tone}/>}
+                  {!message.fromMe && !showAvatar && <span className="private-message-avatar-space"/>}
+                  <div className="private-message-stack">
+                    {pinnedMessages.includes(message.id) && <span className="private-pinned-label"><Pin size={11}/> Pinned</span>}
+                    {replyDraft === message.text && <span className="private-reply-context">Replying to this message</span>}
+                    <button type="button" className="private-message-bubble" onContextMenu={event => { event.preventDefault(); setSelectedMessage(message.id); }} onClick={() => setSelectedMessage(current => current === message.id ? null : message.id)}>{message.text}</button>
+                    {message.fromMe && viewedMessageId === message.id && <span className="private-viewed-label">Viewed</span>}
+                    {!message.fromMe && showAvatar && <TinyAvatar initials="Y" tone="violet" own/>}
+                  </div>
+                  {message.fromMe && showAvatar && <TinyAvatar initials="Y" tone="violet" own/>}
+                  {message.fromMe && !showAvatar && <span className="private-message-avatar-space"/>}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {selectedMessage && messages.find(message => message.id === selectedMessage) && (
+        <div className="private-context-backdrop" onClick={() => setSelectedMessage(null)}>
+          <div className="private-context-menu" onClick={event => event.stopPropagation()}>
+            {["Reply","Copy","Forward","Pin","Delete"].map(action => <button type="button" key={action} onClick={() => handleMessageAction(action, messages.find(message => message.id === selectedMessage)!)}>{action === "Reply" ? <Reply size={16}/> : action === "Copy" ? <Copy size={16}/> : action === "Forward" ? <Forward size={16}/> : action === "Pin" ? <Pin size={16}/> : <Trash2 size={16}/>} {action}</button>)}
+          </div>
+        </div>
+      )}
+
+      {attachmentOpen && (
+        <div className="private-attachment-tray">
+          {[{label:"Gallery",icon:Image},{label:"Files",icon:FileText},{label:"Location",icon:MapPin},{label:"Music",icon:Music2},{label:"Events",icon:CalendarDays},{label:"Games",icon:Gamepad2}].map(({label,icon:Icon}) => <button type="button" key={label} onClick={() => handleAttachment(label)}><Icon size={21}/><span>{label}</span></button>)}
+        </div>
+      )}
+
+      <form className="private-composer-row" onSubmit={event => sendMessage(event)} style={{background:"transparent"}}>
+        {!draft.trim() && <button type="button" className="private-icon-button private-plus-button" onClick={() => setAttachmentOpen(value => !value)} aria-label="Attachments"><PlusCircle size={23}/></button>}
+        <div className="private-composer" style={{background:composerColour}}>
+          {replyDraft && <div className="private-reply-preview"><Reply size={13}/><span>{replyDraft}</span><button type="button" onClick={() => setReplyDraft(null)} aria-label="Cancel reply"><X size={14}/></button></div>}
+          <textarea value={draft} onChange={event => setDraft(event.target.value)} placeholder="Write a message..." rows={1} aria-label="Write a message" onKeyDown={event => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); sendMessage(); } }}/>
+          {draft.trim() ? <button type="submit" className="private-send-button" aria-label="Send message"><Send size={19}/></button> : <>
+            <label className="private-composer-icon" aria-label="Open camera"><Camera size={19}/><input id="private-chat-media-input" type="file" accept="image/*,video/*" capture="environment" onChange={event => { const file = event.target.files?.[0]; if (file) setCameraFile(file.name); }}/></label>
+            <button type="button" className="private-composer-icon" onClick={() => showToast("Voice recording will be connected in a later build.")} aria-label="Record voice message"><Mic size={19}/></button>
+          </>}
+        </div>
+        {cameraFile && <span className="private-attachment-name">{cameraFile}</span>}
+      </form>
+
+      {gameOpen && <div className="private-menu-backdrop" onClick={() => setGameOpen(false)}><section className="private-menu-panel private-game-panel" role="dialog" aria-modal="true" aria-label="Game invitation" onClick={event => event.stopPropagation()}>
+        <header><strong>Invite to play</strong><button type="button" onClick={() => setGameOpen(false)} aria-label="Close"><X size={18}/></button></header>
+        <p>Choose a game to play together.</p>
+        {["Quick Quiz","Word Challenge","Tic-Tac-Toe","Chess"].map(game => <button type="button" className={selectedGame === game ? "private-game-choice is-selected" : "private-game-choice"} key={game} onClick={() => setSelectedGame(game)}><Gamepad2 size={17}/>{game}{selectedGame === game && <Check size={15}/>}</button>)}
+        <button type="button" className="private-apply-theme" onClick={sendGameInvite}>Send game invitation</button>
+      </section></div>}
+
+      {toast && <div className="private-chat-toast" role="status">{toast}</div>}
+    </section>
+  );
+}
