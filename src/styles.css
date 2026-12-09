@@ -1219,3 +1219,20 @@ button { color: inherit; cursor: pointer; }
 .appearance-preview-action { align-self:flex-start; padding:8px 12px; border-radius:18px; color:white; background:var(--passogram-accent); font-size:.68rem; font-weight:700; }
 .appearance-settings-trigger { display:inline-flex; align-items:center; justify-content:center; gap:8px; margin:4px 0 10px; padding:10px 15px; border:1px solid var(--line); border-radius:22px; color:var(--pearl); background:var(--passogram-surface); font-size:.74rem; }
 @media (max-width:380px) { .universal-theme-grid { gap:8px; } .universal-theme-card { padding:7px; } }
+
+/* First-time conversation profile introduction */
+.private-profile-intro-card {
+  display:flex; width:min(100%,360px); flex-direction:column; align-items:center; gap:5px;
+  margin:8px 0 2px; padding:12px 14px; border:1px solid rgba(190,169,255,.13);
+  border-radius:16px; background:rgba(255,255,255,.035); text-align:center;
+}
+.private-profile-intro-card h2 { margin:0 0 3px; color:#e8d9ff; font-size:.72rem; font-weight:800; letter-spacing:.08em; text-transform:uppercase; }
+.private-profile-intro-card p { margin:0; color:#b9c2d7; font-size:.67rem; line-height:1.45; }
+.private-profile-intro-card p strong { color:#f7fbfd; }
+.private-verification { display:inline-flex; align-items:center; gap:4px; padding:3px 9px; border-radius:999px; color:#d4d9e7; background:rgba(174,182,204,.12); font-size:.62rem; font-weight:750; }
+.private-verification.verified { color:#f0d58b; background:rgba(217,180,95,.13); }
+.private-profile-intro-card .private-mutual-connections { color:#d6c3ff; }
+.private-greetings { max-width:360px; margin-top:9px; }
+.private-greetings .private-welcome-title { width:100%; margin:0 0 1px; color:#f7fbfd; font-size:.91rem; font-weight:800; }
+.private-greetings > span { margin-bottom:2px; }
+.private-greetings button { min-width:76px; padding:9px 15px; }
