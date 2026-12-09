@@ -31,3 +31,11 @@
 .trim-stage .studio-error{margin:0 14px 10px}
 .studio-main-video{background:#050813}
 @media(max-height:650px){.editor-stage.has-tool-panel .studio-preview-area{bottom:44dvh}.editor-stage .studio-tool-panel{max-height:41dvh}}
+
+/* Instagram-inspired text styling: compact, preview-first controls. */
+.editor-stage .studio-text-style-row{display:flex;gap:7px;overflow-x:auto;padding:2px 1px 5px;scrollbar-width:none}
+.editor-stage .studio-text-style-row::-webkit-scrollbar{display:none}
+.editor-stage .studio-text-style-row button{flex:0 0 auto;border:1px solid #46506b;border-radius:999px;background:#202741;color:#e9edf7;padding:7px 12px;font-size:11px}
+.editor-stage .studio-text-style-row button.selected{border-color:#c9b3ee;background:#3a2e56;color:#fff}
+.editor-stage .studio-text-layer{border-radius:4px;padding:6px 10px;text-shadow:0 1px 5px #000b}
+.editor-stage .studio-text-layer.selected{border:1px dashed #d7c5f4}
