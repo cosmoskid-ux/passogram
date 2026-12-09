@@ -184,7 +184,17 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
     const url = URL.createObjectURL(draft.media);
     setMediaUrl(url);
     setMediaKind(draft.mediaType.startsWith("video/") ? "video" : "image");
-    setCaption(draft.caption);\n    setLocation(draft.location ?? "");\n    setTaggedPeople(draft.taggedPeople ?? "");\n    setAudience(draft.audience ?? "Everyone");\n    setSelectedTrack(draft.selectedTrack ?? null);\n    setMusicStart(draft.musicStart ?? 0);\n    setMusicEnd(draft.musicEnd ?? 30);\n    setCropRatio(draft.cropRatio ?? "Original");\n    setRotation(draft.rotation ?? 0);\n    setFlipX(draft.flipX ?? false);\n    setFlipY(draft.flipY ?? false);
+    setCaption(draft.caption);
+    setLocation(draft.location ?? "");
+    setTaggedPeople(draft.taggedPeople ?? "");
+    setAudience(draft.audience ?? "Everyone");
+    setSelectedTrack(draft.selectedTrack ?? null);
+    setMusicStart(draft.musicStart ?? 0);
+    setMusicEnd(draft.musicEnd ?? 30);
+    setCropRatio(draft.cropRatio ?? "Original");
+    setRotation(draft.rotation ?? 0);
+    setFlipX(draft.flipX ?? false);
+    setFlipY(draft.flipY ?? false);
     setTextLayers(draft.textLayers ?? []);
     setStickers(draft.stickers ?? []);
     setFilter(draft.filter ?? "none");
