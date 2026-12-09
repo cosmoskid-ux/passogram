@@ -5,7 +5,7 @@ import {
   ArrowLeft, Bookmark, Heart, House, MessageCircle, MoreHorizontal, Plus,
   Repeat2, Search, Send, Share2, Star, UserRound, Video, Volume2, Gauge,
   ImagePlus, Clapperboard, Sparkles, Camera, Users, Gamepad2, DoorOpen,
-  GraduationCap, Pin, Paintbrush, Music2, Pencil, Eye, Settings, Check
+  GraduationCap, Pin, Paintbrush, Music2, Pencil, Eye, Check
 } from "lucide-react";
 
 type Comment = { id: string; post_id: string; user_id: string; parent_id: string | null; content: string; created_at: string; };
@@ -450,7 +450,8 @@ function ReelsScreen() {
   async function shareReel() {
     const data = { title: "Passogram Reel", text: "Watch this Reel on Passogram", url: window.location.href };
     try {
-      if (navigator.share) await navigator.share(data);
+      const nativeShare = Reflect.get(navigator, "share");
+      if (typeof nativeShare === "function") await nativeShare.call(navigator, data);
       else if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(data.url);
     } catch (error) {
       if (!(error instanceof Error && error.name === "AbortError")) console.error("Reel share failed:", error);
@@ -1221,10 +1222,15 @@ export default function App() {
   async function shareMyProfile() {
     const url = window.location.origin + window.location.pathname + "#my-page";
     try {
-      if (navigator.share) await navigator.share({ title: "My Passogram profile", text: "Find me on Passogram", url });
-      else if (navigator.clipboard?.writeText) window.alert("Profile link copied: " + url);
-      else window.alert("Sharing is not available in this browser.");
-      if (!navigator.share && navigator.clipboard?.writeText) await navigator.clipboard.writeText(url);
+      const nativeShare = Reflect.get(navigator, "share");
+      if (typeof nativeShare === "function") {
+        await nativeShare.call(navigator, { title: "My Passogram profile", text: "Find me on Passogram", url });
+      } else if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(url);
+        window.alert("Profile link copied: " + url);
+      } else {
+        window.alert("Sharing is not available in this browser.");
+      }
     } catch (error) {
       if (!(error instanceof Error && error.name === "AbortError")) console.error("Profile sharing failed:", error);
     }
@@ -1483,8 +1489,9 @@ export default function App() {
       url: getPostShareUrl(sharePost)
     };
     try {
-      if (navigator.share) {
-        await navigator.share(shareData);
+      const nativeShare = Reflect.get(navigator, "share");
+      if (typeof nativeShare === "function") {
+        await nativeShare.call(navigator, shareData);
         setShareMessage("Share sheet opened.");
       } else if (navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(shareData.url);
