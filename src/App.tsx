@@ -1175,6 +1175,61 @@ export default function App() {
   const [postSpotlightExpiry, setPostSpotlightExpiry] = useState<string | null>(null);
   const [postSpotlightBusy, setPostSpotlightBusy] = useState(false);
   const [postSpotlightError, setPostSpotlightError] = useState("");
+  const [myProfileName, setMyProfileName] = useState("Your Name");
+  const [myProfileHandle, setMyProfileHandle] = useState("@yourusername");
+  const [myProfileBio, setMyProfileBio] = useState("A little introduction about yourself.");
+  const [profileEditOpen, setProfileEditOpen] = useState(false);
+  const [editName, setEditName] = useState("Your Name");
+  const [editHandle, setEditHandle] = useState("@yourusername");
+  const [editBio, setEditBio] = useState("A little introduction about yourself.");
+  const [profileContentTab, setProfileContentTab] = useState<"Post" | "Reels" | "Saved" | "Repost">("Post");
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("passogram-my-profile");
+      if (!saved) return;
+      const profile = JSON.parse(saved) as { name?: string; handle?: string; bio?: string };
+      if (profile.name) setMyProfileName(profile.name);
+      if (profile.handle) setMyProfileHandle(profile.handle);
+      if (profile.bio) setMyProfileBio(profile.bio);
+    } catch (error) {
+      console.warn("Passogram profile details could not be loaded:", error);
+    }
+  }, []);
+
+  useEffect(() => {
+    localStorage.setItem("passogram-my-profile", JSON.stringify({
+      name: myProfileName, handle: myProfileHandle, bio: myProfileBio
+    }));
+  }, [myProfileName, myProfileHandle, myProfileBio]);
+
+  function openProfileEditor() {
+    setEditName(myProfileName);
+    setEditHandle(myProfileHandle);
+    setEditBio(myProfileBio);
+    setProfileEditOpen(true);
+  }
+
+  function saveProfileDetails(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setMyProfileName(editName.trim() || "Your Name");
+    setMyProfileHandle(editHandle.trim().startsWith("@") ? editHandle.trim() : "@" + editHandle.trim());
+    setMyProfileBio(editBio.trim());
+    setProfileEditOpen(false);
+  }
+
+  async function shareMyProfile() {
+    const url = window.location.origin + window.location.pathname + "#my-page";
+    try {
+      if (navigator.share) await navigator.share({ title: "My Passogram profile", text: "Find me on Passogram", url });
+      else if (navigator.clipboard?.writeText) window.alert("Profile link copied: " + url);
+      else window.alert("Sharing is not available in this browser.");
+      if (!navigator.share && navigator.clipboard?.writeText) await navigator.clipboard.writeText(url);
+    } catch (error) {
+      if (!(error instanceof Error && error.name === "AbortError")) console.error("Profile sharing failed:", error);
+    }
+  }
+
 
   useEffect(() => {
     let active = true;
@@ -1557,20 +1612,78 @@ export default function App() {
       ) : selectedProfile ? (
         <section className="screen-section profile-page" aria-label={`${selectedProfile.name} profile`}>
           <button className="back-button" type="button" onClick={goHome}><ArrowLeft size={19} /> Back to Home</button>
-          <div className="profile-hero">
-            <div className="profile-hero-avatar"><Avatar profile={selectedProfile} large />{selectedProfile.spotlight && <span className="spotlight-star">⭐</span>}</div>
-            <h1>{selectedProfile.name}</h1>
-            <p className="profile-handle">{selectedProfile.handle}</p>
-            <p className="profile-bio">{selectedProfile.bio}</p>
-            {selectedProfile.name === "Your profile" && <button type="button" className="appearance-settings-trigger" onClick={() => setSettingsOpen(true)}><Settings size={17}/> Appearance settings</button>}
-            <div className="profile-stats"><span><strong>{selectedProfile.name === "Your profile" ? "0" : "2"}</strong> Posts</span><span><strong>0</strong> Followers</span><span><strong>0</strong> Following</span></div>
-            {selectedProfile.name !== "Your profile" && <button className="follow-button" type="button" onClick={event => { const button = event.currentTarget; const following = button.dataset.following === "true"; button.dataset.following = String(!following); button.textContent = following ? "Follow" : "Following"; }}>{ "Follow" }</button>}
-          </div>
-          <div className="profile-posts-heading">Posts</div>
-          {posts.filter(post => post.name === selectedProfile.name).length ? (
-            <div className="profile-post-grid">{posts.filter(post => post.name === selectedProfile.name).map(post => <img key={post.id} src={post.image} alt={post.alt} />)}</div>
-          ) : <p className="empty-state">Your posts will appear here when you share them.</p>}
+          {selectedProfile.name === "Your profile" ? (
+            <>
+              <div className="profile-hero profile-hero-own">
+                <div className="profile-hero-avatar"><Avatar profile={selectedProfile} large /></div>
+                <h1>{myProfileName}</h1>
+                <p className="profile-handle">{myProfileHandle}</p>
+                <div className="profile-stats">
+                  <span><strong>0</strong><small>Posts</small></span>
+                  <span><strong>0</strong><small>Followers</small></span>
+                  <span><strong>0</strong><small>Following</small></span>
+                </div>
+                <p className="profile-bio profile-bio-centered">{myProfileBio || " "}</p>
+                <div className="profile-own-actions">
+                  <button type="button" className="profile-edit-button" onClick={openProfileEditor}>Edit profile</button>
+                  <button type="button" className="profile-share-button" onClick={() => void shareMyProfile()}>Share profile</button>
+                </div>
+                <div className="profile-moments">
+                  <div className="profile-moments-heading">Moments</div>
+                  <div className="profile-moments-row">
+                    <button type="button" className="profile-moment-tile profile-moment-add" onClick={() => { setCreateSelection("Moments"); setCreateOpen(true); }}>
+                      <Plus size={21}/><span>Add Moment</span>
+                    </button>
+                    <div className="profile-moment-tile profile-moment-empty"><span>Your Moments</span></div>
+                  </div>
+                </div>
+              </div>
+              <div className="profile-content-tabs" role="tablist" aria-label="Profile content">
+                {(["Post", "Reels", "Saved", "Repost"] as const).map(tab => (
+                  <button key={tab} type="button" role="tab" aria-selected={profileContentTab === tab}
+                    className={profileContentTab === tab ? "profile-content-tab active" : "profile-content-tab"}
+                    onClick={() => setProfileContentTab(tab)}>
+                    {tab === "Post" ? <ImagePlus size={19}/> : tab === "Reels" ? <Clapperboard size={19}/> : tab === "Saved" ? <Bookmark size={19}/> : <Repeat2 size={19}/>}
+                    <span>{tab}</span>
+                  </button>
+                ))}
+              </div>
+              {profileContentTab === "Post" ? (
+                posts.filter(post => post.name === "Your profile").length ? (
+                  <div className="profile-post-grid">{posts.filter(post => post.name === "Your profile").map(post => <img key={post.id} src={post.image} alt={post.alt}/>)}</div>
+                ) : <p className="empty-state profile-tab-empty">Your posts will appear here when you share them.</p>
+              ) : (
+                <p className="empty-state profile-tab-empty">{profileContentTab === "Reels" ? "Your Reels will appear here." : profileContentTab === "Saved" ? "Your saved posts will appear here." : "Your reposts will appear here."}</p>
+              )}
+            </>
+          ) : (
+            <>
+              <div className="profile-hero">
+                <div className="profile-hero-avatar"><Avatar profile={selectedProfile} large />{selectedProfile.spotlight && <span className="spotlight-star">⭐</span>}</div>
+                <h1>{selectedProfile.name}</h1>
+                <p className="profile-handle">{selectedProfile.handle}</p>
+                <p className="profile-bio">{selectedProfile.bio}</p>
+                <div className="profile-stats"><span><strong>2</strong> Posts</span><span><strong>0</strong> Followers</span><span><strong>0</strong> Following</span></div>
+                <button className="follow-button" type="button" onClick={event => { const button = event.currentTarget; const following = button.dataset.following === "true"; button.dataset.following = String(!following); button.textContent = following ? "Follow" : "Following"; }}>Follow</button>
+              </div>
+              <div className="profile-posts-heading">Posts</div>
+              {posts.filter(post => post.name === selectedProfile.name).length ? (
+                <div className="profile-post-grid">{posts.filter(post => post.name === selectedProfile.name).map(post => <img key={post.id} src={post.image} alt={post.alt}/>)}</div>
+              ) : <p className="empty-state">Posts will appear here when shared.</p>}
+            </>
+          )}
         </section>
+        {profileEditOpen && selectedProfile.name === "Your profile" && (
+          <div className="share-backdrop" onClick={() => setProfileEditOpen(false)}>
+            <form className="share-sheet profile-edit-sheet" onClick={event => event.stopPropagation()} onSubmit={saveProfileDetails}>
+              <div className="share-sheet-heading"><h2>Edit profile</h2><button type="button" className="comments-close" onClick={() => setProfileEditOpen(false)}>×</button></div>
+              <label>Name<input value={editName} onChange={event => setEditName(event.target.value)} maxLength={40}/></label>
+              <label>Username<input value={editHandle} onChange={event => setEditHandle(event.target.value.replace(/\\s/g, ""))} maxLength={25}/></label>
+              <label>Bio<textarea value={editBio} onChange={event => setEditBio(event.target.value)} maxLength={160} rows={3}/></label>
+              <button className="profile-edit-save" type="submit">Save profile</button>
+            </form>
+          </div>
+        )}
       ) : (
         <>
           <section className="profiles-section" aria-label="Profiles">
