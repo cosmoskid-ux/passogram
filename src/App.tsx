@@ -1234,9 +1234,6 @@ export default function App() {
   }, []);
 
   function openProfileEditor() {
-    setEditName(myProfileName);
-    setEditHandle(myProfileHandle);
-    setEditBio(myProfileBio);
     setProfileEditOpen(true);
   }
 
