@@ -1014,19 +1014,31 @@ button { color: inherit; cursor: pointer; }
 .thoughts-strip { padding-top: 40px; }
 
 
-/* Cinematic Home feed: tall media with a glimpse of the next post */
+/* Cinematic Home feed: near-full-height media with a tiny black/purple separator */
 .posts-list {
-  gap: 10px;
+  gap: 5px;
 }
 .post-card {
-  background: #080b18;
+  position: relative;
+  overflow: visible;
+  background: #000;
+}
+.post-card:not(:last-child)::after {
+  position: absolute;
+  right: 0;
+  bottom: -3px;
+  left: 0;
+  height: 1px;
+  background: rgba(139, 114, 232, .82);
+  content: "";
+  pointer-events: none;
 }
 .post-author {
   padding-top: 10px;
   padding-bottom: 10px;
 }
 .post-media {
-  height: clamp(390px, 62svh, 640px);
+  height: clamp(460px, 72svh, 760px);
   aspect-ratio: auto;
 }
 .post-media img {
@@ -1038,6 +1050,6 @@ button { color: inherit; cursor: pointer; }
 }
 @media (max-height: 700px) {
   .post-media {
-    height: clamp(360px, 59svh, 520px);
+    height: clamp(410px, 67svh, 600px);
   }
 }
