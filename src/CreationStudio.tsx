@@ -206,7 +206,9 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
     if (element.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) begin();
     else element.load();
     return () => {
-      element.removeEventListener("canplay", begin);
+      element.removeEventListener("loadedmetadata", onMetadata);
+      element.removeEventListener("canplay", onReady);
+      element.removeEventListener("error", onError);
     };
   }, [stage, mediaKind, mediaUrl, trimStart]);
 
@@ -587,8 +589,11 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
       <header><strong>{tool}</strong><button type="button" onClick={() => setTool(null)} aria-label="Close tool"><X size={18}/></button></header>
       {tool === "Text" && <div className="studio-panel-content">
         <textarea value={activeText ? activeText.text : textDraft} onChange={event => activeText ? updateActiveText({text:event.target.value}) : setTextDraft(event.target.value)} placeholder="Write something…" rows={2}/>
+        <div className="studio-text-style-row" aria-label="Text styles">
+          {[{label:"Classic",font:"Arial"},{label:"Serif",font:"Georgia"},{label:"Typewriter",font:"monospace"},{label:"Casual",font:"cursive"}].map(style => <button type="button" key={style.label} className={textFont === style.font ? "selected" : ""} onClick={() => setTextFont(style.font)}>{style.label}</button>)}
+        </div>
         <div className="studio-control-grid">
-          <label>New font<select value={textFont} onChange={event => setTextFont(event.target.value)}><option>Arial</option><option>Georgia</option><option>serif</option><option>cursive</option><option>monospace</option></select></label>
+          <label>Text alignment<select value={textAlign} onChange={event => setTextAlign(event.target.value as TextLayer["align"])}><option value="left">Left</option><option value="center">Centre</option><option value="right">Right</option></select></label>
           <label>New alignment<select value={textAlign} onChange={event => setTextAlign(event.target.value as TextLayer["align"])}><option value="left">Left</option><option value="center">Centre</option><option value="right">Right</option></select></label>
         </div>
         <label>New text colour<input type="color" value={textColor} onChange={event => setTextColor(event.target.value)}/></label>
