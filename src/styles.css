@@ -1083,7 +1083,7 @@ button { color: inherit; cursor: pointer; }
 .private-chat-avatar { display:grid; width:26px; height:26px; flex:0 0 26px; place-items:center; overflow:hidden; border:1px solid rgba(255,255,255,.2); border-radius:50%; color:#fff; font-size:.62rem; font-weight:800; }
 .private-chat-avatar-own { background:linear-gradient(145deg,#7862bd,#2d315f); }
 .private-chat-history { display:flex; min-height:0; flex:1; flex-direction:column; overflow-y:auto; overscroll-behavior:contain; padding:18px 13px 12px; background-color:var(--private-chat-bg,#0b1026); background-position:center; background-size:cover; }
-.private-message-list { display:flex; flex-direction:column; gap:11px; margin-top:auto; }
+.private-message-list { display:flex; flex-direction:column; gap:11px; margin-top:0; }
 .private-message-row { display:flex; max-width:100%; align-items:flex-end; gap:7px; }
 .private-message-row.is-outgoing { justify-content:flex-end; }
 .private-message-spacer { width:26px; flex:0 0 26px; }
