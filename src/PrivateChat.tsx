@@ -13,6 +13,13 @@ export type ChatPerson = {
   tone: string;
   online?: boolean;
   bio?: string;
+  displayName?: string;
+  joinedDate?: string;
+  followers?: string;
+  posts?: string;
+  gender?: string;
+  verified?: boolean;
+  mutualConnections?: string;
 };
 
 type ChatMessage = {
@@ -266,17 +273,24 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
         {showFirstContactIntro && (
           <div className="private-first-contact">
             <TinyAvatar initials={person.initials} tone={person.tone}/>
-            <strong>{person.name}</strong>
+            <strong>{person.displayName || person.name}</strong>
             <span>{person.handle}</span>
             <small className="private-first-contact-status">{person.online ? <><i className="private-online-dot"/> Online</> : "Passogram member"}</small>
+            <section className="private-profile-intro-card" aria-label="Profile introduction">
+              <h2>Profile</h2>
+              <p><strong>{person.displayName || person.name}</strong> joined Passogram {person.joinedDate || "Date unavailable"}</p>
+              <p>{person.followers || "—"} followers · {person.posts || "—"} posts</p>
+              <p>Gender: {person.gender || "Not specified"}</p>
+              <p><span className={person.verified ? "private-verification verified" : "private-verification"}>{person.verified ? "Verified" : "Unverified"}</span></p>
+              <p className="private-mutual-connections">{person.mutualConnections || "No mutual connections shown"}</p>
+            </section>
             {!messages.length && (
               <div className="private-greetings">
-                <span>Tap a greeting to start a conversation</span>
-                <button type="button" onClick={() => sendGreeting("Hiii 👋")}>Hiii 👋</button>
-                <button type="button" onClick={() => sendGreeting("Hey! ✨")}>Hey! ✨</button>
-                <button type="button" onClick={() => sendGreeting("Suuup? 😎")}>Suuup? 😎</button>
-                <button type="button" onClick={() => sendGreeting("Hello! 💜")}>Hello! 💜</button>
-                <button type="button" onClick={() => sendGreeting("What's up?")}>What's up?</button>
+                <strong className="private-welcome-title">Welcome to Passogram</strong>
+                <span>Send a greeting to start your conversation</span>
+                <button type="button" onClick={() => sendGreeting("Hii.")}>Hii.</button>
+                <button type="button" onClick={() => sendGreeting("Hello.")}>Hello.</button>
+                <button type="button" onClick={() => sendGreeting("Suup.")}>Suup.</button>
               </div>
             )}
           </div>
