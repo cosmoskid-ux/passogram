@@ -34,6 +34,7 @@ type PrivateChatProps = {
   initialPreview?: string;
   onBack: () => void;
   onOpenProfile: (person: ChatPerson) => void;
+  onMessageSent: (text: string, time: string) => void;
 };
 
 const chatThemes = [
@@ -90,7 +91,7 @@ export function NewMessageScreen({
   );
 }
 
-export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfile }: PrivateChatProps) {
+export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfile, onMessageSent }: PrivateChatProps) {
   const [showFirstContactIntro] = useState(() => !initialPreview);
   const [messages, setMessages] = useState<ChatMessage[]>(() => initialPreview ? [{
     id: "opening-message",
@@ -135,6 +136,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     if (!text) return;
     const next: ChatMessage = { id: `message-${Date.now()}`, text, fromMe: true, time: timeNow() };
     setMessages(current => [...current, next]);
+    onMessageSent(text, next.time);
     setDraft("");
     setReplyDraft(null);
     setAttachmentOpen(false);
