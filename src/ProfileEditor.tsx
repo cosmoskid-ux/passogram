@@ -102,7 +102,7 @@ export function ProfileEditor({ name, handle, bio, avatarUrl, themeId, onBack, o
           const extension = photo.type === "image/png" ? "png" : photo.type === "image/webp" ? "webp" : photo.type === "image/avif" ? "avif" : "jpg";
           const path = userId + "/avatar-" + Date.now() + "." + extension;
           const { error: uploadError } = await supabase.storage.from("profile-avatars").upload(path, photo, {
-            upsert: true, contentType: photo.type, cacheControl: "3600"
+            contentType: photo.type, cacheControl: "3600"
           });
           if (uploadError) throw uploadError;
           nextAvatarUrl = supabase.storage.from("profile-avatars").getPublicUrl(path).data.publicUrl;
