@@ -3,7 +3,7 @@ import {
   ArrowLeft, Phone, Video, Gamepad2, MoreHorizontal, Search, Pin, Image,
   FileText, MapPin, Music2, CalendarDays, Camera, Mic, Send, PlusCircle,
   ChevronRight, BellOff, Palette, Clock, ShieldCheck, UserRound, X, Check,
-  Copy, Forward, Trash2, Reply, Heart, Bookmark, Smile
+  Copy, Forward, Trash2, Reply
 } from "lucide-react";
 
 export type ChatPerson = {
@@ -112,7 +112,6 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
   const [replyDraft, setReplyDraft] = useState<string | null>(null);
   const [cameraFile, setCameraFile] = useState<string | null>(null);
 
-  const lastOutgoing = [...messages].reverse().find(message => message.fromMe);
   const groupedMessages = messages.filter(message => !searchText.trim() || message.text.toLowerCase().includes(searchText.toLowerCase()));
   const themeStyle = {
     "--private-chat-bg": theme.bg,
