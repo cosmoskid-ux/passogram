@@ -138,6 +138,7 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
   const [trimStart, setTrimStart] = useState(0);
   const [trimEnd, setTrimEnd] = useState(30);
   const [videoDuration, setVideoDuration] = useState(30);
+  const [videoError, setVideoError] = useState("");
   const [draftId, setDraftId] = useState<string | null>(null);
   const [saveError, setSaveError] = useState("");
   const [publishing, setPublishing] = useState(false);
@@ -181,6 +182,25 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
   }, []);
 
   useEffect(() => { if (stage === "drafts") void refreshDrafts(); }, [stage, refreshDrafts]);
+
+  useEffect(() => {
+    if (stage !== "editor" || mediaKind !== "video") return;
+    const element = document.querySelector<HTMLVideoElement>(".studio-main-video");
+    if (!element) return;
+    const begin = () => {
+      if (Number.isFinite(trimStart) && trimStart > 0 && element.currentTime < trimStart) element.currentTime = trimStart;
+      startVideoPreview(element);
+    };
+    if (element.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) begin();
+    else {
+      element.addEventListener("canplay", begin, { once: true });
+      element.addEventListener("error", handleVideoError, { once: true });
+    }
+    return () => {
+      element.removeEventListener("canplay", begin);
+      element.removeEventListener("error", handleVideoError);
+    };
+  }, [stage, mediaKind, mediaUrl, trimStart]);
 
   function applyDraft(draft: SavedDraft) {
     setDestination(draft.type);
@@ -246,6 +266,7 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
   }
 
   function onVideoMetadata() {
+    setVideoError("");
     const duration = videoRef.current?.duration || 30;
     setVideoDuration(duration);
     setTrimStart(0);
@@ -254,8 +275,20 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
 
   function continueFromTrim() {
     if (trimEnd <= trimStart) { showToast("Choose a valid video section first."); return; }
-    if (videoRef.current) videoRef.current.currentTime = trimStart;
+    if (videoRef.current) videoRef.current.pause();
+    setVideoError("");
     setStage("editor");
+  }
+
+  function handleVideoError() {
+    setVideoError("This video could not be played in the editor. Try exporting it as MP4 (H.264) and selecting it again.");
+  }
+
+  function startVideoPreview(element: HTMLVideoElement) {
+    element.muted = true;
+    element.playsInline = true;
+    const playback = element.play();
+    if (playback) playback.catch(() => setVideoError("Video playback was blocked. Tap the video to play it."));
   }
 
   async function saveDraft() {
@@ -473,8 +506,9 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
     return <main className="creation-studio trim-stage">
       <header className="studio-topbar"><button type="button" className="studio-icon" onClick={closeStudio} aria-label="Close video trim"><X/></button><strong>Trim video</strong><button type="button" className="studio-next-button" onClick={continueFromTrim}>Next</button></header>
       <div className="trim-preview-wrap">
-        <video ref={videoRef} src={mediaUrl} className="trim-video" controls playsInline onLoadedMetadata={onVideoMetadata} onTimeUpdate={event => { if (event.currentTarget.currentTime >= trimEnd) { event.currentTarget.pause(); } }}/>
+        <video ref={videoRef} src={mediaUrl} className="trim-video" controls playsInline muted autoPlay preload="auto" onLoadedMetadata={onVideoMetadata} onCanPlay={event => startVideoPreview(event.currentTarget)} onError={handleVideoError} onTimeUpdate={event => { if (event.currentTarget.currentTime >= trimEnd) { event.currentTarget.pause(); } }}/>
       </div>
+      {videoError && <p className="studio-error" role="alert">{videoError}</p>}
       <section className="trim-controls">
         <div className="trim-label-row"><strong>Trim your video</strong><span>{Math.max(0, trimEnd - trimStart).toFixed(1)} sec selected</span></div>
         <div className="trim-timeline">
@@ -489,7 +523,7 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
     </main>;
   }
 
-  return <main className="creation-studio editor-stage">
+  return <main className={`creation-studio editor-stage ${tool ? "has-tool-panel" : ""}`}>
     <header className="studio-topbar editor-topbar">
       <button type="button" className="studio-icon" onClick={closeStudio} aria-label="Close editor"><X/></button>
       <span className="studio-destination-label">{destination}</span>
@@ -500,12 +534,12 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
 
     <div className="studio-preview-area" ref={previewRef}>
       <div className={`studio-media-frame ratio-${cropRatio.replace("/", "-").toLowerCase()}`}>
-        {mediaKind === "video" ? <video src={mediaUrl} className="studio-media" style={imageTransform} controls={false} muted loop playsInline/> :
+        {mediaKind === "video" ? <video ref={videoRef} src={mediaUrl} className="studio-media studio-main-video" style={imageTransform} controls={false} muted loop playsInline autoPlay preload="auto" onCanPlay={event => startVideoPreview(event.currentTarget)} onError={handleVideoError} onClick={event => { const video = event.currentTarget; if (video.paused) startVideoPreview(video); else video.pause(); }}/> :
           <img src={mediaUrl} className="studio-media" style={imageTransform} alt="Selected creation preview"/>}
-        {filter !== "none" && filterStrength < 100 && (mediaKind === "video" ?
-          <video src={mediaUrl} className="studio-media studio-media-original" style={originalOverlayStyle} muted loop playsInline/> :
+        {filter !== "none" && filterStrength < 100 && mediaKind === "image" &&
           <img src={mediaUrl} className="studio-media studio-media-original" style={originalOverlayStyle} alt=""/>)}
         <div className="studio-text-layer-area">
+          {textDraft.trim() && !activeText && <span className="studio-text-layer studio-text-live" style={{left:"50%",top:"48%",color:textColor,fontFamily:textFont,fontSize:`${textSize}px`,textAlign:textAlign,background:textBackground ? "#111827b8" : "transparent"}}>{textDraft}</span>}
           {textLayers.map(layer => <button type="button" key={layer.id} className={`studio-text-layer ${activeTextId === layer.id ? "selected" : ""} ${layer.background ? "has-background" : ""}`}
             style={{ left: `${layer.x}%`, top: `${layer.y}%`, color: layer.color, fontFamily: layer.font, fontSize: `${layer.size}px`, textAlign: layer.align }}
             onClick={() => { setActiveTextId(layer.id); setTool("Text"); }} onPointerMove={event => moveText(event, layer)}>{layer.text}</button>)}
@@ -518,7 +552,7 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
 
     <aside className={expanded ? "studio-tool-rail expanded" : "studio-tool-rail"} aria-label="Editing tools">
       {[{name:"Text",icon:Type},{name:"Music",icon:Music2},{name:"Stickers",icon:Smile},{name:"Drawing",icon:Paintbrush}].map(({name,icon:Icon}) =>
-        <button type="button" key={name} className={tool === name ? "studio-tool active" : "studio-tool"} onClick={() => setTool(current => current === name ? null : name)} aria-label={name}><Icon/><span>{name}</span></button>)}
+        <button type="button" key={name} className={`${tool === name ? "studio-tool active" : "studio-tool"} ${name === "Music" && selectedTrack ? "music-selected" : ""}`} onClick={() => setTool(current => current === name ? null : name)} aria-label={name}><Icon/><span>{name}</span></button>)}
       {expanded && [{name:"Filters",icon:Sparkles},{name:"Adjustments",icon:SlidersHorizontal},{name:"Crop",icon:Crop}].map(({name,icon:Icon}) =>
         <button type="button" key={name} className={tool === name ? "studio-tool active" : "studio-tool"} onClick={() => setTool(current => current === name ? null : name)} aria-label={name}><Icon/><span>{name}</span></button>)}
       <button type="button" className="studio-expand-tool" onClick={() => setExpanded(value => !value)} aria-label={expanded ? "Collapse editing tools" : "Show more editing tools"}>{expanded ? <ChevronDown/> : <ChevronUp/>}</button>
@@ -527,7 +561,7 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
     {tool && <section className="studio-tool-panel" aria-label={`${tool} controls`}>
       <header><strong>{tool}</strong><button type="button" onClick={() => setTool(null)} aria-label="Close tool"><X size={18}/></button></header>
       {tool === "Text" && <div className="studio-panel-content">
-        <textarea value={textDraft} onChange={event => setTextDraft(event.target.value)} placeholder="Write something…" rows={2}/>
+        <textarea value={activeText ? activeText.text : textDraft} onChange={event => activeText ? updateActiveText({text:event.target.value}) : setTextDraft(event.target.value)} placeholder="Write something…" rows={2}/>
         <div className="studio-control-grid">
           <label>New font<select value={textFont} onChange={event => setTextFont(event.target.value)}><option>Arial</option><option>Georgia</option><option>serif</option><option>cursive</option><option>monospace</option></select></label>
           <label>New alignment<select value={textAlign} onChange={event => setTextAlign(event.target.value as TextLayer["align"])}><option value="left">Left</option><option value="center">Centre</option><option value="right">Right</option></select></label>
@@ -601,7 +635,8 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
       </section>
     </div>}
 
-    {saveError && <div className="studio-save-warning" role="status">{saveError}</div>}
+    {videoError && stage === "editor" && <div className="studio-save-warning" role="alert">{videoError}</div>}
+    {saveError && <div className="studio-save-warning" role="status">{saveError}</div>
     {toast && <div className="studio-toast" role="status">{toast}</div>}
   </main>;
 }
