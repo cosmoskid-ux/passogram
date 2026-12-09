@@ -143,7 +143,8 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
   const [saveError, setSaveError] = useState("");
   const [publishing, setPublishing] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const videoRef = useRef<HTMLVideoElement>(null);
+  const trimVideoRef = useRef<HTMLVideoElement>(null);
+  const editorVideoRef = useRef<HTMLVideoElement>(null);
   const drawCanvasRef = useRef<HTMLCanvasElement>(null);
   const isDrawing = useRef(false);
   const drawHistory = useRef<string[]>([]);
@@ -185,22 +186,25 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
 
   useEffect(() => {
     if (stage !== "editor" || mediaKind !== "video") return;
-    const element = document.querySelector<HTMLVideoElement>(".studio-main-video");
+    const element = editorVideoRef.current;
     if (!element) return;
     const begin = () => {
       if (Number.isFinite(trimStart) && trimStart > 0 && element.currentTime < trimStart) element.currentTime = trimStart;
       startVideoPreview(element);
     };
-    if (element.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) begin();
-    else {
-      const onError = () => handleVideoError(element);
-      element.addEventListener("canplay", begin, { once: true });
-      element.addEventListener("error", onError, { once: true });
-      return () => {
-        element.removeEventListener("canplay", begin);
-        element.removeEventListener("error", onError);
-      };
-    }
+    const onMetadata = () => {
+      if (Number.isFinite(trimStart) && trimStart > 0) {
+        try { element.currentTime = Math.min(trimStart, Math.max(0, element.duration - 0.1)); } catch { /* metadata may still be settling */ }
+      }
+    };
+    const onReady = () => begin();
+    const onError = () => handleVideoError(element);
+    element.addEventListener("loadedmetadata", onMetadata);
+    element.addEventListener("canplay", onReady, { once: true });
+    element.addEventListener("error", onError);
+    if (element.readyState >= HTMLMediaElement.HAVE_METADATA) onMetadata();
+    if (element.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) begin();
+    else element.load();
     return () => {
       element.removeEventListener("canplay", begin);
     };
@@ -271,7 +275,7 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
 
   function onVideoMetadata() {
     setVideoError("");
-    const duration = videoRef.current?.duration || 30;
+    const duration = trimVideoRef.current?.duration || 30;
     setVideoDuration(duration);
     setTrimStart(0);
     setTrimEnd(duration);
@@ -279,7 +283,7 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
 
   function continueFromTrim() {
     if (trimEnd <= trimStart) { showToast("Choose a valid video section first."); return; }
-    if (videoRef.current) videoRef.current.pause();
+    if (trimVideoRef.current) trimVideoRef.current.pause();
     setVideoError("");
     setStage("editor");
   }
@@ -527,18 +531,18 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
     return <main className="creation-studio trim-stage">
       <header className="studio-topbar"><button type="button" className="studio-icon" onClick={closeStudio} aria-label="Close video trim"><X/></button><strong>Trim video</strong><button type="button" className="studio-next-button" onClick={continueFromTrim}>Next</button></header>
       <div className="trim-preview-wrap">
-        <video ref={videoRef} src={mediaUrl} className="trim-video" controls playsInline muted autoPlay preload="auto" onLoadedMetadata={onVideoMetadata} onCanPlay={event => startVideoPreview(event.currentTarget)} onError={() => handleVideoError(videoRef.current ?? undefined)} onTimeUpdate={event => { if (event.currentTarget.currentTime >= trimEnd) { event.currentTarget.pause(); } }}/>
+        <video ref={trimVideoRef} key={`trim-${mediaUrl}`} src={mediaUrl} className="trim-video" controls playsInline muted autoPlay preload="auto" onLoadedMetadata={onVideoMetadata} onCanPlay={event => startVideoPreview(event.currentTarget)} onError={() => handleVideoError(trimVideoRef.current ?? undefined)} onTimeUpdate={event => { if (event.currentTarget.currentTime >= trimEnd) { event.currentTarget.pause(); } }}/>
       </div>
       {videoError && <p className="studio-error" role="alert">{videoError}</p>}
       <section className="trim-controls">
         <div className="trim-label-row"><strong>Trim your video</strong><span>{Math.max(0, trimEnd - trimStart).toFixed(1)} sec selected</span></div>
         <div className="trim-timeline">
           <span className="trim-track"/>
-          <input aria-label="Trim start" type="range" min="0" max={Math.max(0, videoDuration - 0.2)} step="0.1" value={Math.min(trimStart, videoDuration)} onChange={event => { const value = Number(event.target.value); setTrimStart(Math.min(value, trimEnd - 0.2)); if (videoRef.current) videoRef.current.currentTime = value; }}/>
+          <input aria-label="Trim start" type="range" min="0" max={Math.max(0, videoDuration - 0.2)} step="0.1" value={Math.min(trimStart, videoDuration)} onChange={event => { const value = Number(event.target.value); setTrimStart(Math.min(value, trimEnd - 0.2)); if (trimVideoRef.current) trimVideoRef.current.currentTime = value; }}/>
           <input aria-label="Trim end" type="range" min="0.2" max={videoDuration} step="0.1" value={Math.min(trimEnd, videoDuration)} onChange={event => setTrimEnd(Math.max(Number(event.target.value), trimStart + 0.2))}/>
         </div>
         <div className="trim-time-row"><span>Start · {trimStart.toFixed(1)}s</span><span>End · {trimEnd.toFixed(1)}s</span></div>
-        <button type="button" className="trim-preview-button" onClick={() => { if (videoRef.current) { videoRef.current.currentTime = trimStart; void videoRef.current.play(); } }}><Play size={17}/> Preview selected section</button>
+        <button type="button" className="trim-preview-button" onClick={() => { if (trimVideoRef.current) { trimVideoRef.current.currentTime = trimStart; void trimVideoRef.current.play(); } }}><Play size={17}/> Preview selected section</button>
         <p className="studio-muted">Only trimming happens here. All other editing tools are in the main editor.</p>
       </section>
     </main>;
@@ -555,7 +559,7 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
 
     <div className="studio-preview-area" ref={previewRef}>
       <div className={`studio-media-frame ratio-${cropRatio.replace("/", "-").toLowerCase()}`}>
-        {mediaKind === "video" ? <video ref={videoRef} src={mediaUrl} className="studio-media studio-main-video" style={imageTransform} controls={false} muted loop playsInline autoPlay preload="auto" onCanPlay={event => startVideoPreview(event.currentTarget)} onError={() => handleVideoError(videoRef.current ?? undefined)} onClick={event => { const video = event.currentTarget; if (video.paused) startVideoPreview(video); else video.pause(); }}/> :
+        {mediaKind === "video" ? <video ref={editorVideoRef} key={`editor-${mediaUrl}`} src={mediaUrl} className="studio-media studio-main-video" onLoadedMetadata={event => { const video = event.currentTarget; if (trimStart > 0) video.currentTime = Math.min(trimStart, Math.max(0, video.duration - 0.1)); }} style={imageTransform} controls={false} muted loop playsInline autoPlay preload="auto" onCanPlay={event => startVideoPreview(event.currentTarget)} onError={() => handleVideoError(editorVideoRef.current ?? undefined)} onClick={event => { const video = event.currentTarget; if (video.paused) startVideoPreview(video); else video.pause(); }}/> :
           <img src={mediaUrl} className="studio-media" style={imageTransform} alt="Selected creation preview"/>}
         {filter !== "none" && filterStrength < 100 && mediaKind === "image" &&
           <img src={mediaUrl} className="studio-media studio-media-original" style={originalOverlayStyle} alt=""/>}
