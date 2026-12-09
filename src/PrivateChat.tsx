@@ -30,7 +30,7 @@ type PrivateChatProps = {
 };
 
 const chatThemes = [
-  { id: "midnight", name: "Midnight Purple", bg: "#0b1026", incoming: "#20243a", outgoing: "#51418b", accent: "#c5b2ff" },
+  { id: "midnight", name: "Midnight Purple", bg: "var(--passogram-bg, #080D20)", incoming: "var(--passogram-surface, #151B32)", outgoing: "var(--passogram-accent, #8060D5)", accent: "var(--passogram-accent, #8060D5)" },
   { id: "gold", name: "Golden Hour", bg: "#111522", incoming: "#292a35", outgoing: "#66502f", accent: "#e8c879" },
   { id: "ocean", name: "Ocean Glass", bg: "#0b1822", incoming: "#203440", outgoing: "#326b76", accent: "#9bd7dc" },
   { id: "velvet", name: "Velvet", bg: "#1a1023", incoming: "#35243d", outgoing: "#75466e", accent: "#e0a8d4" }
@@ -84,6 +84,7 @@ export function NewMessageScreen({
 }
 
 export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfile }: PrivateChatProps) {
+  const [showFirstContactIntro] = useState(() => !initialPreview);
   const [messages, setMessages] = useState<ChatMessage[]>(() => initialPreview ? [{
     id: "opening-message",
     text: initialPreview.replace(/^You:\s*/, ""),
@@ -262,22 +263,25 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
 
       <div className="private-chat-history" style={backgroundImage ? {backgroundImage:`linear-gradient(rgba(8,11,25,.48),rgba(8,11,25,.48)),url(${backgroundImage})`} : undefined}>
         {searchText && menuSection === "Search conversation" && <p className="private-search-count">{groupedMessages.length} matching messages</p>}
-        {!messages.length ? (
+        {showFirstContactIntro && (
           <div className="private-first-contact">
             <TinyAvatar initials={person.initials} tone={person.tone}/>
             <strong>{person.name}</strong>
             <span>{person.handle}</span>
-            <p>You're connected on Passogram</p>
-            <div className="private-greetings">
-              <span>Tap a greeting to start a conversation</span>
-              <button type="button" onClick={() => sendGreeting("Hiii 👋")}>Hiii 👋</button>
-              <button type="button" onClick={() => sendGreeting("Hey! ✨")}>Hey! ✨</button>
-              <button type="button" onClick={() => sendGreeting("Suuup? 😎")}>Suuup? 😎</button>
-              <button type="button" onClick={() => sendGreeting("Hello! 💜")}>Hello! 💜</button>
-              <button type="button" onClick={() => sendGreeting("What's up?")}>What's up?</button>
-            </div>
+            <small className="private-first-contact-status">{person.online ? <><i className="private-online-dot"/> Online</> : "Passogram member"}</small>
+            {!messages.length && (
+              <div className="private-greetings">
+                <span>Tap a greeting to start a conversation</span>
+                <button type="button" onClick={() => sendGreeting("Hiii 👋")}>Hiii 👋</button>
+                <button type="button" onClick={() => sendGreeting("Hey! ✨")}>Hey! ✨</button>
+                <button type="button" onClick={() => sendGreeting("Suuup? 😎")}>Suuup? 😎</button>
+                <button type="button" onClick={() => sendGreeting("Hello! 💜")}>Hello! 💜</button>
+                <button type="button" onClick={() => sendGreeting("What's up?")}>What's up?</button>
+              </div>
+            )}
           </div>
-        ) : (
+        )}
+        {messages.length > 0 && (
           <div className="private-message-list">
             {groupedMessages.map((message, index) => {
               const next = groupedMessages[index + 1];
