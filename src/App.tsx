@@ -824,19 +824,21 @@ function MessagesScreen({ onOpenProfile }: { onOpenProfile: (person: ChatPerson)
     { label: "Rooms", icon: DoorOpen },
     { label: "Education", icon: GraduationCap }
   ];
-  const conversations = [
-    { name: "Amara", handle: "@amara", initials: "A", tone: "rose", online: true, pinned: true, message: "That sounds lovely ✨", time: "2m", unread: 2 },
-    { name: "Nia", handle: "@nia", initials: "N", tone: "blue", online: true, pinned: false, message: "I'll send you the notes.", time: "18m", unread: 0 },
-    { name: "Kai", handle: "@kai", initials: "K", tone: "gold", online: false, pinned: false, message: "Are we still meeting tomorrow?", time: "1h", unread: 1 },
-    { name: "Mika", handle: "@mika", initials: "M", tone: "green", online: false, pinned: false, message: "You: Thanks! Talk soon.", time: "3h", unread: 0 },
-    { name: "Eli", handle: "@eli", initials: "E", tone: "plum", online: false, pinned: false, message: "Shared a photo", time: "Yesterday", unread: 0 }
-  ];
+  // The inbox stays empty until a real conversation is created.
+  const conversations: { name: string; handle: string; initials: string; tone: string; online: boolean; pinned: boolean; message: string; time: string; unread: number }[] = [];
   const filtered = conversations.filter(chat =>
     `${chat.name} ${chat.handle} ${chat.message}`.toLowerCase().includes(query.trim().toLowerCase())
   );
   const chatContacts: ChatPerson[] = profiles.slice(1).map(profile => ({
     name: profile.name, handle: profile.handle, initials: profile.initials, tone: profile.tone,
-    online: profile.online, bio: profile.bio
+    online: profile.online, bio: profile.bio,
+    displayName: profile.name === "Amara" ? "Amara K" : profile.name,
+    joinedDate: profile.name === "Amara" ? "9th December 2026" : undefined,
+    followers: profile.name === "Amara" ? "688" : undefined,
+    posts: profile.name === "Amara" ? "6" : undefined,
+    gender: "Not specified",
+    verified: false,
+    mutualConnections: profile.name === "Amara" ? "You both follow Jayden" : undefined
   }));
   const existingHandles = conversations.map(chat => chat.handle);
 
@@ -921,7 +923,7 @@ function MessagesScreen({ onOpenProfile }: { onOpenProfile: (person: ChatPerson)
             </span>
             <span className="conversation-meta"><time>{chat.time}</time>{chat.unread > 0 && <span className="conversation-unread">{chat.unread}</span>}</span>
           </article>
-        )) : <p className="messages-empty">No conversations match your search.</p>}
+        )) : <p className="messages-empty">{query.trim() ? "No conversations match your search." : "Your inbox is empty. Start a new conversation."}</p>}
       </div>
 
       {thoughtViewerOpen && ownThought && (
