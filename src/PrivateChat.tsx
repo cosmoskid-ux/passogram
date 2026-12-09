@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type ChangeEvent, type CSSProperties, type FormEvent, type PointerEvent } from "react";
+import { useMemo, useRef, useState, type ChangeEvent, type CSSProperties, type FormEvent } from "react";
 import {
   ArrowLeft, Phone, Video, Gamepad2, MoreHorizontal, Search, Pin, Image,
   FileText, MapPin, Music2, CalendarDays, Camera, Mic, Send, PlusCircle,
@@ -27,6 +27,8 @@ type ChatMessage = {
   text: string;
   fromMe: boolean;
   time: string;
+  imageUrl?: string;
+  kind?: "sticker" | "drawing";
 };
 
 type PrivateChatProps = {
@@ -119,7 +121,11 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
   const [expiry, setExpiry] = useState("Off");
   const [selectedMessage, setSelectedMessage] = useState<string | null>(null);
   const [replyDraft, setReplyDraft] = useState<string | null>(null);
-  const [cameraFile, setCameraFile] = useState<string | null>(null);\n  const [chatMediaTool, setChatMediaTool] = useState<"Stickers" | "GIFs" | "Drawing" | null>(null);\n  const [chatGifSearch, setChatGifSearch] = useState("");\n  const chatDrawingRef = useRef<HTMLCanvasElement>(null);\n  const chatDrawingActive = useRef(false);
+  const [cameraFile, setCameraFile] = useState<string | null>(null);
+  const [chatMediaTool, setChatMediaTool] = useState<"Stickers" | "GIFs" | "Drawing" | null>(null);
+  const [chatGifSearch, setChatGifSearch] = useState("");
+  const chatDrawingRef = useRef<HTMLCanvasElement>(null);
+  const chatDrawingActive = useRef(false);
 
   const groupedMessages = messages.filter(message => !searchText.trim() || message.text.toLowerCase().includes(searchText.toLowerCase()));
   const themeStyle = {
