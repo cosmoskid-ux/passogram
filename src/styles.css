@@ -1006,3 +1006,9 @@ button { color: inherit; cursor: pointer; }
   color: #f0d18b;
   background: transparent;
 }
+
+
+/* Tighten the Messages shortcuts-to-Thoughts dashboard spacing */
+.messages-header { margin-bottom: 12px; }
+.thoughts-header { padding-top: 4px; }
+.thoughts-strip { padding-top: 40px; }
