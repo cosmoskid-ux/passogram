@@ -1184,9 +1184,6 @@ export default function App() {
   const [myProfileAvatarUrl, setMyProfileAvatarUrl] = useState<string | null>(null);
   const [myProfileThemeId, setMyProfileThemeId] = useState("midnight");
   const [profileEditOpen, setProfileEditOpen] = useState(false);
-  const [editName, setEditName] = useState("Your Name");
-  const [editHandle, setEditHandle] = useState("@yourusername");
-  const [editBio, setEditBio] = useState("A little introduction about yourself.");
   const [profileContentTab, setProfileContentTab] = useState<"Post" | "Reels" | "Saved" | "Repost">("Post");
 
   useEffect(() => {
@@ -1241,14 +1238,6 @@ export default function App() {
     setEditHandle(myProfileHandle);
     setEditBio(myProfileBio);
     setProfileEditOpen(true);
-  }
-
-  function saveProfileDetails(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setMyProfileName(editName.trim() || "Your Name");
-    setMyProfileHandle(editHandle.trim().startsWith("@") ? editHandle.trim() : "@" + editHandle.trim());
-    setMyProfileBio(editBio.trim());
-    setProfileEditOpen(false);
   }
 
   async function shareMyProfile() {
