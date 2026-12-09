@@ -653,3 +653,56 @@ button { color: inherit; cursor: pointer; }
   width: 4px;
   height: 4px;
 }
+
+
+/* Owner Thought controls and Instagram-style empty note bubble */
+.thought-viewer-menu {
+  display: flex;
+  align-self: flex-end;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 148px;
+  margin: 2px 0 4px;
+  padding: 5px;
+  border: 1px solid rgba(199,172,255,.24);
+  border-radius: 13px;
+  background: #171e3a;
+  box-shadow: 0 8px 22px rgba(0,0,0,.24);
+}
+.thought-viewer-menu .thought-menu-option {
+  width: 100%;
+  padding: 10px 11px;
+  border: 0;
+  border-radius: 8px;
+  color: #e8eaf4;
+  background: transparent;
+  text-align: left;
+  font: inherit;
+  font-size: .76rem;
+}
+.thought-viewer-menu .thought-menu-option:active {
+  background: rgba(190,169,255,.14);
+}
+.thought-viewer-menu .thought-menu-option:first-child {
+  color: #ffb0bd;
+}
+.own-thought.is-empty-thought .thought-note-bubble {
+  display: flex;
+  width: 64px;
+  height: 42px;
+  max-height: 42px;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 5px;
+  border-color: rgba(192,174,235,.48);
+  border-radius: 14px;
+  color: #d9d1ec;
+  background: linear-gradient(155deg,rgba(53,48,77,.96),rgba(30,31,54,.96));
+  font-size: .53rem;
+  font-weight: 600;
+  line-height: 1.2;
+  -webkit-line-clamp: 2;
+}
+.own-thought.is-empty-thought .thought-note-bubble::after {
+  bottom: -4px;
+}
