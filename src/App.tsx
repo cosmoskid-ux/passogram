@@ -18,13 +18,16 @@ type Profile = {
   handle: string;
   bio: string;
   thought?: string;
+  musicTitle?: string;
+  musicArtist?: string;
+  musicLyrics?: string;
 };
 
 const profiles: Profile[] = [
   { name: "Your profile", handle: "@you", initials: "Y", tone: "violet", spotlight: false, bio: "Your Passogram space." },
   { name: "Amara", handle: "@amara", initials: "A", tone: "rose", online: true, spotlight: true, bio: "Collecting little moments ✨", thought: "Golden hour kind of mood ✨" },
   { name: "Nia", handle: "@nia", initials: "N", tone: "blue", online: true, bio: "Finding beauty in the everyday.", thought: "Taking the scenic route." },
-  { name: "Kai", handle: "@kai", initials: "K", tone: "gold", online: true, spotlight: true, bio: "Out exploring.", thought: "A little adventure today." },
+  { name: "Kai", handle: "@kai", initials: "K", tone: "gold", online: true, spotlight: true, bio: "Out exploring.", musicTitle: "Open Skies", musicArtist: "Passogram Sessions", musicLyrics: "Open roads and morning skies,\nnew horizons in our eyes.\nEvery step, a chance to begin." },
   { name: "Mika", handle: "@mika", initials: "M", tone: "green", spotlight: true, bio: "Making memories." },
   { name: "Eli", handle: "@eli", initials: "E", tone: "plum", bio: "Hello, world." }
 ];
@@ -560,6 +563,7 @@ function MessagesScreen() {
   };
   const [ownThought, setOwnThought] = useState<ThoughtRecord | null>(null);
   const [thoughtViewerOpen, setThoughtViewerOpen] = useState(false);
+  const [musicProfileOpen, setMusicProfileOpen] = useState<Profile | null>(null);
   const [thoughtLiked, setThoughtLiked] = useState(false);
   const [thoughtLikeBusy, setThoughtLikeBusy] = useState(false);
   const [thoughtReplyDraft, setThoughtReplyDraft] = useState("");
@@ -733,13 +737,26 @@ function MessagesScreen() {
               <span className="thought-avatar-wrap"><Avatar profile={profiles[0]} large /></span>
               <span className="thought-name">{ownThought ? "Your thought" : "Add a thought"}</span>
             </button>
-            {profiles.slice(1).map(profile => (
-              <div className={profile.thought ? "thought-bubble-item has-note" : "thought-bubble-item"} key={profile.handle}>
-                {profile.thought && <><span className="thought-bubble-trail" aria-hidden="true"><i /><i /><i /></span><span className="thought-note-bubble">{profile.thought}</span></>}
-                <span className="thought-avatar-wrap"><Avatar profile={profile} large />{profile.online && <span className="thought-online-dot" />}</span>
-                <span className="thought-name">{profile.name}</span>
-              </div>
-            ))}
+            {profiles.slice(1).filter(profile => Boolean(profile.thought || profile.musicTitle || profile.musicArtist)).map(profile => {
+              const hasThought = Boolean(profile.thought);
+              const bubbleText = hasThought
+                ? profile.thought!
+                : [profile.musicTitle, profile.musicArtist].filter(Boolean).join(" · ");
+              return (
+                <button
+                  className={hasThought ? "thought-bubble-item has-note" : "thought-bubble-item has-music"}
+                  key={profile.handle}
+                  type="button"
+                  onClick={() => { if (!hasThought) setMusicProfileOpen(profile); }}
+                  aria-label={hasThought ? profile.name + " Thought: " + bubbleText : profile.name + " music: " + bubbleText}
+                >
+                  <span className="thought-bubble-trail" aria-hidden="true"><i /><i /></span>
+                  <span className="thought-note-bubble">{bubbleText}</span>
+                  <span className="thought-avatar-wrap"><Avatar profile={profile} large />{profile.online && <span className="thought-online-dot" />}</span>
+                  <span className="thought-name">{profile.name}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
       </div>
@@ -823,6 +840,33 @@ function MessagesScreen() {
             {thoughtReplyError && <p className="thought-error" role="alert">{thoughtReplyError}</p>}
             <div className="thought-private-stats"><span>PRIVATE TO YOU</span><b>{thoughtViewsCount} views</b><b>{thoughtLikesCount} likes</b><b>{thoughtReplies.length} replies</b></div>
             {thoughtReplies.length > 0 && <div className="thought-private-replies"><strong>Your replies received</strong>{thoughtReplies.map(reply=><p key={reply.id}>{reply.content}</p>)}</div>}
+          </section>
+        </div>
+      )}
+
+      {musicProfileOpen && (
+        <div className="thought-viewer-backdrop" role="presentation" onClick={() => setMusicProfileOpen(null)}>
+          <section className="thought-viewer thought-viewer-sheet music-profile-sheet" role="dialog" aria-modal="true" aria-label={musicProfileOpen.name + " music"} onClick={event => event.stopPropagation()}>
+            <div className="thought-sheet-drag-area"><span className="thought-sheet-drag-handle" /></div>
+            <header className="thought-viewer-topbar">
+              <button type="button" onClick={() => setMusicProfileOpen(null)} aria-label="Close music preview">×</button>
+              <span>PASSOGRAM MUSIC</span>
+              <span aria-hidden="true" />
+            </header>
+            <div className="thought-viewer-creator">
+              <Avatar profile={musicProfileOpen} large />
+              <div><strong>{musicProfileOpen.name}</strong><span>{musicProfileOpen.handle}</span></div>
+            </div>
+            <div className="thought-song-line">
+              <span className="thought-song-note" aria-hidden="true">𝅘𝅥𝅯</span>
+              <div className="thought-song-line-meta">
+                <strong>{musicProfileOpen.musicTitle || "Untitled song"}</strong>
+                <span>{musicProfileOpen.musicArtist || "Artist not added"}</span>
+              </div>
+            </div>
+            {musicProfileOpen.musicLyrics?.trim() && (
+              <div className="thought-lyrics"><p>{musicProfileOpen.musicLyrics}</p></div>
+            )}
           </section>
         </div>
       )}
