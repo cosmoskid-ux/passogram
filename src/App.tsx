@@ -1647,6 +1647,13 @@ export default function App() {
                 avatarUrl={myProfileAvatarUrl}
                 themeId={myProfileThemeId}
                 onBack={() => setProfileEditOpen(false)}
+                onDraftSaved={profile => {
+                  setMyProfileName(profile.name);
+                  setMyProfileHandle(profile.handle);
+                  setMyProfileBio(profile.bio);
+                  setMyProfileAvatarUrl(profile.avatarUrl);
+                  setMyProfileThemeId(profile.themeId);
+                }}
                 onSaved={profile => {
                   setMyProfileName(profile.name);
                   setMyProfileHandle(profile.handle);
