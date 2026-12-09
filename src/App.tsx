@@ -5,7 +5,7 @@ import {
   ArrowLeft, Bookmark, Heart, House, MessageCircle, MoreHorizontal, Plus,
   Repeat2, Search, Send, Share2, Star, UserRound, Video, Volume2, Gauge,
   ImagePlus, Clapperboard, Sparkles, Camera, Users, Gamepad2, DoorOpen,
-  GraduationCap, Pin, Paintbrush, Music2, Pencil, Eye
+  GraduationCap, Pin, Paintbrush, Music2, Pencil, Eye, Palette, Settings, Check
 } from "lucide-react";
 
 type Comment = { id: string; post_id: string; user_id: string; parent_id: string | null; content: string; created_at: string; };
@@ -71,6 +71,15 @@ const MUSIC_TRACKS: MusicTrack[] = [
   { id: "midnight-walk-demo", title: "Midnight Walk", artist: "Passogram Demo", duration: 228, category: "Suggested", keywords: "night city soft electronic", artwork: "night" }
 ];
 const ACTIVE_REEL_ID = "demo-reel-001";
+
+type UniversalAppearance = { themeId: string; accent: string; backgroundImage: string };
+const UNIVERSAL_THEMES = [
+  { id: "midnight", name: "Midnight Elegance", bg: "#080D20", surface: "#151B32", accent: "#8060D5", gold: "#D9B45F", muted: "#AEB6CC" },
+  { id: "ocean", name: "Ocean Glass", bg: "#091923", surface: "#142B3A", accent: "#63AFC0", gold: "#D9B45F", muted: "#AFC5D0" },
+  { id: "velvet", name: "Velvet Dusk", bg: "#170F22", surface: "#281A35", accent: "#A879C8", gold: "#D9B45F", muted: "#C1AEC9" },
+  { id: "golden", name: "Golden Hour", bg: "#171522", surface: "#292538", accent: "#B58A4C", gold: "#E5C77D", muted: "#C5BDAD" }
+];
+const DEFAULT_APPEARANCE: UniversalAppearance = { themeId: "midnight", accent: "#8060D5", backgroundImage: "" };
 
 async function getOrCreatePassogramUserId() {
   const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
@@ -1182,6 +1191,32 @@ export default function App() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedProfile, setSelectedProfile] = useState<Profile | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [appearance, setAppearance] = useState<UniversalAppearance>(() => {
+    try {
+      const saved = localStorage.getItem("passogram-universal-appearance");
+      return saved ? { ...DEFAULT_APPEARANCE, ...JSON.parse(saved) } : DEFAULT_APPEARANCE;
+    } catch { return DEFAULT_APPEARANCE; }
+  });
+
+  const activeAppearanceTheme = UNIVERSAL_THEMES.find(item => item.id === appearance.themeId) ?? UNIVERSAL_THEMES[0];
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.style.setProperty("--passogram-bg", activeAppearanceTheme.bg);
+    root.style.setProperty("--passogram-surface", activeAppearanceTheme.surface);
+    root.style.setProperty("--passogram-accent", appearance.accent || activeAppearanceTheme.accent);
+    root.style.setProperty("--passogram-gold", activeAppearanceTheme.gold);
+    root.style.setProperty("--passogram-muted", activeAppearanceTheme.muted);
+    root.style.setProperty("--night", activeAppearanceTheme.bg);
+    root.style.setProperty("--purple", appearance.accent || activeAppearanceTheme.accent);
+    root.style.setProperty("--gold", activeAppearanceTheme.gold);
+    root.style.setProperty("--muted", activeAppearanceTheme.muted);
+    root.style.setProperty("--passogram-wallpaper", appearance.backgroundImage
+      ? `linear-gradient(rgba(8,13,32,.76),rgba(8,13,32,.82)),url("${appearance.backgroundImage}")`
+      : "none");
+    try { localStorage.setItem("passogram-universal-appearance", JSON.stringify(appearance)); } catch { /* Keep the current session appearance if storage is full. */ }
+  }, [appearance, activeAppearanceTheme]);
 
   const filteredProfiles = useMemo(() => profiles.filter(profile =>
     `${profile.name} ${profile.handle}`.toLowerCase().includes(searchQuery.trim().toLowerCase())
@@ -1396,6 +1431,20 @@ export default function App() {
     }
   }
 
+  function updateUniversalBackground(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith("image/")) return;
+    if (file.size > 1500000) {
+      window.alert("Please choose an image smaller than 1.5 MB so it can be saved on this device.");
+      event.target.value = "";
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => setAppearance(current => ({ ...current, backgroundImage: String(reader.result || "") }));
+    reader.readAsDataURL(file);
+  }
+
   function openProfile(profile: Profile) {
     setSelectedProfile(profile);
     setSearchOpen(false);
@@ -1419,7 +1468,45 @@ export default function App() {
         </div>
       </header>
 
-      {searchOpen ? (
+      {settingsOpen ? (
+        <section className="screen-section appearance-settings" aria-label="Universal appearance settings">
+          <button className="back-button" type="button" onClick={() => setSettingsOpen(false)}><ArrowLeft size={19}/> Back to My Page</button>
+          <div className="screen-heading"><div><div className="section-kicker">YOUR PASSOGRAM</div><h1>Appearance</h1></div></div>
+          <p className="appearance-intro">Every new member starts with Midnight Elegance. Choose how Passogram looks on your device; your changes are personal to you.</p>
+          <h2 className="appearance-section-title">Choose a theme</h2>
+          <div className="universal-theme-grid">
+            {UNIVERSAL_THEMES.map(item => (
+              <button type="button" key={item.id} className={appearance.themeId === item.id ? "universal-theme-card is-selected" : "universal-theme-card"} onClick={() => setAppearance(current => ({ ...current, themeId: item.id, accent: item.accent }))}>
+                <span className="universal-theme-swatch" style={{ background: item.bg }}>
+                  <i style={{ background: item.surface }}/>
+                  <i style={{ background: appearance.themeId === item.id ? appearance.accent : item.accent }}/>
+                  <b style={{ background: item.gold }}/>
+                </span>
+                <strong>{item.name}</strong>
+                {appearance.themeId === item.id && <Check size={16}/>}
+              </button>
+            ))}
+          </div>
+          <h2 className="appearance-section-title">Your accent colour</h2>
+          <label className="appearance-colour-control">
+            <span><strong>Custom accent</strong><small>Personalise buttons and highlights.</small></span>
+            <input type="color" value={appearance.accent} onChange={event => setAppearance(current => ({ ...current, accent: event.target.value }))}/>
+          </label>
+          <h2 className="appearance-section-title">Your background</h2>
+          <label className="appearance-background-picker">
+            <ImagePlus size={20}/>
+            <span><strong>Choose a background image</strong><small>Use an image from your device (up to 1.5 MB).</small></span>
+            <input type="file" accept="image/*" onChange={updateUniversalBackground}/>
+          </label>
+          {appearance.backgroundImage && <button type="button" className="appearance-clear-background" onClick={() => setAppearance(current => ({ ...current, backgroundImage: "" }))}>Remove custom background</button>}
+          <div className="appearance-live-preview">
+            <span className="section-kicker">LIVE PREVIEW</span>
+            <strong>Midnight Elegance, your way</strong>
+            <p>Your universal appearance follows you across Passogram screens.</p>
+            <span className="appearance-preview-action">Preview accent</span>
+          </div>
+        </section>
+      ) : searchOpen ? (
         <section className="screen-section" aria-label="Search results">
           <div className="screen-heading"><div><div className="section-kicker">FIND YOUR PEOPLE</div><h1>Search</h1></div></div>
           <div className="search-results">
@@ -1451,6 +1538,7 @@ export default function App() {
             <h1>{selectedProfile.name}</h1>
             <p className="profile-handle">{selectedProfile.handle}</p>
             <p className="profile-bio">{selectedProfile.bio}</p>
+            {selectedProfile.name === "Your profile" && <button type="button" className="appearance-settings-trigger" onClick={() => setSettingsOpen(true)}><Settings size={17}/> Appearance settings</button>}
             <div className="profile-stats"><span><strong>{selectedProfile.name === "Your profile" ? "0" : "2"}</strong> Posts</span><span><strong>0</strong> Followers</span><span><strong>0</strong> Following</span></div>
             {selectedProfile.name !== "Your profile" && <button className="follow-button" type="button" onClick={event => { const button = event.currentTarget; const following = button.dataset.following === "true"; button.dataset.following = String(!following); button.textContent = following ? "Follow" : "Following"; }}>{ "Follow" }</button>}
           </div>
