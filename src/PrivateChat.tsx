@@ -293,8 +293,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
                     {replyDraft === message.text && <span className="private-reply-context">Replying to this message</span>}
                     <button type="button" className="private-message-bubble" onContextMenu={event => { event.preventDefault(); setSelectedMessage(message.id); }} onClick={() => setSelectedMessage(current => current === message.id ? null : message.id)}>{message.text}</button>
                     {message.fromMe && viewedMessageId === message.id && <span className="private-viewed-label">Viewed</span>}
-                    {!message.fromMe && showAvatar && <TinyAvatar initials="Y" tone="violet" own/>}
-                  </div>
+                    </div>
                   {message.fromMe && showAvatar && <TinyAvatar initials="Y" tone="violet" own/>}
                   {message.fromMe && !showAvatar && <span className="private-message-avatar-space"/>}
                 </div>
