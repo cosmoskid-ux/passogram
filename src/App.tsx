@@ -1210,6 +1210,32 @@ export default function App() {
     }));
   }, [myProfileName, myProfileHandle, myProfileBio, myProfileAvatarUrl, myProfileThemeId]);
 
+  useEffect(() => {
+    let active = true;
+    async function loadCloudProfile() {
+      try {
+        const userId = await getOrCreatePassogramUserId();
+        const { data, error } = await supabase
+          .from("profiles")
+          .select("full_name, username, bio, avatar_url, profile_theme_id")
+          .eq("id", userId)
+          .maybeSingle();
+        if (error) throw error;
+        if (active && data) {
+          setMyProfileName(data.full_name || "Your Name");
+          setMyProfileHandle("@" + data.username);
+          setMyProfileBio(data.bio || "");
+          setMyProfileAvatarUrl(data.avatar_url);
+          setMyProfileThemeId(data.profile_theme_id || "midnight");
+        }
+      } catch (error) {
+        console.warn("Passogram cloud profile could not be loaded:", error);
+      }
+    }
+    void loadCloudProfile();
+    return () => { active = false; };
+  }, []);
+
   function openProfileEditor() {
     setEditName(myProfileName);
     setEditHandle(myProfileHandle);
