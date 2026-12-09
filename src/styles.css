@@ -1012,3 +1012,32 @@ button { color: inherit; cursor: pointer; }
 .messages-header { margin-bottom: 12px; }
 .thoughts-header { padding-top: 4px; }
 .thoughts-strip { padding-top: 40px; }
+
+
+/* Cinematic Home feed: tall media with a glimpse of the next post */
+.posts-list {
+  gap: 10px;
+}
+.post-card {
+  background: #080b18;
+}
+.post-author {
+  padding-top: 10px;
+  padding-bottom: 10px;
+}
+.post-media {
+  height: clamp(390px, 62svh, 640px);
+  aspect-ratio: auto;
+}
+.post-media img {
+  object-position: center;
+}
+.post-actions {
+  padding-top: 7px;
+  padding-bottom: 8px;
+}
+@media (max-height: 700px) {
+  .post-media {
+    height: clamp(360px, 59svh, 520px);
+  }
+}
