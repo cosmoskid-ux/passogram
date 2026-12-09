@@ -286,19 +286,19 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
 
   function handleVideoError(element?: HTMLVideoElement) {
     const code = element?.error?.code;
-    if (code === MediaError.MEDIA_ERR_ABORTED) {
+    if (code === 1) {
       setVideoError("Video playback was interrupted. Tap the preview to try again.");
       return;
     }
-    if (code === MediaError.MEDIA_ERR_NETWORK) {
+    if (code === 2) {
       setVideoError("Passogram couldn't load this video from your device. Select the video again and retry.");
       return;
     }
-    if (code === MediaError.MEDIA_ERR_DECODE) {
+    if (code === 3) {
       setVideoError("Your phone's browser received the video but couldn't decode it. Since it plays in Gallery, this may be a browser codec-compatibility issue. Try an MP4 (H.264) copy for this clip.");
       return;
     }
-    if (code === MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED) {
+    if (code === 4) {
       setVideoError("Your phone's browser doesn't support this video's format or codec. Gallery playback can still work; the editor may need an MP4 (H.264) copy.");
       return;
     }
@@ -555,7 +555,7 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
 
     <div className="studio-preview-area" ref={previewRef}>
       <div className={`studio-media-frame ratio-${cropRatio.replace("/", "-").toLowerCase()}`}>
-        {mediaKind === "video" ? <video ref={videoRef} src={mediaUrl} className="studio-media studio-main-video" style={imageTransform} controls={false} muted loop playsInline autoPlay preload="auto" onCanPlay={event => startVideoPreview(event.currentTarget)} onError={handleVideoError} onClick={event => { const video = event.currentTarget; if (video.paused) startVideoPreview(video); else video.pause(); }}/> :
+        {mediaKind === "video" ? <video ref={videoRef} src={mediaUrl} className="studio-media studio-main-video" style={imageTransform} controls={false} muted loop playsInline autoPlay preload="auto" onCanPlay={event => startVideoPreview(event.currentTarget)} onError={() => handleVideoError(videoRef.current ?? undefined)} onClick={event => { const video = event.currentTarget; if (video.paused) startVideoPreview(video); else video.pause(); }}/> :
           <img src={mediaUrl} className="studio-media" style={imageTransform} alt="Selected creation preview"/>}
         {filter !== "none" && filterStrength < 100 && mediaKind === "image" &&
           <img src={mediaUrl} className="studio-media studio-media-original" style={originalOverlayStyle} alt=""/>}
