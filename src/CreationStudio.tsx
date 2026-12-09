@@ -193,12 +193,16 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
     };
     if (element.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) begin();
     else {
+      const onError = () => handleVideoError(element);
       element.addEventListener("canplay", begin, { once: true });
-      element.addEventListener("error", handleVideoError, { once: true });
+      element.addEventListener("error", onError, { once: true });
+      return () => {
+        element.removeEventListener("canplay", begin);
+        element.removeEventListener("error", onError);
+      };
     }
     return () => {
       element.removeEventListener("canplay", begin);
-      element.removeEventListener("error", handleVideoError);
     };
   }, [stage, mediaKind, mediaUrl, trimStart]);
 
@@ -280,8 +284,25 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
     setStage("editor");
   }
 
-  function handleVideoError() {
-    setVideoError("This video could not be played in the editor. Try exporting it as MP4 (H.264) and selecting it again.");
+  function handleVideoError(element?: HTMLVideoElement) {
+    const code = element?.error?.code;
+    if (code === MediaError.MEDIA_ERR_ABORTED) {
+      setVideoError("Video playback was interrupted. Tap the preview to try again.");
+      return;
+    }
+    if (code === MediaError.MEDIA_ERR_NETWORK) {
+      setVideoError("Passogram couldn't load this video from your device. Select the video again and retry.");
+      return;
+    }
+    if (code === MediaError.MEDIA_ERR_DECODE) {
+      setVideoError("Your phone's browser received the video but couldn't decode it. Since it plays in Gallery, this may be a browser codec-compatibility issue. Try an MP4 (H.264) copy for this clip.");
+      return;
+    }
+    if (code === MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED) {
+      setVideoError("Your phone's browser doesn't support this video's format or codec. Gallery playback can still work; the editor may need an MP4 (H.264) copy.");
+      return;
+    }
+    setVideoError("Passogram couldn't open this video in the browser editor. Try selecting it again; if it still fails, the browser may not support its codec.");
   }
 
   function startVideoPreview(element: HTMLVideoElement) {
@@ -506,7 +527,7 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
     return <main className="creation-studio trim-stage">
       <header className="studio-topbar"><button type="button" className="studio-icon" onClick={closeStudio} aria-label="Close video trim"><X/></button><strong>Trim video</strong><button type="button" className="studio-next-button" onClick={continueFromTrim}>Next</button></header>
       <div className="trim-preview-wrap">
-        <video ref={videoRef} src={mediaUrl} className="trim-video" controls playsInline muted autoPlay preload="auto" onLoadedMetadata={onVideoMetadata} onCanPlay={event => startVideoPreview(event.currentTarget)} onError={handleVideoError} onTimeUpdate={event => { if (event.currentTarget.currentTime >= trimEnd) { event.currentTarget.pause(); } }}/>
+        <video ref={videoRef} src={mediaUrl} className="trim-video" controls playsInline muted autoPlay preload="auto" onLoadedMetadata={onVideoMetadata} onCanPlay={event => startVideoPreview(event.currentTarget)} onError={() => handleVideoError(videoRef.current ?? undefined)} onTimeUpdate={event => { if (event.currentTarget.currentTime >= trimEnd) { event.currentTarget.pause(); } }}/>
       </div>
       {videoError && <p className="studio-error" role="alert">{videoError}</p>}
       <section className="trim-controls">
