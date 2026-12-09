@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 
 type Comment = { id: string; post_id: string; user_id: string; parent_id: string | null; content: string; created_at: string; };
+type ThoughtEngagementMember = { user_id: string; username: string; avatar_url: string | null; created_at: string; viewed_at?: string; };
 type MusicTrack = { id: string; title: string; artist: string; duration: number; category: "Popular" | "Suggested"; keywords: string; artwork: string; };
 
 type Profile = {
@@ -587,6 +588,10 @@ function MessagesScreen() {
   const [thoughtReplies, setThoughtReplies] = useState<{id:string;content:string;created_at:string}[]>([]);
   const [thoughtViewsCount, setThoughtViewsCount] = useState(0);
   const [thoughtLikesCount, setThoughtLikesCount] = useState(0);
+  const [thoughtViewers, setThoughtViewers] = useState<ThoughtEngagementMember[]>([]);
+  const [thoughtLikers, setThoughtLikers] = useState<ThoughtEngagementMember[]>([]);
+  const [thoughtEngagementPanel, setThoughtEngagementPanel] = useState<"views" | "likes" | null>(null);
+  const [selectedThoughtViewer, setSelectedThoughtViewer] = useState<string | null>(null);
   const [thoughtMenuOpen, setThoughtMenuOpen] = useState(false);
   const thoughtTouchStartY = useRef<number | null>(null);
 
@@ -651,24 +656,32 @@ function MessagesScreen() {
     setThoughtReplyError("");
     try {
       const userId = await getOrCreatePassogramUserId();
-      await supabase.from("thought_views").upsert(
-        { thought_id: ownThought.id, user_id: userId },
-        { onConflict: "thought_id,user_id", ignoreDuplicates: true }
+      await supabase.from("thought_member_profiles").upsert(
+        { user_id: userId, username: `member_${userId.replace(/-/g, "").slice(0, 8)}` },
+        { onConflict: "user_id", ignoreDuplicates: true }
       );
-      const [likeResult, likesResult, viewsResult, repliesResult] = await Promise.all([
-        supabase.from("thought_likes").select("id").eq("thought_id", ownThought.id).eq("user_id", userId).maybeSingle(),
-        supabase.from("thought_likes").select("id").eq("thought_id", ownThought.id),
-        supabase.from("thought_views").select("id").eq("thought_id", ownThought.id).neq("user_id", userId),
+      const [likesResult, viewsResult, repliesResult] = await Promise.all([
+        supabase.from("thought_likes")
+          .select("user_id,created_at,member:thought_member_profiles(username,avatar_url)")
+          .eq("thought_id", ownThought.id).order("created_at", { ascending: false }),
+        supabase.from("thought_views")
+          .select("user_id,viewed_at,member:thought_member_profiles(username,avatar_url)")
+          .eq("thought_id", ownThought.id).neq("user_id", userId)
+          .order("viewed_at", { ascending: false }),
         supabase.from("thought_replies").select("id,content,created_at").eq("thought_id", ownThought.id).order("created_at", { ascending: true })
       ]);
-      if (likeResult.error) throw likeResult.error;
       if (likesResult.error) throw likesResult.error;
       if (viewsResult.error) throw viewsResult.error;
       if (repliesResult.error) throw repliesResult.error;
-      setThoughtLiked(Boolean(likeResult.data));
-      setThoughtLikesCount(likesResult.data?.length ?? 0);
-      setThoughtViewsCount(viewsResult.data?.length ?? 0);
+      const likes = (likesResult.data ?? []) as any[];
+      const views = (viewsResult.data ?? []) as any[];
+      setThoughtLikers(likes.map(row => ({ user_id: row.user_id, username: row.member?.username ?? `member_${row.user_id.slice(0, 8)}`, avatar_url: row.member?.avatar_url ?? null, created_at: row.created_at })));
+      setThoughtViewers(views.map(row => ({ user_id: row.user_id, username: row.member?.username ?? `member_${row.user_id.slice(0, 8)}`, avatar_url: row.member?.avatar_url ?? null, created_at: row.viewed_at, viewed_at: row.viewed_at })));
+      setThoughtLikesCount(likes.length);
+      setThoughtViewsCount(views.length);
       setThoughtReplies(repliesResult.data ?? []);
+      setThoughtEngagementPanel(null);
+      setSelectedThoughtViewer(null);
     } catch (error) {
       console.error("Thought preview engagement could not load:", error);
       setThoughtReplyError("Some Thought activity couldn't load. Please try again.");
@@ -738,6 +751,10 @@ function MessagesScreen() {
       setThoughtLiked(false);
       setThoughtLikesCount(0);
       setThoughtViewsCount(0);
+      setThoughtViewers([]);
+      setThoughtLikers([]);
+      setThoughtEngagementPanel(null);
+      setSelectedThoughtViewer(null);
       setThoughtStatus("Your note was deleted. You can add another anytime.");
     } catch (error) {
       console.error("Thought could not be deleted:", error);
@@ -932,7 +949,35 @@ function MessagesScreen() {
               <button type="button" className={thoughtLiked ? "thought-viewer-like is-liked" : "thought-viewer-like"} onClick={() => void toggleThoughtLike()} disabled={thoughtLikeBusy} aria-pressed={thoughtLiked}><Heart size={19} fill={thoughtLiked ? "currentColor" : "none"}/><span>{thoughtLiked ? "Liked" : "Like"}</span></button>
             </div>
             {thoughtReplyError && <p className="thought-error" role="alert">{thoughtReplyError}</p>}
-            <div className="thought-private-stats"><span>PRIVATE TO YOU</span><b>{thoughtViewsCount} views</b><b>{thoughtLikesCount} likes</b><b>{thoughtReplies.length} replies</b></div>
+            <div className="thought-private-stats" aria-label="Private Thought insights">
+              <span>PRIVATE TO YOU</span>
+              <button type="button" onClick={() => { setThoughtEngagementPanel(current => current === "views" ? null : "views"); setSelectedThoughtViewer(null); }} aria-expanded={thoughtEngagementPanel === "views"}><b>{thoughtViewsCount}</b> Views</button>
+              <button type="button" onClick={() => { setThoughtEngagementPanel(current => current === "likes" ? null : "likes"); setSelectedThoughtViewer(null); }} aria-expanded={thoughtEngagementPanel === "likes"}><b>{thoughtLikesCount}</b> Likes</button>
+              <span className="thought-reply-stat"><b>{thoughtReplies.length}</b> Replies</span>
+            </div>
+            {thoughtEngagementPanel === "views" && (
+              <section className="thought-engagement-panel" aria-label="Thought viewers">
+                <strong>Views</strong>
+                {thoughtViewers.length ? <>
+                  <div className="thought-viewer-avatars">
+                    {thoughtViewers.map(viewer => <button type="button" key={viewer.user_id} className={selectedThoughtViewer === viewer.user_id ? "thought-member-avatar selected" : "thought-member-avatar"} onClick={() => setSelectedThoughtViewer(current => current === viewer.user_id ? null : viewer.user_id)} aria-label={`View details for ${viewer.username}`} title={viewer.username}>
+                      {viewer.avatar_url ? <img src={viewer.avatar_url} alt="" /> : <span>{viewer.username.slice(-1).toUpperCase()}</span>}
+                    </button>)}
+                  </div>
+                  {selectedThoughtViewer && thoughtViewers.filter(viewer => viewer.user_id === selectedThoughtViewer).map(viewer => <div className="thought-member-detail" key={viewer.user_id}><strong>@{viewer.username}</strong><span>Viewed {new Date(viewer.viewed_at || viewer.created_at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}</span></div>)}
+                </> : <p className="thought-engagement-empty">No viewers yet.</p>}
+              </section>
+            )}
+            {thoughtEngagementPanel === "likes" && (
+              <section className="thought-engagement-panel" aria-label="People who liked this Thought">
+                <strong>Likes</strong>
+                {thoughtLikers.length ? <div className="thought-liker-list">{thoughtLikers.map(liker => <div className="thought-liker-row" key={liker.user_id}>
+                  <span className="thought-liker-avatar">{liker.avatar_url ? <img src={liker.avatar_url} alt="" /> : liker.username.slice(-1).toUpperCase()}</span>
+                  <span className="thought-liker-username">@{liker.username}</span>
+                  <span className="thought-gradient-heart" aria-label="Liked">♥</span>
+                </div>)}</div> : <p className="thought-engagement-empty">No likes yet.</p>}
+              </section>
+            )}
             {thoughtReplies.length > 0 && <div className="thought-private-replies"><strong>Your replies received</strong>{thoughtReplies.map(reply=><p key={reply.id}>{reply.content}</p>)}</div>}
           </section>
         </div>
