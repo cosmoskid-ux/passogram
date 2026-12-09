@@ -1733,6 +1733,7 @@ export default function App() {
                   <div className="profile-theme-hero" style={{ background: getProfileTheme(myProfileThemeId).background }}>
                     <div className="profile-hero-avatar">
                       {myProfileAvatarUrl ? <img className="profile-avatar-image" src={myProfileAvatarUrl} alt="Your profile"/> : <Avatar profile={selectedProfile} large />}
+                      {mySpotlightActive && <span className="spotlight-star">⭐</span>}
                     </div>
                     <h1>{myProfileName}</h1>
                     <p className="profile-handle">{myProfileHandle}</p>
@@ -1753,7 +1754,8 @@ export default function App() {
                       <button type="button" className="profile-moment-tile profile-moment-add" onClick={() => setStudioType("Moments")}>
                         <Plus size={21}/><span>Add Moment</span>
                       </button>
-                      <div className="profile-moment-tile profile-moment-empty"><span>Your Moments</span></div>
+                      {myMoments.map(moment => <button type="button" className="profile-moment-tile profile-moment-image" key={moment.id} onClick={() => setActiveProfileMoment(moment)}><img src={moment.image} alt="Your Moment"/><span className="profile-moment-view"><Eye size={14}/></span></button>)}
+                      {!myMoments.length && <div className="profile-moment-tile profile-moment-empty"><span>Your Moments</span></div>}
                     </div>
                   </div>
                 </div>
@@ -1768,12 +1770,12 @@ export default function App() {
                   ))}
                 </div>
                 {profileContentTab === "Post" ? (
-                  posts.filter(post => post.name === "Your profile").length ? (
-                    <div className="profile-post-grid">{posts.filter(post => post.name === "Your profile").map(post => <img key={post.id} src={post.image} alt={post.alt}/>)}</div>
-                  ) : <p className="empty-state profile-tab-empty">Your posts will appear here when you share them.</p>
-                ) : (
-                  <p className="empty-state profile-tab-empty">{profileContentTab === "Reels" ? "Your Reels will appear here." : profileContentTab === "Saved" ? "Your saved posts will appear here." : "Your reposts will appear here."}</p>
-                )}
+                  myCreations.filter(item => item.type === "Post").length ? <div className="profile-post-grid">{myCreations.filter(item => item.type === "Post").map(item => <img key={item.id} src={item.image} alt={item.caption || "Your post"}/>)}</div> :
+                    <p className="empty-state profile-tab-empty">Your posts will appear here when you share them.</p>
+                ) : profileContentTab === "Reels" ? (
+                  myCreations.filter(item => item.type === "Reel").length ? <div className="profile-post-grid">{myCreations.filter(item => item.type === "Reel").map(item => <div className="profile-reel-placeholder" key={item.id}><img src={item.image} alt={item.caption || "Your Reel"}/><Video size={20}/></div>)}</div> :
+                    <p className="empty-state profile-tab-empty">Your Reels will appear here.</p>
+                ) : <p className="empty-state profile-tab-empty">{profileContentTab === "Saved" ? "Your saved posts will appear here." : "Your reposts will appear here."}</p>}
               </>
             )
           ) : (
