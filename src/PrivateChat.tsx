@@ -317,7 +317,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
       )}
 
       <form className="private-composer-row" onSubmit={event => sendMessage(event)} style={{background:"transparent"}}>
-        {!draft.trim() && <button type="button" className="private-icon-button private-plus-button" onClick={() => setAttachmentOpen(value => !value)} aria-label="Attachments"><PlusCircle size={23}/></button>}
+        <button type="button" className="private-icon-button private-plus-button" onClick={() => setAttachmentOpen(value => !value)} aria-label="Attachments"><PlusCircle size={23}/></button>
         <div className="private-composer" style={{background:composerColour}}>
           {replyDraft && <div className="private-reply-preview"><Reply size={13}/><span>{replyDraft}</span><button type="button" onClick={() => setReplyDraft(null)} aria-label="Cancel reply"><X size={14}/></button></div>}
           <textarea value={draft} onChange={event => setDraft(event.target.value)} placeholder="Write a message..." rows={1} aria-label="Write a message" onKeyDown={event => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); sendMessage(); } }}/>
