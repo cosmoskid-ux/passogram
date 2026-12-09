@@ -1610,6 +1610,7 @@ export default function App() {
       ) : activeTab === "Messages" ? (
         <MessagesScreen onOpenProfile={person => openProfile(profiles.find(profile => profile.handle === person.handle) ?? profiles[0])} />
       ) : selectedProfile ? (
+        <>
         <section className="screen-section profile-page" aria-label={`${selectedProfile.name} profile`}>
           <button className="back-button" type="button" onClick={goHome}><ArrowLeft size={19} /> Back to Home</button>
           {selectedProfile.name === "Your profile" ? (
@@ -1684,6 +1685,7 @@ export default function App() {
             </form>
           </div>
         )}
+        </>
       ) : (
         <>
           <section className="profiles-section" aria-label="Profiles">
