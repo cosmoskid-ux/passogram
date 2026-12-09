@@ -1174,6 +1174,9 @@ export default function App() {
   const [activeTab, setActiveTab] = useState("Home");
   const [createOpen, setCreateOpen] = useState(false);
   const [studioType, setStudioType] = useState<StudioEntry | null>(null);
+  const [myMoments, setMyMoments] = useState<ProfileMoment[]>([]);
+  const [mySpotlightActive, setMySpotlightActive] = useState(false);
+  const [myCreations, setMyCreations] = useState<Array<{ id: string; type: "Post" | "Reel"; image: string; caption: string; mediaType: string }>>([]);
   const [activeCommentPost, setActiveCommentPost] = useState<(typeof posts)[number] | null>(null);
   const [comments, setComments] = useState<Comment[]>([]);
   const [commentsLoading, setCommentsLoading] = useState(false);
@@ -1195,6 +1198,20 @@ export default function App() {
   const [myProfileThemeId, setMyProfileThemeId] = useState("midnight");
   const [profileEditOpen, setProfileEditOpen] = useState(false);
   const [profileContentTab, setProfileContentTab] = useState<"Post" | "Reels" | "Saved" | "Repost">("Post");
+
+  useEffect(() => {
+    const handleCreationPublished = (event: Event) => {
+      const detail = (event as CustomEvent<{ type: "Spotlight" | "Moments" | "Post" | "Reel"; media: Blob; mediaName: string; caption: string }>).detail;
+      if (!detail?.media) return;
+      const image = URL.createObjectURL(detail.media);
+      const id = `local-${detail.type.toLowerCase()}-${Date.now()}`;
+      if (detail.type === "Spotlight") setMySpotlightActive(true);
+      if (detail.type === "Moments") setMyMoments(current => [{ id, owner: "@you", image, caption: detail.caption, createdAt: "Just now" }, ...current]);
+      if (detail.type === "Post" || detail.type === "Reel") setMyCreations(current => [{ id, type: detail.type as "Post" | "Reel", image, caption: detail.caption, mediaType: detail.media.type }, ...current]);
+    };
+    window.addEventListener("passogram:creation-published", handleCreationPublished);
+    return () => window.removeEventListener("passogram:creation-published", handleCreationPublished);
+  }, []);
 
   useEffect(() => {
     try {
@@ -1802,7 +1819,7 @@ export default function App() {
                   <span className="profile-frame">
                     <Avatar profile={profile} large />
                     {profile.online && <span className="online-dot" aria-label="Online" />}
-                    {profile.spotlight && <span className="spotlight-star" aria-label="Spotlight active">★</span>}
+                    {(profile.spotlight || (index === 0 && mySpotlightActive)) && <span className="spotlight-star" aria-label="Spotlight active">★</span>}
                     {index === 0 && <span className="add-profile-mark"><Plus size={13} /></span>}
                   </span>
                   {index !== 0 && <span className="profile-name">{profile.name}</span>}
@@ -1898,7 +1915,7 @@ export default function App() {
             <img src={activeProfileMoment.image} alt="Moment shared on Passogram"/>
             <button className="profile-moment-viewer-close" type="button" onClick={() => setActiveProfileMoment(null)} aria-label="Close moment">×</button>
             <div className="profile-moment-viewer-meta">
-              <span>{profiles.find(profile => profile.handle === activeProfileMoment.owner)?.name ?? "Passogram user"}</span>
+              <span>{activeProfileMoment.owner === "@you" ? myProfileName : profiles.find(profile => profile.handle === activeProfileMoment.owner)?.name ?? "Passogram user"}</span>
               <small>{activeProfileMoment.createdAt}</small>
               <p>{activeProfileMoment.caption}</p>
             </div>
