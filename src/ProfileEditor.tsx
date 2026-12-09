@@ -15,8 +15,10 @@ type Props = {
 };
 
 async function prepareAvatar(file: File): Promise<File> {
-  // Phone cameras can produce large images. Resize before upload so mobile
-  // connections don't have to send the original full-resolution photo.
+  // Keep the original format whenever it already fits the Storage limit.
+  // Only oversized phone photos are resized and converted to JPEG.
+  const maxUploadBytes = 5 * 1024 * 1024;
+  if (file.size <= maxUploadBytes) return file;
   try {
     const bitmap = await createImageBitmap(file);
     const maxSide = 1440;
@@ -39,6 +41,15 @@ async function prepareAvatar(file: File): Promise<File> {
   } catch (error) {
     console.warn("Passogram couldn't resize the selected photo; using the original:", error);
     return file;
+  }
+}
+
+function avatarExtension(mimeType: string): string {
+  switch (mimeType) {
+    case "image/png": return "png";
+    case "image/webp": return "webp";
+    case "image/avif": return "avif";
+    default: return "jpg";
   }
 }
 
@@ -131,22 +142,32 @@ export function ProfileEditor({ name, handle, bio, avatarUrl, themeId, onBack, o
           if (uploadFile.size > 5 * 1024 * 1024) {
             throw new Error("This photo is still larger than 5 MB after resizing. Please choose a smaller image.");
           }
-          const path = userId + "/avatar-" + Date.now() + ".jpg";
+          const extension = avatarExtension(uploadFile.type);
+          // Match Socialink's stable per-user avatar path and overwrite the
+          // previous object instead of creating a new timestamped object.
+          const path = userId + "/avatar." + extension;
           let uploadError: Error | null = null;
           // A single retry helps when a mobile connection briefly drops.
           for (let attempt = 0; attempt < 2; attempt += 1) {
-            const result = await supabase.storage.from("profile-avatars").upload(path, uploadFile, {
-              contentType: "image/jpeg", cacheControl: "3600"
-            });
-            if (!result.error) {
-              uploadError = null;
-              break;
+            try {
+              const result = await supabase.storage.from("profile-avatars").upload(path, uploadFile, {
+                upsert: true,
+                contentType: uploadFile.type || "image/jpeg",
+                cacheControl: "3600"
+              });
+              if (!result.error) {
+                uploadError = null;
+                break;
+              }
+              uploadError = result.error;
+            } catch (networkError) {
+              uploadError = networkError instanceof Error ? networkError : new Error(String(networkError));
             }
-            uploadError = result.error;
-            if (attempt === 0) await new Promise(resolve => window.setTimeout(resolve, 500));
+            if (attempt === 0) await new Promise(resolve => window.setTimeout(resolve, 700));
           }
           if (uploadError) throw uploadError;
-          nextAvatarUrl = supabase.storage.from("profile-avatars").getPublicUrl(path).data.publicUrl;
+          const publicUrl = supabase.storage.from("profile-avatars").getPublicUrl(path).data.publicUrl;
+          nextAvatarUrl = publicUrl + (publicUrl.includes("?") ? "&" : "?") + "v=" + Date.now();
         } catch (uploadError) {
           console.error("Passogram profile details saved, but avatar upload failed:", uploadError);
           const uploadMessage = uploadError instanceof Error ? uploadError.message : String(uploadError);
