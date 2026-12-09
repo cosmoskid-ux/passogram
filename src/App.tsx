@@ -12,6 +12,7 @@ import {
 
 type Comment = { id: string; post_id: string; user_id: string; parent_id: string | null; content: string; created_at: string; };
 type ThoughtEngagementMember = { user_id: string; username: string; avatar_url: string | null; created_at: string; viewed_at?: string; };
+type ProfileMoment = { id: string; owner: string; image: string; caption: string; createdAt: string; };
 type MusicTrack = { id: string; title: string; artist: string; duration: number; category: "Popular" | "Suggested"; keywords: string; artwork: string; };
 
 type Profile = {
@@ -35,6 +36,14 @@ const profiles: Profile[] = [
   { name: "Kai", handle: "@kai", initials: "K", tone: "gold", online: true, spotlight: true, bio: "Out exploring.", musicTitle: "Open Skies", musicArtist: "Passogram Sessions", musicLyrics: "Open roads and morning skies,\nnew horizons in our eyes.\nEvery step, a chance to begin." },
   { name: "Mika", handle: "@mika", initials: "M", tone: "green", spotlight: true, bio: "Making memories." },
   { name: "Eli", handle: "@eli", initials: "E", tone: "plum", bio: "Hello, world." }
+];
+
+const profileMoments: ProfileMoment[] = [
+  { id: "amara-moment", owner: "@amara", image: "https://images.unsplash.com/photo-1470252649378-9c29740c9fa8?auto=format&fit=crop&w=900&q=85", caption: "A little pause to take it all in. ✨", createdAt: "Today" },
+  { id: "nia-moment", owner: "@nia", image: "https://images.unsplash.com/photo-1470770841072-f978cf4d019e?auto=format&fit=crop&w=900&q=85", caption: "Finding beauty in the everyday.", createdAt: "Today" },
+  { id: "kai-moment", owner: "@kai", image: "https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?auto=format&fit=crop&w=900&q=85", caption: "Somewhere new, and exactly where I need to be.", createdAt: "Today" },
+  { id: "mika-moment", owner: "@mika", image: "https://images.unsplash.com/photo-1472214103451-9374bd1c798e?auto=format&fit=crop&w=900&q=85", caption: "Making memories, one day at a time.", createdAt: "Today" },
+  { id: "eli-moment", owner: "@eli", image: "https://images.unsplash.com/photo-1501785888041-af3ef285b470?auto=format&fit=crop&w=900&q=85", caption: "A fresh perspective.", createdAt: "Today" }
 ];
 
 const posts = [
@@ -1295,6 +1304,7 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState("");
   const [searchCategory, setSearchCategory] = useState<"Accounts" | "Reels" | "Posts" | "Verified users">("Accounts");
   const [selectedProfile, setSelectedProfile] = useState<Profile | null>(null);
+  const [activeProfileMoment, setActiveProfileMoment] = useState<ProfileMoment | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [appearance, setAppearance] = useState<UniversalAppearance>(() => {
     try {
@@ -1756,6 +1766,21 @@ export default function App() {
                 <div className="profile-stats"><span><strong>2</strong> Posts</span><span><strong>0</strong> Followers</span><span><strong>0</strong> Following</span></div>
                 <button className="follow-button" type="button" onClick={event => { const button = event.currentTarget; const following = button.dataset.following === "true"; button.dataset.following = String(!following); button.textContent = following ? "Follow" : "Following"; }}>Follow</button>
               </div>
+              <div className="profile-moments profile-moments-other">
+                <div className="profile-moments-heading">Moments</div>
+                <div className="profile-moments-row">
+                  {profileMoments.filter(moment => moment.owner === selectedProfile.handle).map(moment => (
+                    <button className="profile-moment-tile profile-moment-image" type="button" key={moment.id}
+                      onClick={() => setActiveProfileMoment(moment)} aria-label={`View ${selectedProfile.name}'s moment`}>
+                      <img src={moment.image} alt="" loading="lazy"/>
+                      <span className="profile-moment-view"><Eye size={14}/></span>
+                    </button>
+                  ))}
+                  {!profileMoments.some(moment => moment.owner === selectedProfile.handle) && (
+                    <div className="profile-moment-tile profile-moment-empty"><span>No Moments yet</span></div>
+                  )}
+                </div>
+              </div>
               <div className="profile-posts-heading">Posts</div>
               {posts.filter(post => post.name === selectedProfile.name).length ? (
                 <div className="profile-post-grid">{posts.filter(post => post.name === selectedProfile.name).map(post => <img key={post.id} src={post.image} alt={post.alt}/>)}</div>
@@ -1865,6 +1890,20 @@ export default function App() {
                 </button>
               </div>
             )}
+          </section>
+        </div>
+      )}
+
+      {activeProfileMoment && (
+        <div className="profile-moment-viewer-backdrop" onClick={() => setActiveProfileMoment(null)}>
+          <section className="profile-moment-viewer" role="dialog" aria-modal="true" aria-label="Moment" onClick={event => event.stopPropagation()}>
+            <img src={activeProfileMoment.image} alt="Moment shared on Passogram"/>
+            <button className="profile-moment-viewer-close" type="button" onClick={() => setActiveProfileMoment(null)} aria-label="Close moment">×</button>
+            <div className="profile-moment-viewer-meta">
+              <span>{profiles.find(profile => profile.handle === activeProfileMoment.owner)?.name ?? "Passogram user"}</span>
+              <small>{activeProfileMoment.createdAt}</small>
+              <p>{activeProfileMoment.caption}</p>
+            </div>
           </section>
         </div>
       )}
