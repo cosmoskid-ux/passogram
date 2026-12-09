@@ -1770,10 +1770,10 @@ export default function App() {
                   ))}
                 </div>
                 {profileContentTab === "Post" ? (
-                  myCreations.filter(item => item.type === "Post").length ? <div className="profile-post-grid">{myCreations.filter(item => item.type === "Post").map(item => <img key={item.id} src={item.image} alt={item.caption || "Your post"}/>)}</div> :
+                  myCreations.filter(item => item.type === "Post").length ? <div className="profile-post-grid">{myCreations.filter(item => item.type === "Post").map(item => item.mediaType.startsWith("video/") ? <video key={item.id} src={item.image} muted playsInline/> : <img key={item.id} src={item.image} alt={item.caption || "Your post"}/>)}</div> :
                     <p className="empty-state profile-tab-empty">Your posts will appear here when you share them.</p>
                 ) : profileContentTab === "Reels" ? (
-                  myCreations.filter(item => item.type === "Reel").length ? <div className="profile-post-grid">{myCreations.filter(item => item.type === "Reel").map(item => <div className="profile-reel-placeholder" key={item.id}><img src={item.image} alt={item.caption || "Your Reel"}/><Video size={20}/></div>)}</div> :
+                  myCreations.filter(item => item.type === "Reel").length ? <div className="profile-post-grid">{myCreations.filter(item => item.type === "Reel").map(item => <div className="profile-reel-placeholder" key={item.id}>{item.mediaType.startsWith("video/") ? <video src={item.image} muted playsInline/> : <img src={item.image} alt={item.caption || "Your Reel"}/>}<Video size={20}/></div>)}</div> :
                     <p className="empty-state profile-tab-empty">Your Reels will appear here.</p>
                 ) : <p className="empty-state profile-tab-empty">{profileContentTab === "Saved" ? "Your saved posts will appear here." : "Your reposts will appear here."}</p>}
               </>
