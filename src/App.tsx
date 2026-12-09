@@ -824,8 +824,16 @@ function MessagesScreen({ onOpenProfile }: { onOpenProfile: (person: ChatPerson)
     { label: "Rooms", icon: DoorOpen },
     { label: "Education", icon: GraduationCap }
   ];
-  // The inbox stays empty until a real conversation is created.
-  const conversations: { name: string; handle: string; initials: string; tone: string; online: boolean; pinned: boolean; message: string; time: string; unread: number }[] = [];
+  // A conversation enters the inbox only after the first message is sent.
+  type InboxConversation = ChatPerson & { pinned: boolean; message: string; time: string; unread: number };
+  const [conversations, setConversations] = useState<InboxConversation[]>(() => {
+    try { return JSON.parse(localStorage.getItem("passogram-inbox-conversations") || "[]") as InboxConversation[]; }
+    catch { return []; }
+  });
+  useEffect(() => {
+    try { localStorage.setItem("passogram-inbox-conversations", JSON.stringify(conversations)); }
+    catch (error) { console.warn("Passogram couldn't save the inbox locally:", error); }
+  }, [conversations]);
   const filtered = conversations.filter(chat =>
     `${chat.name} ${chat.handle} ${chat.message}`.toLowerCase().includes(query.trim().toLowerCase())
   );
@@ -844,6 +852,20 @@ function MessagesScreen({ onOpenProfile }: { onOpenProfile: (person: ChatPerson)
 
   if (activeChat) {
     return <PrivateChatScreen person={activeChat.person} initialPreview={activeChat.hasHistory ? activeChat.preview : undefined}
+      onMessageSent={(text, time) => {
+        setConversations(current => {
+          const existing = current.find(chat => chat.handle === activeChat.person.handle);
+          const next: InboxConversation = {
+            ...(existing || activeChat.person),
+            ...activeChat.person,
+            pinned: existing?.pinned ?? false,
+            message: text,
+            time,
+            unread: 0
+          };
+          return [next, ...current.filter(chat => chat.handle !== activeChat.person.handle)];
+        });
+      }}
       onBack={() => setActiveChat(null)} onOpenProfile={onOpenProfile} />;
   }
   if (newMessageOpen) {
