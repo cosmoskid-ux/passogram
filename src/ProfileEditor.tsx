@@ -27,7 +27,7 @@ async function getUserId() {
   return userId;
 }
 
-export function ProfileEditor({ name, handle, bio, avatarUrl, themeId, onBack, onSaved }: Props) {
+export function ProfileEditor({ name, handle, bio, avatarUrl, themeId, onBack, onDraftSaved, onSaved }: Props) {
   const [editName, setEditName] = useState(name);
   const [editHandle, setEditHandle] = useState(handle.replace(/^@/, ""));
   const [editBio, setEditBio] = useState(bio);
