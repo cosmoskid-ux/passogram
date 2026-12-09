@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "./lib/supabase";
+import { ProfileEditor } from "./ProfileEditor";
+import { getProfileTheme } from "./profileThemes";
 import { PrivateChatScreen, NewMessageScreen, type ChatPerson } from "./PrivateChat";
 import {
   ArrowLeft, Bookmark, Heart, House, MessageCircle, MoreHorizontal, Plus,
@@ -1179,6 +1181,8 @@ export default function App() {
   const [myProfileName, setMyProfileName] = useState("Your Name");
   const [myProfileHandle, setMyProfileHandle] = useState("@yourusername");
   const [myProfileBio, setMyProfileBio] = useState("A little introduction about yourself.");
+  const [myProfileAvatarUrl, setMyProfileAvatarUrl] = useState<string | null>(null);
+  const [myProfileThemeId, setMyProfileThemeId] = useState("midnight");
   const [profileEditOpen, setProfileEditOpen] = useState(false);
   const [editName, setEditName] = useState("Your Name");
   const [editHandle, setEditHandle] = useState("@yourusername");
@@ -1189,10 +1193,12 @@ export default function App() {
     try {
       const saved = localStorage.getItem("passogram-my-profile");
       if (!saved) return;
-      const profile = JSON.parse(saved) as { name?: string; handle?: string; bio?: string };
+      const profile = JSON.parse(saved) as { name?: string; handle?: string; bio?: string; avatarUrl?: string | null; themeId?: string };
       if (profile.name) setMyProfileName(profile.name);
       if (profile.handle) setMyProfileHandle(profile.handle);
       if (profile.bio) setMyProfileBio(profile.bio);
+      if (profile.avatarUrl) setMyProfileAvatarUrl(profile.avatarUrl);
+      if (profile.themeId) setMyProfileThemeId(profile.themeId);
     } catch (error) {
       console.warn("Passogram profile details could not be loaded:", error);
     }
@@ -1200,9 +1206,9 @@ export default function App() {
 
   useEffect(() => {
     localStorage.setItem("passogram-my-profile", JSON.stringify({
-      name: myProfileName, handle: myProfileHandle, bio: myProfileBio
+      name: myProfileName, handle: myProfileHandle, bio: myProfileBio, avatarUrl: myProfileAvatarUrl, themeId: myProfileThemeId
     }));
-  }, [myProfileName, myProfileHandle, myProfileBio]);
+  }, [myProfileName, myProfileHandle, myProfileBio, myProfileAvatarUrl, myProfileThemeId]);
 
   function openProfileEditor() {
     setEditName(myProfileName);
@@ -1621,49 +1627,72 @@ export default function App() {
         <section className="screen-section profile-page" aria-label={`${selectedProfile.name} profile`}>
           <button className="back-button" type="button" onClick={goHome}><ArrowLeft size={19} /> Back to Home</button>
           {selectedProfile.name === "Your profile" ? (
-            <>
-              <div className="profile-hero profile-hero-own">
-                <div className="profile-hero-avatar"><Avatar profile={selectedProfile} large /></div>
-                <h1>{myProfileName}</h1>
-                <p className="profile-handle">{myProfileHandle}</p>
-                <div className="profile-stats">
-                  <span><strong>0</strong><small>Posts</small></span>
-                  <span><strong>0</strong><small>Followers</small></span>
-                  <span><strong>0</strong><small>Following</small></span>
-                </div>
-                <p className="profile-bio profile-bio-centered">{myProfileBio || " "}</p>
-                <div className="profile-own-actions">
-                  <button type="button" className="profile-edit-button" onClick={openProfileEditor}>Edit profile</button>
-                  <button type="button" className="profile-share-button" onClick={() => void shareMyProfile()}>Share profile</button>
-                </div>
-                <div className="profile-moments">
-                  <div className="profile-moments-heading">Moments</div>
-                  <div className="profile-moments-row">
-                    <button type="button" className="profile-moment-tile profile-moment-add" onClick={() => { setCreateSelection("Moments"); setCreateOpen(true); }}>
-                      <Plus size={21}/><span>Add Moment</span>
-                    </button>
-                    <div className="profile-moment-tile profile-moment-empty"><span>Your Moments</span></div>
+            profileEditOpen ? (
+              <ProfileEditor
+                name={myProfileName}
+                handle={myProfileHandle}
+                bio={myProfileBio}
+                avatarUrl={myProfileAvatarUrl}
+                themeId={myProfileThemeId}
+                onBack={() => setProfileEditOpen(false)}
+                onSaved={profile => {
+                  setMyProfileName(profile.name);
+                  setMyProfileHandle(profile.handle);
+                  setMyProfileBio(profile.bio);
+                  setMyProfileAvatarUrl(profile.avatarUrl);
+                  setMyProfileThemeId(profile.themeId);
+                  setProfileEditOpen(false);
+                }}
+              />
+            ) : (
+              <>
+                <div className="profile-hero profile-hero-own">
+                  <div className="profile-theme-hero" style={{ background: getProfileTheme(myProfileThemeId).background }}>
+                    <div className="profile-hero-avatar">
+                      {myProfileAvatarUrl ? <img className="profile-avatar-image" src={myProfileAvatarUrl} alt="Your profile"/> : <Avatar profile={selectedProfile} large />}
+                    </div>
+                    <h1>{myProfileName}</h1>
+                    <p className="profile-handle">{myProfileHandle}</p>
+                    <div className="profile-stats">
+                      <span><strong>0</strong><small>Posts</small></span>
+                      <span><strong>0</strong><small>Followers</small></span>
+                      <span><strong>0</strong><small>Following</small></span>
+                    </div>
+                    <p className="profile-bio profile-bio-centered">{myProfileBio || " "}</p>
+                  </div>
+                  <div className="profile-own-actions">
+                    <button type="button" className="profile-edit-button" onClick={openProfileEditor}>Edit profile</button>
+                    <button type="button" className="profile-share-button" onClick={() => void shareMyProfile()}>Share profile</button>
+                  </div>
+                  <div className="profile-moments">
+                    <div className="profile-moments-heading">Moments</div>
+                    <div className="profile-moments-row">
+                      <button type="button" className="profile-moment-tile profile-moment-add" onClick={() => { setCreateSelection("Moments"); setCreateOpen(true); }}>
+                        <Plus size={21}/><span>Add Moment</span>
+                      </button>
+                      <div className="profile-moment-tile profile-moment-empty"><span>Your Moments</span></div>
+                    </div>
                   </div>
                 </div>
-              </div>
-              <div className="profile-content-tabs" role="tablist" aria-label="Profile content">
-                {(["Post", "Reels", "Saved", "Repost"] as const).map(tab => (
-                  <button key={tab} type="button" role="tab" aria-selected={profileContentTab === tab}
-                    className={profileContentTab === tab ? "profile-content-tab active" : "profile-content-tab"}
-                    onClick={() => setProfileContentTab(tab)}>
-                    {tab === "Post" ? <ImagePlus size={19}/> : tab === "Reels" ? <Clapperboard size={19}/> : tab === "Saved" ? <Bookmark size={19}/> : <Repeat2 size={19}/>}
-                    <span>{tab}</span>
-                  </button>
-                ))}
-              </div>
-              {profileContentTab === "Post" ? (
-                posts.filter(post => post.name === "Your profile").length ? (
-                  <div className="profile-post-grid">{posts.filter(post => post.name === "Your profile").map(post => <img key={post.id} src={post.image} alt={post.alt}/>)}</div>
-                ) : <p className="empty-state profile-tab-empty">Your posts will appear here when you share them.</p>
-              ) : (
-                <p className="empty-state profile-tab-empty">{profileContentTab === "Reels" ? "Your Reels will appear here." : profileContentTab === "Saved" ? "Your saved posts will appear here." : "Your reposts will appear here."}</p>
-              )}
-            </>
+                <div className="profile-content-tabs" role="tablist" aria-label="Profile content">
+                  {(["Post", "Reels", "Saved", "Repost"] as const).map(tab => (
+                    <button key={tab} type="button" role="tab" aria-selected={profileContentTab === tab}
+                      className={profileContentTab === tab ? "profile-content-tab active" : "profile-content-tab"}
+                      onClick={() => setProfileContentTab(tab)}>
+                      {tab === "Post" ? <ImagePlus size={19}/> : tab === "Reels" ? <Clapperboard size={19}/> : tab === "Saved" ? <Bookmark size={19}/> : <Repeat2 size={19}/>}
+                      <span>{tab}</span>
+                    </button>
+                  ))}
+                </div>
+                {profileContentTab === "Post" ? (
+                  posts.filter(post => post.name === "Your profile").length ? (
+                    <div className="profile-post-grid">{posts.filter(post => post.name === "Your profile").map(post => <img key={post.id} src={post.image} alt={post.alt}/>)}</div>
+                  ) : <p className="empty-state profile-tab-empty">Your posts will appear here when you share them.</p>
+                ) : (
+                  <p className="empty-state profile-tab-empty">{profileContentTab === "Reels" ? "Your Reels will appear here." : profileContentTab === "Saved" ? "Your saved posts will appear here." : "Your reposts will appear here."}</p>
+                )}
+              </>
+            )
           ) : (
             <>
               <div className="profile-hero">
@@ -1681,17 +1710,6 @@ export default function App() {
             </>
           )}
         </section>
-        {profileEditOpen && selectedProfile.name === "Your profile" && (
-          <div className="share-backdrop" onClick={() => setProfileEditOpen(false)}>
-            <form className="share-sheet profile-edit-sheet" onClick={event => event.stopPropagation()} onSubmit={saveProfileDetails}>
-              <div className="share-sheet-heading"><h2>Edit profile</h2><button type="button" className="comments-close" onClick={() => setProfileEditOpen(false)}>×</button></div>
-              <label>Name<input value={editName} onChange={event => setEditName(event.target.value)} maxLength={40}/></label>
-              <label>Username<input value={editHandle} onChange={event => setEditHandle(event.target.value.replace(/\\s/g, ""))} maxLength={25}/></label>
-              <label>Bio<textarea value={editBio} onChange={event => setEditBio(event.target.value)} maxLength={160} rows={3}/></label>
-              <button className="profile-edit-save" type="submit">Save profile</button>
-            </form>
-          </div>
-        )}
         </>
       ) : (
         <>
