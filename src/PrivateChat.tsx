@@ -1,9 +1,9 @@
-import { useMemo, useState, type ChangeEvent, type CSSProperties, type FormEvent } from "react";
+import { useMemo, useRef, useState, type ChangeEvent, type CSSProperties, type FormEvent, type PointerEvent } from "react";
 import {
   ArrowLeft, Phone, Video, Gamepad2, MoreHorizontal, Search, Pin, Image,
   FileText, MapPin, Music2, CalendarDays, Camera, Mic, Send, PlusCircle,
   ChevronRight, BellOff, Palette, Clock, ShieldCheck, UserRound, X, Check,
-  Copy, Forward, Trash2, Reply
+  Copy, Forward, Trash2, Reply, Sticker, Smile, Paintbrush
 } from "lucide-react";
 
 export type ChatPerson = {
@@ -119,7 +119,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
   const [expiry, setExpiry] = useState("Off");
   const [selectedMessage, setSelectedMessage] = useState<string | null>(null);
   const [replyDraft, setReplyDraft] = useState<string | null>(null);
-  const [cameraFile, setCameraFile] = useState<string | null>(null);
+  const [cameraFile, setCameraFile] = useState<string | null>(null);\n  const [chatMediaTool, setChatMediaTool] = useState<"Stickers" | "GIFs" | "Drawing" | null>(null);\n  const [chatGifSearch, setChatGifSearch] = useState("");\n  const chatDrawingRef = useRef<HTMLCanvasElement>(null);\n  const chatDrawingActive = useRef(false);
 
   const groupedMessages = messages.filter(message => !searchText.trim() || message.text.toLowerCase().includes(searchText.toLowerCase()));
   const themeStyle = {
@@ -310,7 +310,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
                   <div className="private-message-stack">
                     {pinnedMessages.includes(message.id) && <span className="private-pinned-label"><Pin size={11}/> Pinned</span>}
                     {replyDraft === message.text && <span className="private-reply-context">Replying to this message</span>}
-                    <button type="button" className="private-message-bubble" onContextMenu={event => { event.preventDefault(); setSelectedMessage(message.id); }} onClick={() => setSelectedMessage(current => current === message.id ? null : message.id)}>{message.text}</button>
+                    <button type="button" className={`private-message-bubble ${message.kind === "sticker" ? "private-message-sticker" : ""}`} onContextMenu={event => { event.preventDefault(); setSelectedMessage(message.id); }} onClick={() => setSelectedMessage(current => current === message.id ? null : message.id)}>{message.imageUrl ? <img className="private-message-drawing" src={message.imageUrl} alt="Drawing attachment"/> : message.text}</button>
                     {message.fromMe && viewedMessageId === message.id && <span className="private-viewed-label">Viewed</span>}
                     </div>
                   {message.fromMe && showAvatar && <TinyAvatar initials="Y" tone="violet" own/>}
@@ -332,7 +332,40 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
 
       {attachmentOpen && (
         <div className="private-attachment-tray">
-          {[{label:"Gallery",icon:Image},{label:"Files",icon:FileText},{label:"Location",icon:MapPin},{label:"Music",icon:Music2},{label:"Events",icon:CalendarDays},{label:"Games",icon:Gamepad2}].map(({label,icon:Icon}) => <button type="button" key={label} onClick={() => handleAttachment(label)}><Icon size={21}/><span>{label}</span></button>)}
+          {[{label:"Gallery",icon:Image},{label:"Files",icon:FileText},{label:"Location",icon:MapPin},{label:"Music",icon:Music2},{label:"Events",icon:CalendarDays},{label:"Games",icon:Gamepad2},{label:"Stickers",icon:Sticker},{label:"GIFs",icon:Smile},{label:"Drawing",icon:Paintbrush}].map(({label,icon:Icon}) => <button type="button" key={label} onClick={() => handleAttachment(label)}><Icon size={21}/><span>{label}</span></button>)}
+        </div>
+      )}
+
+      {chatMediaTool && (
+        <div className="private-menu-backdrop" onClick={() => setChatMediaTool(null)}>
+          <section className="private-menu-panel private-chat-media-picker" role="dialog" aria-modal="true" aria-label={chatMediaTool} onClick={event => event.stopPropagation()}>
+            <header><strong>{chatMediaTool}</strong><button type="button" onClick={() => setChatMediaTool(null)} aria-label="Close"><X size={18}/></button></header>
+            {chatMediaTool === "Stickers" ? (
+              <div className="private-chat-sticker-grid">
+                {["✨","⭐","💜","🌸","🦋","☀️","🌙","💫","🎉","🤍","🔥","🌿","🥹","😎","💭","📍"].map(sticker => <button type="button" key={sticker} onClick={() => {
+                  const next: ChatMessage = { id: `message-${Date.now()}`, text: sticker, fromMe: true, time: timeNow(), kind: "sticker" };
+                  setMessages(current => [...current, next]); onMessageSent(sticker, next.time); setChatMediaTool(null); setAttachmentOpen(false);
+                }}>{sticker}</button>)}
+              </div>
+            ) : chatMediaTool === "GIFs" ? (
+              <div className="private-chat-gif-picker">
+                <label className="private-chat-search"><Search size={16}/><input value={chatGifSearch} onChange={event => setChatGifSearch(event.target.value)} placeholder="Search GIFs" /></label>
+                <p>GIF search will be available when Passogram's GIF catalogue is connected. GIFs are opened only from this + menu.</p>
+              </div>
+            ) : (
+              <div className="private-chat-drawing-picker">
+                <p>Draw a message to send in this conversation.</p>
+                <canvas ref={chatDrawingRef} width={720} height={420} className="private-chat-drawing-canvas"
+                  onPointerDown={event => { const canvas=event.currentTarget; const rect=canvas.getBoundingClientRect(); const ctx=canvas.getContext("2d"); if(!ctx)return; chatDrawingActive.current=true; canvas.setPointerCapture(event.pointerId); ctx.strokeStyle="#d8c5ff"; ctx.lineWidth=7; ctx.lineCap="round"; ctx.beginPath(); ctx.moveTo((event.clientX-rect.left)*canvas.width/rect.width,(event.clientY-rect.top)*canvas.height/rect.height); }}
+                  onPointerMove={event => { if(!chatDrawingActive.current)return; const canvas=event.currentTarget; const rect=canvas.getBoundingClientRect(); const ctx=canvas.getContext("2d"); if(!ctx)return; ctx.lineTo((event.clientX-rect.left)*canvas.width/rect.width,(event.clientY-rect.top)*canvas.height/rect.height); ctx.stroke(); }}
+                  onPointerUp={() => {chatDrawingActive.current=false;}} onPointerCancel={() => {chatDrawingActive.current=false;}}/>
+                <div className="private-chat-drawing-actions">
+                  <button type="button" onClick={() => { const canvas=chatDrawingRef.current; const ctx=canvas?.getContext("2d"); if(canvas&&ctx)ctx.clearRect(0,0,canvas.width,canvas.height); }}>Clear</button>
+                  <button type="button" onClick={() => { const canvas=chatDrawingRef.current; if(!canvas)return; const imageUrl=canvas.toDataURL("image/png"); const next:ChatMessage={id:`message-${Date.now()}`,text:"Drawing",fromMe:true,time:timeNow(),imageUrl,kind:"drawing"}; setMessages(current=>[...current,next]); onMessageSent("Drawing",next.time); setChatMediaTool(null); setAttachmentOpen(false); }}>Send drawing</button>
+                </div>
+              </div>
+            )}
+          </section>
         </div>
       )}
 
