@@ -501,6 +501,13 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
       <header><strong>{tool}</strong><button type="button" onClick={() => setTool(null)} aria-label="Close tool"><X size={18}/></button></header>
       {tool === "Text" && <div className="studio-panel-content">
         <textarea value={textDraft} onChange={event => setTextDraft(event.target.value)} placeholder="Write something…" rows={2}/>
+        <div className="studio-control-grid">
+          <label>New font<select value={textFont} onChange={event => setTextFont(event.target.value)}><option>Arial</option><option>Georgia</option><option>serif</option><option>cursive</option><option>monospace</option></select></label>
+          <label>New alignment<select value={textAlign} onChange={event => setTextAlign(event.target.value as TextLayer["align"])}><option value="left">Left</option><option value="center">Centre</option><option value="right">Right</option></select></label>
+        </div>
+        <label>New text colour<input type="color" value={textColor} onChange={event => setTextColor(event.target.value)}/></label>
+        <label>New text size<input type="range" min="14" max="64" value={textSize} onChange={event => setTextSize(Number(event.target.value))}/></label>
+        <label className="studio-check-row"><input type="checkbox" checked={textBackground} onChange={event => setTextBackground(event.target.checked)}/> Background behind new text</label>
         <button type="button" className="studio-panel-action" onClick={addTextLayer} disabled={!textDraft.trim()}><Plus size={16}/> Add text box</button>
         {activeText && <><label>Selected text<input value={activeText.text} onChange={event => updateActiveText({text:event.target.value})}/></label>
           <div className="studio-control-grid"><label>Font<select value={activeText.font} onChange={event => updateActiveText({font:event.target.value})}><option>Arial</option><option>Georgia</option><option>serif</option><option>cursive</option><option>monospace</option></select></label>
