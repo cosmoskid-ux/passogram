@@ -537,7 +537,7 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
         {mediaKind === "video" ? <video ref={videoRef} src={mediaUrl} className="studio-media studio-main-video" style={imageTransform} controls={false} muted loop playsInline autoPlay preload="auto" onCanPlay={event => startVideoPreview(event.currentTarget)} onError={handleVideoError} onClick={event => { const video = event.currentTarget; if (video.paused) startVideoPreview(video); else video.pause(); }}/> :
           <img src={mediaUrl} className="studio-media" style={imageTransform} alt="Selected creation preview"/>}
         {filter !== "none" && filterStrength < 100 && mediaKind === "image" &&
-          <img src={mediaUrl} className="studio-media studio-media-original" style={originalOverlayStyle} alt=""/>)}
+          <img src={mediaUrl} className="studio-media studio-media-original" style={originalOverlayStyle} alt=""/>}
         <div className="studio-text-layer-area">
           {textDraft.trim() && !activeText && <span className="studio-text-layer studio-text-live" style={{left:"50%",top:"48%",color:textColor,fontFamily:textFont,fontSize:`${textSize}px`,textAlign:textAlign,background:textBackground ? "#111827b8" : "transparent"}}>{textDraft}</span>}
           {textLayers.map(layer => <button type="button" key={layer.id} className={`studio-text-layer ${activeTextId === layer.id ? "selected" : ""} ${layer.background ? "has-background" : ""}`}
