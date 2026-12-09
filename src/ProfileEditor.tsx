@@ -14,6 +14,34 @@ type Props = {
   onSaved: (profile: { name: string; handle: string; bio: string; avatarUrl: string | null; themeId: string }) => void;
 };
 
+async function prepareAvatar(file: File): Promise<File> {
+  // Phone cameras can produce large images. Resize before upload so mobile
+  // connections don't have to send the original full-resolution photo.
+  try {
+    const bitmap = await createImageBitmap(file);
+    const maxSide = 1440;
+    const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+    const width = Math.max(1, Math.round(bitmap.width * scale));
+    const height = Math.max(1, Math.round(bitmap.height * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext("2d");
+    if (!context) {
+      bitmap.close();
+      return file;
+    }
+    context.drawImage(bitmap, 0, 0, width, height);
+    bitmap.close();
+    const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, "image/jpeg", 0.82));
+    if (!blob) return file;
+    return new File([blob], "profile-photo.jpg", { type: "image/jpeg", lastModified: Date.now() });
+  } catch (error) {
+    console.warn("Passogram couldn't resize the selected photo; using the original:", error);
+    return file;
+  }
+}
+
 async function getUserId() {
   const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
   if (sessionError) throw sessionError;
@@ -48,8 +76,8 @@ export function ProfileEditor({ name, handle, bio, avatarUrl, themeId, onBack, o
       setErrorMessage("Choose a JPG, PNG, WebP or AVIF image.");
       return;
     }
-    if (file.size > 5 * 1024 * 1024) {
-      setErrorMessage("Your profile photo must be 5 MB or smaller.");
+    if (file.size > 20 * 1024 * 1024) {
+      setErrorMessage("Please choose a photo smaller than 20 MB.");
       return;
     }
     setErrorMessage("");
@@ -99,16 +127,30 @@ export function ProfileEditor({ name, handle, bio, avatarUrl, themeId, onBack, o
       let nextAvatarUrl = detailsAvatarUrl;
       if (photo) {
         try {
-          const extension = photo.type === "image/png" ? "png" : photo.type === "image/webp" ? "webp" : photo.type === "image/avif" ? "avif" : "jpg";
-          const path = userId + "/avatar-" + Date.now() + "." + extension;
-          const { error: uploadError } = await supabase.storage.from("profile-avatars").upload(path, photo, {
-            contentType: photo.type, cacheControl: "3600"
-          });
+          const uploadFile = await prepareAvatar(photo);
+          if (uploadFile.size > 5 * 1024 * 1024) {
+            throw new Error("This photo is still larger than 5 MB after resizing. Please choose a smaller image.");
+          }
+          const path = userId + "/avatar-" + Date.now() + ".jpg";
+          let uploadError: Error | null = null;
+          // A single retry helps when a mobile connection briefly drops.
+          for (let attempt = 0; attempt < 2; attempt += 1) {
+            const result = await supabase.storage.from("profile-avatars").upload(path, uploadFile, {
+              contentType: "image/jpeg", cacheControl: "3600"
+            });
+            if (!result.error) {
+              uploadError = null;
+              break;
+            }
+            uploadError = result.error;
+            if (attempt === 0) await new Promise(resolve => window.setTimeout(resolve, 500));
+          }
           if (uploadError) throw uploadError;
           nextAvatarUrl = supabase.storage.from("profile-avatars").getPublicUrl(path).data.publicUrl;
         } catch (uploadError) {
           console.error("Passogram profile details saved, but avatar upload failed:", uploadError);
-          setErrorMessage("Your profile details were saved, but your photo couldn't upload. Your name, username, bio and theme are safe. Try saving the photo again.");
+          const uploadMessage = uploadError instanceof Error ? uploadError.message : String(uploadError);
+          setErrorMessage("Your profile details are safe, but the photo upload failed: " + uploadMessage + ". Please try a smaller JPG/PNG image or retry on a stable connection.");
           return;
         }
 
