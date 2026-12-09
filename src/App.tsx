@@ -824,13 +824,9 @@ function MessagesScreen({ onOpenProfile }: { onOpenProfile: (person: ChatPerson)
     { label: "Rooms", icon: DoorOpen },
     { label: "Education", icon: GraduationCap }
   ];
-  const conversations = [
-    { name: "Amara", handle: "@amara", initials: "A", tone: "rose", online: true, pinned: true, message: "That sounds lovely ✨", time: "2m", unread: 2 },
-    { name: "Nia", handle: "@nia", initials: "N", tone: "blue", online: true, pinned: false, message: "I'll send you the notes.", time: "18m", unread: 0 },
-    { name: "Kai", handle: "@kai", initials: "K", tone: "gold", online: false, pinned: false, message: "Are we still meeting tomorrow?", time: "1h", unread: 1 },
-    { name: "Mika", handle: "@mika", initials: "M", tone: "green", online: false, pinned: false, message: "You: Thanks! Talk soon.", time: "3h", unread: 0 },
-    { name: "Eli", handle: "@eli", initials: "E", tone: "plum", online: false, pinned: false, message: "Shared a photo", time: "Yesterday", unread: 0 }
-  ];
+  // Start with an empty inbox so every contact opens as a first-time conversation.
+  // There is no persistent private-messaging table in the current backend yet.
+  const conversations: { name: string; handle: string; initials: string; tone: string; online: boolean; pinned: boolean; message: string; time: string; unread: number }[] = [];
   const filtered = conversations.filter(chat =>
     `${chat.name} ${chat.handle} ${chat.message}`.toLowerCase().includes(query.trim().toLowerCase())
   );
