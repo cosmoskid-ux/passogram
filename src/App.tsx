@@ -7,7 +7,7 @@ import {
   ArrowLeft, Bookmark, Heart, House, MessageCircle, MoreHorizontal, Plus,
   Repeat2, Search, Send, Share2, Star, UserRound, Video, Volume2, Gauge,
   ImagePlus, Clapperboard, Sparkles, Camera, Users, Gamepad2, DoorOpen,
-  GraduationCap, Pin, Paintbrush, Music2, Pencil, Eye, Check
+  GraduationCap, Pin, Paintbrush, Music2, Pencil, Eye, Check, BadgeCheck
 } from "lucide-react";
 
 type Comment = { id: string; post_id: string; user_id: string; parent_id: string | null; content: string; created_at: string; };
@@ -1293,6 +1293,7 @@ export default function App() {
   }, []);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  const [searchCategory, setSearchCategory] = useState<"Accounts" | "Reels" | "Posts" | "Verified users">("Accounts");
   const [selectedProfile, setSelectedProfile] = useState<Profile | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [appearance, setAppearance] = useState<UniversalAppearance>(() => {
@@ -1567,8 +1568,7 @@ export default function App() {
       <header className="topbar">
         <a className="wordmark" href="/passogram/" onClick={event => { event.preventDefault(); goHome(); }} aria-label="Passogram home">Passogram</a>
         <div className="top-actions">
-          {searchOpen && <input className="search-input" value={searchQuery} onChange={event => setSearchQuery(event.target.value)} autoFocus placeholder="Search people and posts" aria-label="Search people and posts" />}
-          <button className={`icon-button ${searchOpen ? "icon-button-selected" : ""}`} type="button" aria-label={searchOpen ? "Close search" : "Search"} onClick={() => { setSearchOpen(value => !value); setSelectedProfile(null); setActiveTab("Home"); if (searchOpen) setSearchQuery(""); }}><Search size={21} /></button>
+          <button className={`icon-button ${searchOpen ? "icon-button-selected" : ""}`} type="button" aria-label={searchOpen ? "Close search" : "Search"} onClick={() => { setSearchOpen(value => !value); setSelectedProfile(null); setActiveTab("Home"); if (searchOpen) setSearchQuery(""); else setSearchCategory("Accounts"); }}><Search size={21} /></button>
         </div>
       </header>
 
@@ -1611,23 +1611,57 @@ export default function App() {
           </div>
         </section>
       ) : searchOpen ? (
-        <section className="screen-section" aria-label="Search results">
-          <div className="screen-heading"><div><div className="section-kicker">FIND YOUR PEOPLE</div><h1>Search</h1></div></div>
-          <div className="search-results">
-            <h2>Accounts</h2>
-            {filteredProfiles.length ? filteredProfiles.map(profile => (
-              <button className="search-account" type="button" key={profile.handle} onClick={() => openProfile(profile)}>
-                <Avatar profile={profile} />
-                <span className="search-account-copy"><strong>{profile.name}</strong><small>{profile.handle}</small></span>
-                <span className="search-open-label">View profile</span>
-              </button>
-            )) : <p className="empty-state">No accounts match “{searchQuery}”.</p>}
-            <h2>Posts</h2>
-            {filteredPosts.length ? filteredPosts.map(post => (
-              <button className="search-post" type="button" key={post.id} onClick={() => { setSearchOpen(false); setSearchQuery(""); setSelectedProfile(profiles.find(p => p.name === post.name) ?? null); }}>
-                <img src={post.image} alt="" /><span><strong>{post.name}</strong><small>{post.caption}</small></span>
-              </button>
-            )) : <p className="empty-state">No posts match “{searchQuery}”.</p>}
+        <section className="screen-section passogram-search-screen" aria-label={`${searchCategory} search`}>
+          <button className="back-button" type="button" onClick={goHome}><ArrowLeft size={19}/> Back to Home</button>
+          <div className="screen-heading"><div><div className="section-kicker">DISCOVER PASSOGRAM</div><h1>Search</h1></div></div>
+          <label className="passogram-search-field">
+            <Search size={19}/>
+            <input value={searchQuery} onChange={event => setSearchQuery(event.target.value)} autoFocus placeholder={searchCategory === "Accounts" ? "Search names or usernames" : searchCategory === "Reels" ? "Search Reels" : searchCategory === "Posts" ? "Search posts" : "Search verified users"} aria-label={`Search ${searchCategory}`}/>
+            {searchQuery && <button type="button" onClick={() => setSearchQuery("")} aria-label="Clear search">×</button>}
+          </label>
+          <div className="search-category-bar" role="tablist" aria-label="Search categories">
+            {(["Accounts", "Reels", "Posts", "Verified users"] as const).map(category => (
+              <button key={category} type="button" role="tab" aria-selected={searchCategory === category}
+                className={searchCategory === category ? "search-category active" : "search-category"}
+                onClick={() => setSearchCategory(category)}>{category}</button>
+            ))}
+          </div>
+          <div className="search-category-screen" key={searchCategory}>
+            <div className="search-category-heading"><span className="section-kicker">SEARCHING IN</span><h2>{searchCategory}</h2></div>
+            {searchCategory === "Accounts" ? (
+              <div className="search-results">
+                {filteredProfiles.length ? filteredProfiles.map(profile => (
+                  <button className="search-account" type="button" key={profile.handle} onClick={() => openProfile(profile)}>
+                    <Avatar profile={profile}/>
+                    <span className="search-account-copy"><strong>{profile.name}</strong><small>{profile.handle}</small></span>
+                    <span className="search-open-label">View profile</span>
+                  </button>
+                )) : <p className="empty-state">No accounts match “{searchQuery}”.</p>}
+              </div>
+            ) : searchCategory === "Reels" ? (
+              <div className="search-results">
+                {"A little colour, a little calm. Welcome to your For You feed. ✨".toLowerCase().includes(searchQuery.trim().toLowerCase()) || "passogram".includes(searchQuery.trim().toLowerCase()) ? (
+                  <button className="search-reel-result" type="button" onClick={() => { setSearchOpen(false); setSearchQuery(""); setActiveTab("Reels"); }}>
+                    <span className="search-reel-art"><Clapperboard size={28}/></span>
+                    <span><strong>Passogram · For You</strong><small>A little colour, a little calm. Welcome to your For You feed.</small></span>
+                    <Video size={19}/>
+                  </button>
+                ) : <p className="empty-state">No Reels match “{searchQuery}”.</p>}
+              </div>
+            ) : searchCategory === "Posts" ? (
+              <div className="search-results">
+                {filteredPosts.length ? filteredPosts.map(post => (
+                  <button className="search-post" type="button" key={post.id} onClick={() => { setSearchOpen(false); setSearchQuery(""); setSelectedProfile(profiles.find(p => p.name === post.name) ?? null); }}>
+                    <img src={post.image} alt=""/><span><strong>{post.name}</strong><small>{post.caption}</small></span>
+                  </button>
+                )) : <p className="empty-state">No posts match “{searchQuery}”.</p>}
+              </div>
+            ) : (
+              <div className="search-results">
+                <div className="verified-search-note"><BadgeCheck size={22}/><span><strong>Verified accounts</strong><small>Accounts with Passogram's verified badge will appear here.</small></span></div>
+                <p className="empty-state">No verified accounts to show yet.</p>
+              </div>
+            )}
           </div>
         </section>
       ) : activeTab === "Reels" ? (
