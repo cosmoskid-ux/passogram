@@ -835,7 +835,6 @@ function MessagesScreen() {
           ))}
         </div>
         <div className="thoughts-header">
-          <div className="thoughts-heading"><span>Thoughts</span><span className="thoughts-subtitle">Your circle, at a glance</span></div>
           <div className="thoughts-strip">
             <button className={`thought-bubble-item own-thought ${ownThought ? "has-active-thought" : "is-empty-thought"}`} type="button" onClick={() => void openOwnThought()} aria-label={ownThought ? "Open your Thought: " + ownThought.content : "Add a thought"}>
               <span className="thought-bubble-trail" aria-hidden="true"><i /><i /></span>
