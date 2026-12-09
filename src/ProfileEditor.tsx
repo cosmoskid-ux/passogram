@@ -1,0 +1,154 @@
+import { useMemo, useRef, useState } from "react";
+import { ArrowLeft, Camera, Check, Crown, ImagePlus, Lock, Trash2 } from "lucide-react";
+import { supabase } from "./lib/supabase";
+import { FREE_PROFILE_THEMES, PREMIUM_LIVE_THEMES } from "./profileThemes";
+
+type Props = {
+  name: string;
+  handle: string;
+  bio: string;
+  avatarUrl: string | null;
+  themeId: string;
+  onBack: () => void;
+  onSaved: (profile: { name: string; handle: string; bio: string; avatarUrl: string | null; themeId: string }) => void;
+};
+
+async function getUserId() {
+  const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+  if (sessionError) throw sessionError;
+  let userId = sessionData.session?.user.id;
+  if (!userId) {
+    const { data, error } = await supabase.auth.signInAnonymously();
+    if (error) throw error;
+    userId = data.user?.id;
+  }
+  if (!userId) throw new Error("Your Passogram session is unavailable. Please refresh and try again.");
+  return userId;
+}
+
+export function ProfileEditor({ name, handle, bio, avatarUrl, themeId, onBack, onSaved }: Props) {
+  const [editName, setEditName] = useState(name);
+  const [editHandle, setEditHandle] = useState(handle.replace(/^@/, ""));
+  const [editBio, setEditBio] = useState(bio);
+  const [selectedTheme, setSelectedTheme] = useState(themeId);
+  const [photo, setPhoto] = useState<File | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(avatarUrl);
+  const [removePhoto, setRemovePhoto] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
+  const [premiumNotice, setPremiumNotice] = useState("");
+  const galleryRef = useRef<HTMLInputElement>(null);
+  const cameraRef = useRef<HTMLInputElement>(null);
+  const chosenTheme = useMemo(() => FREE_PROFILE_THEMES.find(item => item.id === selectedTheme) ?? FREE_PROFILE_THEMES[0], [selectedTheme]);
+
+  function choosePhoto(file?: File) {
+    if (!file) return;
+    if (!["image/jpeg", "image/png", "image/webp", "image/avif"].includes(file.type)) {
+      setErrorMessage("Choose a JPG, PNG, WebP or AVIF image.");
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setErrorMessage("Your profile photo must be 5 MB or smaller.");
+      return;
+    }
+    setErrorMessage("");
+    setPhoto(file);
+    setRemovePhoto(false);
+    setPreviewUrl(URL.createObjectURL(file));
+  }
+
+  async function saveProfile(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const cleanName = editName.trim();
+    const cleanHandle = editHandle.trim().replace(/^@/, "").toLowerCase();
+    if (!cleanName) { setErrorMessage("Please enter your name."); return; }
+    if (!/^[a-z0-9._]{3,25}$/.test(cleanHandle)) {
+      setErrorMessage("Username must be 3–25 characters using letters, numbers, dots or underscores.");
+      return;
+    }
+    setSaving(true);
+    setErrorMessage("");
+    try {
+      const userId = await getUserId();
+      let nextAvatarUrl = removePhoto ? null : avatarUrl;
+      if (photo) {
+        const extension = photo.type === "image/png" ? "png" : photo.type === "image/webp" ? "webp" : photo.type === "image/avif" ? "avif" : "jpg";
+        const path = userId + "/avatar-" + Date.now() + "." + extension;
+        const { error: uploadError } = await supabase.storage.from("profile-avatars").upload(path, photo, {
+          upsert: true, contentType: photo.type, cacheControl: "3600"
+        });
+        if (uploadError) throw uploadError;
+        nextAvatarUrl = supabase.storage.from("profile-avatars").getPublicUrl(path).data.publicUrl;
+      }
+      const updates = {
+        id: userId,
+        username: cleanHandle,
+        full_name: cleanName,
+        bio: editBio.trim().slice(0, 160),
+        avatar_url: nextAvatarUrl,
+        profile_theme_id: selectedTheme,
+        updated_at: new Date().toISOString()
+      };
+      const { error } = await supabase.from("profiles").upsert(updates, { onConflict: "id" });
+      if (error) throw error;
+      onSaved({ name: cleanName, handle: "@" + cleanHandle, bio: updates.bio, avatarUrl: nextAvatarUrl, themeId: selectedTheme });
+    } catch (error) {
+      console.error("Passogram profile could not be saved:", error);
+      const message = error instanceof Error ? error.message : "Please try again.";
+      setErrorMessage(message.toLowerCase().includes("profiles_username_lower_unique") || message.toLowerCase().includes("duplicate key")
+        ? "That username is already taken. Try another one."
+        : "Your profile couldn't be saved. " + message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return <section className="screen-section profile-editor-page" aria-label="Edit profile">
+    <header className="profile-editor-header">
+      <button type="button" className="back-button" onClick={onBack}><ArrowLeft size={19}/> Back</button>
+      <h1>Edit Profile</h1>
+      <button type="submit" form="passogram-profile-editor-form" className="profile-editor-save-top" disabled={saving}>{saving ? "Saving…" : "Save"}</button>
+    </header>
+    <form id="passogram-profile-editor-form" onSubmit={saveProfile}>
+      <div className="profile-editor-photo-area">
+        <div className="profile-editor-avatar" style={{ background: chosenTheme.background }}>
+          {previewUrl ? <img src={previewUrl} alt="Profile preview"/> : <span>{editName.trim().charAt(0).toUpperCase() || "P"}</span>}
+        </div>
+        <strong>Profile photo</strong>
+        <p>Choose a photo or take a new one. Your preview updates immediately.</p>
+        <div className="profile-editor-photo-actions">
+          <button type="button" onClick={() => galleryRef.current?.click()}><ImagePlus size={16}/> Gallery</button>
+          <button type="button" onClick={() => cameraRef.current?.click()}><Camera size={16}/> Take photo</button>
+          {(previewUrl || photo) && <button type="button" className="profile-editor-remove-photo" onClick={() => { setPhoto(null); setPreviewUrl(null); setRemovePhoto(true); }}><Trash2 size={15}/> Remove</button>}
+        </div>
+        <input ref={galleryRef} type="file" accept="image/jpeg,image/png,image/webp,image/avif" onChange={event => choosePhoto(event.target.files?.[0])} hidden/>
+        <input ref={cameraRef} type="file" accept="image/*" capture="environment" onChange={event => choosePhoto(event.target.files?.[0])} hidden/>
+      </div>
+      <div className="profile-editor-fields">
+        <h2>Personal information</h2>
+        <label>Name<input value={editName} onChange={event => setEditName(event.target.value)} maxLength={40} placeholder="Your name"/></label>
+        <label>Username<div className="profile-editor-username"><span>@</span><input value={editHandle} onChange={event => setEditHandle(event.target.value.replace(/[^a-zA-Z0-9._]/g, ""))} maxLength={25} placeholder="username"/></div></label>
+        <label>Bio<textarea value={editBio} onChange={event => setEditBio(event.target.value)} maxLength={160} rows={3} placeholder="Tell people a little about yourself…"/><small>{editBio.length}/160</small></label>
+      </div>
+      <div className="profile-editor-themes">
+        <div className="profile-editor-section-heading"><div><h2>Profile theme</h2><p>20 free themes for everyone. Calm designs that keep your profile in focus.</p></div><span>FREE</span></div>
+        <div className="profile-editor-theme-grid">
+          {FREE_PROFILE_THEMES.map(theme => <button type="button" key={theme.id} className={selectedTheme === theme.id ? "profile-editor-theme is-selected" : "profile-editor-theme"} onClick={() => setSelectedTheme(theme.id)}>
+            <span className="profile-editor-theme-swatch" style={{ background: theme.background }}><i style={{ background: theme.accent }}/>{selectedTheme === theme.id && <Check size={15}/>}</span>
+            <strong>{theme.name}</strong>
+          </button>)}
+        </div>
+        <div className="profile-editor-section-heading premium-heading"><div><h2><Crown size={16}/> Live themes</h2><p>Gentle motion, reserved for Premium.</p></div><span>PREMIUM</span></div>
+        <div className="profile-editor-theme-grid premium-theme-grid">
+          {PREMIUM_LIVE_THEMES.map(theme => <button type="button" key={theme.id} className="profile-editor-theme is-locked" onClick={() => setPremiumNotice("Live themes are a Premium feature and aren't available on this account yet.")}>
+            <span className="profile-editor-theme-swatch profile-editor-live-swatch" style={{ background: theme.background }}><Lock size={15}/></span>
+            <strong>{theme.name}</strong><small>Premium</small>
+          </button>)}
+        </div>
+        {premiumNotice && <p className="profile-editor-note">{premiumNotice}</p>}
+      </div>
+      {errorMessage && <p className="profile-editor-error" role="alert">{errorMessage}</p>}
+      <button className="profile-editor-save-bottom" type="submit" disabled={saving}>{saving ? "Saving profile…" : "Save changes"}</button>
+    </form>
+  </section>;
+}
