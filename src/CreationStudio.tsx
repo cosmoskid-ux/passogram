@@ -127,7 +127,9 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
   const [brushSize, setBrushSize] = useState(5);
   const [eraser, setEraser] = useState(false);
   const [customColorOpen, setCustomColorOpen] = useState(false);
-  const [drafts, setDrafts] = useState<SavedDraft[]>([]);\n  const [draftTab, setDraftTab] = useState<"Post" | "Reel">("Post");\n  const [historyVersion, setHistoryVersion] = useState(0);
+  const [drafts, setDrafts] = useState<SavedDraft[]>([]);
+  const [draftTab, setDraftTab] = useState<"Post" | "Reel">("Post");
+  const [historyVersion, setHistoryVersion] = useState(0);
   const [toast, setToast] = useState("");
   const [busy, setBusy] = useState(false);
   const [trimStart, setTrimStart] = useState(0);
@@ -139,7 +141,9 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
   const fileInputRef = useRef<HTMLInputElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const drawCanvasRef = useRef<HTMLCanvasElement>(null);
-  const isDrawing = useRef(false);\n  const drawHistory = useRef<string[]>([]);\n  const drawRedoHistory = useRef<string[]>([]);
+  const isDrawing = useRef(false);
+  const drawHistory = useRef<string[]>([]);
+  const drawRedoHistory = useRef<string[]>([]);
   const previewRef = useRef<HTMLDivElement>(null);
   const toastTimer = useRef<number | null>(null);
 
