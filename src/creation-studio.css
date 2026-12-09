@@ -16,3 +16,18 @@
 .studio-save-draft-button{border:1px solid #68558c;border-radius:999px;background:transparent;color:#e5d9fa;padding:11px 16px;font-weight:650;font-size:12px}.profile-reel-placeholder{position:relative;min-height:100px;overflow:hidden}.profile-reel-placeholder img,.profile-reel-placeholder video{width:100%;height:100%;object-fit:cover}.profile-reel-placeholder>svg{position:absolute;right:8px;top:8px;color:#fff;filter:drop-shadow(0 1px 3px #000)}
 
 .studio-media-original{pointer-events:none}.studio-ratio-grid{grid-template-columns:repeat(6,1fr)}
+
+/* Passogram editor: keep the media stage clear while controls live in a compact bottom drawer. */
+.editor-stage.has-tool-panel .studio-preview-area{bottom:min(41dvh,360px)}
+.editor-stage .studio-tool-panel{left:10px;right:10px;top:auto;bottom:10px;transform:none;width:auto;max-height:min(38dvh,340px);padding:12px 14px;overflow-y:auto;border-radius:18px;background:rgba(13,18,37,.97)}
+.editor-stage .studio-tool-panel>header{margin-bottom:8px}
+.editor-stage .studio-panel-content{gap:9px}
+.editor-stage .studio-tool-rail{top:66px;bottom:auto;transform:none;max-height:calc(100dvh - 82px)}
+.studio-text-live{pointer-events:none;border:0;white-space:pre-wrap}
+.studio-tool.music-selected{width:48px;min-height:48px;border-radius:50%;background:rgba(130,103,189,.92);border-color:#d3c1f4}
+.studio-tool.music-selected svg{animation:passogram-music-spin 3s linear infinite}
+@keyframes passogram-music-spin{to{transform:rotate(360deg)}}
+.trim-preview-wrap{position:relative}
+.trim-stage .studio-error{margin:0 14px 10px}
+.studio-main-video{background:#050813}
+@media(max-height:650px){.editor-stage.has-tool-panel .studio-preview-area{bottom:44dvh}.editor-stage .studio-tool-panel{max-height:41dvh}}
