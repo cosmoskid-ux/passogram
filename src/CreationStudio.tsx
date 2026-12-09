@@ -14,7 +14,7 @@ type SavedDraft = {
   id: string; type: "Post" | "Reel"; media: Blob; mediaName: string; mediaType: string;
   caption: string; textLayers: TextLayer[]; stickers: string[]; filter: string; filterStrength: number;
   brightness: number; contrast: number; saturation: number; warmth: number; highlights: number; shadows: number; sharpness: number;
-  trimStart: number; trimEnd: number; location?: string; taggedPeople?: string; audience?: string; selectedTrack?: string | null; musicStart?: number; musicEnd?: number; cropRatio?: string; rotation?: number; flipX?: boolean; flipY?: boolean; updatedAt: number;
+  trimStart: number; trimEnd: number; cropZoom?: number; cropX?: number; cropY?: number; location?: string; taggedPeople?: string; audience?: string; selectedTrack?: string | null; musicStart?: number; musicEnd?: number; cropRatio?: string; rotation?: number; flipX?: boolean; flipY?: boolean; updatedAt: number;
 };
 type PublishedItem = { id: string; type: CreationType; media: Blob; mediaName: string; caption: string; location?: string; taggedPeople?: string; audience?: string; selectedTrack?: string | null; createdAt: number };
 
@@ -122,7 +122,7 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
   const [cropRatio, setCropRatio] = useState("Original");
   const [rotation, setRotation] = useState(0);
   const [flipX, setFlipX] = useState(false);
-  const [flipY, setFlipY] = useState(false);
+  const [flipY, setFlipY] = useState(false);\n  const [cropZoom, setCropZoom] = useState(100);\n  const [cropX, setCropX] = useState(0);\n  const [cropY, setCropY] = useState(0);
   const [brushColor, setBrushColor] = useState("#FFFFFF");
   const [brushSize, setBrushSize] = useState(5);
   const [eraser, setEraser] = useState(false);
@@ -149,10 +149,12 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
 
   const activeText = textLayers.find(layer => layer.id === activeTextId) ?? null;
   const previewFilter = filter === "none" ? "none" : filterChoices.find(item => item.value === filter)?.value ?? "none";
+  const adjustmentsFilter = `brightness(${brightness + highlights * 0.25 + shadows * 0.15}%) contrast(${contrast + sharpness * 0.12}%) saturate(${saturation + warmth * 0.12}%) sepia(${Math.max(0, warmth) / 250})`;
   const previewStyle = {
-    filter: `${previewFilter === "none" ? "" : previewFilter} brightness(${brightness + highlights * 0.25 + shadows * 0.15}%) contrast(${contrast + sharpness * 0.12}%) saturate(${saturation + warmth * 0.12}%) sepia(${Math.max(0, warmth) / 250})`,
-    transform: `rotate(${rotation}deg) scaleX(${flipX ? -1 : 1}) scaleY(${flipY ? -1 : 1})`
+    filter: `${previewFilter === "none" ? "" : previewFilter} ${adjustmentsFilter}`,
+    transform: `translate(${cropX}%, ${cropY}%) rotate(${rotation}deg) scale(${cropZoom / 100}) scaleX(${flipX ? -1 : 1}) scaleY(${flipY ? -1 : 1})`
   } as CSSProperties;
+  const originalOverlayStyle = { ...previewStyle, filter: adjustmentsFilter, opacity: (100 - filterStrength) / 100 } as CSSProperties;
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -194,7 +196,7 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
     setCropRatio(draft.cropRatio ?? "Original");
     setRotation(draft.rotation ?? 0);
     setFlipX(draft.flipX ?? false);
-    setFlipY(draft.flipY ?? false);
+    setFlipY(draft.flipY ?? false);\n    setCropZoom(draft.cropZoom ?? 100);\n    setCropX(draft.cropX ?? 0);\n    setCropY(draft.cropY ?? 0);
     setTextLayers(draft.textLayers ?? []);
     setStickers(draft.stickers ?? []);
     setFilter(draft.filter ?? "none");
@@ -259,7 +261,7 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
       const record: SavedDraft = {
         id, type: destination, media, mediaName, mediaType: media.type, caption, textLayers, stickers,
         filter, filterStrength, brightness, contrast, saturation, warmth, highlights, shadows, sharpness,
-        trimStart, trimEnd, location, taggedPeople, audience, selectedTrack, musicStart, musicEnd, cropRatio, rotation, flipX, flipY, updatedAt: Date.now()
+        trimStart, trimEnd, cropZoom, cropX, cropY, location, taggedPeople, audience, selectedTrack, musicStart, musicEnd, cropRatio, rotation, flipX, flipY, updatedAt: Date.now()
       };
       await storeRecord(STORE_DRAFTS, record);
       setDraftId(id);
@@ -494,6 +496,9 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
       <div className={`studio-media-frame ratio-${cropRatio.replace("/", "-").toLowerCase()}`}>
         {mediaKind === "video" ? <video src={mediaUrl} className="studio-media" style={imageTransform} controls={false} muted loop playsInline/> :
           <img src={mediaUrl} className="studio-media" style={imageTransform} alt="Selected creation preview"/>}
+        {filter !== "none" && filterStrength < 100 && (mediaKind === "video" ?
+          <video src={mediaUrl} className="studio-media studio-media-original" style={originalOverlayStyle} muted loop playsInline/> :
+          <img src={mediaUrl} className="studio-media studio-media-original" style={originalOverlayStyle} alt=""/>)}
         <div className="studio-text-layer-area">
           {textLayers.map(layer => <button type="button" key={layer.id} className={`studio-text-layer ${activeTextId === layer.id ? "selected" : ""} ${layer.background ? "has-background" : ""}`}
             style={{ left: `${layer.x}%`, top: `${layer.y}%`, color: layer.color, fontFamily: layer.font, fontSize: `${layer.size}px`, textAlign: layer.align }}
@@ -564,10 +569,15 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
         <button type="button" className="studio-panel-action" onClick={() => {setBrightness(100);setContrast(100);setSaturation(100);setWarmth(0);setHighlights(0);setShadows(0);setSharpness(0);}}>Reset adjustments</button>
       </div>}
       {tool === "Crop" && <div className="studio-panel-content">
-        <strong>Aspect ratio</strong><div className="studio-ratio-grid">{["Original","1:1","4:5","9:16","16:9"].map(ratio => <button type="button" key={ratio} className={cropRatio === ratio ? "selected" : ""} onClick={() => setCropRatio(ratio)}>{ratio}</button>)}</div>
+        <strong>Aspect ratio</strong><div className="studio-ratio-grid">{["Original","Freeform","1:1","4:5","9:16","16:9"].map(ratio => <button type="button" key={ratio} className={cropRatio === ratio ? "selected" : ""} onClick={() => setCropRatio(ratio)}>{ratio}</button>)}</div>
         <div className="studio-drawing-actions"><button type="button" onClick={() => setRotation(value => value - 90)}><RotateCcw size={16}/> Rotate left</button><button type="button" onClick={() => setRotation(value => value + 90)}><RotateCw size={16}/> Rotate right</button></div>
         <div className="studio-drawing-actions"><button type="button" onClick={() => setFlipX(value => !value)}><FlipHorizontal2 size={16}/> Flip horizontal</button><button type="button" onClick={() => setFlipY(value => !value)}><FlipVertical2 size={16}/> Flip vertical</button></div>
-        <button type="button" className="studio-panel-action" onClick={() => {setCropRatio("Original");setRotation(0);setFlipX(false);setFlipY(false);}}>Reset crop</button>
+        {cropRatio === "Freeform" && <>
+          <label>Zoom <input type="range" min="100" max="250" value={cropZoom} onChange={event => setCropZoom(Number(event.target.value))}/></label>
+          <label>Horizontal position <input type="range" min="-30" max="30" value={cropX} onChange={event => setCropX(Number(event.target.value))}/></label>
+          <label>Vertical position <input type="range" min="-30" max="30" value={cropY} onChange={event => setCropY(Number(event.target.value))}/></label>
+        </>}
+        <button type="button" className="studio-panel-action" onClick={() => {setCropRatio("Original");setRotation(0);setFlipX(false);setFlipY(false);setCropZoom(100);setCropX(0);setCropY(0);}}>Reset crop</button>
       </div>}
     </section>}
 
