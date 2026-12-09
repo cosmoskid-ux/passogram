@@ -636,7 +636,7 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
     </div>}
 
     {videoError && stage === "editor" && <div className="studio-save-warning" role="alert">{videoError}</div>}
-    {saveError && <div className="studio-save-warning" role="status">{saveError}</div>
+    {saveError && <div className="studio-save-warning" role="status">{saveError}</div>}
     {toast && <div className="studio-toast" role="status">{toast}</div>}
   </main>;
 }
