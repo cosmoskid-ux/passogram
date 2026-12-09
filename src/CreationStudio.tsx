@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type ChangeEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ChangeEvent } from "react";
 import {
   ArrowLeft, Check, ChevronDown, ChevronUp, Crop, Eraser, Pipette,
   Film, ImagePlus, Music2, Palette, Paintbrush, RotateCcw, RotateCw,
@@ -321,6 +321,9 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
     if (tool !== "Drawing" || !drawCanvasRef.current) return;
     isDrawing.current = true;
     const canvas = drawCanvasRef.current;
+    drawHistory.current.push(canvas.toDataURL());
+    if (drawHistory.current.length > 25) drawHistory.current.shift();
+    drawRedoHistory.current = [];
     const rect = canvas.getBoundingClientRect();
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
@@ -347,12 +350,7 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
   function drawEnd() {
     if (!isDrawing.current) return;
     isDrawing.current = false;
-    if (drawCanvasRef.current) {
-      drawHistory.current.push(drawCanvasRef.current.toDataURL());
-      if (drawHistory.current.length > 25) drawHistory.current.shift();
-      drawRedoHistory.current = [];
-      setHistoryVersion(value => value + 1);
-    }
+    setHistoryVersion(value => value + 1);
   }
 
   function restoreDrawingSnapshot(snapshot: string) {
@@ -416,8 +414,7 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
     });
   }
 
-  const imageTransform = previewStyle as React.CSSProperties;
-  const topAction = destination === "Spotlight" || destination === "Moments" ? "Done" : "Next";
+  const imageTransform = previewStyle as CSSProperties;
 
   if (stage === "drafts") {
     return <main className="creation-studio drafts-stage">
@@ -527,7 +524,7 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
         <div className="studio-gif-note"><Sticker size={18}/><span>GIF search will connect to a licensed GIF catalogue. Stickers and emoji can be added now.</span></div>
       </div>}
       {tool === "Drawing" && <div className="studio-panel-content">
-        <div className="studio-drawing-actions"><button type="button" className={!eraser ? "active" : ""} onClick={() => setEraser(false)}><Paintbrush size={16}/> Brush</button><button type="button" className={eraser ? "active" : ""} onClick={() => setEraser(true)}><Eraser size={16}/> Eraser</button><button type="button" onClick={undoDrawing} disabled={!historyVersion}><Undo2 size={16}/> Undo</button><button type="button" onClick={redoDrawing} disabled={!drawRedoHistory.current.length}><Redo2 size={16}/> Redo</button></div>
+        <div className="studio-drawing-actions"><button type="button" className={!eraser ? "active" : ""} onClick={() => setEraser(false)}><Paintbrush size={16}/> Brush</button><button type="button" className={eraser ? "active" : ""} onClick={() => setEraser(true)}><Eraser size={16}/> Eraser</button><button type="button" onClick={undoDrawing} disabled={!drawHistory.current.length}><Undo2 size={16}/> Undo</button><button type="button" onClick={redoDrawing} disabled={!drawRedoHistory.current.length}><Redo2 size={16}/> Redo</button></div>
         <strong>Colour</strong><div className="studio-colour-grid">{colours.map(color => <button type="button" key={color} aria-label={`Choose ${color}`} className={brushColor === color ? "selected" : ""} style={{background:color}} onClick={() => {setBrushColor(color);setEraser(false);}}/>)}</div>
         <div className="studio-drawing-actions"><button type="button" onClick={() => setCustomColorOpen(value => !value)}><Palette size={16}/> Custom colour</button><button type="button" className="studio-eyedropper" onClick={() => void openEyedropper()}><Pipette size={16}/> Eyedropper</button></div>
         {customColorOpen && <label>Choose colour<input type="color" value={brushColor} onChange={pickColour}/></label>}
