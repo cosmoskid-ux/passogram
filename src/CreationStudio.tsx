@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowLeft, ArrowUp, Check, ChevronDown, ChevronUp, Crop, Eraser, EyeDropper,
-  Film, ImagePlus, Music2, Palette, Paintbrush, RotateCcw, RotateCw, Scissors,
-  SlidersHorizontal, Smile, Sparkles, Sticker, Type, Undo2, Redo2, X, Plus,
-  Search, Play, Pause, Trash2, FlipHorizontal, FlipVertical, Save, Image as ImageIcon
+  ArrowLeft, Check, ChevronDown, ChevronUp, Crop, Eraser, Pipette,
+  Film, ImagePlus, Music2, Palette, Paintbrush, RotateCcw, RotateCw,
+  SlidersHorizontal, Smile, Sparkles, Sticker, Type, X, Plus,
+  Search, Play, Trash2, FlipHorizontal, FlipVertical, Save, Image as ImageIcon
 } from "lucide-react";
 import "./creation-studio.css";
 
@@ -133,7 +133,6 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
   const [trimStart, setTrimStart] = useState(0);
   const [trimEnd, setTrimEnd] = useState(30);
   const [videoDuration, setVideoDuration] = useState(30);
-  const [isPlaying, setIsPlaying] = useState(false);
   const [draftId, setDraftId] = useState<string | null>(null);
   const [saveError, setSaveError] = useState("");
   const [publishing, setPublishing] = useState(false);
@@ -145,7 +144,6 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
   const toastTimer = useRef<number | null>(null);
 
   const activeText = textLayers.find(layer => layer.id === activeTextId) ?? null;
-  const visibleFilters = useMemo(() => filterChoices.map(item => item.name), []);
   const previewFilter = filter === "none" ? "none" : filterChoices.find(item => item.value === filter)?.value ?? "none";
   const previewStyle = {
     filter: `${previewFilter === "none" ? "" : previewFilter} brightness(${brightness + highlights * 0.25 + shadows * 0.15}%) contrast(${contrast + sharpness * 0.12}%) saturate(${saturation + warmth * 0.12}%) sepia(${Math.max(0, warmth) / 250})`,
@@ -403,7 +401,7 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
     return <main className="creation-studio trim-stage">
       <header className="studio-topbar"><button type="button" className="studio-icon" onClick={closeStudio} aria-label="Close video trim"><X/></button><strong>Trim video</strong><button type="button" className="studio-next-button" onClick={continueFromTrim}>Next</button></header>
       <div className="trim-preview-wrap">
-        <video ref={videoRef} src={mediaUrl} className="trim-video" controls playsInline onLoadedMetadata={onVideoMetadata} onTimeUpdate={event => { if (event.currentTarget.currentTime >= trimEnd) { event.currentTarget.pause(); setIsPlaying(false); } }}/>
+        <video ref={videoRef} src={mediaUrl} className="trim-video" controls playsInline onLoadedMetadata={onVideoMetadata} onTimeUpdate={event => { if (event.currentTarget.currentTime >= trimEnd) { event.currentTarget.pause(); } }}/>
       </div>
       <section className="trim-controls">
         <div className="trim-label-row"><strong>Trim your video</strong><span>{Math.max(0, trimEnd - trimStart).toFixed(1)} sec selected</span></div>
@@ -413,7 +411,7 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
           <input aria-label="Trim end" type="range" min="0.2" max={videoDuration} step="0.1" value={Math.min(trimEnd, videoDuration)} onChange={event => setTrimEnd(Math.max(Number(event.target.value), trimStart + 0.2))}/>
         </div>
         <div className="trim-time-row"><span>Start · {trimStart.toFixed(1)}s</span><span>End · {trimEnd.toFixed(1)}s</span></div>
-        <button type="button" className="trim-preview-button" onClick={() => { if (videoRef.current) { videoRef.current.currentTime = trimStart; void videoRef.current.play(); setIsPlaying(true); } }}><Play size={17}/> Preview selected section</button>
+        <button type="button" className="trim-preview-button" onClick={() => { if (videoRef.current) { videoRef.current.currentTime = trimStart; void videoRef.current.play(); } }}><Play size={17}/> Preview selected section</button>
         <p className="studio-muted">Only trimming happens here. All other editing tools are in the main editor.</p>
       </section>
     </main>;
@@ -480,7 +478,7 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
       {tool === "Drawing" && <div className="studio-panel-content">
         <div className="studio-drawing-actions"><button type="button" className={!eraser ? "active" : ""} onClick={() => setEraser(false)}><Paintbrush size={16}/> Brush</button><button type="button" className={eraser ? "active" : ""} onClick={() => setEraser(true)}><Eraser size={16}/> Eraser</button></div>
         <strong>Colour</strong><div className="studio-colour-grid">{colours.map(color => <button type="button" key={color} aria-label={`Choose ${color}`} className={brushColor === color ? "selected" : ""} style={{background:color}} onClick={() => {setBrushColor(color);setEraser(false);}}/>)}</div>
-        <div className="studio-drawing-actions"><button type="button" onClick={() => setCustomColorOpen(value => !value)}><Palette size={16}/> Custom colour</button><label className="studio-eyedropper"><EyeDropper size={16}/> Eyedropper<input type="color" value={brushColor} onChange={pickColour}/></label></div>
+        <div className="studio-drawing-actions"><button type="button" onClick={() => setCustomColorOpen(value => !value)}><Palette size={16}/> Custom colour</button><label className="studio-eyedropper"><Pipette size={16}/> Eyedropper<input type="color" value={brushColor} onChange={pickColour}/></label></div>
         {customColorOpen && <label>Choose colour<input type="color" value={brushColor} onChange={pickColour}/></label>}
         <label>Brush thickness <input type="range" min="1" max="36" value={brushSize} onChange={event => setBrushSize(Number(event.target.value))}/></label>
         <p className="studio-muted">Draw directly over the media preview. Choose a colour swatch to change your brush.</p>
