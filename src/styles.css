@@ -631,32 +631,25 @@ button { color: inherit; cursor: pointer; }
 }
 
 
-/* Connect each Thought bubble to the profile edge on its lower-right side */
+/* Two close connector bubbles; keep the Thought and avatar positions unchanged */
 .thought-bubble-trail {
-  top: 50px;
-  left: calc(50% + 29px);
-  width: 14px;
-  height: 22px;
+  top: 43px;
+  left: calc(50% + 32px);
+  width: 8px;
+  height: 17px;
   transform: none;
 }
 .thought-bubble-trail i:first-child {
   left: auto;
   right: 0;
-  top: 0;
-  width: 4px;
-  height: 4px;
-}
-.thought-bubble-trail i:nth-child(2) {
-  left: 3px;
-  right: auto;
-  top: 8px;
-  width: 5px;
-  height: 5px;
+  top: 10px;
+  width: 7px;
+  height: 7px;
 }
 .thought-bubble-trail i:last-child {
   left: 0;
   right: auto;
-  top: 16px;
-  width: 6px;
-  height: 6px;
+  top: 0;
+  width: 4px;
+  height: 4px;
 }
