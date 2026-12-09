@@ -122,7 +122,10 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
   const [cropRatio, setCropRatio] = useState("Original");
   const [rotation, setRotation] = useState(0);
   const [flipX, setFlipX] = useState(false);
-  const [flipY, setFlipY] = useState(false);\n  const [cropZoom, setCropZoom] = useState(100);\n  const [cropX, setCropX] = useState(0);\n  const [cropY, setCropY] = useState(0);
+  const [flipY, setFlipY] = useState(false);
+  const [cropZoom, setCropZoom] = useState(100);
+  const [cropX, setCropX] = useState(0);
+  const [cropY, setCropY] = useState(0);
   const [brushColor, setBrushColor] = useState("#FFFFFF");
   const [brushSize, setBrushSize] = useState(5);
   const [eraser, setEraser] = useState(false);
@@ -196,7 +199,10 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
     setCropRatio(draft.cropRatio ?? "Original");
     setRotation(draft.rotation ?? 0);
     setFlipX(draft.flipX ?? false);
-    setFlipY(draft.flipY ?? false);\n    setCropZoom(draft.cropZoom ?? 100);\n    setCropX(draft.cropX ?? 0);\n    setCropY(draft.cropY ?? 0);
+    setFlipY(draft.flipY ?? false);
+    setCropZoom(draft.cropZoom ?? 100);
+    setCropX(draft.cropX ?? 0);
+    setCropY(draft.cropY ?? 0);
     setTextLayers(draft.textLayers ?? []);
     setStickers(draft.stickers ?? []);
     setFilter(draft.filter ?? "none");
