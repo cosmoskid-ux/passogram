@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "./lib/supabase";
+import { PrivateChatScreen, NewMessageScreen, type ChatPerson } from "./PrivateChat";
 import {
   ArrowLeft, Bookmark, Heart, House, MessageCircle, MoreHorizontal, Plus,
   Repeat2, Search, Send, Share2, Star, UserRound, Video, Volume2, Gauge,
@@ -547,8 +548,10 @@ function ReelsScreen() {
 }
 
 
-function MessagesScreen() {
+function MessagesScreen({ onOpenProfile }: { onOpenProfile: (person: ChatPerson) => void }) {
   const [query, setQuery] = useState("");
+  const [activeChat, setActiveChat] = useState<{ person: ChatPerson; preview?: string; hasHistory: boolean } | null>(null);
+  const [newMessageOpen, setNewMessageOpen] = useState(false);
   const [thoughtOpen, setThoughtOpen] = useState(false);
   const [thoughtEditOpen, setThoughtEditOpen] = useState(false);
   const [thoughtText, setThoughtText] = useState("");
@@ -822,6 +825,26 @@ function MessagesScreen() {
   const filtered = conversations.filter(chat =>
     `${chat.name} ${chat.handle} ${chat.message}`.toLowerCase().includes(query.trim().toLowerCase())
   );
+  const chatContacts: ChatPerson[] = profiles.slice(1).map(profile => ({
+    name: profile.name, handle: profile.handle, initials: profile.initials, tone: profile.tone,
+    online: profile.online, bio: profile.bio
+  }));
+  const existingHandles = conversations.map(chat => chat.handle);
+
+  if (activeChat) {
+    return <PrivateChatScreen person={activeChat.person} initialPreview={activeChat.hasHistory ? activeChat.preview : undefined}
+      onBack={() => setActiveChat(null)} onOpenProfile={onOpenProfile} />;
+  }
+  if (newMessageOpen) {
+    return <NewMessageScreen contacts={chatContacts} existingHandles={existingHandles}
+      onBack={() => setNewMessageOpen(false)}
+      onSelect={(person, hasHistory) => {
+        const existing = conversations.find(chat => chat.handle === person.handle);
+        setActiveChat({ person, preview: existing?.message, hasHistory });
+        setNewMessageOpen(false);
+      }}
+      onOpenProfile={onOpenProfile} />;
+  }
 
   return (
     <section className="messages-screen" aria-label="Messages inbox">
@@ -866,7 +889,7 @@ function MessagesScreen() {
         </div>
       </div>
 
-      <div className="messages-title-row"><h1>Messages</h1><span className="messages-count">Inbox</span></div>
+      <div className="messages-title-row"><h1>Messages</h1><div className="messages-title-actions"><span className="messages-count">Inbox</span><button type="button" className="new-message-button" onClick={() => setNewMessageOpen(true)} aria-label="New message"><Plus size={19}/></button></div></div>
       <label className="inbox-search">
         <Search size={18} />
         <input value={query} onChange={event => setQuery(event.target.value)} placeholder="Search conversations" aria-label="Search conversations" />
@@ -874,13 +897,17 @@ function MessagesScreen() {
       {thoughtStatus && <p className="thought-success" role="status">{thoughtStatus}</p>}
       <div className="conversation-list" aria-label="Recent conversations">
         {filtered.length ? filtered.map(chat => (
-          <article className="conversation-row" key={chat.handle}>
+          <article className="conversation-row" key={chat.handle} role="button" tabIndex={0}
+            onClick={() => setActiveChat({ person: chat, preview: chat.message, hasHistory: true })}
+            onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setActiveChat({ person: chat, preview: chat.message, hasHistory: true }); } }}>
             <span className="conversation-avatar-wrap">
-              <Avatar profile={chat} large />
+              <button type="button" className="conversation-profile-button" aria-label={"Open " + chat.name + "'s profile"} onClick={event => { event.stopPropagation(); onOpenProfile(chat); }}>
+                <Avatar profile={chat} large />
+              </button>
               {chat.online && <span className="conversation-online-dot" />}
             </span>
             <span className="conversation-copy">
-              <span className="conversation-name-line"><strong>{chat.name}</strong>{chat.pinned && <Pin className="conversation-pin" size={13} fill="currentColor" />}</span>
+              <span className="conversation-name-line"><button type="button" className="conversation-name-button" onClick={event => { event.stopPropagation(); onOpenProfile(chat); }}>{chat.name}</button>{chat.pinned && <Pin className="conversation-pin" size={13} fill="currentColor" />}</span>
               <span className="conversation-preview">{chat.message}</span>
             </span>
             <span className="conversation-meta"><time>{chat.time}</time>{chat.unread > 0 && <span className="conversation-unread">{chat.unread}</span>}</span>
@@ -1415,7 +1442,7 @@ export default function App() {
       ) : activeTab === "Reels" ? (
         <ReelsScreen />
       ) : activeTab === "Messages" ? (
-        <MessagesScreen />
+        <MessagesScreen onOpenProfile={person => openProfile(profiles.find(profile => profile.handle === person.handle) ?? profiles[0])} />
       ) : selectedProfile ? (
         <section className="screen-section profile-page" aria-label={`${selectedProfile.name} profile`}>
           <button className="back-button" type="button" onClick={goHome}><ArrowLeft size={19} /> Back to Home</button>
