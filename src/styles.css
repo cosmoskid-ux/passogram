@@ -963,3 +963,46 @@ button { color: inherit; cursor: pointer; }
   .thought-viewer-sheet .thought-private-stats { gap: 3px; }
   .thought-viewer-sheet .thought-private-stats > span:first-child { font-size: .48rem; }
 }
+
+
+/* Icon-only controls in the Thought preview */
+.thought-viewer-sheet .thought-viewer-topbar > span {
+  visibility: hidden;
+}
+.thought-viewer-sheet .thought-viewer-like {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  flex: 0 0 38px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: #f0d18b;
+  background: transparent;
+}
+.thought-viewer-sheet .thought-viewer-like.is-liked {
+  color: #ff7897;
+  border: 0;
+  background: transparent;
+}
+.thought-viewer-sheet .thought-private-stats .thought-stat-icon-button {
+  display: inline-flex;
+  min-width: 34px;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 4px 3px;
+  border: 0;
+  border-radius: 0;
+  color: #e8c879;
+  background: transparent;
+}
+.thought-viewer-sheet .thought-private-stats .thought-stat-icon-button b {
+  color: #f7fbfd;
+  font-size: .68rem;
+}
+.thought-viewer-sheet .thought-private-stats .thought-stat-icon-button[aria-expanded="true"] {
+  color: #f0d18b;
+  background: transparent;
+}
