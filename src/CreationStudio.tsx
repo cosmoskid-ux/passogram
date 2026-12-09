@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type ChangeEvent } from "react";
 import {
   ArrowLeft, Check, ChevronDown, ChevronUp, Crop, Eraser, Pipette,
   Film, ImagePlus, Music2, Palette, Paintbrush, RotateCcw, RotateCw,
-  SlidersHorizontal, Smile, Sparkles, Sticker, Type, X, Plus,
-  Search, Play, Trash2, FlipHorizontal, FlipVertical, Save, Image as ImageIcon
+  SlidersHorizontal, Smile, Sparkles, Sticker, Type, Undo2, Redo2, X, Plus,
+  Search, Play, Trash2, FlipHorizontal2, FlipVertical2, Save, Image as ImageIcon
 } from "lucide-react";
 import "./creation-studio.css";
 
@@ -127,7 +127,7 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
   const [brushSize, setBrushSize] = useState(5);
   const [eraser, setEraser] = useState(false);
   const [customColorOpen, setCustomColorOpen] = useState(false);
-  const [drafts, setDrafts] = useState<SavedDraft[]>([]);
+  const [drafts, setDrafts] = useState<SavedDraft[]>([]);\n  const [draftTab, setDraftTab] = useState<"Post" | "Reel">("Post");\n  const [historyVersion, setHistoryVersion] = useState(0);
   const [toast, setToast] = useState("");
   const [busy, setBusy] = useState(false);
   const [trimStart, setTrimStart] = useState(0);
@@ -139,7 +139,7 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
   const fileInputRef = useRef<HTMLInputElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const drawCanvasRef = useRef<HTMLCanvasElement>(null);
-  const isDrawing = useRef(false);
+  const isDrawing = useRef(false);\n  const drawHistory = useRef<string[]>([]);\n  const drawRedoHistory = useRef<string[]>([]);
   const previewRef = useRef<HTMLDivElement>(null);
   const toastTimer = useRef<number | null>(null);
 
@@ -148,7 +148,7 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
   const previewStyle = {
     filter: `${previewFilter === "none" ? "" : previewFilter} brightness(${brightness + highlights * 0.25 + shadows * 0.15}%) contrast(${contrast + sharpness * 0.12}%) saturate(${saturation + warmth * 0.12}%) sepia(${Math.max(0, warmth) / 250})`,
     transform: `rotate(${rotation}deg) scaleX(${flipX ? -1 : 1}) scaleY(${flipY ? -1 : 1})`
-  } as React.CSSProperties;
+  } as CSSProperties;
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -309,7 +309,7 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
     setTextLayers(current => current.map(layer => layer.id === activeTextId ? { ...layer, ...patch } : layer));
   }
 
-  function moveText(event: React.PointerEvent<HTMLButtonElement>, layer: TextLayer) {
+  function moveText(event: PointerEvent<HTMLButtonElement>, layer: TextLayer) {
     if (event.buttons !== 1 || !previewRef.current) return;
     const rect = previewRef.current.getBoundingClientRect();
     const x = Math.min(94, Math.max(6, ((event.clientX - rect.left) / rect.width) * 100));
@@ -317,7 +317,7 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
     setTextLayers(current => current.map(item => item.id === layer.id ? { ...item, x, y } : item));
   }
 
-  function drawStart(event: React.PointerEvent<HTMLCanvasElement>) {
+  function drawStart(event: PointerEvent<HTMLCanvasElement>) {
     if (tool !== "Drawing" || !drawCanvasRef.current) return;
     isDrawing.current = true;
     const canvas = drawCanvasRef.current;
@@ -334,7 +334,7 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
     ctx.moveTo((event.clientX - rect.left) * canvas.width / rect.width, (event.clientY - rect.top) * canvas.height / rect.height);
   }
 
-  function drawMove(event: React.PointerEvent<HTMLCanvasElement>) {
+  function drawMove(event: PointerEvent<HTMLCanvasElement>) {
     if (!isDrawing.current || !drawCanvasRef.current) return;
     const canvas = drawCanvasRef.current;
     const rect = canvas.getBoundingClientRect();
@@ -344,9 +344,60 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
     ctx.stroke();
   }
 
-  function drawEnd() { isDrawing.current = false; }
+  function drawEnd() {
+    if (!isDrawing.current) return;
+    isDrawing.current = false;
+    if (drawCanvasRef.current) {
+      drawHistory.current.push(drawCanvasRef.current.toDataURL());
+      if (drawHistory.current.length > 25) drawHistory.current.shift();
+      drawRedoHistory.current = [];
+      setHistoryVersion(value => value + 1);
+    }
+  }
 
-  async function pickColour(event: React.ChangeEvent<HTMLInputElement>) {
+  function restoreDrawingSnapshot(snapshot: string) {
+    const canvas = drawCanvasRef.current;
+    if (!canvas) return;
+    const image = new Image();
+    image.onload = () => {
+      const context = canvas.getContext("2d");
+      if (!context) return;
+      context.clearRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    };
+    image.src = snapshot;
+  }
+
+  function undoDrawing() {
+    if (!drawCanvasRef.current || drawHistory.current.length === 0) return;
+    drawRedoHistory.current.push(drawCanvasRef.current.toDataURL());
+    const previous = drawHistory.current.pop();
+    if (previous) restoreDrawingSnapshot(previous);
+    setHistoryVersion(value => value + 1);
+  }
+
+  function redoDrawing() {
+    if (!drawCanvasRef.current || drawRedoHistory.current.length === 0) return;
+    drawHistory.current.push(drawCanvasRef.current.toDataURL());
+    const next = drawRedoHistory.current.pop();
+    if (next) restoreDrawingSnapshot(next);
+    setHistoryVersion(value => value + 1);
+  }
+
+  async function openEyedropper() {
+    const Picker = (window as Window & { EyeDropper?: new () => { open: () => Promise<{ sRGBHex: string }> } }).EyeDropper;
+    if (!Picker) {
+      showToast("Eyedropper isn't supported here. Use Custom colour instead.");
+      return;
+    }
+    try {
+      const result = await new Picker().open();
+      setBrushColor(result.sRGBHex);
+      setEraser(false);
+    } catch { /* The user may cancel the picker. */ }
+  }
+
+  async function pickColour(event: ChangeEvent<HTMLInputElement>) {
     setBrushColor(event.target.value);
     setCustomColorOpen(false);
   }
@@ -371,10 +422,10 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
   if (stage === "drafts") {
     return <main className="creation-studio drafts-stage">
       <header className="studio-topbar"><button type="button" className="studio-icon" onClick={onClose} aria-label="Close drafts"><X/></button><strong>Drafts</strong><span/></header>
-      <div className="studio-draft-tabs"><button className="active">Posts</button><button onClick={() => setDrafts(current => current.slice().sort((a,b) => a.type.localeCompare(b.type)))}>Reels</button></div>
+      <div className="studio-draft-tabs"><button className={draftTab === "Post" ? "active" : ""} onClick={() => setDraftTab("Post")}>Posts</button><button className={draftTab === "Reel" ? "active" : ""} onClick={() => setDraftTab("Reel")}>Reels</button></div>
       {saveError && <p className="studio-error">{saveError}</p>}
-      {drafts.length === 0 ? <div className="studio-empty"><Save size={34}/><h2>No drafts yet</h2><p>Your unfinished Posts and Reels will be saved here automatically.</p></div> :
-        <div className="studio-draft-grid">{drafts.map(draft => <article className="studio-draft-card" key={draft.id}>
+      {drafts.filter(draft => draft.type === draftTab).length === 0 ? <div className="studio-empty"><Save size={34}/><h2>No drafts yet</h2><p>Your unfinished Posts and Reels will be saved here automatically.</p></div> :
+        <div className="studio-draft-grid">{drafts.filter(draft => draft.type === draftTab).map(draft => <article className="studio-draft-card" key={draft.id}>
           <button type="button" className="studio-draft-open" onClick={() => applyDraft(draft)}>
             <span className="studio-draft-thumb">{draft.mediaType.startsWith("image/") ? <ImageIcon/> : <Film/>}</span>
             <strong>{draft.type}</strong><small>Edited {new Date(draft.updatedAt).toLocaleString()}</small>
@@ -476,9 +527,9 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
         <div className="studio-gif-note"><Sticker size={18}/><span>GIF search will connect to a licensed GIF catalogue. Stickers and emoji can be added now.</span></div>
       </div>}
       {tool === "Drawing" && <div className="studio-panel-content">
-        <div className="studio-drawing-actions"><button type="button" className={!eraser ? "active" : ""} onClick={() => setEraser(false)}><Paintbrush size={16}/> Brush</button><button type="button" className={eraser ? "active" : ""} onClick={() => setEraser(true)}><Eraser size={16}/> Eraser</button></div>
+        <div className="studio-drawing-actions"><button type="button" className={!eraser ? "active" : ""} onClick={() => setEraser(false)}><Paintbrush size={16}/> Brush</button><button type="button" className={eraser ? "active" : ""} onClick={() => setEraser(true)}><Eraser size={16}/> Eraser</button><button type="button" onClick={undoDrawing} disabled={!historyVersion}><Undo2 size={16}/> Undo</button><button type="button" onClick={redoDrawing} disabled={!drawRedoHistory.current.length}><Redo2 size={16}/> Redo</button></div>
         <strong>Colour</strong><div className="studio-colour-grid">{colours.map(color => <button type="button" key={color} aria-label={`Choose ${color}`} className={brushColor === color ? "selected" : ""} style={{background:color}} onClick={() => {setBrushColor(color);setEraser(false);}}/>)}</div>
-        <div className="studio-drawing-actions"><button type="button" onClick={() => setCustomColorOpen(value => !value)}><Palette size={16}/> Custom colour</button><label className="studio-eyedropper"><Pipette size={16}/> Eyedropper<input type="color" value={brushColor} onChange={pickColour}/></label></div>
+        <div className="studio-drawing-actions"><button type="button" onClick={() => setCustomColorOpen(value => !value)}><Palette size={16}/> Custom colour</button><button type="button" className="studio-eyedropper" onClick={() => void openEyedropper()}><Pipette size={16}/> Eyedropper</button></div>
         {customColorOpen && <label>Choose colour<input type="color" value={brushColor} onChange={pickColour}/></label>}
         <label>Brush thickness <input type="range" min="1" max="36" value={brushSize} onChange={event => setBrushSize(Number(event.target.value))}/></label>
         <p className="studio-muted">Draw directly over the media preview. Choose a colour swatch to change your brush.</p>
@@ -495,7 +546,7 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
       {tool === "Crop" && <div className="studio-panel-content">
         <strong>Aspect ratio</strong><div className="studio-ratio-grid">{["Original","1:1","4:5","9:16","16:9"].map(ratio => <button type="button" key={ratio} className={cropRatio === ratio ? "selected" : ""} onClick={() => setCropRatio(ratio)}>{ratio}</button>)}</div>
         <div className="studio-drawing-actions"><button type="button" onClick={() => setRotation(value => value - 90)}><RotateCcw size={16}/> Rotate left</button><button type="button" onClick={() => setRotation(value => value + 90)}><RotateCw size={16}/> Rotate right</button></div>
-        <div className="studio-drawing-actions"><button type="button" onClick={() => setFlipX(value => !value)}><FlipHorizontal size={16}/> Flip horizontal</button><button type="button" onClick={() => setFlipY(value => !value)}><FlipVertical size={16}/> Flip vertical</button></div>
+        <div className="studio-drawing-actions"><button type="button" onClick={() => setFlipX(value => !value)}><FlipHorizontal2 size={16}/> Flip horizontal</button><button type="button" onClick={() => setFlipY(value => !value)}><FlipVertical2 size={16}/> Flip vertical</button></div>
         <button type="button" className="studio-panel-action" onClick={() => {setCropRatio("Original");setRotation(0);setFlipX(false);setFlipY(false);}}>Reset crop</button>
       </div>}
     </section>}
