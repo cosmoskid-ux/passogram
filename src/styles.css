@@ -855,3 +855,111 @@ button { color: inherit; cursor: pointer; }
   line-height:1;
 }
 .thought-engagement-empty { margin:0; color:#aeb8d0; font-size:.72rem; }
+
+
+/* Compact, shared Thought preview layout */
+.thought-viewer-sheet {
+  height: auto;
+  min-height: 0;
+  max-height: min(82svh, 760px);
+  padding: 0 18px max(14px,env(safe-area-inset-bottom));
+  gap: 0;
+}
+.thought-viewer-sheet .thought-viewer-topbar {
+  min-height: 34px;
+  margin-bottom: 2px;
+}
+.thought-viewer-sheet .thought-viewer-creator {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  margin: 4px 0 8px;
+  text-align: left;
+}
+.thought-viewer-sheet .thought-viewer-creator .avatar {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
+  place-items: center;
+  border-radius: 50%;
+  border: 1.5px solid rgba(205,177,255,.82);
+  box-shadow: 0 0 10px rgba(157,121,239,.14);
+  font-size: .9rem;
+}
+.thought-viewer-sheet .thought-viewer-creator div {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+.thought-viewer-sheet .thought-viewer-creator strong { font-size: .78rem; }
+.thought-viewer-sheet .thought-viewer-creator span { font-size: .65rem; }
+.thought-viewer-sheet .thought-message {
+  margin: 2px auto 5px;
+  padding: 3px 2px;
+  line-height: 1.35;
+}
+.thought-viewer-sheet .thought-song-line {
+  gap: 8px;
+  margin: 1px auto 0;
+  padding: 3px 0;
+}
+.thought-viewer-sheet .thought-song-note { font-size: 1.35rem; }
+.thought-viewer-sheet .thought-song-line-meta { gap: 1px; }
+.thought-viewer-sheet .thought-song-line-meta strong { font-size: .75rem; }
+.thought-viewer-sheet .thought-song-line-meta span { font-size: .66rem; }
+.thought-viewer-sheet .thought-lyrics {
+  margin: 5px auto 3px;
+  max-height: 54px;
+  overflow-y: auto;
+}
+.thought-viewer-sheet .thought-lyrics p {
+  font-size: .7rem;
+  line-height: 1.35;
+}
+.thought-viewer-sheet .thought-viewer-actions {
+  gap: 8px;
+  margin-top: 7px;
+  padding-top: 7px;
+}
+.thought-viewer-sheet .thought-private-stats {
+  flex-wrap: nowrap;
+  justify-content: space-between;
+  gap: 5px;
+  margin-top: 7px;
+  padding-top: 7px;
+  font-size: .65rem;
+}
+.thought-viewer-sheet .thought-private-stats > span:first-child {
+  font-size: .52rem;
+  letter-spacing: .06em;
+}
+.thought-viewer-sheet .thought-private-stats button,
+.thought-viewer-sheet .thought-private-stats .thought-reply-stat {
+  gap: 3px;
+  padding: 4px 5px;
+  white-space: nowrap;
+}
+.thought-viewer-sheet .thought-engagement-panel {
+  gap: 8px;
+  margin-top: 7px;
+  padding: 9px;
+}
+.thought-viewer-sheet .thought-private-replies {
+  gap: 4px;
+  margin-top: 7px;
+  padding: 8px;
+}
+@media (max-width:380px) {
+  .thought-viewer-sheet { padding-right: 14px; padding-left: 14px; }
+  .thought-viewer-sheet .thought-viewer-creator .avatar {
+    width: 40px;
+    height: 40px;
+    flex-basis: 40px;
+  }
+  .thought-viewer-sheet .thought-private-stats { gap: 3px; }
+  .thought-viewer-sheet .thought-private-stats > span:first-child { font-size: .48rem; }
+}
