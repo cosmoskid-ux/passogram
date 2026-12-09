@@ -8,7 +8,7 @@ import {
 import "./creation-studio.css";
 
 type CreationType = "Spotlight" | "Moments" | "Post" | "Reel";
-type StudioEntry = CreationType | "Drafts";
+export type StudioEntry = CreationType | "Drafts";
 type TextLayer = { id: string; text: string; color: string; font: string; size: number; align: "left" | "center" | "right"; background: boolean; x: number; y: number };
 type SavedDraft = {
   id: string; type: "Post" | "Reel"; media: Blob; mediaName: string; mediaType: string;
