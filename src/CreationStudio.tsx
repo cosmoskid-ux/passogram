@@ -488,7 +488,7 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
             onClick={() => { setActiveTextId(layer.id); setTool("Text"); }} onPointerMove={event => moveText(event, layer)}>{layer.text}</button>)}
           {stickers.map((sticker, index) => <span className="studio-sticker-layer" key={index} style={{ left: `${22 + (index % 4) * 18}%`, top: `${28 + Math.floor(index / 4) * 15}%` }}>{sticker}</span>)}
         </div>
-        <canvas ref={drawCanvasRef} className={tool === "Drawing" ? "studio-drawing-canvas is-active" : "studio-drawing-canvas"} width={900} height={1400}
+        <canvas ref={drawCanvasRef} data-history-version={historyVersion} className={tool === "Drawing" ? "studio-drawing-canvas is-active" : "studio-drawing-canvas"} width={900} height={1400}
           onPointerDown={drawStart} onPointerMove={drawMove} onPointerUp={drawEnd} onPointerCancel={drawEnd}/>
       </div>
     </div>
