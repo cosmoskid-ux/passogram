@@ -580,3 +580,52 @@ button { color: inherit; cursor: pointer; }
   .thought-viewer-sheet .thought-viewer-creator .avatar { width:80px; height:108px; }
   .thought-lyrics p { font-size:.78rem; line-height:1.7; }
 }
+
+
+/* Notes bubbles now emerge from within the profile photo */
+.own-thought,
+.thought-bubble-item.has-note,
+.thought-bubble-item.has-music {
+  padding-top: 30px;
+}
+.thought-bubble-trail {
+  top: 49px;
+  z-index: 3;
+  width: 22px;
+  height: 14px;
+}
+.thought-bubble-trail i:first-child {
+  left: 2px;
+  top: 0;
+  width: 4px;
+  height: 4px;
+}
+.thought-bubble-trail i:last-child {
+  right: 2px;
+  top: 6px;
+  width: 6px;
+  height: 6px;
+}
+.thought-note-bubble {
+  top: 0;
+  width: 78px;
+  height: 58px;
+  max-height: 58px;
+  box-sizing: border-box;
+  display: -webkit-box;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 7px;
+  border-radius: 15px;
+  font-size: .6rem;
+  line-height: 1.28;
+  -webkit-line-clamp: 3;
+  overflow-wrap: break-word;
+}
+.thought-note-bubble::after {
+  bottom: -4px;
+  left: calc(50% - 5px);
+}
+.thought-bubble-item.has-music .thought-note-bubble {
+  font-size: .55rem;
+}
