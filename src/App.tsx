@@ -4,7 +4,7 @@ import {
   ArrowLeft, Bookmark, Heart, House, MessageCircle, MoreHorizontal, Plus,
   Repeat2, Search, Send, Share2, Star, UserRound, Video, Volume2, Gauge,
   ImagePlus, Clapperboard, Sparkles, Camera, Users, Gamepad2, DoorOpen,
-  GraduationCap, Pin, Paintbrush, Music2
+  GraduationCap, Pin, Paintbrush, Music2, Pencil
 } from "lucide-react";
 
 type Comment = { id: string; post_id: string; user_id: string; parent_id: string | null; content: string; created_at: string; };
@@ -627,7 +627,7 @@ function MessagesScreen() {
     } finally { setThoughtBusy(false); }
   }
   async function openOwnThought() {
-    if (!ownThought) { setThoughtOpen(true); return; }
+    if (!ownThought) { startNewThought(); return; }
     setThoughtViewerOpen(true);
     setThoughtMenuOpen(false);
     setThoughtReplyError("");
@@ -654,6 +654,43 @@ function MessagesScreen() {
     } catch (error) {
       console.error("Thought preview engagement could not load:", error);
       setThoughtReplyError("Some Thought activity couldn't load. Please try again.");
+    }
+  }
+
+  function startNewThought() {
+    setThoughtText("");
+    setSongTitle("");
+    setSongArtist("");
+    setLyrics("");
+    setTextColor("#f7fbfd");
+    setTextSize("1.35rem");
+    setTextAlign("center");
+    setThoughtBackground("#171e3a");
+    setFontStyle("normal");
+    setThoughtError("");
+    setThoughtReplyError("");
+    setThoughtMenuOpen(false);
+    setThoughtViewerOpen(false);
+    setThoughtOpen(true);
+  }
+
+  async function deleteOwnThought() {
+    if (!ownThought) return;
+    setThoughtReplyError("");
+    try {
+      const { error } = await supabase.from("thoughts").delete().eq("id", ownThought.id);
+      if (error) throw error;
+      setOwnThought(null);
+      setThoughtMenuOpen(false);
+      setThoughtViewerOpen(false);
+      setThoughtReplies([]);
+      setThoughtLiked(false);
+      setThoughtLikesCount(0);
+      setThoughtViewsCount(0);
+      setThoughtStatus("Your note was deleted. You can add another anytime.");
+    } catch (error) {
+      console.error("Thought could not be deleted:", error);
+      setThoughtReplyError("Your note couldn't be deleted. Please try again.");
     }
   }
 
@@ -732,8 +769,9 @@ function MessagesScreen() {
         <div className="thoughts-header">
           <div className="thoughts-heading"><span>Thoughts</span><span className="thoughts-subtitle">Your circle, at a glance</span></div>
           <div className="thoughts-strip">
-            <button className={ownThought ? "thought-bubble-item own-thought has-active-thought" : "thought-bubble-item own-thought"} type="button" onClick={() => void openOwnThought()} aria-label={ownThought ? "Open your Thought: " + ownThought.content : "Add a thought"}>
-              {ownThought && <><span className="thought-bubble-trail" aria-hidden="true"><i /><i /><i /></span><span className="thought-note-bubble">{ownThought.content}</span></>}
+            <button className={`thought-bubble-item own-thought ${ownThought ? "has-active-thought" : "is-empty-thought"}`} type="button" onClick={() => void openOwnThought()} aria-label={ownThought ? "Open your Thought: " + ownThought.content : "Add a thought"}>
+              <span className="thought-bubble-trail" aria-hidden="true"><i /><i /></span>
+              <span className="thought-note-bubble">{ownThought ? ownThought.content : "Add a thought"}</span>
               <span className="thought-avatar-wrap"><Avatar profile={profiles[0]} large /></span>
               <span className="thought-name">{ownThought ? "Your thought" : "Add a thought"}</span>
             </button>
@@ -806,9 +844,14 @@ function MessagesScreen() {
             <header className="thought-viewer-topbar">
               <button type="button" onClick={() => setThoughtViewerOpen(false)} aria-label="Close Thought">×</button>
               <span>PASSOGRAM THOUGHT</span>
-              <button type="button" onClick={() => setThoughtMenuOpen(open => !open)} aria-label="More Thought options"><MoreHorizontal size={22}/></button>
+              <button type="button" onClick={() => setThoughtMenuOpen(open => !open)} aria-label="Edit Thought options"><Pencil size={19}/></button>
             </header>
-            {thoughtMenuOpen && <div className="thought-viewer-menu">Your Thought is visible to your circle until it expires.</div>}
+            {thoughtMenuOpen && (
+              <div className="thought-viewer-menu" role="group" aria-label="Thought options">
+                <button type="button" className="thought-menu-option" onClick={() => void deleteOwnThought()}>Delete note</button>
+                <button type="button" className="thought-menu-option" onClick={startNewThought}>Add a new note</button>
+              </div>
+            )}
             <div className="thought-message" style={{color:ownThought.text_color,fontSize:ownThought.text_size,textAlign:ownThought.text_align,fontStyle:ownThought.font_style}}>
               {ownThought.content}
             </div>
