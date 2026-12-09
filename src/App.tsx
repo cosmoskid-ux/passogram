@@ -3,6 +3,7 @@ import { supabase } from "./lib/supabase";
 import { ProfileEditor } from "./ProfileEditor";
 import { getProfileTheme } from "./profileThemes";
 import { PrivateChatScreen, NewMessageScreen, type ChatPerson } from "./PrivateChat";
+import { CreationStudio, type StudioEntry } from "./CreationStudio";
 import {
   ArrowLeft, Bookmark, Heart, House, MessageCircle, MoreHorizontal, Plus,
   Repeat2, Search, Send, Share2, Star, UserRound, Video, Volume2, Gauge,
@@ -1172,7 +1173,7 @@ export default function App() {
   const [liked, setLiked] = useState<string[]>([]);
   const [activeTab, setActiveTab] = useState("Home");
   const [createOpen, setCreateOpen] = useState(false);
-  const [createSelection, setCreateSelection] = useState<"Post" | "Reel" | "Spotlight" | "Moments" | null>(null);
+  const [studioType, setStudioType] = useState<StudioEntry | null>(null);
   const [activeCommentPost, setActiveCommentPost] = useState<(typeof posts)[number] | null>(null);
   const [comments, setComments] = useState<Comment[]>([]);
   const [commentsLoading, setCommentsLoading] = useState(false);
@@ -1573,6 +1574,8 @@ export default function App() {
     setActiveTab("Home");
   }
 
+  if (studioType) return <CreationStudio initialType={studioType} onClose={() => setStudioType(null)} />;
+
   return (
     <main className="app-shell">
       <header className="topbar">
@@ -1730,7 +1733,7 @@ export default function App() {
                   <div className="profile-moments">
                     <div className="profile-moments-heading">Moments</div>
                     <div className="profile-moments-row">
-                      <button type="button" className="profile-moment-tile profile-moment-add" onClick={() => { setCreateSelection("Moments"); setCreateOpen(true); }}>
+                      <button type="button" className="profile-moment-tile profile-moment-add" onClick={() => setStudioType("Moments")}>
                         <Plus size={21}/><span>Add Moment</span>
                       </button>
                       <div className="profile-moment-tile profile-moment-empty"><span>Your Moments</span></div>
@@ -1862,34 +1865,29 @@ export default function App() {
       )}
 
       {createOpen && (
-        <div className="create-backdrop" onClick={() => { setCreateOpen(false); setCreateSelection(null); }}>
+        <div className="create-backdrop" onClick={() => setCreateOpen(false)}>
           <section className="create-sheet" onClick={event => event.stopPropagation()} aria-label="Create menu">
             <div className="create-sheet-heading">
-              <div><span className="section-kicker">MAKE IT YOURS</span><h2>{createSelection ? `Create ${createSelection}` : "Create something"}</h2></div>
-              <button className="comments-close" type="button" aria-label="Close create menu" onClick={() => { setCreateOpen(false); setCreateSelection(null); }}>×</button>
+              <div><span className="section-kicker">MAKE IT YOURS</span><h2>Create something</h2></div>
+              <button className="comments-close" type="button" aria-label="Close create menu" onClick={() => setCreateOpen(false)}>×</button>
             </div>
-            {createSelection ? (
-              <div className="create-selected">
-                <p><strong>{createSelection}</strong> selected.</p>
-                <p>The {createSelection.toLowerCase()} creation studio will open here. We're building each creation flow step by step.</p>
-                <button className="create-back-option" type="button" onClick={() => setCreateSelection(null)}><ArrowLeft size={17} /> Back to options</button>
-              </div>
-            ) : (
-              <div className="create-options">
-                <button className="create-option create-option-post" type="button" onClick={() => setCreateSelection("Post")}>
-                  <span className="create-option-icon"><ImagePlus size={29} strokeWidth={1.8} /></span><strong>Post</strong>
-                </button>
-                <button className="create-option create-option-reel" type="button" onClick={() => setCreateSelection("Reel")}>
-                  <span className="create-option-icon"><Clapperboard size={29} strokeWidth={1.8} /></span><strong>Reel</strong>
-                </button>
-                <button className="create-option create-option-spotlight" type="button" onClick={() => setCreateSelection("Spotlight")}>
-                  <span className="create-option-icon"><Sparkles size={29} strokeWidth={1.8} /></span><strong>Spotlight</strong>
-                </button>
-                <button className="create-option create-option-moments" type="button" onClick={() => setCreateSelection("Moments")}>
-                  <span className="create-option-icon"><Camera size={29} strokeWidth={1.8} /></span><strong>Moments</strong>
-                </button>
-              </div>
-            )}
+            <div className="create-options">
+              <button className="create-option create-option-spotlight" type="button" onClick={() => { setCreateOpen(false); setStudioType("Spotlight"); }}>
+                <span className="create-option-icon"><Sparkles size={29} strokeWidth={1.8} /></span><strong>Spotlight</strong>
+              </button>
+              <button className="create-option create-option-moments" type="button" onClick={() => { setCreateOpen(false); setStudioType("Moments"); }}>
+                <span className="create-option-icon"><Camera size={29} strokeWidth={1.8} /></span><strong>Moment</strong>
+              </button>
+              <button className="create-option create-option-post" type="button" onClick={() => { setCreateOpen(false); setStudioType("Post"); }}>
+                <span className="create-option-icon"><ImagePlus size={29} strokeWidth={1.8} /></span><strong>Post</strong>
+              </button>
+              <button className="create-option create-option-reel" type="button" onClick={() => { setCreateOpen(false); setStudioType("Reel"); }}>
+                <span className="create-option-icon"><Clapperboard size={29} strokeWidth={1.8} /></span><strong>Reel</strong>
+              </button>
+            </div>
+            <button type="button" className="create-drafts-option" onClick={() => { setCreateOpen(false); setStudioType("Drafts"); }}>
+              <span className="create-option-icon"><ImagePlus size={23} strokeWidth={1.8} /></span><strong>Drafts</strong><span aria-hidden="true">›</span>
+            </button>
           </section>
         </div>
       )}
