@@ -14,9 +14,9 @@ type SavedDraft = {
   id: string; type: "Post" | "Reel"; media: Blob; mediaName: string; mediaType: string;
   caption: string; textLayers: TextLayer[]; stickers: string[]; filter: string; filterStrength: number;
   brightness: number; contrast: number; saturation: number; warmth: number; highlights: number; shadows: number; sharpness: number;
-  trimStart: number; trimEnd: number; updatedAt: number;
+  trimStart: number; trimEnd: number; location?: string; taggedPeople?: string; audience?: string; selectedTrack?: string | null; musicStart?: number; musicEnd?: number; cropRatio?: string; rotation?: number; flipX?: boolean; flipY?: boolean; updatedAt: number;
 };
-type PublishedItem = { id: string; type: CreationType; media: Blob; mediaName: string; caption: string; createdAt: number };
+type PublishedItem = { id: string; type: CreationType; media: Blob; mediaName: string; caption: string; location?: string; taggedPeople?: string; audience?: string; selectedTrack?: string | null; createdAt: number };
 
 const DB_NAME = "passogram-creation-studio";
 const DB_VERSION = 1;
@@ -184,7 +184,7 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
     const url = URL.createObjectURL(draft.media);
     setMediaUrl(url);
     setMediaKind(draft.mediaType.startsWith("video/") ? "video" : "image");
-    setCaption(draft.caption);
+    setCaption(draft.caption);\n    setLocation(draft.location ?? "");\n    setTaggedPeople(draft.taggedPeople ?? "");\n    setAudience(draft.audience ?? "Everyone");\n    setSelectedTrack(draft.selectedTrack ?? null);\n    setMusicStart(draft.musicStart ?? 0);\n    setMusicEnd(draft.musicEnd ?? 30);\n    setCropRatio(draft.cropRatio ?? "Original");\n    setRotation(draft.rotation ?? 0);\n    setFlipX(draft.flipX ?? false);\n    setFlipY(draft.flipY ?? false);
     setTextLayers(draft.textLayers ?? []);
     setStickers(draft.stickers ?? []);
     setFilter(draft.filter ?? "none");
@@ -249,7 +249,7 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
       const record: SavedDraft = {
         id, type: destination, media, mediaName, mediaType: media.type, caption, textLayers, stickers,
         filter, filterStrength, brightness, contrast, saturation, warmth, highlights, shadows, sharpness,
-        trimStart, trimEnd, updatedAt: Date.now()
+        trimStart, trimEnd, location, taggedPeople, audience, selectedTrack, musicStart, musicEnd, cropRatio, rotation, flipX, flipY, updatedAt: Date.now()
       };
       await storeRecord(STORE_DRAFTS, record);
       setDraftId(id);
@@ -289,7 +289,7 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
     setSaveError("");
     try {
       await storeRecord(STORE_PUBLISHED, {
-        id: `${destination.toLowerCase()}-${Date.now()}`, type: destination, media, mediaName, caption, createdAt: Date.now()
+        id: `${destination.toLowerCase()}-${Date.now()}`, type: destination, media, mediaName, caption, location, taggedPeople, audience, selectedTrack, createdAt: Date.now()
       } satisfies PublishedItem);
       window.dispatchEvent(new CustomEvent("passogram:creation-published", { detail: { type: destination, media, mediaName, caption } }));
       if (draftId) await deleteRecord(STORE_DRAFTS, draftId);
@@ -570,6 +570,7 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
         <label className="studio-publish-row"><span>Tag people</span><input value={taggedPeople} onChange={event => setTaggedPeople(event.target.value)} placeholder="Add usernames"/></label>
         <label className="studio-publish-row"><span>Audience</span><select value={audience} onChange={event => setAudience(event.target.value)}><option>Everyone</option><option>Followers</option><option>Only me</option></select></label>
         <p className="studio-muted">The destination is already set to {destination}. Your publishing choices are saved with this post or Reel.</p>
+        <button type="button" className="studio-save-draft-button" onClick={() => { void saveDraft().then(() => { showToast("Draft saved."); setStage("drafts"); }); }}>Save as draft</button>
         {saveError && <p className="studio-error">{saveError}</p>}
       </section>
     </div>}
