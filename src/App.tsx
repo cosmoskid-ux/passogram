@@ -4,7 +4,7 @@ import {
   ArrowLeft, Bookmark, Heart, House, MessageCircle, MoreHorizontal, Plus,
   Repeat2, Search, Send, Share2, Star, UserRound, Video, Volume2, Gauge,
   ImagePlus, Clapperboard, Sparkles, Camera, Users, Gamepad2, DoorOpen,
-  GraduationCap, Pin, Paintbrush, Music2, Pencil
+  GraduationCap, Pin, Paintbrush, Music2, Pencil, Eye
 } from "lucide-react";
 
 type Comment = { id: string; post_id: string; user_id: string; parent_id: string | null; content: string; created_at: string; };
@@ -893,7 +893,7 @@ function MessagesScreen() {
         <div className="thought-viewer-backdrop" role="presentation" onClick={() => setThoughtViewerOpen(false)}>
           <section
             className="thought-viewer thought-viewer-sheet"
-            aria-label="Passogram Thought preview"
+            aria-label="Thought preview"
             role="dialog"
             aria-modal="true"
             onClick={event => event.stopPropagation()}
@@ -911,7 +911,7 @@ function MessagesScreen() {
             </div>
             <header className="thought-viewer-topbar">
               <button type="button" onClick={() => setThoughtViewerOpen(false)} aria-label="Close Thought">×</button>
-              <span>PASSOGRAM THOUGHT</span>
+              <span aria-hidden="true" />
               <button type="button" onClick={() => setThoughtMenuOpen(open => !open)} aria-label="Edit Thought options"><Pencil size={19}/></button>
             </header>
             {thoughtMenuOpen && (
@@ -946,13 +946,13 @@ function MessagesScreen() {
                 <input value={thoughtReplyDraft} onChange={event => setThoughtReplyDraft(event.target.value)} maxLength={300} placeholder="Reply to this Thought…" aria-label="Reply to this Thought"/>
                 <button type="submit" disabled={!thoughtReplyDraft.trim() || thoughtReplyBusy} aria-label="Send reply"><Send size={18}/></button>
               </form>
-              <button type="button" className={thoughtLiked ? "thought-viewer-like is-liked" : "thought-viewer-like"} onClick={() => void toggleThoughtLike()} disabled={thoughtLikeBusy} aria-pressed={thoughtLiked}><Heart size={19} fill={thoughtLiked ? "currentColor" : "none"}/><span>{thoughtLiked ? "Liked" : "Like"}</span></button>
+              <button type="button" className={thoughtLiked ? "thought-viewer-like is-liked" : "thought-viewer-like"} onClick={() => void toggleThoughtLike()} disabled={thoughtLikeBusy} aria-label={thoughtLiked ? "Unlike Thought" : "Like Thought"} aria-pressed={thoughtLiked}><Heart size={21} fill={thoughtLiked ? "currentColor" : "none"}/></button>
             </div>
             {thoughtReplyError && <p className="thought-error" role="alert">{thoughtReplyError}</p>}
             <div className="thought-private-stats" aria-label="Private Thought insights">
               <span>PRIVATE TO YOU</span>
-              <button type="button" onClick={() => { setThoughtEngagementPanel(current => current === "views" ? null : "views"); setSelectedThoughtViewer(null); }} aria-expanded={thoughtEngagementPanel === "views"}><b>{thoughtViewsCount}</b> Views</button>
-              <button type="button" onClick={() => { setThoughtEngagementPanel(current => current === "likes" ? null : "likes"); setSelectedThoughtViewer(null); }} aria-expanded={thoughtEngagementPanel === "likes"}><b>{thoughtLikesCount}</b> Likes</button>
+              <button type="button" className="thought-stat-icon-button" onClick={() => { setThoughtEngagementPanel(current => current === "likes" ? null : "likes"); setSelectedThoughtViewer(null); }} aria-label={`Show ${thoughtLikesCount} likes`} aria-expanded={thoughtEngagementPanel === "likes"}><b>{thoughtLikesCount}</b><Heart size={17} fill="currentColor"/></button>
+              <button type="button" className="thought-stat-icon-button" onClick={() => { setThoughtEngagementPanel(current => current === "views" ? null : "views"); setSelectedThoughtViewer(null); }} aria-label={`Show ${thoughtViewsCount} views`} aria-expanded={thoughtEngagementPanel === "views"}><b>{thoughtViewsCount}</b><Eye size={17}/></button>
               <span className="thought-reply-stat"><b>{thoughtReplies.length}</b> Replies</span>
             </div>
             {thoughtEngagementPanel === "views" && (
