@@ -1182,3 +1182,7 @@ button { color: inherit; cursor: pointer; }
   .private-message-stack { max-width:80%; }
   .private-colour-grid { grid-template-columns:repeat(4,minmax(0,1fr)); }
 }
+
+.private-chat-heading { display:flex; min-width:0; flex:1; flex-direction:column; gap:3px; }
+.private-chat-heading strong { color:#f7fbfd; font-size:.9rem; }
+.private-chat-heading span { color:#9ca6bd; font-size:.65rem; }
