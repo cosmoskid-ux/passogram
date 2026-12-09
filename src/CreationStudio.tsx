@@ -1,0 +1,521 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  ArrowLeft, ArrowUp, Check, ChevronDown, ChevronUp, Crop, Eraser, EyeDropper,
+  Film, ImagePlus, Music2, Palette, Paintbrush, RotateCcw, RotateCw, Scissors,
+  SlidersHorizontal, Smile, Sparkles, Sticker, Type, Undo2, Redo2, X, Plus,
+  Search, Play, Pause, Trash2, FlipHorizontal, FlipVertical, Save, Image as ImageIcon
+} from "lucide-react";
+import "./creation-studio.css";
+
+type CreationType = "Spotlight" | "Moments" | "Post" | "Reel";
+type StudioEntry = CreationType | "Drafts";
+type TextLayer = { id: string; text: string; color: string; font: string; size: number; align: "left" | "center" | "right"; background: boolean; x: number; y: number };
+type SavedDraft = {
+  id: string; type: "Post" | "Reel"; media: Blob; mediaName: string; mediaType: string;
+  caption: string; textLayers: TextLayer[]; stickers: string[]; filter: string; filterStrength: number;
+  brightness: number; contrast: number; saturation: number; warmth: number; highlights: number; shadows: number; sharpness: number;
+  trimStart: number; trimEnd: number; updatedAt: number;
+};
+type PublishedItem = { id: string; type: CreationType; media: Blob; mediaName: string; caption: string; createdAt: number };
+
+const DB_NAME = "passogram-creation-studio";
+const DB_VERSION = 1;
+const STORE_DRAFTS = "drafts";
+const STORE_PUBLISHED = "published";
+
+function openStudioDb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    if (!("indexedDB" in window)) { reject(new Error("Local draft storage is unavailable in this browser.")); return; }
+    const request = indexedDB.open(DB_NAME, DB_VERSION);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains(STORE_DRAFTS)) db.createObjectStore(STORE_DRAFTS, { keyPath: "id" });
+      if (!db.objectStoreNames.contains(STORE_PUBLISHED)) db.createObjectStore(STORE_PUBLISHED, { keyPath: "id" });
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error ?? new Error("Could not open local storage."));
+  });
+}
+
+async function storeRecord<T>(store: string, value: T) {
+  const db = await openStudioDb();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(store, "readwrite");
+    tx.objectStore(store).put(value);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error ?? new Error("Could not save this item."));
+  });
+  db.close();
+}
+
+async function readRecords<T>(store: string): Promise<T[]> {
+  const db = await openStudioDb();
+  const values = await new Promise<T[]>((resolve, reject) => {
+    const request = db.transaction(store, "readonly").objectStore(store).getAll();
+    request.onsuccess = () => resolve(request.result as T[]);
+    request.onerror = () => reject(request.error ?? new Error("Could not read saved items."));
+  });
+  db.close();
+  return values;
+}
+
+async function deleteRecord(store: string, id: string) {
+  const db = await openStudioDb();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(store, "readwrite");
+    tx.objectStore(store).delete(id);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error ?? new Error("Could not delete this item."));
+  });
+  db.close();
+}
+
+const musicSamples = [
+  { id: "open-skies", title: "Open Skies", artist: "Passogram Sessions", duration: "3:04" },
+  { id: "soft-horizons", title: "Soft Horizons", artist: "Passogram Library", duration: "3:32" },
+  { id: "golden-hour", title: "Golden Hour", artist: "Passogram Demo", duration: "3:16" },
+  { id: "midnight-walk", title: "Midnight Walk", artist: "Passogram Demo", duration: "3:48" }
+];
+const stickerChoices = ["✨", "⭐", "💜", "🌸", "🦋", "☀️", "🌙", "💫", "🎉", "🤍", "🔥", "🌿", "🥹", "😎", "💭", "📍"];
+const filterChoices = [
+  { name: "Original", value: "none" }, { name: "Soft", value: "saturate(.82) contrast(.96)" },
+  { name: "Warm", value: "sepia(.2) saturate(1.12)" }, { name: "Vivid", value: "saturate(1.35) contrast(1.08)" },
+  { name: "Fade", value: "contrast(.86) brightness(1.08) saturate(.78)" }, { name: "Mono", value: "grayscale(1)" }
+];
+const colours = ["#FFFFFF", "#161616", "#F04444", "#F28C28", "#F5D547", "#43B66A", "#35B9C8", "#477DE0", "#8B62D6", "#D65BAA", "#A66B48", "#A0A6B2"];
+
+export function CreationStudio({ initialType, onClose }: { initialType: StudioEntry; onClose: () => void }) {
+  const [destination, setDestination] = useState<CreationType | null>(initialType === "Drafts" ? null : initialType);
+  const [stage, setStage] = useState<"select" | "trim" | "editor" | "publish" | "drafts">(initialType === "Drafts" ? "drafts" : "select");
+  const [media, setMedia] = useState<Blob | null>(null);
+  const [mediaName, setMediaName] = useState("");
+  const [mediaUrl, setMediaUrl] = useState("");
+  const [mediaKind, setMediaKind] = useState<"image" | "video" | null>(null);
+  const [tool, setTool] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [textLayers, setTextLayers] = useState<TextLayer[]>([]);
+  const [activeTextId, setActiveTextId] = useState<string | null>(null);
+  const [textDraft, setTextDraft] = useState("");
+  const [textColor, setTextColor] = useState("#FFFFFF");
+  const [textFont, setTextFont] = useState("Arial");
+  const [textSize, setTextSize] = useState(30);
+  const [textAlign, setTextAlign] = useState<"left" | "center" | "right">("center");
+  const [textBackground, setTextBackground] = useState(false);
+  const [stickers, setStickers] = useState<string[]>([]);
+  const [caption, setCaption] = useState("");
+  const [location, setLocation] = useState("");
+  const [taggedPeople, setTaggedPeople] = useState("");
+  const [audience, setAudience] = useState("Everyone");
+  const [selectedTrack, setSelectedTrack] = useState<string | null>(null);
+  const [musicSearch, setMusicSearch] = useState("");
+  const [musicStart, setMusicStart] = useState(0);
+  const [musicEnd, setMusicEnd] = useState(30);
+  const [filter, setFilter] = useState("none");
+  const [filterStrength, setFilterStrength] = useState(100);
+  const [brightness, setBrightness] = useState(100);
+  const [contrast, setContrast] = useState(100);
+  const [saturation, setSaturation] = useState(100);
+  const [warmth, setWarmth] = useState(0);
+  const [highlights, setHighlights] = useState(0);
+  const [shadows, setShadows] = useState(0);
+  const [sharpness, setSharpness] = useState(0);
+  const [cropRatio, setCropRatio] = useState("Original");
+  const [rotation, setRotation] = useState(0);
+  const [flipX, setFlipX] = useState(false);
+  const [flipY, setFlipY] = useState(false);
+  const [brushColor, setBrushColor] = useState("#FFFFFF");
+  const [brushSize, setBrushSize] = useState(5);
+  const [eraser, setEraser] = useState(false);
+  const [customColorOpen, setCustomColorOpen] = useState(false);
+  const [drafts, setDrafts] = useState<SavedDraft[]>([]);
+  const [toast, setToast] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [trimStart, setTrimStart] = useState(0);
+  const [trimEnd, setTrimEnd] = useState(30);
+  const [videoDuration, setVideoDuration] = useState(30);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [draftId, setDraftId] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState("");
+  const [publishing, setPublishing] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const drawCanvasRef = useRef<HTMLCanvasElement>(null);
+  const isDrawing = useRef(false);
+  const previewRef = useRef<HTMLDivElement>(null);
+  const toastTimer = useRef<number | null>(null);
+
+  const activeText = textLayers.find(layer => layer.id === activeTextId) ?? null;
+  const visibleFilters = useMemo(() => filterChoices.map(item => item.name), []);
+  const previewFilter = filter === "none" ? "none" : filterChoices.find(item => item.value === filter)?.value ?? "none";
+  const previewStyle = {
+    filter: `${previewFilter === "none" ? "" : previewFilter} brightness(${brightness + highlights * 0.25 + shadows * 0.15}%) contrast(${contrast + sharpness * 0.12}%) saturate(${saturation + warmth * 0.12}%) sepia(${Math.max(0, warmth) / 250})`,
+    transform: `rotate(${rotation}deg) scaleX(${flipX ? -1 : 1}) scaleY(${flipY ? -1 : 1})`
+  } as React.CSSProperties;
+
+  const showToast = useCallback((message: string) => {
+    setToast(message);
+    if (toastTimer.current) window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(""), 2600);
+  }, []);
+
+  useEffect(() => () => {
+    if (mediaUrl) URL.revokeObjectURL(mediaUrl);
+    if (toastTimer.current) window.clearTimeout(toastTimer.current);
+  }, [mediaUrl]);
+
+  const refreshDrafts = useCallback(async () => {
+    try {
+      const rows = await readRecords<SavedDraft>(STORE_DRAFTS);
+      setDrafts(rows.sort((a, b) => b.updatedAt - a.updatedAt));
+    } catch (error) {
+      console.error("Passogram drafts could not be loaded:", error);
+      setSaveError("Draft storage isn't available in this browser.");
+    }
+  }, []);
+
+  useEffect(() => { if (stage === "drafts") void refreshDrafts(); }, [stage, refreshDrafts]);
+
+  function applyDraft(draft: SavedDraft) {
+    setDestination(draft.type);
+    setMedia(draft.media);
+    setMediaName(draft.mediaName);
+    const url = URL.createObjectURL(draft.media);
+    setMediaUrl(url);
+    setMediaKind(draft.mediaType.startsWith("video/") ? "video" : "image");
+    setCaption(draft.caption);
+    setTextLayers(draft.textLayers ?? []);
+    setStickers(draft.stickers ?? []);
+    setFilter(draft.filter ?? "none");
+    setFilterStrength(draft.filterStrength ?? 100);
+    setBrightness(draft.brightness ?? 100);
+    setContrast(draft.contrast ?? 100);
+    setSaturation(draft.saturation ?? 100);
+    setWarmth(draft.warmth ?? 0);
+    setHighlights(draft.highlights ?? 0);
+    setShadows(draft.shadows ?? 0);
+    setSharpness(draft.sharpness ?? 0);
+    setTrimStart(draft.trimStart ?? 0);
+    setTrimEnd(draft.trimEnd ?? 30);
+    setDraftId(draft.id);
+    setStage("editor");
+  }
+
+  async function chooseFile(file?: File) {
+    if (!file) return;
+    if (!file.type.startsWith("image/") && !file.type.startsWith("video/")) {
+      showToast("Choose a photo or video.");
+      return;
+    }
+    if (mediaUrl) URL.revokeObjectURL(mediaUrl);
+    const url = URL.createObjectURL(file);
+    setMedia(file);
+    setMediaName(file.name);
+    setMediaUrl(url);
+    const isVideo = file.type.startsWith("video/");
+    setMediaKind(isVideo ? "video" : "image");
+    setDestination(destination ?? "Post");
+    setSaveError("");
+    setDraftId(null);
+    if (isVideo) {
+      setTrimStart(0);
+      setTrimEnd(30);
+      setStage("trim");
+    } else {
+      setStage("editor");
+    }
+  }
+
+  function onVideoMetadata() {
+    const duration = videoRef.current?.duration || 30;
+    setVideoDuration(duration);
+    setTrimStart(0);
+    setTrimEnd(duration);
+  }
+
+  function continueFromTrim() {
+    if (trimEnd <= trimStart) { showToast("Choose a valid video section first."); return; }
+    if (videoRef.current) videoRef.current.currentTime = trimStart;
+    setStage("editor");
+  }
+
+  async function saveDraft() {
+    if (!media || !mediaKind || (destination !== "Post" && destination !== "Reel")) return;
+    setBusy(true);
+    setSaveError("");
+    try {
+      const id = draftId ?? `draft-${Date.now()}`;
+      const record: SavedDraft = {
+        id, type: destination, media, mediaName, mediaType: media.type, caption, textLayers, stickers,
+        filter, filterStrength, brightness, contrast, saturation, warmth, highlights, shadows, sharpness,
+        trimStart, trimEnd, updatedAt: Date.now()
+      };
+      await storeRecord(STORE_DRAFTS, record);
+      setDraftId(id);
+      await refreshDrafts();
+    } catch (error) {
+      console.error("Passogram draft save failed:", error);
+      setSaveError("Your draft couldn't be saved on this device. Keep this editor open and try again.");
+    } finally { setBusy(false); }
+  }
+
+  useEffect(() => {
+    if (stage !== "editor" || !media || (destination !== "Post" && destination !== "Reel")) return;
+    const timer = window.setTimeout(() => { void saveDraft(); }, 700);
+    return () => window.clearTimeout(timer);
+  }, [stage, media, destination, caption, textLayers, stickers, filter, filterStrength, brightness, contrast, saturation, warmth, highlights, shadows, sharpness, trimStart, trimEnd]);
+
+  async function finishDone() {
+    if (!media || !destination) return;
+    setBusy(true);
+    setSaveError("");
+    try {
+      await storeRecord(STORE_PUBLISHED, {
+        id: `${destination.toLowerCase()}-${Date.now()}`, type: destination, media, mediaName, caption: "", createdAt: Date.now()
+      } satisfies PublishedItem);
+      showToast(destination === "Spotlight" ? "Spotlight added." : "Moment added.");
+      window.setTimeout(onClose, 650);
+    } catch (error) {
+      console.error("Passogram quick publish failed:", error);
+      setSaveError("This wasn't added. Your media is still here; please try again.");
+    } finally { setBusy(false); }
+  }
+
+  async function publishPostOrReel() {
+    if (!media || !destination) return;
+    setPublishing(true);
+    setSaveError("");
+    try {
+      await storeRecord(STORE_PUBLISHED, {
+        id: `${destination.toLowerCase()}-${Date.now()}`, type: destination, media, mediaName, caption, createdAt: Date.now()
+      } satisfies PublishedItem);
+      if (draftId) await deleteRecord(STORE_DRAFTS, draftId);
+      showToast(`${destination} published on this device.`);
+      window.setTimeout(onClose, 750);
+    } catch (error) {
+      console.error("Passogram publish failed:", error);
+      setSaveError("Publishing didn't finish. Your media is still here; please try again.");
+    } finally { setPublishing(false); }
+  }
+
+  function addTextLayer() {
+    const text = textDraft.trim();
+    if (!text) return;
+    const id = `text-${Date.now()}`;
+    setTextLayers(current => [...current, { id, text, color: textColor, font: textFont, size: textSize, align: textAlign, background: textBackground, x: 50, y: 48 }]);
+    setActiveTextId(id);
+    setTextDraft("");
+  }
+
+  function updateActiveText(patch: Partial<TextLayer>) {
+    if (!activeTextId) return;
+    setTextLayers(current => current.map(layer => layer.id === activeTextId ? { ...layer, ...patch } : layer));
+  }
+
+  function moveText(event: React.PointerEvent<HTMLButtonElement>, layer: TextLayer) {
+    if (event.buttons !== 1 || !previewRef.current) return;
+    const rect = previewRef.current.getBoundingClientRect();
+    const x = Math.min(94, Math.max(6, ((event.clientX - rect.left) / rect.width) * 100));
+    const y = Math.min(94, Math.max(6, ((event.clientY - rect.top) / rect.height) * 100));
+    setTextLayers(current => current.map(item => item.id === layer.id ? { ...item, x, y } : item));
+  }
+
+  function drawStart(event: React.PointerEvent<HTMLCanvasElement>) {
+    if (tool !== "Drawing" || !drawCanvasRef.current) return;
+    isDrawing.current = true;
+    const canvas = drawCanvasRef.current;
+    const rect = canvas.getBoundingClientRect();
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    canvas.setPointerCapture(event.pointerId);
+    ctx.globalCompositeOperation = eraser ? "destination-out" : "source-over";
+    ctx.strokeStyle = brushColor;
+    ctx.lineWidth = brushSize;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    ctx.moveTo((event.clientX - rect.left) * canvas.width / rect.width, (event.clientY - rect.top) * canvas.height / rect.height);
+  }
+
+  function drawMove(event: React.PointerEvent<HTMLCanvasElement>) {
+    if (!isDrawing.current || !drawCanvasRef.current) return;
+    const canvas = drawCanvasRef.current;
+    const rect = canvas.getBoundingClientRect();
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.lineTo((event.clientX - rect.left) * canvas.width / rect.width, (event.clientY - rect.top) * canvas.height / rect.height);
+    ctx.stroke();
+  }
+
+  function drawEnd() { isDrawing.current = false; }
+
+  async function pickColour(event: React.ChangeEvent<HTMLInputElement>) {
+    setBrushColor(event.target.value);
+    setCustomColorOpen(false);
+  }
+
+  function addSticker(sticker: string) { setStickers(current => [...current, sticker]); }
+
+  function closeStudio() {
+    if (stage === "editor" && media && (destination === "Post" || destination === "Reel")) void saveDraft();
+    onClose();
+  }
+
+  function removeDraft(id: string) {
+    void deleteRecord(STORE_DRAFTS, id).then(refreshDrafts).catch(error => {
+      console.error("Draft deletion failed:", error);
+      showToast("Draft couldn't be deleted.");
+    });
+  }
+
+  const imageTransform = previewStyle as React.CSSProperties;
+  const topAction = destination === "Spotlight" || destination === "Moments" ? "Done" : "Next";
+
+  if (stage === "drafts") {
+    return <main className="creation-studio drafts-stage">
+      <header className="studio-topbar"><button type="button" className="studio-icon" onClick={onClose} aria-label="Close drafts"><X/></button><strong>Drafts</strong><span/></header>
+      <div className="studio-draft-tabs"><button className="active">Posts</button><button onClick={() => setDrafts(current => current.slice().sort((a,b) => a.type.localeCompare(b.type)))}>Reels</button></div>
+      {saveError && <p className="studio-error">{saveError}</p>}
+      {drafts.length === 0 ? <div className="studio-empty"><Save size={34}/><h2>No drafts yet</h2><p>Your unfinished Posts and Reels will be saved here automatically.</p></div> :
+        <div className="studio-draft-grid">{drafts.map(draft => <article className="studio-draft-card" key={draft.id}>
+          <button type="button" className="studio-draft-open" onClick={() => applyDraft(draft)}>
+            <span className="studio-draft-thumb">{draft.mediaType.startsWith("image/") ? <ImageIcon/> : <Film/>}</span>
+            <strong>{draft.type}</strong><small>Edited {new Date(draft.updatedAt).toLocaleString()}</small>
+          </button>
+          <button type="button" className="studio-draft-delete" onClick={() => removeDraft(draft.id)} aria-label="Delete draft"><Trash2 size={17}/></button>
+        </article>)}</div>}
+    </main>;
+  }
+
+  if (stage === "select") {
+    return <main className="creation-studio media-select-stage">
+      <header className="studio-topbar"><button type="button" className="studio-icon" onClick={closeStudio} aria-label="Close editor"><X/></button><strong>Create {destination}</strong><span/></header>
+      <div className="studio-select-content">
+        <div className="studio-select-symbol"><ImagePlus size={42}/></div>
+        <h1>Add to {destination}</h1>
+        <p>Choose a photo or video from your device.</p>
+        <button type="button" className="studio-primary-button" onClick={() => fileInputRef.current?.click()}>Choose media</button>
+        <input ref={fileInputRef} type="file" accept="image/*,video/*" hidden onChange={event => void chooseFile(event.target.files?.[0])}/>
+      </div>
+    </main>;
+  }
+
+  if (stage === "trim") {
+    return <main className="creation-studio trim-stage">
+      <header className="studio-topbar"><button type="button" className="studio-icon" onClick={closeStudio} aria-label="Close video trim"><X/></button><strong>Trim video</strong><button type="button" className="studio-next-button" onClick={continueFromTrim}>Next</button></header>
+      <div className="trim-preview-wrap">
+        <video ref={videoRef} src={mediaUrl} className="trim-video" controls playsInline onLoadedMetadata={onVideoMetadata} onTimeUpdate={event => { if (event.currentTarget.currentTime >= trimEnd) { event.currentTarget.pause(); setIsPlaying(false); } }}/>
+      </div>
+      <section className="trim-controls">
+        <div className="trim-label-row"><strong>Trim your video</strong><span>{Math.max(0, trimEnd - trimStart).toFixed(1)} sec selected</span></div>
+        <div className="trim-timeline">
+          <span className="trim-track"/>
+          <input aria-label="Trim start" type="range" min="0" max={Math.max(0, videoDuration - 0.2)} step="0.1" value={Math.min(trimStart, videoDuration)} onChange={event => { const value = Number(event.target.value); setTrimStart(Math.min(value, trimEnd - 0.2)); if (videoRef.current) videoRef.current.currentTime = value; }}/>
+          <input aria-label="Trim end" type="range" min="0.2" max={videoDuration} step="0.1" value={Math.min(trimEnd, videoDuration)} onChange={event => setTrimEnd(Math.max(Number(event.target.value), trimStart + 0.2))}/>
+        </div>
+        <div className="trim-time-row"><span>Start · {trimStart.toFixed(1)}s</span><span>End · {trimEnd.toFixed(1)}s</span></div>
+        <button type="button" className="trim-preview-button" onClick={() => { if (videoRef.current) { videoRef.current.currentTime = trimStart; void videoRef.current.play(); setIsPlaying(true); } }}><Play size={17}/> Preview selected section</button>
+        <p className="studio-muted">Only trimming happens here. All other editing tools are in the main editor.</p>
+      </section>
+    </main>;
+  }
+
+  return <main className="creation-studio editor-stage">
+    <header className="studio-topbar editor-topbar">
+      <button type="button" className="studio-icon" onClick={closeStudio} aria-label="Close editor"><X/></button>
+      <span className="studio-destination-label">{destination}</span>
+      {destination === "Spotlight" || destination === "Moments" ?
+        <button type="button" className="studio-next-button" disabled={!media || busy} onClick={() => void finishDone()}>{busy ? "Saving…" : "Done"}</button> :
+        <button type="button" className="studio-next-button" disabled={!media} onClick={() => setStage("publish")}>Next</button>}
+    </header>
+
+    <div className="studio-preview-area" ref={previewRef}>
+      <div className={`studio-media-frame ratio-${cropRatio.replace("/", "-").toLowerCase()}`}>
+        {mediaKind === "video" ? <video src={mediaUrl} className="studio-media" style={imageTransform} controls={false} muted loop playsInline/> :
+          <img src={mediaUrl} className="studio-media" style={imageTransform} alt="Selected creation preview"/>}
+        <div className="studio-text-layer-area">
+          {textLayers.map(layer => <button type="button" key={layer.id} className={`studio-text-layer ${activeTextId === layer.id ? "selected" : ""} ${layer.background ? "has-background" : ""}`}
+            style={{ left: `${layer.x}%`, top: `${layer.y}%`, color: layer.color, fontFamily: layer.font, fontSize: `${layer.size}px`, textAlign: layer.align }}
+            onClick={() => { setActiveTextId(layer.id); setTool("Text"); }} onPointerMove={event => moveText(event, layer)}>{layer.text}</button>)}
+          {stickers.map((sticker, index) => <span className="studio-sticker-layer" key={index} style={{ left: `${22 + (index % 4) * 18}%`, top: `${28 + Math.floor(index / 4) * 15}%` }}>{sticker}</span>)}
+        </div>
+        <canvas ref={drawCanvasRef} className={tool === "Drawing" ? "studio-drawing-canvas is-active" : "studio-drawing-canvas"} width={900} height={1400}
+          onPointerDown={drawStart} onPointerMove={drawMove} onPointerUp={drawEnd} onPointerCancel={drawEnd}/>
+      </div>
+    </div>
+
+    <aside className={expanded ? "studio-tool-rail expanded" : "studio-tool-rail"} aria-label="Editing tools">
+      {[{name:"Text",icon:Type},{name:"Music",icon:Music2},{name:"Stickers",icon:Smile},{name:"Drawing",icon:Paintbrush}].map(({name,icon:Icon}) =>
+        <button type="button" key={name} className={tool === name ? "studio-tool active" : "studio-tool"} onClick={() => setTool(current => current === name ? null : name)} aria-label={name}><Icon/><span>{name}</span></button>)}
+      {expanded && [{name:"Filters",icon:Sparkles},{name:"Adjustments",icon:SlidersHorizontal},{name:"Crop",icon:Crop}].map(({name,icon:Icon}) =>
+        <button type="button" key={name} className={tool === name ? "studio-tool active" : "studio-tool"} onClick={() => setTool(current => current === name ? null : name)} aria-label={name}><Icon/><span>{name}</span></button>)}
+      <button type="button" className="studio-expand-tool" onClick={() => setExpanded(value => !value)} aria-label={expanded ? "Collapse editing tools" : "Show more editing tools"}>{expanded ? <ChevronDown/> : <ChevronUp/>}</button>
+    </aside>
+
+    {tool && <section className="studio-tool-panel" aria-label={`${tool} controls`}>
+      <header><strong>{tool}</strong><button type="button" onClick={() => setTool(null)} aria-label="Close tool"><X size={18}/></button></header>
+      {tool === "Text" && <div className="studio-panel-content">
+        <textarea value={textDraft} onChange={event => setTextDraft(event.target.value)} placeholder="Write something…" rows={2}/>
+        <button type="button" className="studio-panel-action" onClick={addTextLayer} disabled={!textDraft.trim()}><Plus size={16}/> Add text box</button>
+        {activeText && <><label>Selected text<input value={activeText.text} onChange={event => updateActiveText({text:event.target.value})}/></label>
+          <div className="studio-control-grid"><label>Font<select value={activeText.font} onChange={event => updateActiveText({font:event.target.value})}><option>Arial</option><option>Georgia</option><option>serif</option><option>cursive</option><option>monospace</option></select></label>
+          <label>Alignment<select value={activeText.align} onChange={event => updateActiveText({align:event.target.value as TextLayer["align"]})}><option value="left">Left</option><option value="center">Centre</option><option value="right">Right</option></select></label></div>
+          <label>Text size<input type="range" min="14" max="64" value={activeText.size} onChange={event => updateActiveText({size:Number(event.target.value)})}/></label>
+          <label>Text colour<input type="color" value={activeText.color} onChange={event => updateActiveText({color:event.target.value})}/></label>
+          <label className="studio-check-row"><input type="checkbox" checked={activeText.background} onChange={event => updateActiveText({background:event.target.checked})}/> Background behind text</label>
+          <button type="button" className="studio-danger-action" onClick={() => { setTextLayers(current => current.filter(layer => layer.id !== activeText.id)); setActiveTextId(null); }}>Delete selected text</button></>}
+        {textLayers.length > 0 && <div className="studio-layer-list">{textLayers.map(layer => <button type="button" key={layer.id} className={activeTextId === layer.id ? "active" : ""} onClick={() => setActiveTextId(layer.id)}>{layer.text || "Text layer"}</button>)}</div>}
+      </div>}
+      {tool === "Music" && <div className="studio-panel-content">
+        <label className="studio-search"><Search size={16}/><input value={musicSearch} onChange={event => setMusicSearch(event.target.value)} placeholder="Search songs or artists"/></label>
+        <p className="studio-muted">Sample catalogue preview. Licensed music and playback will be connected when the music catalogue is available.</p>
+        {musicSamples.filter(track => `${track.title} ${track.artist}`.toLowerCase().includes(musicSearch.toLowerCase())).map(track =>
+          <button type="button" key={track.id} className={selectedTrack === track.id ? "studio-track selected" : "studio-track"} onClick={() => setSelectedTrack(track.id)}><span className="studio-track-art"><Music2/></span><span><strong>{track.title}</strong><small>{track.artist} · {track.duration}</small></span><span>{selectedTrack === track.id ? <Check/> : <Play size={17}/>}</span></button>)}
+        {selectedTrack && <div className="studio-song-range"><strong>Choose song section</strong><div><label>Start <input type="range" min="0" max="150" value={musicStart} onChange={event => setMusicStart(Number(event.target.value))}/></label><label>End <input type="range" min="1" max="180" value={musicEnd} onChange={event => setMusicEnd(Number(event.target.value))}/></label></div><small>{musicStart}s – {Math.max(musicStart + 1, musicEnd)}s selected</small></div>}
+      </div>}
+      {tool === "Stickers" && <div className="studio-panel-content">
+        <label className="studio-search"><Search size={16}/><input placeholder="Search stickers and GIFs" /></label>
+        <div className="studio-sticker-grid">{stickerChoices.map(item => <button type="button" key={item} onClick={() => addSticker(item)}>{item}</button>)}</div>
+        <div className="studio-gif-note"><Sticker size={18}/><span>GIF search will connect to a licensed GIF catalogue. Stickers and emoji can be added now.</span></div>
+      </div>}
+      {tool === "Drawing" && <div className="studio-panel-content">
+        <div className="studio-drawing-actions"><button type="button" className={!eraser ? "active" : ""} onClick={() => setEraser(false)}><Paintbrush size={16}/> Brush</button><button type="button" className={eraser ? "active" : ""} onClick={() => setEraser(true)}><Eraser size={16}/> Eraser</button></div>
+        <strong>Colour</strong><div className="studio-colour-grid">{colours.map(color => <button type="button" key={color} aria-label={`Choose ${color}`} className={brushColor === color ? "selected" : ""} style={{background:color}} onClick={() => {setBrushColor(color);setEraser(false);}}/>)}</div>
+        <div className="studio-drawing-actions"><button type="button" onClick={() => setCustomColorOpen(value => !value)}><Palette size={16}/> Custom colour</button><label className="studio-eyedropper"><EyeDropper size={16}/> Eyedropper<input type="color" value={brushColor} onChange={pickColour}/></label></div>
+        {customColorOpen && <label>Choose colour<input type="color" value={brushColor} onChange={pickColour}/></label>}
+        <label>Brush thickness <input type="range" min="1" max="36" value={brushSize} onChange={event => setBrushSize(Number(event.target.value))}/></label>
+        <p className="studio-muted">Draw directly over the media preview. Choose a colour swatch to change your brush.</p>
+      </div>}
+      {tool === "Filters" && <div className="studio-panel-content">
+        <div className="studio-filter-list">{filterChoices.map(item => <button type="button" key={item.name} className={filter === item.value ? "selected" : ""} onClick={() => setFilter(item.value)}><span style={{filter:item.value === "none" ? "none" : item.value}}>{mediaKind === "image" ? <img src={mediaUrl} alt=""/> : <Film/>}</span><small>{item.name}</small></button>)}</div>
+        <label>Filter strength <input type="range" min="0" max="100" value={filterStrength} onChange={event => setFilterStrength(Number(event.target.value))}/></label>
+        <button type="button" className="studio-panel-action" onClick={() => {setFilter("none");setFilterStrength(100);}}>Original / No filter</button>
+      </div>}
+      {tool === "Adjustments" && <div className="studio-panel-content">
+        {([{name:"Brightness",value:brightness,set:setBrightness},{name:"Contrast",value:contrast,set:setContrast},{name:"Saturation",value:saturation,set:setSaturation},{name:"Warmth",value:warmth,set:setWarmth,min:-100,max:100},{name:"Highlights",value:highlights,set:setHighlights,min:-100,max:100},{name:"Shadows",value:shadows,set:setShadows,min:-100,max:100},{name:"Sharpness",value:sharpness,set:setSharpness,min:0,max:100}] as const).map(item => <label className="studio-slider-row" key={item.name}><span>{item.name}</span><input type="range" min={"min" in item ? item.min : item.name === "Brightness" || item.name === "Contrast" || item.name === "Saturation" ? 25 : 0} max={"max" in item ? item.max : item.name === "Brightness" || item.name === "Contrast" || item.name === "Saturation" ? 200 : 100} value={item.value} onChange={event => item.set(Number(event.target.value))}/><small>{item.value}</small></label>)}
+        <button type="button" className="studio-panel-action" onClick={() => {setBrightness(100);setContrast(100);setSaturation(100);setWarmth(0);setHighlights(0);setShadows(0);setSharpness(0);}}>Reset adjustments</button>
+      </div>}
+      {tool === "Crop" && <div className="studio-panel-content">
+        <strong>Aspect ratio</strong><div className="studio-ratio-grid">{["Original","1:1","4:5","9:16","16:9"].map(ratio => <button type="button" key={ratio} className={cropRatio === ratio ? "selected" : ""} onClick={() => setCropRatio(ratio)}>{ratio}</button>)}</div>
+        <div className="studio-drawing-actions"><button type="button" onClick={() => setRotation(value => value - 90)}><RotateCcw size={16}/> Rotate left</button><button type="button" onClick={() => setRotation(value => value + 90)}><RotateCw size={16}/> Rotate right</button></div>
+        <div className="studio-drawing-actions"><button type="button" onClick={() => setFlipX(value => !value)}><FlipHorizontal size={16}/> Flip horizontal</button><button type="button" onClick={() => setFlipY(value => !value)}><FlipVertical size={16}/> Flip vertical</button></div>
+        <button type="button" className="studio-panel-action" onClick={() => {setCropRatio("Original");setRotation(0);setFlipX(false);setFlipY(false);}}>Reset crop</button>
+      </div>}
+    </section>}
+
+    {stage === "publish" && <div className="studio-publish-backdrop">
+      <section className="studio-publish-sheet">
+        <header><button type="button" className="studio-icon" onClick={() => setStage("editor")}><ArrowLeft/></button><strong>Publish {destination}</strong><button type="button" className="studio-next-button" onClick={() => void publishPostOrReel()} disabled={publishing || !media}>{publishing ? "Publishing…" : "Publish"}</button></header>
+        <div className="studio-publish-media">{mediaKind === "video" ? <video src={mediaUrl} muted playsInline/> : <img src={mediaUrl} alt="Your post preview"/>}</div>
+        <label className="studio-caption-field"><span>Write a caption</span><textarea value={caption} onChange={event => setCaption(event.target.value)} placeholder="Share something with your audience…" rows={3}/></label>
+        <label className="studio-publish-row"><span>Location</span><input value={location} onChange={event => setLocation(event.target.value)} placeholder="Add location"/></label>
+        <label className="studio-publish-row"><span>Tag people</span><input value={taggedPeople} onChange={event => setTaggedPeople(event.target.value)} placeholder="Add usernames"/></label>
+        <label className="studio-publish-row"><span>Audience</span><select value={audience} onChange={event => setAudience(event.target.value)}><option>Everyone</option><option>Followers</option><option>Only me</option></select></label>
+        <p className="studio-muted">The destination is already set to {destination}. Your publishing choices are saved with this post or Reel.</p>
+        {saveError && <p className="studio-error">{saveError}</p>}
+      </section>
+    </div>}
+
+    {saveError && <div className="studio-save-warning" role="status">{saveError}</div>}
+    {toast && <div className="studio-toast" role="status">{toast}</div>}
+  </main>;
+}
