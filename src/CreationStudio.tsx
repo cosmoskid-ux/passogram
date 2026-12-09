@@ -274,7 +274,8 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
       await storeRecord(STORE_PUBLISHED, {
         id: `${destination.toLowerCase()}-${Date.now()}`, type: destination, media, mediaName, caption: "", createdAt: Date.now()
       } satisfies PublishedItem);
-      showToast(destination === "Spotlight" ? "Spotlight added." : "Moment added.");
+      window.dispatchEvent(new CustomEvent("passogram:creation-published", { detail: { type: destination, media, mediaName, caption: "" } }));
+      showToast(destination === "Spotlight" ? "Spotlight added to your profile." : "Moment added to your profile.");
       window.setTimeout(onClose, 650);
     } catch (error) {
       console.error("Passogram quick publish failed:", error);
@@ -290,8 +291,9 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
       await storeRecord(STORE_PUBLISHED, {
         id: `${destination.toLowerCase()}-${Date.now()}`, type: destination, media, mediaName, caption, createdAt: Date.now()
       } satisfies PublishedItem);
+      window.dispatchEvent(new CustomEvent("passogram:creation-published", { detail: { type: destination, media, mediaName, caption } }));
       if (draftId) await deleteRecord(STORE_DRAFTS, draftId);
-      showToast(`${destination} published on this device.`);
+      showToast(`${destination} saved on this device. Public sharing isn't connected yet.`);
       window.setTimeout(onClose, 750);
     } catch (error) {
       console.error("Passogram publish failed:", error);
