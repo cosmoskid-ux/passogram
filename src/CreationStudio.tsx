@@ -92,6 +92,7 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
   const [mediaUrl, setMediaUrl] = useState("");
   const [mediaKind, setMediaKind] = useState<"image" | "video" | null>(null);
   const [tool, setTool] = useState<string | null>(null);
+  const [workspace, setWorkspace] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(false);
   const [textLayers, setTextLayers] = useState<TextLayer[]>([]);
   const [activeTextId, setActiveTextId] = useState<string | null>(null);
@@ -571,7 +572,8 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
     </main>;
   }
 
-  return <main className={`creation-studio editor-stage ${tool ? "has-tool-panel" : ""}`}>
+  return <main className={`creation-studio editor-stage ${tool ? "has-tool-panel" : ""} ${workspace ? "has-workspace" : ""}`}>
+    {workspace && <header className="studio-workspace-topbar"><button type="button" className="studio-icon" onClick={() => { setWorkspace(null); setTool(null); }} aria-label="Back to editor"><ArrowLeft/></button><strong>{workspace} Studio</strong><button type="button" className="studio-next-button" onClick={() => { setWorkspace(null); setTool(null); showToast("Changes applied to your project."); }}>Save / Apply</button></header>}
     <header className="studio-topbar editor-topbar">
       <button type="button" className="studio-icon" onClick={closeStudio} aria-label="Close editor"><X/></button>
       <span className="studio-destination-label">{destination}</span>
@@ -600,8 +602,8 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
     </div>
 
     <aside className={expanded ? "studio-tool-rail expanded" : "studio-tool-rail"} aria-label="Editing tools">
-      {[{name:"Text",icon:Type},{name:"Music",icon:Music2},{name:"Stickers",icon:Smile},{name:"Drawing",icon:Paintbrush}].map(({name,icon:Icon}) =>
-        <button type="button" key={name} className={`${tool === name ? "studio-tool active" : "studio-tool"} ${name === "Music" && selectedTrack ? "music-selected" : ""}`} onClick={() => setTool(current => current === name ? null : name)} aria-label={name}><Icon/><span>{name}</span></button>)}
+      {[{name:"Text",icon:Type},{name:"Stickers",icon:Smile},{name:"GIFs",icon:ImageIcon},{name:"Drawing",icon:Paintbrush},{name:"Music",icon:Music2}].map(({name,icon:Icon}) =>
+        <button type="button" key={name} className={`${tool === name ? "studio-tool active" : "studio-tool"} ${name === "Music" && selectedTrack ? "music-selected" : ""}`} onClick={() => { setTool(name); setWorkspace(name === "GIFs" ? "GIF" : name); }} aria-label={name}><Icon/><span>{name}</span></button>)}
       {expanded && [{name:"Filters",icon:Sparkles},{name:"Adjustments",icon:SlidersHorizontal},{name:"Crop",icon:Crop}].map(({name,icon:Icon}) =>
         <button type="button" key={name} className={tool === name ? "studio-tool active" : "studio-tool"} onClick={() => setTool(current => current === name ? null : name)} aria-label={name}><Icon/><span>{name}</span></button>)}
       <button type="button" className="studio-expand-tool" onClick={() => setExpanded(value => !value)} aria-label={expanded ? "Collapse editing tools" : "Show more editing tools"}>{expanded ? <ChevronDown/> : <ChevronUp/>}</button>
@@ -638,6 +640,7 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
           <button type="button" key={track.id} className={selectedTrack === track.id ? "studio-track selected" : "studio-track"} onClick={() => setSelectedTrack(track.id)}><span className="studio-track-art"><Music2/></span><span><strong>{track.title}</strong><small>{track.artist} · {track.duration}</small></span><span>{selectedTrack === track.id ? <Check/> : <Play size={17}/>}</span></button>)}
         {selectedTrack && <div className="studio-song-range"><strong>Choose song section</strong><div><label>Start <input type="range" min="0" max="150" value={musicStart} onChange={event => setMusicStart(Number(event.target.value))}/></label><label>End <input type="range" min="1" max="180" value={musicEnd} onChange={event => setMusicEnd(Number(event.target.value))}/></label></div><small>{musicStart}s – {Math.max(musicStart + 1, musicEnd)}s selected</small></div>}
       </div>}
+      {tool === "GIFs" && <div className="studio-panel-content"><p className="studio-muted">GIF Studio workspace is ready. GIF search, uploads and the creator will be added in Checkpoint 4.</p><label className="studio-search"><Search size={16}/><input placeholder="Search GIFs" disabled/></label><button type="button" className="studio-panel-action" disabled><ImagePlus size={16}/> Upload a GIF (coming in Checkpoint 4)</button></div>}
       {tool === "Stickers" && <div className="studio-panel-content">
         <label className="studio-search"><Search size={16}/><input placeholder="Search stickers and GIFs" /></label>
         <div className="studio-sticker-grid">{stickerChoices.map(item => <button type="button" key={item} onClick={() => addSticker(item)}>{item}</button>)}</div>
