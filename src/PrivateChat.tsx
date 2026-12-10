@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, type ChangeEvent, type CSSProperties, type FormEvent } from "react";
 import {
   ArrowLeft, Phone, Video, Gamepad2, MoreHorizontal, Search, Pin, Image,
-  FileText, MapPin, Music2, CalendarDays, Camera, Mic, Send, PlusCircle,
+  Camera, Mic, Send, PlusCircle,
   ChevronRight, BellOff, Palette, Clock, ShieldCheck, UserRound, X, Check,
   Copy, Forward, Trash2, Reply, Sticker, Smile, Paintbrush
 } from "lucide-react";
@@ -105,6 +105,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuSection, setMenuSection] = useState("");
   const [attachmentOpen, setAttachmentOpen] = useState(false);
+  const [attachmentClosing, setAttachmentClosing] = useState(false);
   const [gameOpen, setGameOpen] = useState(false);
   const [selectedGame, setSelectedGame] = useState("Quick Quiz");
   const [composerColour, setComposerColour] = useState(() => {
@@ -177,10 +178,38 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     reader.readAsDataURL(file);
   }
 
+  function closeAttachmentMenu() {
+    if (!attachmentOpen || attachmentClosing) return;
+    setAttachmentClosing(true);
+    window.setTimeout(() => {
+      setAttachmentOpen(false);
+      setAttachmentClosing(false);
+    }, 520);
+  }
+
+  function toggleAttachmentMenu() {
+    if (attachmentOpen) {
+      closeAttachmentMenu();
+      return;
+    }
+    setAttachmentClosing(false);
+    setAttachmentOpen(true);
+  }
+
   function handleAttachment(label: string) {
-    setAttachmentOpen(false);
-    if (label === "Gallery" || label === "Camera") {
-      document.getElementById("private-chat-media-input")?.click();
+    closeAttachmentMenu();
+    if (label === "Photos" || label === "Videos" || label === "Gallery" || label === "Camera") {
+      const input = document.getElementById("private-chat-media-input") as HTMLInputElement | null;
+      if (input) {
+        input.accept = label === "Photos" ? "image/*" : label === "Videos" ? "video/*" : "image/*,video/*";
+        if (label === "Camera") input.setAttribute("capture", "environment");
+        else input.removeAttribute("capture");
+        input.click();
+      }
+      return;
+    }
+    if (label === "Stickers" || label === "GIFs" || label === "Drawing") {
+      setChatMediaTool(label);
       return;
     }
     if (label === "Games") { setGameOpen(true); return; }
@@ -337,9 +366,23 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
       )}
 
       {attachmentOpen && (
-        <div className="private-attachment-tray">
-          {[{label:"Gallery",icon:Image},{label:"Files",icon:FileText},{label:"Location",icon:MapPin},{label:"Music",icon:Music2},{label:"Events",icon:CalendarDays},{label:"Games",icon:Gamepad2},{label:"Stickers",icon:Sticker},{label:"GIFs",icon:Smile},{label:"Drawing",icon:Paintbrush}].map(({label,icon:Icon}) => <button type="button" key={label} onClick={() => handleAttachment(label)}><Icon size={21}/><span>{label}</span></button>)}
-        </div>
+        <>
+          <button type="button" className="private-attachment-dismiss" onClick={closeAttachmentMenu} aria-label="Close attachments"/>
+          <div className={`private-attachment-tray ${attachmentClosing ? "is-closing" : ""}`} role="menu" aria-label="Message attachments">
+            {[
+              {label:"Photos",icon:Camera},
+              {label:"Videos",icon:Video},
+              {label:"Gallery",icon:Image},
+              {label:"Stickers",icon:Sticker},
+              {label:"GIFs",icon:Smile},
+              {label:"Drawing",icon:Paintbrush}
+            ].map(({label,icon:Icon}, index) => (
+              <button type="button" role="menuitem" key={label} style={{"--card-index":index} as CSSProperties} onClick={() => handleAttachment(label)}>
+                <Icon size={19}/><span>{label}</span>
+              </button>
+            ))}
+          </div>
+        </>
       )}
 
       {chatMediaTool && (
@@ -376,12 +419,12 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
       )}
 
       <form className="private-composer-row" onSubmit={event => sendMessage(event)} style={{background:"transparent"}}>
-        <button type="button" className="private-icon-button private-plus-button" onClick={() => setAttachmentOpen(value => !value)} aria-label="Attachments"><PlusCircle size={23}/></button>
+        <button type="button" className="private-icon-button private-plus-button" onClick={toggleAttachmentMenu} aria-label={attachmentOpen ? "Close attachments" : "Open attachments"} aria-expanded={attachmentOpen}>{attachmentOpen ? <X size={23}/> : <PlusCircle size={23}/>}</button>
         <div className="private-composer" style={{background:composerColour}}>
           {replyDraft && <div className="private-reply-preview"><Reply size={13}/><span>{replyDraft}</span><button type="button" onClick={() => setReplyDraft(null)} aria-label="Cancel reply"><X size={14}/></button></div>}
           <textarea value={draft} onChange={event => setDraft(event.target.value)} placeholder="Write a message..." rows={1} aria-label="Write a message" onKeyDown={event => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); sendMessage(); } }}/>
           {draft.trim() ? <button type="submit" className="private-send-button" aria-label="Send message"><Send size={19}/></button> : <>
-            <label className="private-composer-icon" aria-label="Open camera"><Camera size={19}/><input id="private-chat-media-input" type="file" accept="image/*,video/*" capture="environment" onChange={event => { const file = event.target.files?.[0]; if (file) setCameraFile(file.name); }}/></label>
+            <label className="private-composer-icon" aria-label="Open camera"><Camera size={19}/><input id="private-chat-media-input" type="file" accept="image/*,video/*" capture="environment" onChange={event => { const file = event.target.files?.[0]; if (file) setCameraFile(file.name); event.currentTarget.value = ""; }}/></label>
             <button type="button" className="private-composer-icon" onClick={() => showToast("Voice recording will be connected in a later build.")} aria-label="Record voice message"><Mic size={19}/></button>
           </>}
         </div>
