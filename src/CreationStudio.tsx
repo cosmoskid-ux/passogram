@@ -9,7 +9,7 @@ import "./creation-studio.css";
 
 type CreationType = "Spotlight" | "Moments" | "Post" | "Reel";
 export type StudioEntry = CreationType | "Drafts";
-type TextLayer = { id: string; text: string; color: string; font: string; size: number; align: "left" | "center" | "right"; background: boolean; x: number; y: number; animation?: "none" | "fade" | "rise" | "pop" | "pulse"; weight?: "normal" | "bold"; italic?: boolean; start?: number; end?: number };
+type TextLayer = { id: string; text: string; color: string; font: string; size: number; align: "left" | "center" | "right"; background: boolean; x: number; y: number; animation?: "none" | "fade" | "rise" | "pop" | "pulse"; weight?: "normal" | "bold"; italic?: boolean; underline?: boolean; locked?: boolean; backgroundColor?: string; backgroundOpacity?: number; backgroundRadius?: number; outlineColor?: string; outlineWidth?: number; shadowColor?: string; shadowBlur?: number; shadowDistance?: number; start?: number; end?: number };
 type SavedDraft = {
   id: string; type: "Post" | "Reel"; media: Blob; mediaName: string; mediaType: string;
   caption: string; textLayers: TextLayer[]; stickers: string[]; filter: string; filterStrength: number;
@@ -133,6 +133,16 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
   const [brushSize, setBrushSize] = useState(5);
   const [eraser, setEraser] = useState(false);
   const [customColorOpen, setCustomColorOpen] = useState(false);
+  const [fontDrawerOpen, setFontDrawerOpen] = useState(false);
+  const [textSizeEntry, setTextSizeEntry] = useState("30");
+  const [backgroundColor, setBackgroundColor] = useState("#111827");
+  const [backgroundOpacity, setBackgroundOpacity] = useState(72);
+  const [backgroundRadius, setBackgroundRadius] = useState(12);
+  const [outlineColor, setOutlineColor] = useState("#161616");
+  const [outlineWidth, setOutlineWidth] = useState(0);
+  const [shadowColor, setShadowColor] = useState("#000000");
+  const [shadowBlur, setShadowBlur] = useState(8);
+  const [shadowDistance, setShadowDistance] = useState(2);
   const [drafts, setDrafts] = useState<SavedDraft[]>([]);
   const [draftTab, setDraftTab] = useState<"Post" | "Reel">("Post");
   const [historyVersion, setHistoryVersion] = useState(0);
@@ -407,7 +417,7 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
     const text = textDraft.trim();
     if (!text) return;
     const id = `text-${Date.now()}`;
-    setTextLayers(current => [...current, { id, text, color: textColor, font: textFont, size: textSize, align: textAlign, background: textBackground, x: 50, y: 48, animation: "none", weight: "bold", italic: false, start: 0, end: mediaKind === "video" ? videoDuration : 15 }]);
+    setTextLayers(current => [...current, { id, text, color: textColor, font: textFont, size: textSize, align: textAlign, background: textBackground, backgroundColor, backgroundOpacity, backgroundRadius, outlineColor, outlineWidth, shadowColor, shadowBlur, shadowDistance, x: 50, y: 48, animation: "none", weight: "bold", italic: false, underline: false, start: 0, end: mediaKind === "video" ? videoDuration : 15 }]);
     setActiveTextId(id);
     setTextDraft("");
   }
@@ -418,7 +428,7 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
   }
 
   function moveText(event: PointerEvent<HTMLButtonElement>, layer: TextLayer) {
-    if (event.buttons !== 1 || !previewRef.current) return;
+    if (layer.locked || event.buttons !== 1 || !previewRef.current) return;
     const rect = previewRef.current.getBoundingClientRect();
     const x = Math.min(94, Math.max(6, ((event.clientX - rect.left) / rect.width) * 100));
     const y = Math.min(94, Math.max(6, ((event.clientY - rect.top) / rect.height) * 100));
@@ -594,7 +604,7 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
         <div className="studio-text-layer-area">
           {textDraft.trim() && !activeText && <span className="studio-text-layer studio-text-live" style={{left:"50%",top:"48%",color:textColor,fontFamily:textFont,fontSize:`${textSize}px`,textAlign:textAlign,background:textBackground ? "#111827b8" : "transparent"}}>{textDraft}</span>}
           {textLayers.filter(layer => mediaKind !== "video" || (previewTime >= (layer.start ?? 0) && previewTime <= (layer.end ?? videoDuration))).map(layer => <button type="button" key={layer.id} className={`studio-text-layer ${activeTextId === layer.id ? "selected" : ""} ${layer.background ? "has-background" : ""} text-animation-${layer.animation ?? "none"}`}
-            style={{ left: `${layer.x}%`, top: `${layer.y}%`, color: layer.color, fontFamily: layer.font, fontSize: `${layer.size}px`, textAlign: layer.align, fontWeight: layer.weight ?? "bold", fontStyle: layer.italic ? "italic" : "normal" }}
+            style={{ left: `${layer.x}%`, top: `${layer.y}%`, color: layer.color, fontFamily: layer.font, fontSize: `${layer.size}px`, textAlign: layer.align, fontWeight: layer.weight ?? "bold", fontStyle: layer.italic ? "italic" : "normal", textDecoration: layer.underline ? "underline" : "none", background: layer.background ? `${layer.backgroundColor ?? "#111827"}${Math.round((layer.backgroundOpacity ?? 72) * 2.55).toString(16).padStart(2,"0")}` : "transparent", borderRadius: `${layer.backgroundRadius ?? 12}px`, WebkitTextStroke: layer.outlineWidth ? `${layer.outlineWidth}px ${layer.outlineColor ?? "#161616"}` : "0 transparent", textShadow: `${layer.shadowDistance ?? 2}px ${layer.shadowDistance ?? 2}px ${layer.shadowBlur ?? 8}px ${layer.shadowColor ?? "#000000"}` }}
             onClick={() => { setActiveTextId(layer.id); setTool("Text"); }} onPointerMove={event => moveText(event, layer)}>{layer.text}</button>)}
           {stickers.map((sticker, index) => <span className="studio-sticker-layer" key={index} style={{ left: `${22 + (index % 4) * 18}%`, top: `${28 + Math.floor(index / 4) * 15}%` }}>{sticker}</span>)}
         </div>
@@ -627,6 +637,15 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
       <header><strong>{tool}</strong><button type="button" onClick={() => setTool(null)} aria-label="Close tool"><X size={18}/></button></header>
       {tool === "Text" && <div className="studio-panel-content text-studio-panel">
         <div className="text-studio-intro"><span>TEXT STUDIO</span><small>Style every word, then place it on your creation.</small></div>
+        <div className="text-keyboard-toolbar" aria-label="Text formatting tools">
+          <button type="button" onClick={() => setFontDrawerOpen(true)}>Font</button>
+          <button type="button" className={(activeText?.weight ?? "bold") === "bold" ? "selected" : ""} onClick={() => activeText && updateActiveText({weight:activeText.weight === "bold" ? "normal" : "bold"})}><strong>B</strong></button>
+          <button type="button" className={activeText?.italic ? "selected" : ""} onClick={() => activeText && updateActiveText({italic:!activeText.italic})}><em>I</em></button>
+          <button type="button" className={activeText?.underline ? "selected" : ""} onClick={() => activeText && updateActiveText({underline:!activeText.underline})}><u>U</u></button>
+          {(["left","center","right"] as const).map(value => <button type="button" key={value} className={(activeText?.align ?? textAlign) === value ? "selected" : ""} onClick={() => activeText ? updateActiveText({align:value}) : setTextAlign(value)}>{value === "left" ? "Left" : value === "center" ? "Centre" : "Right"}</button>)}
+          <button type="button" onClick={() => setFontDrawerOpen(true)}>Size</button>
+        </div>
+        <div className="text-keyboard-colours" aria-label="Text colour palette">{colours.map(color => <button type="button" key={color} className={(activeText?.color ?? textColor) === color ? "selected" : ""} style={{background:color}} onClick={() => activeText ? updateActiveText({color}) : setTextColor(color)} aria-label={`Text colour ${color}`}/>)}</div>
         <label className="text-studio-input-label">Your text
           <textarea value={activeText ? activeText.text : textDraft} onChange={event => activeText ? updateActiveText({text:event.target.value}) : setTextDraft(event.target.value)} placeholder="Write something…" rows={2} maxLength={180}/>
           <small>{(activeText ? activeText.text : textDraft).length}/180</small>
@@ -646,9 +665,23 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
         <div className="text-studio-section">
           <strong>Colour and size</strong>
           <div className="studio-colour-grid text-studio-colours">{colours.map(color => <button type="button" key={color} className={(activeText?.color ?? textColor) === color ? "selected" : ""} style={{background:color}} onClick={() => activeText ? updateActiveText({color}) : setTextColor(color)} aria-label={color}/>)}</div>
-          <label className="text-studio-custom-colour">Custom colour<input type="color" value={activeText?.color ?? textColor} onChange={event => activeText ? updateActiveText({color:event.target.value}) : setTextColor(event.target.value)}/></label>
+
           <label className="studio-slider-row"><span>Size</span><input type="range" min="14" max="84" value={activeText?.size ?? textSize} onChange={event => activeText ? updateActiveText({size:Number(event.target.value)}) : setTextSize(Number(event.target.value))}/><small>{activeText?.size ?? textSize}</small></label>
           <label className="studio-check-row"><input type="checkbox" checked={activeText?.background ?? textBackground} onChange={event => activeText ? updateActiveText({background:event.target.checked}) : setTextBackground(event.target.checked)}/> Text background</label>
+          <div className="text-studio-section">
+            <strong>Background colour</strong>
+            <div className="text-keyboard-colours background-colours">{colours.map(color => <button type="button" key={color} className={(activeText?.backgroundColor ?? backgroundColor) === color ? "selected" : ""} style={{background:color}} onClick={() => activeText ? updateActiveText({backgroundColor:color}) : setBackgroundColor(color)} aria-label={`Background colour ${color}`}/>)}</div>
+            <label className="studio-slider-row"><span>Opacity</span><input type="range" min="0" max="100" value={activeText?.backgroundOpacity ?? backgroundOpacity} onChange={event => activeText ? updateActiveText({backgroundOpacity:Number(event.target.value)}) : setBackgroundOpacity(Number(event.target.value))}/><small>{activeText?.backgroundOpacity ?? backgroundOpacity}%</small></label>
+            <label className="studio-slider-row"><span>Corner</span><input type="range" min="0" max="48" value={activeText?.backgroundRadius ?? backgroundRadius} onChange={event => activeText ? updateActiveText({backgroundRadius:Number(event.target.value)}) : setBackgroundRadius(Number(event.target.value))}/><small>{activeText?.backgroundRadius ?? backgroundRadius}px</small></label>
+          </div>
+          <div className="text-studio-section">
+            <strong>Outline and shadow</strong>
+            <label className="studio-slider-row"><span>Outline</span><input type="range" min="0" max="8" value={activeText?.outlineWidth ?? outlineWidth} onChange={event => activeText ? updateActiveText({outlineWidth:Number(event.target.value)}) : setOutlineWidth(Number(event.target.value))}/><small>{activeText?.outlineWidth ?? outlineWidth}px</small></label>
+            <div className="text-keyboard-colours">{colours.map(color => <button type="button" key={color} className={(activeText?.outlineColor ?? outlineColor) === color ? "selected" : ""} style={{background:color}} onClick={() => activeText ? updateActiveText({outlineColor:color}) : setOutlineColor(color)} aria-label={`Outline colour ${color}`}/>)}</div>
+            <label className="studio-slider-row"><span>Shadow</span><input type="range" min="0" max="30" value={activeText?.shadowBlur ?? shadowBlur} onChange={event => activeText ? updateActiveText({shadowBlur:Number(event.target.value)}) : setShadowBlur(Number(event.target.value))}/><small>{activeText?.shadowBlur ?? shadowBlur}px</small></label>
+            <label className="studio-slider-row"><span>Distance</span><input type="range" min="0" max="20" value={activeText?.shadowDistance ?? shadowDistance} onChange={event => activeText ? updateActiveText({shadowDistance:Number(event.target.value)}) : setShadowDistance(Number(event.target.value))}/><small>{activeText?.shadowDistance ?? shadowDistance}px</small></label>
+            <div className="text-keyboard-colours">{colours.map(color => <button type="button" key={color} className={(activeText?.shadowColor ?? shadowColor) === color ? "selected" : ""} style={{background:color}} onClick={() => activeText ? updateActiveText({shadowColor:color}) : setShadowColor(color)} aria-label={`Shadow colour ${color}`}/>)}</div>
+          </div>
         </div>
         {activeText && <div className="text-studio-section">
           <strong>Animation</strong>
@@ -664,8 +697,15 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
           </div>
           <button type="button" className="studio-danger-action" onClick={() => { setTextLayers(current => current.filter(layer => layer.id !== activeText.id)); setActiveTextId(null); }}>Delete text layer</button>
         </div>}
-        {textLayers.length > 0 && <div className="text-studio-section"><strong>Text layers · {textLayers.length}</strong><div className="studio-layer-list">{textLayers.map(layer => <button type="button" key={layer.id} className={activeTextId === layer.id ? "active" : ""} onClick={() => setActiveTextId(layer.id)}>{layer.text || "Text layer"}</button>)}</div></div>}
-        <p className="text-studio-hint">Tap text in the preview to select it. Drag it to reposition.</p>
+        {textLayers.length > 0 && <div className="text-studio-section"><strong>Text layers · {textLayers.length}</strong><div className="studio-layer-list">{textLayers.map(layer => <div className="text-layer-row" key={layer.id}><button type="button" className={activeTextId === layer.id ? "active" : ""} onClick={() => { setActiveTextId(layer.id); setTool("Text"); }}>{layer.text || "Text layer"}</button><button type="button" aria-label={layer.locked ? "Unlock text layer" : "Lock text layer"} onClick={() => setTextLayers(current => current.map(item => item.id === layer.id ? {...item,locked:!item.locked} : item))}>{layer.locked ? "🔒" : "🔓"}</button></div>)}</div></div>}
+        <p className="text-studio-hint">Tap text in the preview to select it. Drag unlocked text to reposition.</p>
+        {fontDrawerOpen && <div className="text-font-drawer" role="dialog" aria-label="Font library">
+          <div className="text-font-drawer-handle"/>
+          <header><strong>Font library</strong><button type="button" onClick={() => setFontDrawerOpen(false)} aria-label="Close font library"><X size={18}/></button></header>
+          {(["Arial","Georgia","monospace","cursive","Trebuchet MS","Impact","Palatino Linotype"] as const).map(font => <button type="button" key={font} className={(activeText?.font ?? textFont) === font ? "selected" : ""} style={{fontFamily:font}} onClick={() => { activeText ? updateActiveText({font}) : setTextFont(font); setFontDrawerOpen(false); }}>{font} <span>Passogram</span></button>)}
+          <label>Font size <div className="text-size-presets">{[18,24,30,36,48,60,72,84].map(size => <button type="button" key={size} className={(activeText?.size ?? textSize) === size ? "selected" : ""} onClick={() => { activeText ? updateActiveText({size}) : setTextSize(size); setTextSizeEntry(String(size)); }}>{size}</button>)}</div></label>
+          <label>Custom size <input type="number" min="8" max="160" value={textSizeEntry} onChange={event => setTextSizeEntry(event.target.value)} onBlur={() => { const size = Math.min(160,Math.max(8,Number(textSizeEntry)||30)); activeText ? updateActiveText({size}) : setTextSize(size); setTextSizeEntry(String(size)); }}/></label>
+        </div>}
       </div>}
       {tool === "Music" && <div className="studio-panel-content">
         <label className="studio-search"><Search size={16}/><input value={musicSearch} onChange={event => setMusicSearch(event.target.value)} placeholder="Search songs or artists"/></label>
