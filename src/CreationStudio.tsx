@@ -185,6 +185,10 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
   const toastTimer = useRef<number | null>(null);
 
   const activeText = textLayers.find(layer => layer.id === activeTextId) ?? null;
+  function gradientWithOpacity(gradient:string,opacity:number) {
+    const alpha=Math.max(0,Math.min(100,opacity))/100;
+    return gradient.replace(/#([0-9a-fA-F]{6})/g,(_,hex:string)=>"rgba("+parseInt(hex.slice(0,2),16)+","+parseInt(hex.slice(2,4),16)+","+parseInt(hex.slice(4,6),16)+","+alpha+")");
+  }
   function getLayerTextShadow(layer:TextLayer) {
     const angle=(layer.shadowDirection??135)*Math.PI/180, distance=layer.shadowDistance??2;
     const shadows=[Math.cos(angle)*distance+"px "+Math.sin(angle)*distance+"px "+(layer.shadowBlur??8)+"px "+(layer.shadowColor??"#000000")];
@@ -221,7 +225,12 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
     if (!activeText || activeText.locked) return;
     const input=textInputRef.current, start=input?.selectionStart??0, end=input?.selectionEnd??activeText.text.length;
     const from=start===end?0:start, to=start===end?activeText.text.length:end;
-    const ranges=(activeText.wordStyles??[]).filter(range=>range.end<=from||range.start>=to);
+    const ranges:WordStyleRange[]=[];
+    for(const range of activeText.wordStyles??[]){
+      if(range.end<=from||range.start>=to){ranges.push(range);continue;}
+      if(range.start<from)ranges.push({...range,end:from});
+      if(range.end>to)ranges.push({...range,start:to});
+    }
     ranges.push({start:from,end:to,...patch});
     recordTextChange(textLayers.map(layer=>layer.id===activeText.id?{...layer,wordStyles:ranges}:layer));
     window.requestAnimationFrame(()=>{input?.focus();input?.setSelectionRange(start,end);});
@@ -706,7 +715,7 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
         <div className="studio-text-layer-area">
           {textDraft.trim() && !activeText && <span className="studio-text-layer studio-text-live" style={{left:"50%",top:"48%",color:textGradient ? "transparent" : textColor,fontFamily:textFont,fontSize:`${textSize}px`,textAlign:textAlign,fontWeight:textWeight,fontStyle:textItalic ? "italic" : "normal",textDecoration:textUnderline ? "underline" : "none",background:textBackground ? "#111827b8" : "transparent",backgroundImage:textGradient ?? undefined,backgroundClip:textGradient ? "text" : undefined,WebkitBackgroundClip:textGradient ? "text" : undefined,WebkitTextFillColor:textGradient ? "transparent" : undefined}}>{textDraft}</span>}
           {textLayers.filter(layer => mediaKind !== "video" || (previewTime >= (layer.start ?? 0) && previewTime <= (layer.end ?? videoDuration))).map(layer => <button type="button" key={layer.id} className={`studio-text-layer ${activeTextId === layer.id ? "selected" : ""} ${layer.background ? "has-background" : ""} text-animation-${layer.animation ?? "none"}`}
-            style={{ left: `${layer.x}%`, top: `${layer.y}%`, transform:`translate(-50%,-50%) rotate(${layer.rotation ?? 0}deg) scale(${layer.scale ?? 1})`, color: layer.gradient ? "transparent" : layer.color, fontFamily: layer.font, fontSize: `${layer.size}px`, textAlign: layer.align, fontWeight: layer.weight ?? "bold", fontStyle: layer.italic ? "italic" : "normal", textDecoration: layer.underline ? "underline" : "none", background: layer.background ? `${layer.backgroundColor ?? "#111827"}${Math.round((layer.backgroundOpacity ?? 72) * 2.55).toString(16).padStart(2,"0")}` : "transparent", backgroundImage: layer.gradient ?? layer.backgroundGradient ?? undefined, backgroundClip: layer.gradient ? "text" : undefined, WebkitBackgroundClip: layer.gradient ? "text" : undefined, WebkitTextFillColor: layer.gradient ? "transparent" : undefined, padding:layer.background?"6px 10px":undefined, borderRadius: `${layer.backgroundRadius ?? 12}px`, WebkitTextStroke: layer.outlineWidth && !layer.outlineGradient && (layer.outlineStyle??"solid")==="solid" ? `${layer.outlineWidth}px ${layer.outlineColor ?? "#161616"}` : "0 transparent", textShadow: getLayerTextShadow(layer) }}
+            style={{ left: `${layer.x}%`, top: `${layer.y}%`, transform:`translate(-50%,-50%) rotate(${layer.rotation ?? 0}deg) scale(${layer.scale ?? 1})`, color: layer.gradient ? "transparent" : layer.color, fontFamily: layer.font, fontSize: `${layer.size}px`, textAlign: layer.align, fontWeight: layer.weight ?? "bold", fontStyle: layer.italic ? "italic" : "normal", textDecoration: layer.underline ? "underline" : "none", background: layer.background ? `${layer.backgroundColor ?? "#111827"}${Math.round((layer.backgroundOpacity ?? 72) * 2.55).toString(16).padStart(2,"0")}` : "transparent", backgroundImage: layer.gradient ?? (layer.backgroundGradient ? gradientWithOpacity(layer.backgroundGradient,layer.backgroundOpacity??72) : undefined), backgroundClip: layer.gradient ? "text" : undefined, WebkitBackgroundClip: layer.gradient ? "text" : undefined, WebkitTextFillColor: layer.gradient ? "transparent" : undefined, padding:layer.background?"6px 10px":undefined, borderRadius: `${layer.backgroundRadius ?? 12}px`, WebkitTextStroke: layer.outlineWidth && !layer.outlineGradient && (layer.outlineStyle??"solid")==="solid" ? `${layer.outlineWidth}px ${layer.outlineColor ?? "#161616"}` : "0 transparent", textShadow: getLayerTextShadow(layer) }}
             onClick={event => { event.stopPropagation(); setActiveTextId(layer.id); setTool("Text"); }} onPointerDown={event => startTextDrag(event, layer)} onPointerMove={event => moveText(event, layer)} onPointerUp={endTextDrag} onPointerCancel={endTextDrag}>{renderTextLayerContent(layer)}</button>)}
           {stickers.map((sticker, index) => <span className="studio-sticker-layer" key={index} style={{ left: `${22 + (index % 4) * 18}%`, top: `${28 + Math.floor(index / 4) * 15}%` }}>{sticker}</span>)}
         </div>
