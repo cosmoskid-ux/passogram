@@ -1703,3 +1703,6 @@ button { color: inherit; cursor: pointer; }
 .profile-frame.spotlight-unviewed { background: linear-gradient(150deg, rgba(214,173,69,.2), rgba(214,173,69,.055)); }
 .profile-frame.spotlight-viewed { background: rgba(133,137,150,.16); }
 .profile-frame.spotlight-inactive { background: rgba(255,255,255,.035); }
+
+/* A profile with no active Spotlight has no ring at all. */
+.profile-frame.spotlight-inactive { border-color: transparent; background: transparent; }
