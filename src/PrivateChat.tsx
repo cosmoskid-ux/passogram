@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type ChangeEvent, type CSSProperties, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties, type FormEvent } from "react";
 import {
   ArrowLeft, Phone, Video, Gamepad2, MoreHorizontal, Search, Pin, Image,
   Camera, Mic, Send, PlusCircle,
@@ -123,10 +123,23 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
   const [selectedMessage, setSelectedMessage] = useState<string | null>(null);
   const [replyDraft, setReplyDraft] = useState<string | null>(null);
   const [cameraFile, setCameraFile] = useState<string | null>(null);
+  const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
+  const cameraVideoRef = useRef<HTMLVideoElement>(null);
   const [chatMediaTool, setChatMediaTool] = useState<"Stickers" | "GIFs" | "Drawing" | null>(null);
   const [chatGifSearch, setChatGifSearch] = useState("");
   const chatDrawingRef = useRef<HTMLCanvasElement>(null);
   const chatDrawingActive = useRef(false);
+
+  useEffect(() => {
+    const video = cameraVideoRef.current;
+    if (!cameraStream || !video) return;
+    video.srcObject = cameraStream;
+    void video.play().catch(() => showToast("The camera preview could not start. Please try again."));
+    return () => {
+      cameraStream.getTracks().forEach(track => track.stop());
+      if (video.srcObject === cameraStream) video.srcObject = null;
+    };
+  }, [cameraStream]);
 
   const groupedMessages = messages.filter(message => !searchText.trim() || message.text.toLowerCase().includes(searchText.toLowerCase()));
   const themeStyle = {
@@ -185,7 +198,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     window.setTimeout(() => {
       setAttachmentOpen(false);
       setAttachmentClosing(false);
-    }, 680);
+    }, 740);
   }
 
   function toggleAttachmentMenu() {
@@ -198,32 +211,35 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
   }
 
   async function openDeviceCamera() {
-    const input = document.getElementById("private-chat-media-input") as HTMLInputElement | null;
-    if (!input) return;
-    input.accept = "image/*";
-    input.setAttribute("capture", "environment");
-
-    // Ask the browser for Android camera permission first, then hand off to
-    // the device camera capture picker after permission is granted.
     if (!navigator.mediaDevices?.getUserMedia) {
-      input.click();
+      showToast("Camera access is unavailable in this browser. Try opening Passogram in Chrome.");
       return;
     }
-
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: "environment" } },
-        audio: false
-      });
-      stream.getTracks().forEach(track => track.stop());
-      input.click();
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
+      setCameraStream(stream);
     } catch (error) {
-      const denied = error instanceof DOMException &&
-        (error.name === "NotAllowedError" || error.name === "PermissionDeniedError");
-      showToast(denied
-        ? "Camera permission was denied. Allow camera access in Android site settings, then try again."
-        : "The camera couldn't be opened. Please try again or choose Gallery.");
+      const denied = error instanceof DOMException && (error.name === "NotAllowedError" || error.name === "PermissionDeniedError");
+      showToast(denied ? "Camera permission was denied. Allow camera access in Android site settings, then try again." : "The camera could not be opened. Please try again.");
     }
+  }
+
+  function closeDeviceCamera() { setCameraStream(null); }
+
+  function captureCameraPhoto() {
+    const video = cameraVideoRef.current;
+    if (!video || !video.videoWidth || !video.videoHeight) { showToast("The camera is still starting. Please try again."); return; }
+    const canvas = document.createElement("canvas");
+    canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+    const context = canvas.getContext("2d");
+    if (!context) { showToast("This photo could not be captured. Please try again."); return; }
+    context.drawImage(video, 0, 0, canvas.width, canvas.height);
+    const imageUrl = canvas.toDataURL("image/jpeg", 0.9);
+    const next: ChatMessage = { id: "message-" + Date.now(), text: "Photo", fromMe: true, time: timeNow(), imageUrl };
+    setMessages(current => [...current, next]);
+    onMessageSent("Photo", next.time);
+    setCameraFile("Photo captured");
+    closeDeviceCamera();
   }
 
   function handleAttachment(label: string) {
@@ -462,6 +478,15 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
         {cameraFile && <span className="private-attachment-name">{cameraFile}</span>}
       </form>
 
+      {cameraStream && (
+        <div className="private-camera-backdrop" role="dialog" aria-modal="true" aria-label="Camera">
+          <div className="private-camera-panel">
+            <header><strong>Camera</strong><button type="button" onClick={closeDeviceCamera} aria-label="Close camera"><X size={20}/></button></header>
+            <video ref={cameraVideoRef} className="private-camera-preview" autoPlay playsInline muted />
+            <div className="private-camera-actions"><button type="button" onClick={closeDeviceCamera}>Cancel</button><button type="button" className="private-camera-capture" onClick={captureCameraPhoto} aria-label="Take photo"><Camera size={22}/></button></div>
+          </div>
+        </div>
+      )}
       {gameOpen && <div className="private-menu-backdrop" onClick={() => setGameOpen(false)}><section className="private-menu-panel private-game-panel" role="dialog" aria-modal="true" aria-label="Game invitation" onClick={event => event.stopPropagation()}>
         <header><strong>Invite to play</strong><button type="button" onClick={() => setGameOpen(false)} aria-label="Close"><X size={18}/></button></header>
         <p>Choose a game to play together.</p>
