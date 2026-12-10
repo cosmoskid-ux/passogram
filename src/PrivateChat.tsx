@@ -181,10 +181,11 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
   function closeAttachmentMenu() {
     if (!attachmentOpen || attachmentClosing) return;
     setAttachmentClosing(true);
+    // Keep the cards mounted through the final staggered reverse-shuffle.
     window.setTimeout(() => {
       setAttachmentOpen(false);
       setAttachmentClosing(false);
-    }, 520);
+    }, 680);
   }
 
   function toggleAttachmentMenu() {
@@ -194,6 +195,35 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     }
     setAttachmentClosing(false);
     setAttachmentOpen(true);
+  }
+
+  async function openDeviceCamera() {
+    const input = document.getElementById("private-chat-media-input") as HTMLInputElement | null;
+    if (!input) return;
+    input.accept = "image/*";
+    input.setAttribute("capture", "environment");
+
+    // Ask the browser for Android camera permission first, then hand off to
+    // the device camera capture picker after permission is granted.
+    if (!navigator.mediaDevices?.getUserMedia) {
+      input.click();
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: "environment" } },
+        audio: false
+      });
+      stream.getTracks().forEach(track => track.stop());
+      input.click();
+    } catch (error) {
+      const denied = error instanceof DOMException &&
+        (error.name === "NotAllowedError" || error.name === "PermissionDeniedError");
+      showToast(denied
+        ? "Camera permission was denied. Allow camera access in Android site settings, then try again."
+        : "The camera couldn't be opened. Please try again or choose Gallery.");
+    }
   }
 
   function handleAttachment(label: string) {
@@ -424,7 +454,8 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
           {replyDraft && <div className="private-reply-preview"><Reply size={13}/><span>{replyDraft}</span><button type="button" onClick={() => setReplyDraft(null)} aria-label="Cancel reply"><X size={14}/></button></div>}
           <textarea value={draft} onChange={event => setDraft(event.target.value)} placeholder="Write a message..." rows={1} aria-label="Write a message" onKeyDown={event => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); sendMessage(); } }}/>
           {draft.trim() ? <button type="submit" className="private-send-button" aria-label="Send message"><Send size={19}/></button> : <>
-            <label className="private-composer-icon" aria-label="Open camera"><Camera size={19}/><input id="private-chat-media-input" type="file" accept="image/*,video/*" capture="environment" onChange={event => { const file = event.target.files?.[0]; if (file) setCameraFile(file.name); event.currentTarget.value = ""; }}/></label>
+            <button type="button" className="private-composer-icon" onClick={() => void openDeviceCamera()} aria-label="Open camera"><Camera size={19}/></button>
+            <input id="private-chat-media-input" type="file" accept="image/*,video/*" hidden onChange={event => { const file = event.target.files?.[0]; if (file) setCameraFile(file.name); event.currentTarget.value = ""; }}/>
             <button type="button" className="private-composer-icon" onClick={() => showToast("Voice recording will be connected in a later build.")} aria-label="Record voice message"><Mic size={19}/></button>
           </>}
         </div>
