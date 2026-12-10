@@ -39,3 +39,15 @@
 .editor-stage .studio-text-style-row button.selected{border-color:#c9b3ee;background:#3a2e56;color:#fff}
 .editor-stage .studio-text-layer{border-radius:4px;padding:6px 10px;text-shadow:0 1px 5px #000b}
 .editor-stage .studio-text-layer.selected{border:1px dashed #d7c5f4}
+
+
+/* Checkpoint 1: dedicated, preview-first tool workspaces. */
+.studio-workspace-topbar{position:absolute;z-index:30;top:0;left:0;right:0;height:58px;display:flex;align-items:center;justify-content:space-between;padding:0 14px;background:rgba(8,13,32,.96);border-bottom:1px solid rgba(255,255,255,.07)}
+.studio-workspace-topbar>strong{font-size:14px;font-weight:650;letter-spacing:.02em}
+.editor-stage.has-workspace .editor-topbar{display:none}
+.editor-stage.has-workspace .studio-preview-area{top:58px;bottom:46dvh;padding:10px 14px 8px}
+.editor-stage.has-workspace .studio-tool-rail{display:none}
+.editor-stage.has-workspace .studio-tool-panel{z-index:20;left:0;right:0;bottom:0;max-height:46dvh;border-radius:18px 18px 0 0;padding-bottom:env(safe-area-inset-bottom)}
+.editor-stage.has-workspace .studio-tool-panel>header{position:sticky;top:0}
+.editor-stage.has-workspace .studio-tool-panel .studio-panel-content{max-height:calc(46dvh - 48px);overflow:auto}
+@media(max-height:650px){.editor-stage.has-workspace .studio-preview-area{bottom:48dvh}.editor-stage.has-workspace .studio-tool-panel{max-height:48dvh}.editor-stage.has-workspace .studio-tool-panel .studio-panel-content{max-height:calc(48dvh - 48px)}}
