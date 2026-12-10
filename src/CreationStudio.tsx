@@ -574,7 +574,7 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
   }
 
   return <main className={`creation-studio editor-stage ${tool ? "has-tool-panel" : ""} ${workspace ? "has-workspace" : ""}`}>
-    {workspace && <header className="studio-workspace-topbar"><button type="button" className="studio-icon" onClick={() => { setWorkspace(null); setTool(null); }} aria-label="Back to editor"><ArrowLeft/></button><strong>{workspace} Studio</strong><button type="button" className="studio-next-button" onClick={() => { setWorkspace(null); setTool(null); showToast("Changes applied to your project."); }}>Save / Apply</button></header>}
+    {workspace && <header className="studio-workspace-topbar"><button type="button" className="studio-icon" onClick={() => { setWorkspace(null); setTool(null); }} aria-label="Back to editor"><ArrowLeft/></button><strong>{workspace} Studio</strong><button type="button" className="studio-next-button" onClick={() => { setWorkspace(null); setTool(null); showToast("Back in your editor. Your changes remain in this session."); }}>Done</button></header>}
     <header className="studio-topbar editor-topbar">
       <button type="button" className="studio-icon" onClick={closeStudio} aria-label="Close editor"><X/></button>
       <span className="studio-destination-label">{destination}</span>
