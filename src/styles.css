@@ -1697,3 +1697,9 @@ button { color: inherit; cursor: pointer; }
   .spotlight-reply-dock { gap: 4px; padding-left: 7px; }
   .spotlight-reply-dock input { font-size: .7rem; }
 }
+
+/* Keep inactive profiles free of any gold halo. */
+.profile-frame { background: rgba(255,255,255,.035); }
+.profile-frame.spotlight-unviewed { background: linear-gradient(150deg, rgba(214,173,69,.2), rgba(214,173,69,.055)); }
+.profile-frame.spotlight-viewed { background: rgba(133,137,150,.16); }
+.profile-frame.spotlight-inactive { background: rgba(255,255,255,.035); }
