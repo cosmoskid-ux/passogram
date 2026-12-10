@@ -52,6 +52,14 @@ function TinyAvatar({ initials, tone, own = false }: { initials: string; tone: s
   return <span className={`private-chat-avatar ${own ? "private-chat-avatar-own" : `avatar-${tone}`}`}>{initials}</span>;
 }
 
+type VaultGif = { id: string; name: string; blob: Blob };
+const GIF_VAULT_DB = "passogram-personal-gif-vault";
+const GIF_VAULT_STORE = "owned-gifs";
+function openGifVault(): Promise<IDBDatabase> { return new Promise((resolve, reject) => { const req = indexedDB.open(GIF_VAULT_DB, 1); req.onupgradeneeded = () => { if (!req.result.objectStoreNames.contains(GIF_VAULT_STORE)) req.result.createObjectStore(GIF_VAULT_STORE, { keyPath: "id" }); }; req.onsuccess = () => resolve(req.result); req.onerror = () => reject(req.error); }); }
+async function readGifVault(): Promise<VaultGif[]> { const db = await openGifVault(); return new Promise((resolve, reject) => { const req = db.transaction(GIF_VAULT_STORE, "readonly").objectStore(GIF_VAULT_STORE).getAll(); req.onsuccess = () => { db.close(); resolve(req.result as VaultGif[]); }; req.onerror = () => { db.close(); reject(req.error); }; }); }
+async function writeGifVault(item: VaultGif): Promise<void> { const db = await openGifVault(); return new Promise((resolve, reject) => { const tx = db.transaction(GIF_VAULT_STORE, "readwrite"); tx.objectStore(GIF_VAULT_STORE).put(item); tx.oncomplete = () => { db.close(); resolve(); }; tx.onerror = () => { db.close(); reject(tx.error); }; }); }
+async function deleteGifVault(id: string): Promise<void> { const db = await openGifVault(); return new Promise((resolve, reject) => { const tx = db.transaction(GIF_VAULT_STORE, "readwrite"); tx.objectStore(GIF_VAULT_STORE).delete(id); tx.oncomplete = () => { db.close(); resolve(); }; tx.onerror = () => { db.close(); reject(tx.error); }; }); }
+
 function timeNow() {
   return new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
@@ -130,6 +138,11 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
   const [chatGifs, setChatGifs] = useState<Array<{ id: string; title: string; preview: string; original: string }>>([]);
   const [chatGifsLoading, setChatGifsLoading] = useState(false);
   const [chatGifsError, setChatGifsError] = useState("");
+  const [giphyUnavailable, setGiphyUnavailable] = useState(false);
+  const [gifTab, setGifTab] = useState("Trending");
+  const [vaultGifs, setVaultGifs] = useState<VaultGif[]>([]);
+  const [vaultUrls, setVaultUrls] = useState<Array<{id:string;name:string;url:string}>>([]);
+  const [vaultError, setVaultError] = useState("");
   const [selectedChatGif, setSelectedChatGif] = useState<{ id: string; title: string; preview: string; original: string } | null>(null);
   const chatDrawingRef = useRef<HTMLCanvasElement>(null);
   const chatDrawingActive = useRef(false);
@@ -145,10 +158,12 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     };
   }, [cameraStream]);
 
+  useEffect(() => { if (chatMediaTool !== "GIFs") return; let active = true; void readGifVault().then(items => { if (active) setVaultGifs(items); }).catch(() => { if (active) setVaultError("Could not open your GIF Vault on this device."); }); return () => { active = false; }; }, [chatMediaTool]);
+  useEffect(() => { const urls = vaultGifs.map(gif => ({id:gif.id,name:gif.name,url:URL.createObjectURL(gif.blob)})); setVaultUrls(urls); return () => urls.forEach(item => URL.revokeObjectURL(item.url)); }, [vaultGifs]);
   useEffect(() => {
-    if (chatMediaTool !== "GIFs") return;
+    if (chatMediaTool !== "GIFs" || gifTab === "My Vault") return;
     const apiKey = import.meta.env.VITE_GIPHY_API_KEY;
-    if (!apiKey) { setChatGifs([]); setChatGifsError("GIF search is not configured in this preview yet."); return; }
+    if (!apiKey) { setChatGifs([]); setChatGifsError("GIPHY is temporarily unavailable."); setGiphyUnavailable(true); return; }
     let active = true;
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
@@ -164,13 +179,13 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
           const original = gif.images?.downsized_medium?.url ?? preview;
           return preview && original ? [{ id: gif.id, title: gif.title || "GIPHY", preview, original }] : [];
         });
-        if (active) setChatGifs(results);
+        if (active) { if (!results.length) throw new Error("Empty GIPHY response"); setChatGifs(results); setGiphyUnavailable(false); setChatGifsError(""); }
       } catch (error) {
         if (active && !(error instanceof DOMException && error.name === "AbortError")) setChatGifsError("GIFs couldn't load. Check your connection and try again.");
       } finally { if (active) setChatGifsLoading(false); }
     }, chatGifSearch.trim() ? 320 : 0);
     return () => { active = false; controller.abort(); window.clearTimeout(timer); };
-  }, [chatMediaTool, chatGifSearch]);
+  }, [chatMediaTool, chatGifSearch, gifTab]);
 
   const groupedMessages = messages.filter(message => !searchText.trim() || message.text.toLowerCase().includes(searchText.toLowerCase()));
   const themeStyle = {
@@ -286,7 +301,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
       return;
     }
     if (label === "Stickers" || label === "GIFs" || label === "Drawing") {
-      if (label === "GIFs") { setChatGifSearch(""); setSelectedChatGif(null); setChatGifsError(""); }
+      if (label === "GIFs") { setChatGifSearch(""); setSelectedChatGif(null); setChatGifsError(""); setGifTab("Trending"); setGiphyUnavailable(false); }
       setChatMediaTool(label);
       return;
     }
@@ -476,8 +491,9 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
               </div>
             ) : chatMediaTool === "GIFs" ? (
               <div className="private-chat-gif-picker">
-                <label className="private-chat-search"><Search size={16}/><input value={chatGifSearch} onChange={event => { setChatGifSearch(event.target.value); setSelectedChatGif(null); }} placeholder="Search GIFs" /></label>
-                {selectedChatGif ? (
+                <div className="private-chat-gif-tabs">{["Trending", "Search", "My Vault"].map(tab => <button type="button" key={tab} className={gifTab === tab ? "is-active" : ""} onClick={() => { setGifTab(tab); setSelectedChatGif(null); if (tab === "Trending") setChatGifSearch(""); }}>{tab}</button>)}</div>
+                {gifTab === "Search" && <label className="private-chat-search"><Search size={16}/><input value={chatGifSearch} onChange={event => { setChatGifSearch(event.target.value); setSelectedChatGif(null); }} placeholder="Search GIPHY" /></label>}
+                {gifTab === "My Vault" ? (<div className="private-chat-vault"><div className="private-chat-vault-heading"><span>GIFs saved on this device</span><label className="private-chat-vault-add">Add GIF<input type="file" accept="image/gif,.gif" multiple hidden onChange={async event => { const files = Array.from(event.currentTarget.files || []); for (const file of files) { if (file.type !== "image/gif") continue; const item: VaultGif = {id:"owned-" + Date.now() + "-" + Math.random().toString(36).slice(2,8),name:file.name || "My GIF",blob:file}; try { await writeGifVault(item); setVaultGifs(items => [...items,item]); setVaultError(""); } catch { setVaultError("Could not save GIF. Check device storage."); } } event.currentTarget.value = ""; }}/></label></div>{vaultError && <p className="private-chat-gif-status">{vaultError}</p>}{vaultUrls.length ? <div className="private-chat-gif-grid">{vaultUrls.map(gif => <div className="private-chat-vault-tile" key={gif.id}><button type="button" className="private-chat-vault-preview" onClick={() => setSelectedChatGif({id:gif.id,title:gif.name,preview:gif.url,original:gif.url})}><img src={gif.url} alt={gif.name}/></button><button type="button" className="private-chat-vault-remove" onClick={async () => { await deleteGifVault(gif.id); setVaultGifs(items => items.filter(item => item.id !== gif.id)); }} aria-label="Remove GIF">×</button></div>)}</div> : <div className="private-chat-vault-empty"><strong>Your Vault is ready</strong><span>Add GIFs you own or created. They stay on this device and work when GIPHY is offline.</span></div>}</div>) : selectedChatGif ? (
                   <div className="private-chat-gif-preview">
                     <button type="button" className="private-chat-gif-back" onClick={() => setSelectedChatGif(null)}>Back to GIFs</button>
                     <img src={selectedChatGif.original} alt={selectedChatGif.title}/>
