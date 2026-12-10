@@ -438,6 +438,16 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
     setTextDraft("");
   }
 
+  function openFontDrawer() {
+    textInputRef.current?.blur();
+    setFontDrawerOpen(true);
+  }
+
+  function closeFontDrawer() {
+    setFontDrawerOpen(false);
+    window.requestAnimationFrame(() => textInputRef.current?.focus());
+  }
+
   function updateActiveText(patch: Partial<TextLayer>) {
     if (!activeTextId) return;
     setTextLayers(current => current.map(layer => layer.id === activeTextId && !layer.locked ? { ...layer, ...patch } : layer));
@@ -670,7 +680,7 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
       {tool === "Text" && <div className="studio-panel-content text-studio-panel">
         <div className="text-studio-intro"><span>TEXT STUDIO</span><small>Style every word, then place it on your creation.</small></div>
         <div className="text-keyboard-toolbar" aria-label="Text formatting tools">
-          <button type="button" disabled={Boolean(activeText?.locked)} onClick={() => setFontDrawerOpen(true)}>Font</button>
+          <button type="button" disabled={Boolean(activeText?.locked)} onClick={openFontDrawer}>Font</button>
           <button type="button" className={(activeText?.weight ?? textWeight) === "bold" ? "selected" : ""} onClick={() => activeText ? updateActiveText({weight:activeText.weight === "bold" ? "normal" : "bold"}) : setTextWeight(value => value === "bold" ? "normal" : "bold")}><strong>B</strong></button>
           <button type="button" className={(activeText?.italic ?? textItalic) ? "selected" : ""} onClick={() => activeText ? updateActiveText({italic:!activeText.italic}) : setTextItalic(value => !value)}><em>I</em></button>
           <button type="button" className={(activeText?.underline ?? textUnderline) ? "selected" : ""} onClick={() => activeText ? updateActiveText({underline:!activeText.underline}) : setTextUnderline(value => !value)}><u>U</u></button>
@@ -726,8 +736,8 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
         <p className="text-studio-hint">Tap text in the preview to select it. Drag unlocked text to reposition.</p>
         {fontDrawerOpen && <div className="text-font-drawer" role="dialog" aria-label="Font library">
           <div className="text-font-drawer-handle"/>
-          <header><strong>Font library</strong><button type="button" onClick={() => setFontDrawerOpen(false)} aria-label="Close font library"><X size={18}/></button></header>
-          {(["Arial","Georgia","monospace","cursive","Trebuchet MS","Impact","Palatino Linotype"] as const).map(font => <button type="button" key={font} className={(activeText?.font ?? textFont) === font ? "selected" : ""} style={{fontFamily:font}} onClick={() => { activeText ? updateActiveText({font}) : setTextFont(font); setFontDrawerOpen(false); }}>{font} <span>Passogram</span></button>)}
+          <header><strong>Font library</strong><button type="button" onClick={closeFontDrawer} aria-label="Close font library"><X size={18}/></button></header>
+          {(["Arial","Georgia","monospace","cursive","Trebuchet MS","Impact","Palatino Linotype"] as const).map(font => <button type="button" key={font} className={(activeText?.font ?? textFont) === font ? "selected" : ""} style={{fontFamily:font}} onClick={() => { activeText ? updateActiveText({font}) : setTextFont(font); closeFontDrawer(); }}>{font} <span>Passogram</span></button>)}
           <label>Font size <div className="text-size-presets">{[18,24,30,36,48,60,72,84].map(size => <button type="button" key={size} className={(activeText?.size ?? textSize) === size ? "selected" : ""} onClick={() => { activeText ? updateActiveText({size}) : setTextSize(size); setTextSizeEntry(String(size)); }}>{size}</button>)}</div></label>
           <label>Custom size <input type="number" min="8" max="160" value={textSizeEntry} onChange={event => setTextSizeEntry(event.target.value)} onBlur={() => { const size = Math.min(160,Math.max(8,Number(textSizeEntry)||30)); activeText ? updateActiveText({size}) : setTextSize(size); setTextSizeEntry(String(size)); }}/></label>
         </div>}
