@@ -1735,7 +1735,7 @@ export default function App() {
               <div className="search-results">
                 {filteredPosts.length ? filteredPosts.map(post => (
                   <button className="search-post" type="button" key={post.id} onClick={() => { setSearchOpen(false); setSearchQuery(""); setSelectedProfile(profiles.find(p => p.name === post.name) ?? null); }}>
-                    <img src={post.image} alt=""/><span><strong>{post.name}</strong><small>{post.caption}</small></span>
+                    <img src={post.image} alt="" loading="lazy" decoding="async"/><span><strong>{post.name}</strong><small>{post.caption}</small></span>
                   </button>
                 )) : <p className="empty-state">No posts match “{searchQuery}”.</p>}
               </div>
@@ -1807,7 +1807,7 @@ export default function App() {
                       <button type="button" className="profile-moment-tile profile-moment-add" onClick={() => setStudioType("Moments")}>
                         <Plus size={21}/><span>Add Moment</span>
                       </button>
-                      {myMoments.map(moment => <button type="button" className="profile-moment-tile profile-moment-image" key={moment.id} onClick={() => setActiveProfileMoment(moment)}><img src={moment.image} alt="Your Moment"/><span className="profile-moment-view"><Eye size={14}/></span></button>)}
+                      {myMoments.map(moment => <button type="button" className="profile-moment-tile profile-moment-image" key={moment.id} onClick={() => setActiveProfileMoment(moment)}><img src={moment.image} alt="Your Moment" loading="lazy" decoding="async"/><span className="profile-moment-view"><Eye size={14}/></span></button>)}
                       {!myMoments.length && <div className="profile-moment-tile profile-moment-empty"><span>Your Moments</span></div>}
                     </div>
                   </div>
@@ -1858,7 +1858,7 @@ export default function App() {
               </div>
               <div className="profile-posts-heading">Posts</div>
               {posts.filter(post => post.name === selectedProfile.name).length ? (
-                <div className="profile-post-grid">{posts.filter(post => post.name === selectedProfile.name).map(post => <img key={post.id} src={post.image} alt={post.alt}/>)}</div>
+                <div className="profile-post-grid">{posts.filter(post => post.name === selectedProfile.name).map(post => <img key={post.id} src={post.image} alt={post.alt} loading="lazy" decoding="async"/>)}</div>
               ) : <p className="empty-state">Posts will appear here when shared.</p>}
             </>
           )}
@@ -1933,7 +1933,7 @@ export default function App() {
               <button className="comments-close" type="button" aria-label="Close Spotlight editor" onClick={() => setSpotlightPost(null)}>×</button>
             </div>
             <div className="post-spotlight-preview">
-              <img src={spotlightPost.image} alt={spotlightPost.alt} />
+              <img src={spotlightPost.image} alt={spotlightPost.alt} decoding="async" />
               <div><strong>{spotlightPost.name}</strong><p>{spotlightPost.caption}</p></div>
             </div>
             <p className="spotlight-editor-note">{postSpotlightId ? "Your post is visible in Spotlight and will expire automatically after 24 hours." : "Review your post preview. Publishing adds it to Spotlight for 24 hours."}</p>
@@ -1979,7 +1979,7 @@ export default function App() {
       {activeProfileMoment && (
         <div className="profile-moment-viewer-backdrop" onClick={() => setActiveProfileMoment(null)}>
           <section className="profile-moment-viewer" role="dialog" aria-modal="true" aria-label="Moment" onClick={event => event.stopPropagation()}>
-            <img src={activeProfileMoment.image} alt="Moment shared on Passogram"/>
+            <img src={activeProfileMoment.image} alt="Moment shared on Passogram" decoding="async"/>
             <button className="profile-moment-viewer-close" type="button" onClick={() => setActiveProfileMoment(null)} aria-label="Close moment">×</button>
             <div className="profile-moment-viewer-meta">
               <span>{activeProfileMoment.owner === "@you" ? myProfileName : profiles.find(profile => profile.handle === activeProfileMoment.owner)?.name ?? "Passogram user"}</span>
@@ -1998,7 +1998,7 @@ export default function App() {
               <button className="comments-close" type="button" aria-label="Close share options" onClick={() => setSharePost(null)}>×</button>
             </div>
             <div className="share-preview">
-              <img src={sharePost.image} alt="" />
+              <img src={sharePost.image} alt="" loading="lazy" decoding="async" />
               <div><strong>{sharePost.name}</strong><p>{sharePost.caption}</p></div>
             </div>
             <button className="share-option" type="button" onClick={sharePostWithApps}><Send size={19} /> Share with other apps</button>
