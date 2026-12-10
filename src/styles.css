@@ -1923,3 +1923,15 @@ button { color: inherit; cursor: pointer; }
 .private-chat-gif-fallback { display:flex; flex:0 0 auto; flex-wrap:wrap; align-items:center; gap:8px; padding:9px; border:1px solid rgba(217,182,107,.22); border-radius:12px; color:#c5cbe0; background:rgba(128,96,213,.1); font-size:.73rem; }
 .private-chat-gif-fallback span { flex:1 1 100%; }
 .private-chat-gif-fallback button { padding:7px 10px; border:1px solid rgba(188,177,255,.2); border-radius:9px; color:#f7fbfd; background:rgba(255,255,255,.06); font-size:.72rem; }
+
+
+/* Performance: keep lazy-loaded screens calm and lightweight while their chunk arrives. */
+.screen-loading {
+  display: grid;
+  min-height: 42vh;
+  place-items: center;
+  padding: 24px;
+  color: var(--muted, #aeb6cc);
+  font-size: .88rem;
+  text-align: center;
+}
