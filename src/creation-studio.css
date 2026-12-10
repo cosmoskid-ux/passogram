@@ -152,3 +152,10 @@
 .editor-stage .studio-animation-track label input{grid-column:1/-1;width:100%;accent-color:#b79be8}
 .editor-stage .background-gradient-row button{width:52px}
 .editor-stage .studio-text-layer.has-background{box-decoration-break:clone;-webkit-box-decoration-break:clone}
+
+.editor-stage .text-saved-colours{display:flex;flex-direction:column;gap:7px}
+.editor-stage .text-saved-colours>div:first-child{display:flex;align-items:center;justify-content:space-between}
+.editor-stage .text-saved-colours strong{font-size:10px;color:#d9c9f3}
+.editor-stage .text-saved-colours>div:first-child button{border:1px solid #655487;border-radius:8px;background:#28213c;color:#e8ddfa;padding:6px 9px;font-size:9px}
+.editor-stage .text-saved-colours>div:last-child{display:flex;gap:6px;overflow-x:auto;padding:3px 1px}
+.editor-stage .text-saved-colours>div:last-child button{flex:0 0 28px;width:28px;height:22px;border:1px solid #68718b;border-radius:5px}
