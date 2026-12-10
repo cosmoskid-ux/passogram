@@ -95,3 +95,5 @@
 @keyframes passogram-text-rise{0%,100%{transform:translate(-50%,-44%)}50%{transform:translate(-50%,-58%)}}
 @keyframes passogram-text-pop{0%,100%{transform:translate(-50%,-50%) scale(.92)}50%{transform:translate(-50%,-50%) scale(1.12)}}
 @keyframes passogram-text-pulse{0%,100%{filter:drop-shadow(0 0 0 transparent)}50%{filter:drop-shadow(0 0 9px currentColor)}}
+
+.text-studio-custom-colour{display:flex!important;flex-direction:row!important;align-items:center;justify-content:space-between}.text-studio-custom-colour input{width:42px!important;height:30px;padding:2px!important;border-radius:8px}
