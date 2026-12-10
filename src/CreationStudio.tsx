@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ChangeEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ChangeEvent, type ReactNode } from "react";
 import {
   ArrowLeft, Check, ChevronDown, ChevronUp, Crop, Disc3, Eraser, Pipette,
   Film, ImagePlus, Music2, Palette, Paintbrush, RotateCcw, RotateCw,
@@ -187,7 +187,7 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
   const activeText = textLayers.find(layer => layer.id === activeTextId) ?? null;
   function renderTextLayerContent(layer:TextLayer) {
     const ranges=[...(layer.wordStyles??[])].sort((a,b)=>a.start-b.start); if(!ranges.length) return layer.text;
-    const parts:React.ReactNode[]=[]; let cursor=0;
+    const parts:ReactNode[]=[]; let cursor=0;
     ranges.forEach((range,index)=>{const start=Math.max(cursor,Math.min(layer.text.length,range.start)),end=Math.max(start,Math.min(layer.text.length,range.end));if(start>cursor)parts.push(layer.text.slice(cursor,start));if(end>start)parts.push(<span key={index} style={{color:range.gradient?"transparent":range.color,backgroundImage:range.gradient??undefined,backgroundClip:range.gradient?"text":undefined,WebkitBackgroundClip:range.gradient?"text":undefined,WebkitTextFillColor:range.gradient?"transparent":undefined,fontWeight:range.weight,fontStyle:range.italic?"italic":undefined,textDecoration:range.underline?"underline":undefined,fontSize:range.size?range.size+"px":undefined,fontFamily:range.font}}>{layer.text.slice(start,end)}</span>);cursor=end;});if(cursor<layer.text.length)parts.push(layer.text.slice(cursor));return parts;
   }
   useEffect(() => {
@@ -744,7 +744,7 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
         </div>
         <label className="studio-slider-row"><span>Direction</span><select value={(activeText?.gradient ?? textGradient ?? "linear-gradient(90deg,#ff795f,#f4d35e)").match(/linear-gradient\((\d+deg)/)?.[1] ?? "90deg"} onChange={event => { const current = activeText?.gradient ?? textGradient ?? "linear-gradient(90deg,#ff795f,#f4d35e)"; const next = current.replace(/linear-gradient\(\d+deg/, `linear-gradient(${event.target.value}`); activeText ? updateActiveText({gradient:next}) : setTextGradient(next); }}><option value="90deg">Left to right</option><option value="270deg">Right to left</option><option value="180deg">Top to bottom</option><option value="0deg">Bottom to top</option><option value="135deg">Diagonal</option><option value="45deg">Diagonal reverse</option></select><small/></label>
         <label className="text-studio-input-label">Your text
-          <textarea ref={textInputRef} disabled={Boolean(activeText?.locked)} value={activeText ? activeText.text : textDraft} onChange={event => activeText ? updateActiveText({text:event.target.value}) : setTextDraft(event.target.value)} placeholder="Write something…" rows={2} maxLength={180}/>
+          <textarea ref={textInputRef} disabled={Boolean(activeText?.locked)} value={activeText ? activeText.text : textDraft} onChange={event => activeText ? updateActiveText({text:event.target.value,wordStyles:event.target.value.length===activeText.text.length?activeText.wordStyles:[]}) : setTextDraft(event.target.value)} placeholder="Write something…" rows={2} maxLength={180}/>
           <small>{(activeText ? activeText.text : textDraft).length}/180</small>
         </label>
         {!activeText && <button type="button" className="studio-panel-action" onClick={addTextLayer} disabled={!textDraft.trim()}><Plus size={16}/> Add text to preview</button>}
