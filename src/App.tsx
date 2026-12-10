@@ -1,16 +1,22 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "./lib/supabase";
-import { ProfileEditor } from "./ProfileEditor";
 import { getProfileTheme } from "./profileThemes";
-import { PrivateChatScreen, NewMessageScreen, type ChatPerson } from "./PrivateChat";
-import { CreationStudio, type StudioEntry } from "./CreationStudio";
-import { SpotlightViewer, type SpotlightContent } from "./SpotlightViewer";
+import type { ChatPerson } from "./PrivateChat";
+import type { StudioEntry } from "./CreationStudio";
+import type { SpotlightContent } from "./SpotlightViewer";
 import {
   ArrowLeft, Bookmark, Heart, House, MessageCircle, MoreHorizontal, Plus,
   Repeat2, Search, Send, Share2, Star, UserRound, Video, Volume2, Gauge,
   ImagePlus, Clapperboard, Sparkles, Camera, Users, Gamepad2, DoorOpen,
   GraduationCap, Pin, Paintbrush, Music2, Pencil, Eye, Check, BadgeCheck
 } from "lucide-react";
+
+const ProfileEditor = lazy(() => import("./ProfileEditor").then(module => ({ default: module.ProfileEditor })));
+const PrivateChatScreen = lazy(() => import("./PrivateChat").then(module => ({ default: module.PrivateChatScreen })));
+const NewMessageScreen = lazy(() => import("./PrivateChat").then(module => ({ default: module.NewMessageScreen })));
+const CreationStudio = lazy(() => import("./CreationStudio").then(module => ({ default: module.CreationStudio })));
+const SpotlightViewer = lazy(() => import("./SpotlightViewer").then(module => ({ default: module.SpotlightViewer })));
+const ScreenLoading = () => <div className="screen-loading" role="status">Loading Passogram…</div>;
 
 type Comment = { id: string; post_id: string; user_id: string; parent_id: string | null; content: string; created_at: string; };
 type ThoughtEngagementMember = { user_id: string; username: string; avatar_url: string | null; created_at: string; viewed_at?: string; };
@@ -865,7 +871,7 @@ function MessagesScreen({ onOpenProfile }: { onOpenProfile: (person: ChatPerson)
   const existingHandles = conversations.map(chat => chat.handle);
 
   if (activeChat) {
-    return <PrivateChatScreen person={activeChat.person} initialPreview={activeChat.hasHistory ? activeChat.preview : undefined}
+    return <Suspense fallback={<ScreenLoading />}><PrivateChatScreen person={activeChat.person} initialPreview={activeChat.hasHistory ? activeChat.preview : undefined}
       onMessageSent={(text, time) => {
         setConversations(current => {
           const existing = current.find(chat => chat.handle === activeChat.person.handle);
@@ -880,17 +886,17 @@ function MessagesScreen({ onOpenProfile }: { onOpenProfile: (person: ChatPerson)
           return [next, ...current.filter(chat => chat.handle !== activeChat.person.handle)];
         });
       }}
-      onBack={() => setActiveChat(null)} onOpenProfile={onOpenProfile} />;
+      onBack={() => setActiveChat(null)} onOpenProfile={onOpenProfile} /></Suspense>;
   }
   if (newMessageOpen) {
-    return <NewMessageScreen contacts={chatContacts} existingHandles={existingHandles}
+    return <Suspense fallback={<ScreenLoading />}><NewMessageScreen contacts={chatContacts} existingHandles={existingHandles}
       onBack={() => setNewMessageOpen(false)}
       onSelect={(person, hasHistory) => {
         const existing = conversations.find(chat => chat.handle === person.handle);
         setActiveChat({ person, preview: existing?.message, hasHistory });
         setNewMessageOpen(false);
       }}
-      onOpenProfile={onOpenProfile} />;
+      onOpenProfile={onOpenProfile} /></Suspense>;
   }
 
   return (
@@ -1638,7 +1644,7 @@ export default function App() {
     setActiveSpotlightKey(null);
   }
 
-  if (studioType) return <CreationStudio initialType={studioType} onClose={() => setStudioType(null)} />;
+  if (studioType) return <Suspense fallback={<ScreenLoading />}><CreationStudio initialType={studioType} onClose={() => setStudioType(null)} /></Suspense>;
 
   return (
     <main className="app-shell">
@@ -1751,7 +1757,7 @@ export default function App() {
           <button className="back-button" type="button" onClick={goHome}><ArrowLeft size={19} /> Back to Home</button>
           {selectedProfile.name === "Your profile" ? (
             profileEditOpen ? (
-              <ProfileEditor
+              <Suspense fallback={<ScreenLoading />}><ProfileEditor
                 name={myProfileName}
                 handle={myProfileHandle}
                 bio={myProfileBio}
@@ -1773,7 +1779,7 @@ export default function App() {
                   setMyProfileThemeId(profile.themeId);
                   setProfileEditOpen(false);
                 }}
-              />
+              /></Suspense>
             ) : (
               <>
                 <div className="profile-hero profile-hero-own">
@@ -2044,7 +2050,7 @@ export default function App() {
         </div>
       )}
 
-      {activeSpotlight && <SpotlightViewer spotlight={activeSpotlight} onClose={closeSpotlight} />}
+      {activeSpotlight && <Suspense fallback={<ScreenLoading />}><SpotlightViewer spotlight={activeSpotlight} onClose={closeSpotlight} /></Suspense>}
 
       <nav className="dock" aria-label="Main navigation">
         {navigation.map(({ label, icon: Icon }) => (
