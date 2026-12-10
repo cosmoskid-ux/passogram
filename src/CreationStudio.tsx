@@ -9,7 +9,7 @@ import "./creation-studio.css";
 
 type CreationType = "Spotlight" | "Moments" | "Post" | "Reel";
 export type StudioEntry = CreationType | "Drafts";
-type TextLayer = { id: string; text: string; color: string; font: string; size: number; align: "left" | "center" | "right"; background: boolean; x: number; y: number; animation?: "none" | "fade" | "rise" | "pop" | "pulse"; weight?: "normal" | "bold"; italic?: boolean; underline?: boolean; locked?: boolean; backgroundColor?: string; backgroundOpacity?: number; backgroundRadius?: number; outlineColor?: string; outlineWidth?: number; shadowColor?: string; shadowBlur?: number; shadowDistance?: number; start?: number; end?: number };
+type TextLayer = { id: string; text: string; color: string; font: string; size: number; align: "left" | "center" | "right"; background: boolean; x: number; y: number; animation?: "none" | "fade" | "rise" | "pop" | "pulse"; weight?: "normal" | "bold"; italic?: boolean; underline?: boolean; locked?: boolean; backgroundColor?: string; backgroundOpacity?: number; backgroundRadius?: number; gradient?: string | null; outlineColor?: string; outlineWidth?: number; shadowColor?: string; shadowBlur?: number; shadowDistance?: number; start?: number; end?: number };
 type SavedDraft = {
   id: string; type: "Post" | "Reel"; media: Blob; mediaName: string; mediaType: string;
   caption: string; textLayers: TextLayer[]; stickers: string[]; filter: string; filterStrength: number;
@@ -103,6 +103,10 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
   const [textFont, setTextFont] = useState("Arial");
   const [textSize, setTextSize] = useState(30);
   const [textAlign, setTextAlign] = useState<"left" | "center" | "right">("center");
+  const [textWeight, setTextWeight] = useState<"normal" | "bold">("bold");
+  const [textItalic, setTextItalic] = useState(false);
+  const [textUnderline, setTextUnderline] = useState(false);
+  const [textGradient, setTextGradient] = useState<string | null>(null);
   const [textBackground, setTextBackground] = useState(false);
   const [stickers, setStickers] = useState<string[]>([]);
   const [caption, setCaption] = useState("");
@@ -417,7 +421,7 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
     const text = textDraft.trim();
     if (!text) return;
     const id = `text-${Date.now()}`;
-    setTextLayers(current => [...current, { id, text, color: textColor, font: textFont, size: textSize, align: textAlign, background: textBackground, backgroundColor, backgroundOpacity, backgroundRadius, outlineColor, outlineWidth, shadowColor, shadowBlur, shadowDistance, x: 50, y: 48, animation: "none", weight: "bold", italic: false, underline: false, start: 0, end: mediaKind === "video" ? videoDuration : 15 }]);
+    setTextLayers(current => [...current, { id, text, color: textColor, font: textFont, size: textSize, align: textAlign, background: textBackground, backgroundColor, backgroundOpacity, backgroundRadius, gradient:textGradient, outlineColor, outlineWidth, shadowColor, shadowBlur, shadowDistance, x: 50, y: 48, animation: "none", weight: textWeight, italic: textItalic, underline: textUnderline, start: 0, end: mediaKind === "video" ? videoDuration : 15 }]);
     setActiveTextId(id);
     setTextDraft("");
   }
@@ -639,9 +643,9 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
         <div className="text-studio-intro"><span>TEXT STUDIO</span><small>Style every word, then place it on your creation.</small></div>
         <div className="text-keyboard-toolbar" aria-label="Text formatting tools">
           <button type="button" onClick={() => setFontDrawerOpen(true)}>Font</button>
-          <button type="button" className={(activeText?.weight ?? "bold") === "bold" ? "selected" : ""} onClick={() => activeText && updateActiveText({weight:activeText.weight === "bold" ? "normal" : "bold"})}><strong>B</strong></button>
-          <button type="button" className={activeText?.italic ? "selected" : ""} onClick={() => activeText && updateActiveText({italic:!activeText.italic})}><em>I</em></button>
-          <button type="button" className={activeText?.underline ? "selected" : ""} onClick={() => activeText && updateActiveText({underline:!activeText.underline})}><u>U</u></button>
+          <button type="button" className={(activeText?.weight ?? "bold") === "bold" ? "selected" : ""} onClick={() => activeText ? updateActiveText({weight:activeText.weight === "bold" ? "normal" : "bold"}) : setTextWeight(value => value === "bold" ? "normal" : "bold")}><strong>B</strong></button>
+          <button type="button" className={activeText?.italic ? "selected" : ""} onClick={() => activeText ? updateActiveText({italic:!activeText.italic}) : setTextItalic(value => !value)}><em>I</em></button>
+          <button type="button" className={activeText?.underline ? "selected" : ""} onClick={() => activeText ? updateActiveText({underline:!activeText.underline}) : setTextUnderline(value => !value)}><u>U</u></button>
           {(["left","center","right"] as const).map(value => <button type="button" key={value} className={(activeText?.align ?? textAlign) === value ? "selected" : ""} onClick={() => activeText ? updateActiveText({align:value}) : setTextAlign(value)}>{value === "left" ? "Left" : value === "center" ? "Centre" : "Right"}</button>)}
           <button type="button" onClick={() => setFontDrawerOpen(true)}>Size</button>
         </div>
