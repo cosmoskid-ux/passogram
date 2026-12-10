@@ -3,7 +3,7 @@ import {
   ArrowLeft, Check, ChevronDown, ChevronUp, Crop, Eraser, Pipette,
   Film, ImagePlus, Music2, Palette, Paintbrush, RotateCcw, RotateCw,
   SlidersHorizontal, Smile, Sparkles, Sticker, Type, Undo2, Redo2, X, Plus,
-  Search, Play, Trash2, FlipHorizontal2, FlipVertical2, Save, Image as ImageIcon
+  Search, Play, Trash2, FlipHorizontal2, FlipVertical2, Save, Image as ImageIcon, Volume2, VolumeX
 } from "lucide-react";
 import "./creation-studio.css";
 
@@ -14,7 +14,7 @@ type SavedDraft = {
   id: string; type: "Post" | "Reel"; media: Blob; mediaName: string; mediaType: string;
   caption: string; textLayers: TextLayer[]; stickers: string[]; filter: string; filterStrength: number;
   brightness: number; contrast: number; saturation: number; warmth: number; highlights: number; shadows: number; sharpness: number;
-  trimStart: number; trimEnd: number; cropZoom?: number; cropX?: number; cropY?: number; location?: string; taggedPeople?: string; audience?: string; selectedTrack?: string | null; musicStart?: number; musicEnd?: number; cropRatio?: string; rotation?: number; flipX?: boolean; flipY?: boolean; updatedAt: number;
+  trimStart: number; trimEnd: number; videoMuted?: boolean; cropZoom?: number; cropX?: number; cropY?: number; location?: string; taggedPeople?: string; audience?: string; selectedTrack?: string | null; musicStart?: number; musicEnd?: number; cropRatio?: string; rotation?: number; flipX?: boolean; flipY?: boolean; updatedAt: number;
 };
 type PublishedItem = { id: string; type: CreationType; media: Blob; mediaName: string; caption: string; location?: string; taggedPeople?: string; audience?: string; selectedTrack?: string | null; createdAt: number };
 
@@ -139,6 +139,7 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
   const [trimEnd, setTrimEnd] = useState(30);
   const [videoDuration, setVideoDuration] = useState(30);
   const [videoError, setVideoError] = useState("");
+  const [videoMuted, setVideoMuted] = useState(false);
   const [draftId, setDraftId] = useState<string | null>(null);
   const [saveError, setSaveError] = useState("");
   const [publishing, setPublishing] = useState(false);
@@ -213,7 +214,7 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
       element.removeEventListener("canplay", onReady);
       element.removeEventListener("error", onError);
     };
-  }, [stage, mediaKind, mediaUrl, trimStart]);
+  }, [stage, mediaKind, mediaUrl, trimStart, videoMuted]);
 
   function applyDraft(draft: SavedDraft) {
     setDestination(draft.type);
@@ -249,6 +250,7 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
     setSharpness(draft.sharpness ?? 0);
     setTrimStart(draft.trimStart ?? 0);
     setTrimEnd(draft.trimEnd ?? 30);
+    setVideoMuted(draft.videoMuted ?? false);
     setDraftId(draft.id);
     setStage("editor");
   }
@@ -279,6 +281,7 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
     setMediaName(file.name);
     setMediaUrl(url);
     setMediaKind(isVideo ? "video" : "image");
+    setVideoMuted(false);
     setDestination(destination ?? "Post");
     setSaveError("");
     setDraftId(null);
@@ -330,7 +333,7 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
   }
 
   function startVideoPreview(element: HTMLVideoElement) {
-    element.muted = true;
+    element.muted = videoMuted;
     element.playsInline = true;
     const playback = element.play();
     if (playback) playback.catch(() => setVideoError("Video playback was blocked. Tap the video to play it."));
@@ -345,7 +348,7 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
       const record: SavedDraft = {
         id, type: destination, media, mediaName, mediaType: media.type, caption, textLayers, stickers,
         filter, filterStrength, brightness, contrast, saturation, warmth, highlights, shadows, sharpness,
-        trimStart, trimEnd, cropZoom, cropX, cropY, location, taggedPeople, audience, selectedTrack, musicStart, musicEnd, cropRatio, rotation, flipX, flipY, updatedAt: Date.now()
+        trimStart, trimEnd, videoMuted, cropZoom, cropX, cropY, location, taggedPeople, audience, selectedTrack, musicStart, musicEnd, cropRatio, rotation, flipX, flipY, updatedAt: Date.now()
       };
       await storeRecord(STORE_DRAFTS, record);
       setDraftId(id);
@@ -360,7 +363,7 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
     if (stage !== "editor" || !media || (destination !== "Post" && destination !== "Reel")) return;
     const timer = window.setTimeout(() => { void saveDraft(); }, 700);
     return () => window.clearTimeout(timer);
-  }, [stage, media, destination, caption, textLayers, stickers, filter, filterStrength, brightness, contrast, saturation, warmth, highlights, shadows, sharpness, trimStart, trimEnd]);
+  }, [stage, media, destination, caption, textLayers, stickers, filter, filterStrength, brightness, contrast, saturation, warmth, highlights, shadows, sharpness, trimStart, trimEnd, videoMuted]);
 
   async function finishDone() {
     if (!media || !destination) return;
@@ -551,7 +554,7 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
     return <main className="creation-studio trim-stage">
       <header className="studio-topbar"><button type="button" className="studio-icon" onClick={closeStudio} aria-label="Close video trim"><X/></button><strong>Trim video</strong><button type="button" className="studio-next-button" onClick={continueFromTrim}>Next</button></header>
       <div className="trim-preview-wrap">
-        <video ref={trimVideoRef} key={`trim-${mediaUrl}`} src={mediaUrl} className="trim-video" controls playsInline muted autoPlay preload="auto" onLoadedMetadata={onVideoMetadata} onDurationChange={onVideoMetadata} onCanPlay={event => startVideoPreview(event.currentTarget)} onPlaying={() => setVideoError("")} onWaiting={() => setVideoError("Video playback is waiting for more data…")} onStalled={() => setVideoError("The browser has stopped loading this video. It may be having trouble decoding this file.")} onError={() => handleVideoError(trimVideoRef.current ?? undefined)} onTimeUpdate={event => { const video = event.currentTarget; if (trimEnd > trimStart && video.currentTime >= trimEnd - 0.05) { video.currentTime = trimStart; void video.play().catch(() => setVideoError("Video playback was blocked. Tap the preview to play it.")); } }}/>
+        <video ref={trimVideoRef} key={`trim-${mediaUrl}`} src={mediaUrl} className="trim-video" controls playsInline muted={videoMuted} autoPlay preload="auto" onVolumeChange={event => setVideoMuted(event.currentTarget.muted)} onLoadedMetadata={onVideoMetadata} onDurationChange={onVideoMetadata} onCanPlay={event => startVideoPreview(event.currentTarget)} onPlaying={() => setVideoError("")} onWaiting={() => setVideoError("Video playback is waiting for more data…")} onStalled={() => setVideoError("The browser has stopped loading this video. It may be having trouble decoding this file.")} onError={() => handleVideoError(trimVideoRef.current ?? undefined)} onTimeUpdate={event => { const video = event.currentTarget; if (trimEnd > trimStart && video.currentTime >= trimEnd - 0.05) { video.currentTime = trimStart; void video.play().catch(() => setVideoError("Video playback was blocked. Tap the preview to play it.")); } }}/>
       </div>
       {videoError && <p className="studio-error" role="alert">{videoError}</p>}
       <section className="trim-controls">
@@ -579,8 +582,9 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
 
     <div className="studio-preview-area" ref={previewRef}>
       <div className={`studio-media-frame ratio-${cropRatio.replace("/", "-").toLowerCase()}`}>
-        {mediaKind === "video" ? <video ref={editorVideoRef} key={`editor-${mediaUrl}`} src={mediaUrl} className="studio-media studio-main-video" style={imageTransform} controls={false} muted loop playsInline autoPlay preload="auto" onClick={event => { const video = event.currentTarget; if (video.paused) startVideoPreview(video); else video.pause(); }}/> :
+        {mediaKind === "video" ? <video ref={editorVideoRef} key={`editor-${mediaUrl}`} src={mediaUrl} className="studio-media studio-main-video" style={imageTransform} controls={false} muted={videoMuted} loop playsInline autoPlay preload="auto" onVolumeChange={event => setVideoMuted(event.currentTarget.muted)} onClick={event => { const video = event.currentTarget; if (video.paused) startVideoPreview(video); else video.pause(); }}/> :
           <img src={mediaUrl} className="studio-media" style={imageTransform} alt="Selected creation preview"/>}
+        {mediaKind === "video" && <button type="button" className="studio-audio-toggle" aria-label={videoMuted ? "Unmute video" : "Mute video"} aria-pressed={videoMuted} onClick={() => { const nextMuted = !videoMuted; setVideoMuted(nextMuted); if (editorVideoRef.current) editorVideoRef.current.muted = nextMuted; }}>{videoMuted ? <VolumeX size={19}/> : <Volume2 size={19}/>}</button>}
         {filter !== "none" && filterStrength < 100 && mediaKind === "image" &&
           <img src={mediaUrl} className="studio-media studio-media-original" style={originalOverlayStyle} alt=""/>}
         <div className="studio-text-layer-area">
