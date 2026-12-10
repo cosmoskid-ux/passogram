@@ -97,3 +97,28 @@
 @keyframes passogram-text-pulse{0%,100%{filter:drop-shadow(0 0 0 transparent)}50%{filter:drop-shadow(0 0 9px currentColor)}}
 
 .text-studio-custom-colour{display:flex!important;flex-direction:row!important;align-items:center;justify-content:space-between}.text-studio-custom-colour input{width:42px!important;height:30px;padding:2px!important;border-radius:8px}
+
+/* Text Studio: keyboard-first formatting strip and compact font drawer. */
+.editor-stage .text-keyboard-toolbar{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:3px 1px 7px;border-bottom:1px solid rgba(211,193,244,.12)}
+.editor-stage .text-keyboard-toolbar::-webkit-scrollbar,.editor-stage .text-keyboard-colours::-webkit-scrollbar{display:none}
+.editor-stage .text-keyboard-toolbar button{flex:0 0 auto;min-height:34px;padding:0 11px;border:1px solid #46506b;border-radius:9px;background:#202741;color:#f7fbfd;font-size:11px}
+.editor-stage .text-keyboard-toolbar button.selected{border-color:#c9b3ee;background:#3a2e56}
+.editor-stage .text-keyboard-colours{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:4px 1px 8px}
+.editor-stage .text-keyboard-colours button{flex:0 0 43px;height:19px;border:1px solid #68718b;border-radius:5px;padding:0}
+.editor-stage .text-keyboard-colours button.selected{outline:2px solid #d7c5f4;outline-offset:2px}
+.editor-stage .text-keyboard-colours.background-colours button{height:22px}
+.editor-stage .text-layer-row{display:flex;gap:6px;align-items:center}
+.editor-stage .text-layer-row>button:first-child{flex:1;min-width:0;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.editor-stage .text-layer-row>button:last-child{flex:0 0 34px;width:34px;height:30px;border:1px solid #46506b;border-radius:8px;background:#202741;color:#f7fbfd}
+.editor-stage .text-font-drawer{position:fixed;z-index:80;left:0;right:0;bottom:0;max-height:50dvh;overflow:auto;padding:12px 16px calc(18px + env(safe-area-inset-bottom));border:1px solid rgba(211,193,244,.2);border-bottom:0;border-radius:20px 20px 0 0;background:#10172d;box-shadow:0 -15px 45px #0009}
+.editor-stage .text-font-drawer-handle{width:38px;height:4px;margin:0 auto 12px;border-radius:9px;background:#7c8297}
+.editor-stage .text-font-drawer>header{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.editor-stage .text-font-drawer>header strong{font-size:13px}
+.editor-stage .text-font-drawer>header button{border:0;background:transparent;color:#f7fbfd}
+.editor-stage .text-font-drawer>button{display:flex;align-items:center;justify-content:space-between;width:100%;padding:10px 4px;border:0;border-bottom:1px solid #303953;background:transparent;color:#f7fbfd;text-align:left;font-size:16px}
+.editor-stage .text-font-drawer>button.selected{color:#d7c5f4}
+.editor-stage .text-font-drawer>button span{font-size:18px}
+.editor-stage .text-font-drawer>label{display:flex;flex-direction:column;gap:8px;margin-top:12px;font-size:11px;color:#dce1ef}
+.editor-stage .text-size-presets{display:flex;gap:6px;overflow-x:auto}
+.editor-stage .text-size-presets button{border:1px solid #46506b;border-radius:8px;background:#202741;color:#f7fbfd;padding:7px 10px}
+.editor-stage .text-size-presets button.selected{border-color:#c9b3ee;background:#3a2e56}
