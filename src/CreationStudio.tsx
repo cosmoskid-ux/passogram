@@ -689,21 +689,7 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
         </label>
         {!activeText && <button type="button" className="studio-panel-action" onClick={addTextLayer} disabled={!textDraft.trim()}><Plus size={16}/> Add text to preview</button>}
         <div className="text-studio-section">
-          <strong>Font style</strong>
-          <div className="studio-text-style-row" aria-label="Text styles">
-            {[{label:"Classic",font:"Arial"},{label:"Serif",font:"Georgia"},{label:"Typewriter",font:"monospace"},{label:"Casual",font:"cursive"}].map(style => <button type="button" key={style.label} className={(activeText ? activeText.font : textFont) === style.font ? "selected" : ""} onClick={() => activeText ? updateActiveText({font:style.font}) : setTextFont(style.font)}>{style.label}</button>)}
-          </div>
-          <div className="text-studio-format-row">
-            <button type="button" className={(activeText?.weight ?? "bold") === "bold" ? "selected" : ""} onClick={() => activeText && updateActiveText({weight:activeText.weight === "bold" ? "normal" : "bold"})} aria-label="Toggle bold"><strong>B</strong></button>
-            <button type="button" className={activeText?.italic ? "selected" : ""} onClick={() => activeText && updateActiveText({italic:!activeText.italic})} aria-label="Toggle italic"><em>I</em></button>
-            {(["left","center","right"] as const).map(value => <button type="button" key={value} className={(activeText?.align ?? textAlign) === value ? "selected" : ""} onClick={() => activeText ? updateActiveText({align:value}) : setTextAlign(value)} aria-label={value+" alignment"}>{value === "left" ? "≡" : value === "center" ? "☰" : "≡"}</button>)}
-          </div>
-        </div>
-        <div className="text-studio-section">
-          <strong>Colour and size</strong>
-          <div className="studio-colour-grid text-studio-colours">{colours.map(color => <button type="button" key={color} className={(activeText?.color ?? textColor) === color ? "selected" : ""} style={{background:color}} onClick={() => activeText ? updateActiveText({color}) : setTextColor(color)} aria-label={color}/>)}</div>
-
-          <label className="studio-slider-row"><span>Size</span><input type="range" min="14" max="84" value={activeText?.size ?? textSize} onChange={event => activeText ? updateActiveText({size:Number(event.target.value)}) : setTextSize(Number(event.target.value))}/><small>{activeText?.size ?? textSize}</small></label>
+          <strong>Background and effects</strong>
           <label className="studio-check-row"><input type="checkbox" checked={activeText?.background ?? textBackground} onChange={event => activeText ? updateActiveText({background:event.target.checked}) : setTextBackground(event.target.checked)}/> Text background</label>
           <div className="text-studio-section">
             <strong>Background colour</strong>
