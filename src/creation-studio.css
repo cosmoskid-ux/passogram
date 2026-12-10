@@ -51,3 +51,13 @@
 .editor-stage.has-workspace .studio-tool-panel>header{position:sticky;top:0}
 .editor-stage.has-workspace .studio-tool-panel .studio-panel-content{max-height:calc(46dvh - 48px);overflow:auto}
 @media(max-height:650px){.editor-stage.has-workspace .studio-preview-area{bottom:48dvh}.editor-stage.has-workspace .studio-tool-panel{max-height:48dvh}.editor-stage.has-workspace .studio-tool-panel .studio-panel-content{max-height:calc(48dvh - 48px)}}
+
+.studio-timeline-toggle{position:absolute;z-index:12;right:14px;bottom:10px;display:flex;align-items:center;gap:7px;border:1px solid rgba(222,211,255,.2);border-radius:999px;padding:8px 12px;background:rgba(15,20,40,.9);color:#f7fbfd;font-size:12px;backdrop-filter:blur(12px)}
+.studio-compact-timeline{position:absolute;z-index:15;left:12px;right:12px;bottom:52px;padding:10px 12px;border:1px solid rgba(222,211,255,.16);border-radius:14px;background:rgba(12,17,35,.96);box-shadow:0 12px 30px #0005}
+.studio-compact-timeline header,.studio-compact-timeline>div{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.studio-compact-timeline header{margin-bottom:8px;font-size:12px}
+.studio-compact-timeline header button{border:0;background:transparent;color:#f7fbfd}
+.studio-compact-timeline>div{padding:5px 0;color:#dce1ef;font-size:11px}
+.studio-compact-timeline i{display:block;width:58%;height:7px;border-radius:99px;background:linear-gradient(90deg,#8b70c9,#d6bb80)}
+.studio-compact-timeline small{display:block;margin-top:5px;color:#aeb6cc;font-size:10px}
+.editor-stage.has-workspace .studio-timeline-toggle,.editor-stage.has-workspace .studio-compact-timeline{display:none}
