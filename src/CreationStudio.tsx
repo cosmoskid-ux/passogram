@@ -101,6 +101,7 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
   const [selectionMode, setSelectionMode] = useState(false);
   const [selectedTextIds, setSelectedTextIds] = useState<string[]>([]);
   const [textDraft, setTextDraft] = useState("");
+  const [textAdvancedOpen, setTextAdvancedOpen] = useState(false);
   const [previewTime, setPreviewTime] = useState(0);
   const [textColor, setTextColor] = useState("#FFFFFF");
   const [textFont, setTextFont] = useState("Arial");
@@ -186,6 +187,40 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
   const toastTimer = useRef<number | null>(null);
 
   const activeText = textLayers.find(layer => layer.id === activeTextId) ?? null;
+  const editingTextLayer: TextLayer = activeText ?? {
+    id: "draft-text", text: textDraft, color: textColor, font: textFont, size: textSize,
+    align: textAlign, background: textBackground, x: 50, y: 48, weight: textWeight,
+    italic: textItalic, underline: textUnderline, backgroundColor, backgroundOpacity,
+    backgroundRadius, gradient: textGradient, outlineColor, outlineWidth, outlineStyle,
+    shadowColor, shadowBlur, shadowDistance, shadowDirection, backgroundGradient, outlineGradient
+  };
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    const updateKeyboardInset = () => {
+      const visibleBottom = (viewport?.height ?? window.innerHeight) + (viewport?.offsetTop ?? 0);
+      const inset = Math.max(0, window.innerHeight - visibleBottom);
+      document.documentElement.style.setProperty("--studio-keyboard-inset", inset + "px");
+    };
+    viewport?.addEventListener("resize", updateKeyboardInset);
+    viewport?.addEventListener("scroll", updateKeyboardInset);
+    window.addEventListener("resize", updateKeyboardInset);
+    updateKeyboardInset();
+    return () => {
+      viewport?.removeEventListener("resize", updateKeyboardInset);
+      viewport?.removeEventListener("scroll", updateKeyboardInset);
+      window.removeEventListener("resize", updateKeyboardInset);
+      document.documentElement.style.removeProperty("--studio-keyboard-inset");
+    };
+  }, []);
+  useEffect(() => {
+    if (tool !== "Text" || textAdvancedOpen || activeTextId) return;
+    const input = textInputRef.current;
+    if (!input) return;
+    window.requestAnimationFrame(() => {
+      input.focus();
+      input.setSelectionRange(input.value.length, input.value.length);
+    });
+  }, [tool, textAdvancedOpen, activeTextId]);
   function gradientWithOpacity(gradient:string,opacity:number) {
     const alpha=Math.max(0,Math.min(100,opacity))/100;
     return gradient.replace(/#([0-9a-fA-F]{6})/g,(_,hex:string)=>"rgba("+parseInt(hex.slice(0,2),16)+","+parseInt(hex.slice(2,4),16)+","+parseInt(hex.slice(4,6),16)+","+alpha+")");
@@ -511,11 +546,13 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
 
   function openFontDrawer() {
     textInputRef.current?.blur();
+    setTextAdvancedOpen(true);
     setFontDrawerOpen(true);
   }
 
   function closeFontDrawer() {
     setFontDrawerOpen(false);
+    setTextAdvancedOpen(false);
     window.requestAnimationFrame(() => textInputRef.current?.focus());
   }
 
@@ -697,7 +734,7 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
     </main>;
   }
 
-  return <main className={`creation-studio editor-stage ${tool ? "has-tool-panel" : ""} ${workspace ? "has-workspace" : ""}`}>
+  return <main className={`creation-studio editor-stage ${tool && tool !== "Text" || textAdvancedOpen ? "has-tool-panel" : ""} ${workspace ? "has-workspace" : ""} ${tool === "Text" ? "is-text-editing" : ""} ${textAdvancedOpen ? "has-text-advanced" : ""}`}>
     {workspace && <header className="studio-workspace-topbar"><button type="button" className="studio-icon" onClick={() => { setWorkspace(null); setTool(null); }} aria-label="Back to editor"><ArrowLeft/></button><strong>{workspace} Studio</strong><button type="button" className="studio-next-button" onClick={() => { setWorkspace(null); setTool(null); showToast("Back in your editor. Your changes remain in this session."); }}>Done</button></header>}
     <header className="studio-topbar editor-topbar">
       <button type="button" className="studio-icon" onClick={closeStudio} aria-label="Close editor"><X/></button>
@@ -707,7 +744,7 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
         <button type="button" className="studio-next-button" disabled={!media} onClick={() => setStage("publish")}>Next</button>}
     </header>
 
-    <div className="studio-preview-area" ref={previewRef} onClick={event => { const target = event.target as HTMLElement; if (target.closest(".studio-text-layer") || target.closest(".studio-tool-rail") || target.closest(".studio-tool-panel") || target.closest(".studio-cosmic-music-button, .studio-timeline-toggle, .studio-compact-timeline, .studio-audio-toggle")) return; setActiveTextId(null); setTool(null); }}>
+    <div className="studio-preview-area" ref={previewRef} onClick={event => { const target = event.target as HTMLElement; if (target.closest(".studio-text-layer") || target.closest(".studio-direct-text-input, .studio-text-edit-dock, .text-advanced-drawer") || target.closest(".studio-tool-rail") || target.closest(".studio-tool-panel") || target.closest(".studio-cosmic-music-button, .studio-timeline-toggle, .studio-compact-timeline, .studio-audio-toggle")) return; setActiveTextId(null); setTool(null); }}>
       <div className={`studio-media-frame ratio-${cropRatio.replace("/", "-").toLowerCase()}`}>
         {mediaKind === "video" ? <video ref={editorVideoRef} key={`editor-${mediaUrl}`} src={mediaUrl} className="studio-media studio-main-video" style={imageTransform} controls={false} muted={videoMuted} loop playsInline autoPlay preload="auto" onVolumeChange={event => setVideoMuted(event.currentTarget.muted)} onClick={event => { const video = event.currentTarget; if (video.paused) startVideoPreview(video); else video.pause(); }} onTimeUpdate={event => setPreviewTime(event.currentTarget.currentTime)}/> :
           <img src={mediaUrl} className="studio-media" style={imageTransform} alt="Selected creation preview"/>}
@@ -715,8 +752,42 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
         {filter !== "none" && filterStrength < 100 && mediaKind === "image" &&
           <img src={mediaUrl} className="studio-media studio-media-original" style={originalOverlayStyle} alt=""/>}
         <div className="studio-text-layer-area">
-          {textDraft.trim() && !activeText && <span className="studio-text-layer studio-text-live" style={{left:"50%",top:"48%",color:textGradient ? "transparent" : textColor,fontFamily:textFont,fontSize:`${textSize}px`,textAlign:textAlign,fontWeight:textWeight,fontStyle:textItalic ? "italic" : "normal",textDecoration:textUnderline ? "underline" : "none",background:textBackground ? "#111827b8" : "transparent",backgroundImage:textGradient ?? undefined,backgroundClip:textGradient ? "text" : undefined,WebkitBackgroundClip:textGradient ? "text" : undefined,WebkitTextFillColor:textGradient ? "transparent" : undefined}}>{textDraft}</span>}
-          {textLayers.filter(layer => mediaKind !== "video" || (previewTime >= (layer.start ?? 0) && previewTime <= (layer.end ?? videoDuration))).map(layer => <button type="button" key={layer.id} className={`studio-text-layer ${activeTextId === layer.id ? "selected" : ""} ${layer.background ? "has-background" : ""} text-animation-${layer.animation ?? "none"}`}
+          {tool === "Text" && <textarea
+            ref={textInputRef}
+            className="studio-direct-text-input"
+            aria-label="Text directly on media"
+            placeholder="Type something…"
+            rows={2}
+            maxLength={180}
+            disabled={Boolean(activeText?.locked)}
+            value={activeText ? activeText.text : textDraft}
+            onClick={event => event.stopPropagation()}
+            onChange={event => {
+              const value = event.target.value;
+              if (activeText) updateActiveText({text:value,wordStyles:value.length===activeText.text.length?activeText.wordStyles:[]});
+              else setTextDraft(value);
+              event.currentTarget.style.height = "auto";
+              event.currentTarget.style.height = Math.min(event.currentTarget.scrollHeight, 320) + "px";
+            }}
+            style={{
+              left: `${editingTextLayer.x}%`, top: `${editingTextLayer.y}%`,
+              transform: `translate(-50%,-50%) rotate(${editingTextLayer.rotation ?? 0}deg) scale(${editingTextLayer.scale ?? 1})`,
+              color: editingTextLayer.gradient ? "transparent" : editingTextLayer.color,
+              fontFamily: editingTextLayer.font, fontSize: `${editingTextLayer.size}px`,
+              textAlign: editingTextLayer.align, fontWeight: editingTextLayer.weight ?? "bold",
+              fontStyle: editingTextLayer.italic ? "italic" : "normal",
+              textDecoration: editingTextLayer.underline ? "underline" : "none",
+              background: editingTextLayer.background ? `${editingTextLayer.backgroundColor ?? "#111827"}${Math.round((editingTextLayer.backgroundOpacity ?? 72) * 2.55).toString(16).padStart(2,"0")}` : "transparent",
+              backgroundImage: editingTextLayer.gradient ?? (editingTextLayer.backgroundGradient ? gradientWithOpacity(editingTextLayer.backgroundGradient, editingTextLayer.backgroundOpacity ?? 72) : undefined),
+              backgroundClip: editingTextLayer.gradient ? "text" : undefined,
+              WebkitBackgroundClip: editingTextLayer.gradient ? "text" : undefined,
+              WebkitTextFillColor: editingTextLayer.gradient ? "transparent" : undefined,
+              borderRadius: `${editingTextLayer.backgroundRadius ?? 12}px`,
+              padding: editingTextLayer.background ? "6px 10px" : "2px",
+              textShadow: getLayerTextShadow(editingTextLayer)
+            }}
+          />}
+          {textLayers.filter(layer => !(tool === "Text" && layer.id === activeTextId) && (mediaKind !== "video" || (previewTime >= (layer.start ?? 0) && previewTime <= (layer.end ?? videoDuration)))).map(layer => <button type="button" key={layer.id} className={`studio-text-layer ${activeTextId === layer.id ? "selected" : ""} ${layer.background ? "has-background" : ""} text-animation-${layer.animation ?? "none"}`}
             style={{ left: `${layer.x}%`, top: `${layer.y}%`, transform:`translate(-50%,-50%) rotate(${layer.rotation ?? 0}deg) scale(${layer.scale ?? 1})`, color: layer.gradient ? "transparent" : layer.color, fontFamily: layer.font, fontSize: `${layer.size}px`, textAlign: layer.align, fontWeight: layer.weight ?? "bold", fontStyle: layer.italic ? "italic" : "normal", textDecoration: layer.underline ? "underline" : "none", background: layer.background ? `${layer.backgroundColor ?? "#111827"}${Math.round((layer.backgroundOpacity ?? 72) * 2.55).toString(16).padStart(2,"0")}` : "transparent", backgroundImage: layer.gradient ?? (layer.backgroundGradient ? gradientWithOpacity(layer.backgroundGradient,layer.backgroundOpacity??72) : undefined), backgroundClip: layer.gradient ? "text" : undefined, WebkitBackgroundClip: layer.gradient ? "text" : undefined, WebkitTextFillColor: layer.gradient ? "transparent" : undefined, padding:layer.background?"6px 10px":undefined, borderRadius: `${layer.backgroundRadius ?? 12}px`, WebkitTextStroke: layer.outlineWidth && !layer.outlineGradient && (layer.outlineStyle??"solid")==="solid" ? `${layer.outlineWidth}px ${layer.outlineColor ?? "#161616"}` : "0 transparent", textShadow: getLayerTextShadow(layer) }}
             onClick={event => { event.stopPropagation(); setActiveTextId(layer.id); setTool("Text"); }} onPointerDown={event => startTextDrag(event, layer)} onPointerMove={event => moveText(event, layer)} onPointerUp={endTextDrag} onPointerCancel={endTextDrag}>{renderTextLayerContent(layer)}</button>)}
           {stickers.map((sticker, index) => <span className="studio-sticker-layer" key={index} style={{ left: `${22 + (index % 4) * 18}%`, top: `${28 + Math.floor(index / 4) * 15}%` }}>{sticker}</span>)}
@@ -738,16 +809,35 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
       </section>}
     </div>
 
+    {tool === "Text" && !textAdvancedOpen && <div className="studio-text-edit-dock" aria-label="Text editing controls">
+      <div className="text-edit-toolbar">
+        <button type="button" onClick={openFontDrawer} aria-label="Choose font">Font</button>
+        <button type="button" className={(activeText?.weight ?? textWeight) === "bold" ? "selected" : ""} onClick={() => activeText ? applyWordStyle({weight:activeText.weight === "bold" ? "normal" : "bold"}) : setTextWeight(value => value === "bold" ? "normal" : "bold")} aria-label="Bold"><strong>B</strong></button>
+        <button type="button" className={(activeText?.italic ?? textItalic) ? "selected" : ""} onClick={() => activeText ? applyWordStyle({italic:!activeText.italic}) : setTextItalic(value => !value)} aria-label="Italic"><em>I</em></button>
+        <button type="button" className={(activeText?.underline ?? textUnderline) ? "selected" : ""} onClick={() => activeText ? applyWordStyle({underline:!activeText.underline}) : setTextUnderline(value => !value)} aria-label="Underline"><u>U</u></button>
+        <button type="button" onClick={() => { const current = activeText?.align ?? textAlign; const next = current === "left" ? "center" : current === "center" ? "right" : "left"; activeText ? updateActiveText({align:next}) : setTextAlign(next); }} aria-label="Change text alignment">{(activeText?.align ?? textAlign) === "left" ? "Left" : (activeText?.align ?? textAlign) === "center" ? "Centre" : "Right"}</button>
+        <button type="button" onClick={openFontDrawer} aria-label="Font size">Size</button>
+        <button type="button" onClick={() => { textInputRef.current?.blur(); setTextAdvancedOpen(true); }} aria-label="More text tools">More</button>
+        <button type="button" className="text-edit-done" onClick={() => {
+          if (!activeText && textDraft.trim()) addTextLayer();
+          textInputRef.current?.blur();
+          setTool(null); setActiveTextId(null); setTextDraft(""); setTextAdvancedOpen(false);
+        }} aria-label="Finish text editing"><Check size={17}/></button>
+      </div>
+      <div className="text-keyboard-colours" aria-label="Text colour swatches">
+        {colours.map(color => <button type="button" key={color} className={(activeText?.color ?? textColor) === color ? "selected" : ""} style={{background:color}} onClick={() => activeText ? applyWordStyle({color,gradient:null}) : setTextColor(color)} aria-label={`Text colour ${color}`}/>)}
+      </div>
+    </div>}
     <aside className={expanded ? "studio-tool-rail expanded" : "studio-tool-rail"} aria-label="Editing tools">
       {[{name:"Text",icon:Type},{name:"Stickers",icon:Smile},{name:"GIFs",icon:ImageIcon},{name:"Drawing",icon:Paintbrush}].map(({name,icon:Icon}) =>
-        <button type="button" key={name} className={`${tool === name ? "studio-tool active" : "studio-tool"} ${name === "Music" && selectedTrack ? "music-selected" : ""}`} onClick={() => { setTool(name); setWorkspace(name === "GIFs" ? "GIF" : name === "Text" ? null : name); }} aria-label={name}><Icon/><span>{name}</span></button>)}
+        <button type="button" key={name} className={`${tool === name ? "studio-tool active" : "studio-tool"} ${name === "Music" && selectedTrack ? "music-selected" : ""}`} onClick={() => { setTool(name); setWorkspace(name === "GIFs" ? "GIF" : name === "Text" ? null : name); if (name === "Text") { setTextAdvancedOpen(false); setFontDrawerOpen(false); setActiveTextId(null); setTextDraft(""); } }} aria-label={name}><Icon/><span>{name}</span></button>)}
       {expanded && [{name:"Filters",icon:Sparkles},{name:"Adjustments",icon:SlidersHorizontal},{name:"Crop",icon:Crop}].map(({name,icon:Icon}) =>
         <button type="button" key={name} className={tool === name ? "studio-tool active" : "studio-tool"} onClick={() => setTool(current => current === name ? null : name)} aria-label={name}><Icon/><span>{name}</span></button>)}
       <button type="button" className="studio-expand-tool" onClick={() => setExpanded(value => !value)} aria-label={expanded ? "Collapse editing tools" : "Show more editing tools"}>{expanded ? <ChevronDown/> : <ChevronUp/>}</button>
     </aside>
 
-    {tool && <section className="studio-tool-panel" aria-label={`${tool} controls`}>
-      <header><strong>{tool}</strong><button type="button" onClick={() => setTool(null)} aria-label="Close tool"><X size={18}/></button></header>
+    {tool && (tool !== "Text" || textAdvancedOpen) && <section className={tool === "Text" ? "studio-tool-panel text-advanced-drawer" : "studio-tool-panel"} aria-label={`${tool} controls`}>
+      <header><strong>{tool}</strong><button type="button" onClick={() => { if (tool === "Text") { setTextAdvancedOpen(false); window.requestAnimationFrame(() => textInputRef.current?.focus()); } else setTool(null); }} aria-label="Close tool"><X size={18}/></button></header>
       {tool === "Text" && <div className="studio-panel-content text-studio-panel">
         <div className="text-keyboard-toolbar" aria-label="Text formatting tools">
           <button type="button" disabled={Boolean(activeText?.locked)} onClick={openFontDrawer}>Font</button>
