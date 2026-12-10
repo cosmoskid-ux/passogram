@@ -93,6 +93,7 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
   const [mediaKind, setMediaKind] = useState<"image" | "video" | null>(null);
   const [tool, setTool] = useState<string | null>(null);
   const [workspace, setWorkspace] = useState<string | null>(null);
+  const [timelineOpen, setTimelineOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [textLayers, setTextLayers] = useState<TextLayer[]>([]);
   const [activeTextId, setActiveTextId] = useState<string | null>(null);
@@ -599,6 +600,15 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
         <canvas ref={drawCanvasRef} data-history-version={historyVersion} className={tool === "Drawing" ? "studio-drawing-canvas is-active" : "studio-drawing-canvas"} width={900} height={1400}
           onPointerDown={drawStart} onPointerMove={drawMove} onPointerUp={drawEnd} onPointerCancel={drawEnd}/>
       </div>
+      <button type="button" className="studio-timeline-toggle" aria-expanded={timelineOpen} onClick={() => setTimelineOpen(value => !value)}>
+        <Film size={16}/><span>Timeline</span><ChevronUp size={15}/>
+      </button>
+      {timelineOpen && <section className="studio-compact-timeline" aria-label="Animation and audio timeline">
+        <header><strong>Project timeline</strong><button type="button" onClick={() => setTimelineOpen(false)} aria-label="Collapse timeline"><ChevronDown size={16}/></button></header>
+        <div><span>Animation</span><i/></div>
+        <div><span>Audio</span><i/></div>
+        <small>Detailed track editing will be added in the timeline checkpoint.</small>
+      </section>}
     </div>
 
     <aside className={expanded ? "studio-tool-rail expanded" : "studio-tool-rail"} aria-label="Editing tools">
