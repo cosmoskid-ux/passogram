@@ -199,7 +199,6 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
     const onMetadata = () => seekToTrimStart();
     const onReady = () => {
       if (cancelled) return;
-      seekToTrimStart();
       startVideoPreview(element);
     };
     const onError = () => handleVideoError(element);
