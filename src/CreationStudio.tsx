@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ChangeEvent } from "react";
 import {
-  ArrowLeft, Check, ChevronDown, ChevronUp, Crop, Eraser, Pipette,
+  ArrowLeft, Check, ChevronDown, ChevronUp, Crop, Disc3, Eraser, Pipette,
   Film, ImagePlus, Music2, Palette, Paintbrush, RotateCcw, RotateCw,
   SlidersHorizontal, Smile, Sparkles, Sticker, Type, Undo2, Redo2, X, Plus,
   Search, Play, Trash2, FlipHorizontal2, FlipVertical2, Save, Image as ImageIcon, Volume2, VolumeX
@@ -600,6 +600,9 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
         <canvas ref={drawCanvasRef} data-history-version={historyVersion} className={tool === "Drawing" ? "studio-drawing-canvas is-active" : "studio-drawing-canvas"} width={900} height={1400}
           onPointerDown={drawStart} onPointerMove={drawMove} onPointerUp={drawEnd} onPointerCancel={drawEnd}/>
       </div>
+      <button type="button" className={selectedTrack ? "studio-cosmic-music-button has-track" : "studio-cosmic-music-button"} onClick={() => { setTool("Music"); setWorkspace("Music"); }} aria-label="Open Cosmic Music">
+        <Disc3 size={25}/><span>Music</span>
+      </button>
       <button type="button" className="studio-timeline-toggle" aria-expanded={timelineOpen} onClick={() => setTimelineOpen(value => !value)}>
         <Film size={16}/><span>Timeline</span><ChevronUp size={15}/>
       </button>
@@ -612,7 +615,7 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
     </div>
 
     <aside className={expanded ? "studio-tool-rail expanded" : "studio-tool-rail"} aria-label="Editing tools">
-      {[{name:"Text",icon:Type},{name:"Stickers",icon:Smile},{name:"GIFs",icon:ImageIcon},{name:"Drawing",icon:Paintbrush},{name:"Music",icon:Music2}].map(({name,icon:Icon}) =>
+      {[{name:"Text",icon:Type},{name:"Stickers",icon:Smile},{name:"GIFs",icon:ImageIcon},{name:"Drawing",icon:Paintbrush}].map(({name,icon:Icon}) =>
         <button type="button" key={name} className={`${tool === name ? "studio-tool active" : "studio-tool"} ${name === "Music" && selectedTrack ? "music-selected" : ""}`} onClick={() => { setTool(name); setWorkspace(name === "GIFs" ? "GIF" : name); }} aria-label={name}><Icon/><span>{name}</span></button>)}
       {expanded && [{name:"Filters",icon:Sparkles},{name:"Adjustments",icon:SlidersHorizontal},{name:"Crop",icon:Crop}].map(({name,icon:Icon}) =>
         <button type="button" key={name} className={tool === name ? "studio-tool active" : "studio-tool"} onClick={() => setTool(current => current === name ? null : name)} aria-label={name}><Icon/><span>{name}</span></button>)}
