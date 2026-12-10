@@ -1,0 +1,79 @@
+name: Deploy Passogram editor preview
+
+on:
+  push:
+    branches:
+      - feature/editor-foundation
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out production source
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: production
+
+      - name: Check out editor source
+        uses: actions/checkout@v4
+        with:
+          ref: feature/editor-foundation
+          path: editor
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install production dependencies
+        working-directory: production
+        run: npm install --no-audit --no-fund
+
+      - name: Build unchanged production app
+        working-directory: production
+        run: npm run build
+
+      - name: Install editor dependencies
+        working-directory: editor
+        run: npm install --no-audit --no-fund
+
+      - name: Type-check editor
+        working-directory: editor
+        run: npm run typecheck
+
+      - name: Build editor preview
+        working-directory: editor
+        run: npx vite build --base=/passogram/preview/ --outDir ../site/preview
+
+      - name: Assemble site with production and preview
+        run: |
+          mkdir -p site
+          cp -a production/dist/. site/
+          test -f site/index.html
+          test -f site/preview/index.html
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Deploy Pages artifact
+        id: deployment
+        uses: actions/deploy-pages@v4
