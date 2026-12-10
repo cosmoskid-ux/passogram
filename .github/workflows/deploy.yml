@@ -41,9 +41,9 @@ jobs:
       - name: Type-check editor
         working-directory: editor
         run: npm run typecheck
-      - name: Build editor preview
+      - name: Build editor preview without a competing service worker
         working-directory: editor
-        run: npx vite build --base=/passogram/preview/ --outDir ../site/preview
+        run: npx vite build --mode preview --base=/passogram/preview/ --outDir ../site/preview --emptyOutDir
       - name: Assemble production and preview site
         run: |
           mkdir -p site
