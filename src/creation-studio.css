@@ -67,3 +67,31 @@
 .studio-cosmic-music-button.has-track{border-color:#e6ca83;box-shadow:0 0 14px #d8b96b35}
 .studio-cosmic-music-button:active{transform:scale(.96)}
 .editor-stage.has-workspace .studio-cosmic-music-button{display:none}
+
+
+/* Text Studio checkpoint: focused controls, layered typography and animated preview. */
+.text-studio-panel{gap:13px!important}
+.text-studio-intro{display:flex;flex-direction:column;gap:4px}
+.text-studio-intro>span{font-size:10px;letter-spacing:.16em;color:#d7bd82;font-weight:800}
+.text-studio-intro small,.text-studio-hint{font-size:10px;color:#aeb6cc;line-height:1.45}
+.text-studio-input-label{position:relative}
+.text-studio-input-label>small{align-self:flex-end;color:#9fa9c1;font-size:9px}
+.text-studio-section{display:flex;flex-direction:column;gap:9px;padding-top:10px;border-top:1px solid rgba(211,193,244,.12)}
+.text-studio-section>strong{font-size:11px;color:#f1edf9}
+.text-studio-format-row{display:flex;gap:7px}
+.text-studio-format-row button{width:36px;height:34px;border:1px solid #46506b;border-radius:9px;background:#202741;color:#f7fbfd;font-size:15px}
+.text-studio-format-row button.selected,.text-animation-grid button.selected{border-color:#c9b3ee;background:#3a2e56;color:#fff}
+.text-studio-colours{grid-template-columns:repeat(6,1fr)}
+.text-studio-colours button{width:27px;height:27px}
+.text-animation-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.text-animation-grid button{min-height:34px;border:1px solid #46506b;border-radius:9px;background:#202741;color:#e9edf7;font-size:10px}
+.text-studio-layer-actions{display:flex;gap:7px}
+.text-studio-layer-actions button{flex:1;border:1px solid #46506b;border-radius:9px;background:#202741;color:#e9edf7;padding:8px 5px;font-size:10px}
+.text-animation-fade{animation:passogram-text-fade 1.6s ease-in-out infinite alternate}
+.text-animation-rise{animation:passogram-text-rise 1.8s ease-in-out infinite}
+.text-animation-pop{animation:passogram-text-pop 1.4s cubic-bezier(.2,.8,.2,1) infinite}
+.text-animation-pulse{animation:passogram-text-pulse 1.5s ease-in-out infinite}
+@keyframes passogram-text-fade{from{opacity:.25}to{opacity:1}}
+@keyframes passogram-text-rise{0%,100%{transform:translate(-50%,-44%)}50%{transform:translate(-50%,-58%)}}
+@keyframes passogram-text-pop{0%,100%{transform:translate(-50%,-50%) scale(.92)}50%{transform:translate(-50%,-50%) scale(1.12)}}
+@keyframes passogram-text-pulse{0%,100%{filter:drop-shadow(0 0 0 transparent)}50%{filter:drop-shadow(0 0 9px currentColor)}}
