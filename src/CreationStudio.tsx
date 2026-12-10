@@ -154,8 +154,6 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
   const [outlineStyle, setOutlineStyle] = useState<"solid"|"dashed"|"dotted">("solid");
   const [shadowDirection, setShadowDirection] = useState(135);
   const [backgroundGradient, setBackgroundGradient] = useState<string|null>(null);
-  const [outlineStyle, setOutlineStyle] = useState<"solid"|"dashed"|"dotted">("solid");
-  const [shadowDirection, setShadowDirection] = useState(135);
   const [savedTextStyles, setSavedTextStyles] = useState<Array<{name:string;style:Partial<TextLayer>}>>([]);
   const [styleName, setStyleName] = useState("");
   const textHistory = useRef<TextLayer[][]>([]);
@@ -191,12 +189,6 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
     const ranges=[...(layer.wordStyles??[])].sort((a,b)=>a.start-b.start); if(!ranges.length) return layer.text;
     const parts:React.ReactNode[]=[]; let cursor=0;
     ranges.forEach((range,index)=>{const start=Math.max(cursor,Math.min(layer.text.length,range.start)),end=Math.max(start,Math.min(layer.text.length,range.end));if(start>cursor)parts.push(layer.text.slice(cursor,start));if(end>start)parts.push(<span key={index} style={{color:range.gradient?"transparent":range.color,backgroundImage:range.gradient??undefined,backgroundClip:range.gradient?"text":undefined,WebkitBackgroundClip:range.gradient?"text":undefined,WebkitTextFillColor:range.gradient?"transparent":undefined,fontWeight:range.weight,fontStyle:range.italic?"italic":undefined,textDecoration:range.underline?"underline":undefined,fontSize:range.size?range.size+"px":undefined,fontFamily:range.font}}>{layer.text.slice(start,end)}</span>);cursor=end;});if(cursor<layer.text.length)parts.push(layer.text.slice(cursor));return parts;
-  }
-  function applyWordStyle(patch:Partial<WordStyleRange>) {
-    if(!activeText||activeText.locked)return;const input=textInputRef.current,start=input?.selectionStart??0,end=input?.selectionEnd??activeText.text.length;
-    const from=start===end?0:start,to=start===end?activeText.text.length:end;
-    const ranges=(activeText.wordStyles??[]).filter(range=>range.end<=from||range.start>=to);ranges.push({start:from,end:to,...patch});
-    updateActiveText({wordStyles:ranges});window.requestAnimationFrame(()=>{input?.focus();input?.setSelectionRange(start,end);});
   }
   useEffect(() => {
     try { const saved = window.localStorage.getItem("passogram-text-styles-v1"); if (saved) setSavedTextStyles(JSON.parse(saved)); } catch { /* optional local presets */ }
