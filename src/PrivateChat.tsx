@@ -181,7 +181,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
         });
         if (active) { if (!results.length) throw new Error("Empty GIPHY response"); setChatGifs(results); setGiphyUnavailable(false); setChatGifsError(""); }
       } catch (error) {
-        if (active && !(error instanceof DOMException && error.name === "AbortError")) setChatGifsError("GIFs couldn't load. Check your connection and try again.");
+        if (active && !(error instanceof DOMException && error.name === "AbortError")) setChatGifsError("GIPHY is temporarily unavailable."); setGiphyUnavailable(true); setChatGifs([]);
       } finally { if (active) setChatGifsLoading(false); }
     }, chatGifSearch.trim() ? 320 : 0);
     return () => { active = false; controller.abort(); window.clearTimeout(timer); };
