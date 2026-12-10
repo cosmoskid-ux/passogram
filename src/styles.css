@@ -1155,18 +1155,12 @@ button { color: inherit; cursor: pointer; }
 .private-attachment-tray.is-closing button:nth-child(3) { animation-delay:135ms; }
 .private-attachment-tray.is-closing button:nth-child(4) { animation-delay:90ms; }
 .private-attachment-tray.is-closing button:nth-child(5) { animation-delay:45ms; }
-.private-attachment-tray.is-closing button:nth-child(6) { animation-delay:0ms; }
 .private-attachment-tray button:nth-child(1) { animation-delay:0ms; }
 .private-attachment-tray button:nth-child(2) { animation-delay:32ms; }
 .private-attachment-tray button:nth-child(3) { animation-delay:64ms; }
 .private-attachment-tray button:nth-child(4) { animation-delay:96ms; }
 .private-attachment-tray button:nth-child(5) { animation-delay:128ms; }
 .private-attachment-tray button:nth-child(6) { animation-delay:160ms; }
-.private-attachment-tray.is-closing button:nth-child(1) { animation-delay:160ms; }
-.private-attachment-tray.is-closing button:nth-child(2) { animation-delay:128ms; }
-.private-attachment-tray.is-closing button:nth-child(3) { animation-delay:96ms; }
-.private-attachment-tray.is-closing button:nth-child(4) { animation-delay:64ms; }
-.private-attachment-tray.is-closing button:nth-child(5) { animation-delay:32ms; }
 .private-attachment-tray.is-closing button:nth-child(6) { animation-delay:0ms; }
 @keyframes private-card-shuffle-out {
   0% { opacity:1; transform:translate(0,0) rotate(0) scale(1); }
