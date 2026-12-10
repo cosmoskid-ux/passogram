@@ -4,6 +4,7 @@ import { ProfileEditor } from "./ProfileEditor";
 import { getProfileTheme } from "./profileThemes";
 import { PrivateChatScreen, NewMessageScreen, type ChatPerson } from "./PrivateChat";
 import { CreationStudio, type StudioEntry } from "./CreationStudio";
+import { SpotlightViewer, type SpotlightContent } from "./SpotlightViewer";
 import {
   ArrowLeft, Bookmark, Heart, House, MessageCircle, MoreHorizontal, Plus,
   Repeat2, Search, Send, Share2, Star, UserRound, Video, Volume2, Gauge,
@@ -1176,6 +1177,12 @@ export default function App() {
   const [studioType, setStudioType] = useState<StudioEntry | null>(null);
   const [myMoments, setMyMoments] = useState<ProfileMoment[]>([]);
   const [mySpotlightActive, setMySpotlightActive] = useState(false);
+  const [mySpotlightContent, setMySpotlightContent] = useState<SpotlightContent | null>(null);
+  const [activeSpotlight, setActiveSpotlight] = useState<SpotlightContent | null>(null);
+  const [viewedSpotlights, setViewedSpotlights] = useState<Record<string, boolean>>(() => {
+    try { return JSON.parse(localStorage.getItem("passogram-viewed-spotlights") || "{}") as Record<string, boolean>; }
+    catch { return {}; }
+  });
   const [myCreations, setMyCreations] = useState<Array<{ id: string; type: "Post" | "Reel"; image: string; caption: string; mediaType: string }>>([]);
   const [activeCommentPost, setActiveCommentPost] = useState<(typeof posts)[number] | null>(null);
   const [comments, setComments] = useState<Comment[]>([]);
@@ -1205,7 +1212,15 @@ export default function App() {
       if (!detail?.media) return;
       const image = URL.createObjectURL(detail.media);
       const id = `local-${detail.type.toLowerCase()}-${Date.now()}`;
-      if (detail.type === "Spotlight") setMySpotlightActive(true);
+      if (detail.type === "Spotlight") {
+        setMySpotlightContent({ id, owner: myProfileName, handle: myProfileHandle, image, caption: detail.caption, mediaType: detail.media.type });
+        setMySpotlightActive(true);
+        setViewedSpotlights(current => {
+          const next = { ...current, "@you": false };
+          localStorage.setItem("passogram-viewed-spotlights", JSON.stringify(next));
+          return next;
+        });
+      }
       if (detail.type === "Moments") setMyMoments(current => [{ id, owner: "@you", image, caption: detail.caption, createdAt: "Just now" }, ...current]);
       if (detail.type === "Post" || detail.type === "Reel") setMyCreations(current => [{ id, type: detail.type as "Post" | "Reel", image, caption: detail.caption, mediaType: detail.media.type }, ...current]);
     };
@@ -1591,6 +1606,30 @@ export default function App() {
     setActiveTab("Home");
   }
 
+  function openSpotlightFor(profile: Profile, index: number) {
+    const isMine = index === 0;
+    const isActive = isMine ? mySpotlightActive : Boolean(profile.spotlight);
+    if (!isActive) return;
+
+    let spotlight: SpotlightContent | null = null;
+    if (isMine) {
+      spotlight = mySpotlightContent;
+    } else {
+      const moment = profileMoments.find(item => item.owner === profile.handle);
+      const post = posts.find(item => item.name === profile.name);
+      const source = moment ?? (post ? { id: post.id, owner: profile.handle, image: post.image, caption: post.caption, createdAt: "Today" } : null);
+      if (source) spotlight = { id: source.id, owner: profile.name, handle: profile.handle, image: source.image, caption: source.caption };
+    }
+    if (!spotlight) return;
+    setActiveSpotlight(spotlight);
+    setViewedSpotlights(current => {
+      const key = isMine ? "@you" : profile.handle;
+      const next = { ...current, [key]: true };
+      localStorage.setItem("passogram-viewed-spotlights", JSON.stringify(next));
+      return next;
+    });
+  }
+
   if (studioType) return <CreationStudio initialType={studioType} onClose={() => setStudioType(null)} />;
 
   return (
@@ -1816,17 +1855,29 @@ export default function App() {
           <section className="profiles-section" aria-label="Profiles">
             <div className="section-kicker">YOUR PEOPLE</div>
             <div className="profile-strip">
-              {profiles.map((profile, index) => (
-                <button className="profile-item" type="button" key={profile.name} aria-label={`Open ${profile.name} profile`} onClick={() => openProfile(profile)}>
-                  <span className="profile-frame">
-                    <Avatar profile={profile} large />
-                    {profile.online && <span className="online-dot" aria-label="Online" />}
-                    {(profile.spotlight || (index === 0 && mySpotlightActive)) && <span className="spotlight-star" aria-label="Spotlight active">★</span>}
-                    {index === 0 && <span className="add-profile-mark"><Plus size={13} /></span>}
-                  </span>
-                  {index !== 0 && <span className="profile-name">{profile.name}</span>}
-                </button>
-              ))}
+              {profiles.map((profile, index) => {
+                const isActive = index === 0 ? mySpotlightActive : Boolean(profile.spotlight);
+                const isViewed = Boolean(viewedSpotlights[index === 0 ? "@you" : profile.handle]);
+                return (
+                  <div className="profile-item" key={profile.name}>
+                    <span className={`profile-frame ${isActive ? (isViewed ? "spotlight-viewed" : "spotlight-unviewed") : "spotlight-inactive"}`}>
+                      <button className="profile-avatar-trigger" type="button" aria-label={`Open ${profile.name} profile`} onClick={() => openProfile(profile)}>
+                        <Avatar profile={profile} large />
+                      </button>
+                      {profile.online && <span className="online-dot" aria-label="Online" />}
+                      <button
+                        className={isActive ? "spotlight-star is-active" : "spotlight-star is-inactive"}
+                        type="button"
+                        aria-label={isActive ? `Open ${profile.name}'s Spotlight` : `${profile.name} has no active Spotlight`}
+                        disabled={!isActive}
+                        onClick={() => openSpotlightFor(profile, index)}
+                      >★</button>
+                      {index === 0 && <span className="add-profile-mark"><Plus size={13} /></span>}
+                    </span>
+                    {index !== 0 && <span className="profile-name">{profile.name}</span>}
+                  </div>
+                );
+              })}
             </div>
           </section>
 
@@ -1984,6 +2035,8 @@ export default function App() {
           </section>
         </div>
       )}
+
+      {activeSpotlight && <SpotlightViewer spotlight={activeSpotlight} onClose={() => setActiveSpotlight(null)} />}
 
       <nav className="dock" aria-label="Main navigation">
         {navigation.map(({ label, icon: Icon }) => (
