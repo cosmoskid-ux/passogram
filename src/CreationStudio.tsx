@@ -161,6 +161,7 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
   const [saveError, setSaveError] = useState("");
   const [publishing, setPublishing] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const textInputRef = useRef<HTMLTextAreaElement>(null);
   const trimVideoRef = useRef<HTMLVideoElement>(null);
   const editorVideoRef = useRef<HTMLVideoElement>(null);
   const drawCanvasRef = useRef<HTMLCanvasElement>(null);
@@ -171,6 +172,14 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
   const toastTimer = useRef<number | null>(null);
 
   const activeText = textLayers.find(layer => layer.id === activeTextId) ?? null;
+  useEffect(() => {
+    if (!activeTextId || tool !== "Text") return;
+    const input = textInputRef.current;
+    if (!input) return;
+    input.focus();
+    const cursor = input.value.length;
+    input.setSelectionRange(cursor, cursor);
+  }, [activeTextId, tool]);
   const previewFilter = filter === "none" ? "none" : filterChoices.find(item => item.value === filter)?.value ?? "none";
   const adjustmentsFilter = `brightness(${brightness + highlights * 0.25 + shadows * 0.15}%) contrast(${contrast + sharpness * 0.12}%) saturate(${saturation + warmth * 0.12}%) sepia(${Math.max(0, warmth) / 250})`;
   const previewStyle = {
@@ -598,7 +607,7 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
         <button type="button" className="studio-next-button" disabled={!media} onClick={() => setStage("publish")}>Next</button>}
     </header>
 
-    <div className="studio-preview-area" ref={previewRef}>
+    <div className="studio-preview-area" ref={previewRef} onClick={event => { const target = event.target as HTMLElement; if (target.closest(".studio-text-layer") || target.closest(".studio-tool-rail") || target.closest(".studio-tool-panel")) return; setActiveTextId(null); setTool(null); }}>
       <div className={`studio-media-frame ratio-${cropRatio.replace("/", "-").toLowerCase()}`}>
         {mediaKind === "video" ? <video ref={editorVideoRef} key={`editor-${mediaUrl}`} src={mediaUrl} className="studio-media studio-main-video" style={imageTransform} controls={false} muted={videoMuted} loop playsInline autoPlay preload="auto" onVolumeChange={event => setVideoMuted(event.currentTarget.muted)} onClick={event => { const video = event.currentTarget; if (video.paused) startVideoPreview(video); else video.pause(); }} onTimeUpdate={event => setPreviewTime(event.currentTarget.currentTime)}/> :
           <img src={mediaUrl} className="studio-media" style={imageTransform} alt="Selected creation preview"/>}
@@ -609,7 +618,7 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
           {textDraft.trim() && !activeText && <span className="studio-text-layer studio-text-live" style={{left:"50%",top:"48%",color:textColor,fontFamily:textFont,fontSize:`${textSize}px`,textAlign:textAlign,background:textBackground ? "#111827b8" : "transparent"}}>{textDraft}</span>}
           {textLayers.filter(layer => mediaKind !== "video" || (previewTime >= (layer.start ?? 0) && previewTime <= (layer.end ?? videoDuration))).map(layer => <button type="button" key={layer.id} className={`studio-text-layer ${activeTextId === layer.id ? "selected" : ""} ${layer.background ? "has-background" : ""} text-animation-${layer.animation ?? "none"}`}
             style={{ left: `${layer.x}%`, top: `${layer.y}%`, color: layer.color, fontFamily: layer.font, fontSize: `${layer.size}px`, textAlign: layer.align, fontWeight: layer.weight ?? "bold", fontStyle: layer.italic ? "italic" : "normal", textDecoration: layer.underline ? "underline" : "none", background: layer.background ? `${layer.backgroundColor ?? "#111827"}${Math.round((layer.backgroundOpacity ?? 72) * 2.55).toString(16).padStart(2,"0")}` : "transparent", borderRadius: `${layer.backgroundRadius ?? 12}px`, WebkitTextStroke: layer.outlineWidth ? `${layer.outlineWidth}px ${layer.outlineColor ?? "#161616"}` : "0 transparent", textShadow: `${layer.shadowDistance ?? 2}px ${layer.shadowDistance ?? 2}px ${layer.shadowBlur ?? 8}px ${layer.shadowColor ?? "#000000"}` }}
-            onClick={() => { setActiveTextId(layer.id); setTool("Text"); }} onPointerMove={event => moveText(event, layer)}>{layer.text}</button>)}
+            onClick={event => { event.stopPropagation(); setActiveTextId(layer.id); setTool("Text"); }} onPointerMove={event => moveText(event, layer)}>{layer.text}</button>)}
           {stickers.map((sticker, index) => <span className="studio-sticker-layer" key={index} style={{ left: `${22 + (index % 4) * 18}%`, top: `${28 + Math.floor(index / 4) * 15}%` }}>{sticker}</span>)}
         </div>
         <canvas ref={drawCanvasRef} data-history-version={historyVersion} className={tool === "Drawing" ? "studio-drawing-canvas is-active" : "studio-drawing-canvas"} width={900} height={1400}
@@ -651,7 +660,7 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
         </div>
         <div className="text-keyboard-colours" aria-label="Text colour palette">{colours.map(color => <button type="button" key={color} className={(activeText?.color ?? textColor) === color ? "selected" : ""} style={{background:color}} onClick={() => activeText ? updateActiveText({color}) : setTextColor(color)} aria-label={`Text colour ${color}`}/>)}</div>
         <label className="text-studio-input-label">Your text
-          <textarea value={activeText ? activeText.text : textDraft} onChange={event => activeText ? updateActiveText({text:event.target.value}) : setTextDraft(event.target.value)} placeholder="Write something…" rows={2} maxLength={180}/>
+          <textarea ref={textInputRef} value={activeText ? activeText.text : textDraft} onChange={event => activeText ? updateActiveText({text:event.target.value}) : setTextDraft(event.target.value)} placeholder="Write something…" rows={2} maxLength={180}/>
           <small>{(activeText ? activeText.text : textDraft).length}/180</small>
         </label>
         {!activeText && <button type="button" className="studio-panel-action" onClick={addTextLayer} disabled={!textDraft.trim()}><Plus size={16}/> Add text to preview</button>}
