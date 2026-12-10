@@ -290,10 +290,10 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
 
   function handleAttachment(label: string) {
     closeAttachmentMenu();
-    if (label === "Photos" || label === "Videos" || label === "Gallery" || label === "Camera") {
+    if (label === "Gallery" || label === "Camera") {
       const input = document.getElementById("private-chat-media-input") as HTMLInputElement | null;
       if (input) {
-        input.accept = label === "Photos" ? "image/*" : label === "Videos" ? "video/*" : "image/*,video/*";
+        input.accept = "image/*,video/*";
         if (label === "Camera") input.setAttribute("capture", "environment");
         else input.removeAttribute("capture");
         input.click();
@@ -463,8 +463,6 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
           <button type="button" className="private-attachment-dismiss" onClick={closeAttachmentMenu} aria-label="Close attachments"/>
           <div className={`private-attachment-tray ${attachmentClosing ? "is-closing" : ""}`} role="menu" aria-label="Message attachments">
             {[
-              {label:"Photos",icon:Camera},
-              {label:"Videos",icon:Video},
               {label:"Gallery",icon:Image},
               {label:"Stickers",icon:Sticker},
               {label:"GIFs",icon:Smile},
