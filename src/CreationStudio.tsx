@@ -98,6 +98,7 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
   const [textLayers, setTextLayers] = useState<TextLayer[]>([]);
   const [activeTextId, setActiveTextId] = useState<string | null>(null);
   const [textDraft, setTextDraft] = useState("");
+  const [previewTime, setPreviewTime] = useState(0);
   const [textColor, setTextColor] = useState("#FFFFFF");
   const [textFont, setTextFont] = useState("Arial");
   const [textSize, setTextSize] = useState(30);
@@ -585,14 +586,14 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
 
     <div className="studio-preview-area" ref={previewRef}>
       <div className={`studio-media-frame ratio-${cropRatio.replace("/", "-").toLowerCase()}`}>
-        {mediaKind === "video" ? <video ref={editorVideoRef} key={`editor-${mediaUrl}`} src={mediaUrl} className="studio-media studio-main-video" style={imageTransform} controls={false} muted={videoMuted} loop playsInline autoPlay preload="auto" onVolumeChange={event => setVideoMuted(event.currentTarget.muted)} onClick={event => { const video = event.currentTarget; if (video.paused) startVideoPreview(video); else video.pause(); }}/> :
+        {mediaKind === "video" ? <video ref={editorVideoRef} key={`editor-${mediaUrl}`} src={mediaUrl} className="studio-media studio-main-video" style={imageTransform} controls={false} muted={videoMuted} loop playsInline autoPlay preload="auto" onVolumeChange={event => setVideoMuted(event.currentTarget.muted)} onClick={event => { const video = event.currentTarget; if (video.paused) startVideoPreview(video); else video.pause(); }} onTimeUpdate={event => setPreviewTime(event.currentTarget.currentTime)}/> :
           <img src={mediaUrl} className="studio-media" style={imageTransform} alt="Selected creation preview"/>}
         {mediaKind === "video" && <button type="button" className="studio-audio-toggle" aria-label={videoMuted ? "Unmute video" : "Mute video"} aria-pressed={videoMuted} onClick={() => { const nextMuted = !videoMuted; setVideoMuted(nextMuted); if (editorVideoRef.current) editorVideoRef.current.muted = nextMuted; }}>{videoMuted ? <VolumeX size={19}/> : <Volume2 size={19}/>}</button>}
         {filter !== "none" && filterStrength < 100 && mediaKind === "image" &&
           <img src={mediaUrl} className="studio-media studio-media-original" style={originalOverlayStyle} alt=""/>}
         <div className="studio-text-layer-area">
           {textDraft.trim() && !activeText && <span className="studio-text-layer studio-text-live" style={{left:"50%",top:"48%",color:textColor,fontFamily:textFont,fontSize:`${textSize}px`,textAlign:textAlign,background:textBackground ? "#111827b8" : "transparent"}}>{textDraft}</span>}
-          {textLayers.map(layer => <button type="button" key={layer.id} className={`studio-text-layer ${activeTextId === layer.id ? "selected" : ""} ${layer.background ? "has-background" : ""} text-animation-${layer.animation ?? "none"}`}
+          {textLayers.filter(layer => mediaKind !== "video" || (previewTime >= (layer.start ?? 0) && previewTime <= (layer.end ?? videoDuration))).map(layer => <button type="button" key={layer.id} className={`studio-text-layer ${activeTextId === layer.id ? "selected" : ""} ${layer.background ? "has-background" : ""} text-animation-${layer.animation ?? "none"}`}
             style={{ left: `${layer.x}%`, top: `${layer.y}%`, color: layer.color, fontFamily: layer.font, fontSize: `${layer.size}px`, textAlign: layer.align, fontWeight: layer.weight ?? "bold", fontStyle: layer.italic ? "italic" : "normal" }}
             onClick={() => { setActiveTextId(layer.id); setTool("Text"); }} onPointerMove={event => moveText(event, layer)}>{layer.text}</button>)}
           {stickers.map((sticker, index) => <span className="studio-sticker-layer" key={index} style={{ left: `${22 + (index % 4) * 18}%`, top: `${28 + Math.floor(index / 4) * 15}%` }}>{sticker}</span>)}
@@ -645,6 +646,7 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
         <div className="text-studio-section">
           <strong>Colour and size</strong>
           <div className="studio-colour-grid text-studio-colours">{colours.map(color => <button type="button" key={color} className={(activeText?.color ?? textColor) === color ? "selected" : ""} style={{background:color}} onClick={() => activeText ? updateActiveText({color}) : setTextColor(color)} aria-label={color}/>)}</div>
+          <label className="text-studio-custom-colour">Custom colour<input type="color" value={activeText?.color ?? textColor} onChange={event => activeText ? updateActiveText({color:event.target.value}) : setTextColor(event.target.value)}/></label>
           <label className="studio-slider-row"><span>Size</span><input type="range" min="14" max="84" value={activeText?.size ?? textSize} onChange={event => activeText ? updateActiveText({size:Number(event.target.value)}) : setTextSize(Number(event.target.value))}/><small>{activeText?.size ?? textSize}</small></label>
           <label className="studio-check-row"><input type="checkbox" checked={activeText?.background ?? textBackground} onChange={event => activeText ? updateActiveText({background:event.target.checked}) : setTextBackground(event.target.checked)}/> Text background</label>
         </div>
