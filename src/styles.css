@@ -1148,9 +1148,14 @@ button { color: inherit; cursor: pointer; }
 .private-attachment-tray button svg { flex:0 0 auto; color:#cbb5fa; }
 .private-attachment-tray button:active { background:#383251; }
 .private-attachment-tray.is-closing button {
-  animation-direction:reverse;
-  animation-delay:0ms;
+  animation:private-card-shuffle-out 480ms cubic-bezier(.55,.04,.8,.35) both;
 }
+.private-attachment-tray.is-closing button:nth-child(1) { animation-delay:225ms; }
+.private-attachment-tray.is-closing button:nth-child(2) { animation-delay:180ms; }
+.private-attachment-tray.is-closing button:nth-child(3) { animation-delay:135ms; }
+.private-attachment-tray.is-closing button:nth-child(4) { animation-delay:90ms; }
+.private-attachment-tray.is-closing button:nth-child(5) { animation-delay:45ms; }
+.private-attachment-tray.is-closing button:nth-child(6) { animation-delay:0ms; }
 .private-attachment-tray button:nth-child(1) { animation-delay:0ms; }
 .private-attachment-tray button:nth-child(2) { animation-delay:32ms; }
 .private-attachment-tray button:nth-child(3) { animation-delay:64ms; }
@@ -1163,6 +1168,11 @@ button { color: inherit; cursor: pointer; }
 .private-attachment-tray.is-closing button:nth-child(4) { animation-delay:64ms; }
 .private-attachment-tray.is-closing button:nth-child(5) { animation-delay:32ms; }
 .private-attachment-tray.is-closing button:nth-child(6) { animation-delay:0ms; }
+@keyframes private-card-shuffle-out {
+  0% { opacity:1; transform:translate(0,0) rotate(0) scale(1); }
+  35% { opacity:1; transform:translate(-5px,8px) rotate(-5deg) scale(.92); }
+  100% { opacity:0; transform:translate(5px,72px) rotate(14deg) scale(.04); }
+}
 @keyframes private-card-shuffle-in {
   0% { opacity:0; transform:translate(34px,38px) rotate(13deg) scale(.72); }
   42% { opacity:1; transform:translate(var(--fan-x, -13px),var(--fan-y, -8px)) rotate(var(--fan-angle, 5deg)) scale(1.035); }
@@ -1761,3 +1771,43 @@ button { color: inherit; cursor: pointer; }
 
 /* A profile with no active Spotlight has no ring at all. */
 .profile-frame.spotlight-inactive { border-color: transparent; background: transparent; }
+
+
+/* Private chat live camera preview */
+.private-camera-backdrop {
+  position:fixed; z-index:100; inset:0; display:grid; place-items:center;
+  padding:18px; background:rgba(2,4,13,.88); backdrop-filter:blur(10px);
+}
+.private-camera-panel {
+  width:min(100%,440px); overflow:hidden; border:1px solid rgba(195,174,235,.2);
+  border-radius:20px; color:#f7fbfd; background:#0d1226;
+  box-shadow:0 20px 60px rgba(0,0,0,.5);
+}
+.private-camera-panel > header {
+  display:flex; min-height:48px; align-items:center; justify-content:space-between;
+  padding:0 14px; font-size:.86rem;
+}
+.private-camera-panel > header button {
+  display:grid; width:34px; height:34px; place-items:center; border:0;
+  color:#eee8fb; background:transparent;
+}
+.private-camera-preview {
+  display:block; width:100%; max-height:68vh; aspect-ratio:3/4;
+  object-fit:cover; background:#03050c;
+}
+.private-camera-actions {
+  display:flex; min-height:66px; align-items:center; justify-content:space-between;
+  padding:9px 17px;
+}
+.private-camera-actions > button:first-child {
+  padding:9px 14px; border:0; border-radius:18px; color:#d8ccef;
+  background:rgba(255,255,255,.07); font:inherit; font-size:.76rem;
+}
+.private-camera-capture {
+  display:grid; width:48px; height:48px; place-items:center; border:3px solid #f7fbfd;
+  border-radius:50%; color:#fff; background:#8060d5;
+}
+@media (prefers-reduced-motion:reduce) {
+  .private-attachment-tray button { animation-duration:1ms; animation-delay:0ms; }
+  .private-attachment-tray.is-closing button { animation-duration:1ms; }
+}
