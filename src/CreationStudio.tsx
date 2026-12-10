@@ -607,7 +607,7 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
         <button type="button" className="studio-next-button" disabled={!media} onClick={() => setStage("publish")}>Next</button>}
     </header>
 
-    <div className="studio-preview-area" ref={previewRef} onClick={event => { const target = event.target as HTMLElement; if (target.closest(".studio-text-layer") || target.closest(".studio-tool-rail") || target.closest(".studio-tool-panel")) return; setActiveTextId(null); setTool(null); }}>
+    <div className="studio-preview-area" ref={previewRef} onClick={event => { const target = event.target as HTMLElement; if (target.closest(".studio-text-layer") || target.closest(".studio-tool-rail") || target.closest(".studio-tool-panel") || target.closest(".studio-cosmic-music-button, .studio-timeline-toggle, .studio-compact-timeline, .studio-audio-toggle")) return; setActiveTextId(null); setTool(null); }}>
       <div className={`studio-media-frame ratio-${cropRatio.replace("/", "-").toLowerCase()}`}>
         {mediaKind === "video" ? <video ref={editorVideoRef} key={`editor-${mediaUrl}`} src={mediaUrl} className="studio-media studio-main-video" style={imageTransform} controls={false} muted={videoMuted} loop playsInline autoPlay preload="auto" onVolumeChange={event => setVideoMuted(event.currentTarget.muted)} onClick={event => { const video = event.currentTarget; if (video.paused) startVideoPreview(video); else video.pause(); }} onTimeUpdate={event => setPreviewTime(event.currentTarget.currentTime)}/> :
           <img src={mediaUrl} className="studio-media" style={imageTransform} alt="Selected creation preview"/>}
