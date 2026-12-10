@@ -1179,6 +1179,7 @@ export default function App() {
   const [mySpotlightActive, setMySpotlightActive] = useState(false);
   const [mySpotlightContent, setMySpotlightContent] = useState<SpotlightContent | null>(null);
   const [activeSpotlight, setActiveSpotlight] = useState<SpotlightContent | null>(null);
+  const [activeSpotlightKey, setActiveSpotlightKey] = useState<string | null>(null);
   const [viewedSpotlights, setViewedSpotlights] = useState<Record<string, boolean>>(() => {
     try { return JSON.parse(localStorage.getItem("passogram-viewed-spotlights") || "{}") as Record<string, boolean>; }
     catch { return {}; }
@@ -1621,13 +1622,20 @@ export default function App() {
       if (source) spotlight = { id: source.id, owner: profile.name, handle: profile.handle, image: source.image, caption: source.caption };
     }
     if (!spotlight) return;
+    setActiveSpotlightKey(isMine ? "@you" : profile.handle);
     setActiveSpotlight(spotlight);
-    setViewedSpotlights(current => {
-      const key = isMine ? "@you" : profile.handle;
-      const next = { ...current, [key]: true };
-      localStorage.setItem("passogram-viewed-spotlights", JSON.stringify(next));
-      return next;
-    });
+  }
+
+  function closeSpotlight() {
+    setActiveSpotlight(null);
+    if (activeSpotlightKey) {
+      setViewedSpotlights(current => {
+        const next = { ...current, [activeSpotlightKey]: true };
+        localStorage.setItem("passogram-viewed-spotlights", JSON.stringify(next));
+        return next;
+      });
+    }
+    setActiveSpotlightKey(null);
   }
 
   if (studioType) return <CreationStudio initialType={studioType} onClose={() => setStudioType(null)} />;
@@ -2036,7 +2044,7 @@ export default function App() {
         </div>
       )}
 
-      {activeSpotlight && <SpotlightViewer spotlight={activeSpotlight} onClose={() => setActiveSpotlight(null)} />}
+      {activeSpotlight && <SpotlightViewer spotlight={activeSpotlight} onClose={closeSpotlight} />}
 
       <nav className="dock" aria-label="Main navigation">
         {navigation.map(({ label, icon: Icon }) => (
