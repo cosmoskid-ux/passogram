@@ -139,3 +139,16 @@
 .editor-stage .text-layer-lock-mark{display:inline-block;margin-left:7px;font-size:10px;vertical-align:middle}
 .editor-stage .text-keyboard-toolbar button:disabled{opacity:.4}
 .editor-stage .text-font-drawer>button:active{background:#202741}
+
+.editor-stage .text-style-save-row{display:flex;gap:7px}
+.editor-stage .text-style-save-row input{min-width:0;flex:1;border:1px solid #46506b;border-radius:8px;background:#202741;color:#f7fbfd;padding:8px;font-size:11px}
+.editor-stage .text-style-save-row button,.editor-stage .text-style-presets button{border:1px solid #655487;border-radius:9px;background:#28213c;color:#e8ddfa;padding:7px 10px;font-size:10px}
+.editor-stage .text-style-presets{display:flex;gap:6px;flex-wrap:wrap}
+.editor-stage .studio-animation-track{display:flex!important;align-items:flex-start!important;gap:10px!important}
+.editor-stage .studio-animation-track>div{display:flex;flex-direction:column;gap:8px;min-width:0;flex:1}
+.editor-stage .studio-animation-track label{display:grid;grid-template-columns:minmax(65px,1fr) auto;gap:4px 8px;padding:7px;border-radius:9px;background:#202741}
+.editor-stage .studio-animation-track label span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px}
+.editor-stage .studio-animation-track label small{font-size:9px;color:#b7bfd0}
+.editor-stage .studio-animation-track label input{grid-column:1/-1;width:100%;accent-color:#b79be8}
+.editor-stage .background-gradient-row button{width:52px}
+.editor-stage .studio-text-layer.has-background{box-decoration-break:clone;-webkit-box-decoration-break:clone}
