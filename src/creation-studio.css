@@ -135,3 +135,7 @@
 .editor-stage .text-layer-row input[type=checkbox]{width:16px;height:16px;accent-color:#a88bd9}
 .editor-stage .text-group-controls{display:flex;flex-direction:column;gap:9px;padding-top:8px;border-top:1px solid rgba(211,193,244,.12)}
 .editor-stage .text-group-controls>strong{font-size:10px;color:#d9c9f3}
+
+.editor-stage .text-layer-lock-mark{display:inline-block;margin-left:7px;font-size:10px;vertical-align:middle}
+.editor-stage .text-keyboard-toolbar button:disabled{opacity:.4}
+.editor-stage .text-font-drawer>button:active{background:#202741}
