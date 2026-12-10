@@ -259,12 +259,25 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
       showToast("Choose a photo or video.");
       return;
     }
+    const isVideo = file.type.startsWith("video/");
+    let selectedMedia: Blob = file;
+    // Some Android file providers stream selected videos in chunks. Materialize
+    // modest-sized clips into a local Blob before previewing to avoid provider
+    // stalls after the first few seconds. Keep large files on the original path
+    // to avoid duplicating too much memory on phones.
+    if (isVideo && file.size > 0 && file.size <= 80 * 1024 * 1024) {
+      try {
+        const bytes = await file.arrayBuffer();
+        selectedMedia = new Blob([bytes], { type: file.type });
+      } catch (error) {
+        console.warn("Passogram could not pre-load the selected video; using the original file:", error);
+      }
+    }
     if (mediaUrl) URL.revokeObjectURL(mediaUrl);
-    const url = URL.createObjectURL(file);
-    setMedia(file);
+    const url = URL.createObjectURL(selectedMedia);
+    setMedia(selectedMedia);
     setMediaName(file.name);
     setMediaUrl(url);
-    const isVideo = file.type.startsWith("video/");
     setMediaKind(isVideo ? "video" : "image");
     setDestination(destination ?? "Post");
     setSaveError("");
