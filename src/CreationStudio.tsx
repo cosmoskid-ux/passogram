@@ -749,6 +749,12 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
         </label>
         {!activeText && <button type="button" className="studio-panel-action" onClick={addTextLayer} disabled={!textDraft.trim()}><Plus size={16}/> Add text to preview</button>}
         <div className="text-studio-section">
+          <strong>Undo and redo</strong><div className="text-studio-layer-actions"><button type="button" onClick={undoTextChange} disabled={!textHistory.current.length}><Undo2 size={14}/> Undo</button><button type="button" onClick={redoTextChange} disabled={!textRedoHistory.current.length}><Redo2 size={14}/> Redo</button></div>
+        </div>
+        <div className="text-studio-section">
+          <strong>Saved styles</strong><div className="text-style-save-row"><input value={styleName} onChange={event=>setStyleName(event.target.value)} placeholder="Name this style"/><button type="button" onClick={saveTextStyle} disabled={!styleName.trim()}>Save</button></div><div className="text-style-presets">{savedTextStyles.map(item=><button type="button" key={item.name} onClick={()=>applySavedTextStyle(item.style)}>{item.name}</button>)}</div>
+        </div>
+        <div className="text-studio-section">
           <strong>Background and effects</strong>
           <label className="studio-check-row"><input type="checkbox" checked={activeText?.background ?? textBackground} onChange={event => activeText ? updateActiveText({background:event.target.checked}) : setTextBackground(event.target.checked)}/> Text background</label>
           <div className="text-studio-section">
@@ -761,8 +767,10 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
             <strong>Outline and shadow</strong>
             <label className="studio-slider-row"><span>Outline</span><input type="range" min="0" max="8" value={activeText?.outlineWidth ?? outlineWidth} onChange={event => activeText ? updateActiveText({outlineWidth:Number(event.target.value)}) : setOutlineWidth(Number(event.target.value))}/><small>{activeText?.outlineWidth ?? outlineWidth}px</small></label>
             <div className="text-keyboard-colours">{colours.map(color => <button type="button" key={color} className={(activeText?.outlineColor ?? outlineColor) === color ? "selected" : ""} style={{background:color}} onClick={() => activeText ? updateActiveText({outlineColor:color}) : setOutlineColor(color)} aria-label={`Outline colour ${color}`}/>)}</div>
+            <label className="studio-slider-row"><span>Line style</span><select value={activeText?.outlineStyle??outlineStyle} onChange={event=>activeText?updateActiveText({outlineStyle:event.target.value as "solid"|"dashed"|"dotted"}):setOutlineStyle(event.target.value as "solid"|"dashed"|"dotted")}><option value="solid">Solid</option><option value="dashed">Dashed</option><option value="dotted">Dotted</option></select><small/></label>
             <label className="studio-slider-row"><span>Shadow</span><input type="range" min="0" max="30" value={activeText?.shadowBlur ?? shadowBlur} onChange={event => activeText ? updateActiveText({shadowBlur:Number(event.target.value)}) : setShadowBlur(Number(event.target.value))}/><small>{activeText?.shadowBlur ?? shadowBlur}px</small></label>
             <label className="studio-slider-row"><span>Distance</span><input type="range" min="0" max="20" value={activeText?.shadowDistance ?? shadowDistance} onChange={event => activeText ? updateActiveText({shadowDistance:Number(event.target.value)}) : setShadowDistance(Number(event.target.value))}/><small>{activeText?.shadowDistance ?? shadowDistance}px</small></label>
+            <label className="studio-slider-row"><span>Direction</span><input type="range" min="0" max="360" value={activeText?.shadowDirection??shadowDirection} onChange={event=>activeText?updateActiveText({shadowDirection:Number(event.target.value)}):setShadowDirection(Number(event.target.value))}/><small>{activeText?.shadowDirection??shadowDirection}°</small></label>
             <div className="text-keyboard-colours">{colours.map(color => <button type="button" key={color} className={(activeText?.shadowColor ?? shadowColor) === color ? "selected" : ""} style={{background:color}} onClick={() => activeText ? updateActiveText({shadowColor:color}) : setShadowColor(color)} aria-label={`Shadow colour ${color}`}/>)}</div>
           </div>
         </div>
