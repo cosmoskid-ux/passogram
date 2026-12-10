@@ -1,5 +1,7 @@
 name: Build and deploy Passogram
 
+# The editor preview is built from feature/editor-foundation and published alongside production.
+
 on:
   push:
     branches: [main]
