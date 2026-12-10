@@ -53,6 +53,8 @@ jobs:
 
       - name: Build editor preview
         working-directory: editor
+        env:
+          VITE_GIPHY_API_KEY: ${{ secrets.VITE_GIPHY_API_KEY }}
         run: npx vite build --base=/passogram/preview/ --outDir ../site/preview
 
       - name: Assemble site with production and preview
