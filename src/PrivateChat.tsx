@@ -505,8 +505,8 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
                 ) : (
                   <>
                     {chatGifsLoading && <p className="private-chat-gif-status">Loading GIFs…</p>}
-                    {chatGifsError && <p className="private-chat-gif-status">{chatGifsError}</p>}
-                    {!chatGifsLoading && !chatGifsError && !chatGifs.length && <p className="private-chat-gif-status">No GIFs found. Try another search.</p>}
+                    {giphyUnavailable && <div className="private-chat-gif-fallback"><span>GIPHY is taking a break. Your Vault is still here.</span><button type="button" onClick={() => setGifTab("My Vault")}>Open My Vault</button><button type="button" onClick={() => { setGiphyUnavailable(false); setChatGifsError(""); setGifTab("Trending"); }}>Try GIPHY again</button></div>}
+                    {!chatGifsLoading && !giphyUnavailable && !chatGifs.length && <p className="private-chat-gif-status">No GIFs found. Try another search.</p>}
                     <div className="private-chat-gif-grid">
                       {chatGifs.map(gif => <button type="button" key={gif.id} onClick={() => setSelectedChatGif(gif)} aria-label={`Preview ${gif.title}`}><img src={gif.preview} alt={gif.title} loading="lazy"/></button>)}
                     </div>
