@@ -122,3 +122,9 @@
 .editor-stage .text-size-presets{display:flex;gap:6px;overflow-x:auto}
 .editor-stage .text-size-presets button{border:1px solid #46506b;border-radius:8px;background:#202741;color:#f7fbfd;padding:7px 10px}
 .editor-stage .text-size-presets button.selected{border-color:#c9b3ee;background:#3a2e56}
+
+.editor-stage .text-gradient-row{display:flex;align-items:center;gap:7px;overflow-x:auto;padding:3px 1px 7px;scrollbar-width:none}
+.editor-stage .text-gradient-row button{flex:0 0 auto;width:48px;height:22px;border:1px solid #68718b;border-radius:6px;color:#fff}
+.editor-stage .text-gradient-row button.selected{outline:2px solid #d7c5f4;outline-offset:2px}
+.editor-stage .text-gradient-row .gradient-clear{width:auto;padding:0 9px;background:#202741;font-size:9px}
+.editor-stage .text-studio-panel select{background:#202741;color:#f7fbfd;border:1px solid #46506b;border-radius:8px;padding:7px;font-size:10px}
