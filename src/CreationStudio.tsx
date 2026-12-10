@@ -9,7 +9,7 @@ import "./creation-studio.css";
 
 type CreationType = "Spotlight" | "Moments" | "Post" | "Reel";
 export type StudioEntry = CreationType | "Drafts";
-type TextLayer = { id: string; text: string; color: string; font: string; size: number; align: "left" | "center" | "right"; background: boolean; x: number; y: number; animation?: "none" | "fade" | "rise" | "pop" | "pulse"; weight?: "normal" | "bold"; italic?: boolean; underline?: boolean; locked?: boolean; backgroundColor?: string; backgroundOpacity?: number; backgroundRadius?: number; gradient?: string | null; outlineColor?: string; outlineWidth?: number; shadowColor?: string; shadowBlur?: number; shadowDistance?: number; start?: number; end?: number };
+type TextLayer = { id: string; text: string; color: string; font: string; size: number; align: "left" | "center" | "right"; background: boolean; x: number; y: number; animation?: "none" | "fade" | "rise" | "pop" | "pulse"; weight?: "normal" | "bold"; italic?: boolean; underline?: boolean; locked?: boolean; backgroundColor?: string; backgroundOpacity?: number; backgroundRadius?: number; gradient?: string | null; outlineColor?: string; outlineWidth?: number; shadowColor?: string; shadowBlur?: number; shadowDistance?: number; rotation?: number; scale?: number; start?: number; end?: number };
 type SavedDraft = {
   id: string; type: "Post" | "Reel"; media: Blob; mediaName: string; mediaType: string;
   caption: string; textLayers: TextLayer[]; stickers: string[]; filter: string; filterStrength: number;
@@ -97,6 +97,8 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
   const [expanded, setExpanded] = useState(false);
   const [textLayers, setTextLayers] = useState<TextLayer[]>([]);
   const [activeTextId, setActiveTextId] = useState<string | null>(null);
+  const [selectionMode, setSelectionMode] = useState(false);
+  const [selectedTextIds, setSelectedTextIds] = useState<string[]>([]);
   const [textDraft, setTextDraft] = useState("");
   const [previewTime, setPreviewTime] = useState(0);
   const [textColor, setTextColor] = useState("#FFFFFF");
@@ -162,6 +164,7 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
   const [publishing, setPublishing] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textInputRef = useRef<HTMLTextAreaElement>(null);
+  const groupDragRef = useRef<{ pointerId:number; startX:number; startY:number; positions:Record<string,{x:number;y:number}> } | null>(null);
   const trimVideoRef = useRef<HTMLVideoElement>(null);
   const editorVideoRef = useRef<HTMLVideoElement>(null);
   const drawCanvasRef = useRef<HTMLCanvasElement>(null);
@@ -440,13 +443,29 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
     setTextLayers(current => current.map(layer => layer.id === activeTextId ? { ...layer, ...patch } : layer));
   }
 
-  function moveText(event: PointerEvent<HTMLButtonElement>, layer: TextLayer) {
-    if (layer.locked || event.buttons !== 1 || !previewRef.current) return;
-    const rect = previewRef.current.getBoundingClientRect();
-    const x = Math.min(94, Math.max(6, ((event.clientX - rect.left) / rect.width) * 100));
-    const y = Math.min(94, Math.max(6, ((event.clientY - rect.top) / rect.height) * 100));
-    setTextLayers(current => current.map(item => item.id === layer.id ? { ...item, x, y } : item));
+  function startTextDrag(event: PointerEvent<HTMLButtonElement>, layer: TextLayer) {
+    if (layer.locked || !previewRef.current) return;
+    const selected = selectedTextIds.length > 1 && selectedTextIds.includes(layer.id) ? selectedTextIds : [layer.id];
+    const positions: Record<string,{x:number;y:number}> = {};
+    for (const item of textLayers) if (selected.includes(item.id) && !item.locked) positions[item.id] = {x:item.x,y:item.y};
+    groupDragRef.current = {pointerId:event.pointerId,startX:event.clientX,startY:event.clientY,positions};
+    event.currentTarget.setPointerCapture(event.pointerId);
   }
+
+  function moveText(event: PointerEvent<HTMLButtonElement>, layer: TextLayer) {
+    const drag = groupDragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId || !previewRef.current || layer.locked) return;
+    const rect = previewRef.current.getBoundingClientRect();
+    const dx = (event.clientX - drag.startX) / rect.width * 100;
+    const dy = (event.clientY - drag.startY) / rect.height * 100;
+    setTextLayers(current => current.map(item => {
+      const origin = drag.positions[item.id];
+      if (!origin || item.locked) return item;
+      return {...item,x:Math.min(94,Math.max(6,origin.x+dx)),y:Math.min(94,Math.max(6,origin.y+dy))};
+    }));
+  }
+
+  function endTextDrag() { groupDragRef.current = null; }
 
   function drawStart(event: PointerEvent<HTMLCanvasElement>) {
     if (tool !== "Drawing" || !drawCanvasRef.current) return;
@@ -617,8 +636,8 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
         <div className="studio-text-layer-area">
           {textDraft.trim() && !activeText && <span className="studio-text-layer studio-text-live" style={{left:"50%",top:"48%",color:textColor,fontFamily:textFont,fontSize:`${textSize}px`,textAlign:textAlign,background:textBackground ? "#111827b8" : "transparent"}}>{textDraft}</span>}
           {textLayers.filter(layer => mediaKind !== "video" || (previewTime >= (layer.start ?? 0) && previewTime <= (layer.end ?? videoDuration))).map(layer => <button type="button" key={layer.id} className={`studio-text-layer ${activeTextId === layer.id ? "selected" : ""} ${layer.background ? "has-background" : ""} text-animation-${layer.animation ?? "none"}`}
-            style={{ left: `${layer.x}%`, top: `${layer.y}%`, color: layer.gradient ? "transparent" : layer.color, fontFamily: layer.font, fontSize: `${layer.size}px`, textAlign: layer.align, fontWeight: layer.weight ?? "bold", fontStyle: layer.italic ? "italic" : "normal", textDecoration: layer.underline ? "underline" : "none", background: layer.background ? `${layer.backgroundColor ?? "#111827"}${Math.round((layer.backgroundOpacity ?? 72) * 2.55).toString(16).padStart(2,"0")}` : "transparent", backgroundImage: layer.gradient ?? undefined, backgroundClip: layer.gradient ? "text" : undefined, WebkitBackgroundClip: layer.gradient ? "text" : undefined, WebkitTextFillColor: layer.gradient ? "transparent" : undefined, borderRadius: `${layer.backgroundRadius ?? 12}px`, WebkitTextStroke: layer.outlineWidth ? `${layer.outlineWidth}px ${layer.outlineColor ?? "#161616"}` : "0 transparent", textShadow: `${layer.shadowDistance ?? 2}px ${layer.shadowDistance ?? 2}px ${layer.shadowBlur ?? 8}px ${layer.shadowColor ?? "#000000"}` }}
-            onClick={event => { event.stopPropagation(); setActiveTextId(layer.id); setTool("Text"); }} onPointerMove={event => moveText(event, layer)}>{layer.text}</button>)}
+            style={{ left: `${layer.x}%`, top: `${layer.y}%`, transform:`translate(-50%,-50%) rotate(${layer.rotation ?? 0}deg) scale(${layer.scale ?? 1})`, color: layer.gradient ? "transparent" : layer.color, fontFamily: layer.font, fontSize: `${layer.size}px`, textAlign: layer.align, fontWeight: layer.weight ?? "bold", fontStyle: layer.italic ? "italic" : "normal", textDecoration: layer.underline ? "underline" : "none", background: layer.background ? `${layer.backgroundColor ?? "#111827"}${Math.round((layer.backgroundOpacity ?? 72) * 2.55).toString(16).padStart(2,"0")}` : "transparent", backgroundImage: layer.gradient ?? undefined, backgroundClip: layer.gradient ? "text" : undefined, WebkitBackgroundClip: layer.gradient ? "text" : undefined, WebkitTextFillColor: layer.gradient ? "transparent" : undefined, borderRadius: `${layer.backgroundRadius ?? 12}px`, WebkitTextStroke: layer.outlineWidth ? `${layer.outlineWidth}px ${layer.outlineColor ?? "#161616"}` : "0 transparent", textShadow: `${layer.shadowDistance ?? 2}px ${layer.shadowDistance ?? 2}px ${layer.shadowBlur ?? 8}px ${layer.shadowColor ?? "#000000"}` }}
+            onClick={event => { event.stopPropagation(); setActiveTextId(layer.id); setTool("Text"); }} onPointerDown={event => startTextDrag(event, layer)} onPointerMove={event => moveText(event, layer)} onPointerUp={endTextDrag} onPointerCancel={endTextDrag}>{layer.text}</button>)}
           {stickers.map((sticker, index) => <span className="studio-sticker-layer" key={index} style={{ left: `${22 + (index % 4) * 18}%`, top: `${28 + Math.floor(index / 4) * 15}%` }}>{sticker}</span>)}
         </div>
         <canvas ref={drawCanvasRef} data-history-version={historyVersion} className={tool === "Drawing" ? "studio-drawing-canvas is-active" : "studio-drawing-canvas"} width={900} height={1400}
@@ -715,7 +734,9 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
           </div>
           <button type="button" className="studio-danger-action" onClick={() => { setTextLayers(current => current.filter(layer => layer.id !== activeText.id)); setActiveTextId(null); }}>Delete text layer</button>
         </div>}
-        {textLayers.length > 0 && <div className="text-studio-section"><strong>Text layers · {textLayers.length}</strong><div className="studio-layer-list">{textLayers.map(layer => <div className="text-layer-row" key={layer.id}><button type="button" className={activeTextId === layer.id ? "active" : ""} onClick={() => { setActiveTextId(layer.id); setTool("Text"); }}>{layer.text || "Text layer"}</button><button type="button" aria-label={layer.locked ? "Unlock text layer" : "Lock text layer"} onClick={() => setTextLayers(current => current.map(item => item.id === layer.id ? {...item,locked:!item.locked} : item))}>{layer.locked ? "🔒" : "🔓"}</button></div>)}</div></div>}
+        {textLayers.length > 0 && <div className="text-studio-section"><div className="text-layer-heading"><strong>Text layers · {textLayers.length}</strong><button type="button" onClick={() => { setSelectionMode(value => !value); setSelectedTextIds([]); }}>{selectionMode ? "Done selecting" : "Select multiple"}</button></div><div className="studio-layer-list">{textLayers.map(layer => <div className="text-layer-row" key={layer.id}>{selectionMode && <input type="checkbox" aria-label={`Select ${layer.text || "text layer"}`} checked={selectedTextIds.includes(layer.id)} onChange={event => setSelectedTextIds(current => event.target.checked ? [...current,layer.id] : current.filter(id => id !== layer.id))}/>}<button type="button" className={activeTextId === layer.id ? "active" : ""} onClick={() => { setActiveTextId(layer.id); setTool("Text"); if (!selectionMode) setSelectedTextIds([layer.id]); }}>{layer.text || "Text layer"}</button><button type="button" aria-label={layer.locked ? "Unlock text layer" : "Lock text layer"} onClick={() => setTextLayers(current => current.map(item => item.id === layer.id ? {...item,locked:!item.locked} : item))}>{layer.locked ? "🔒" : "🔓"}</button></div>)}</div>
+          {(selectedTextIds.length > 1 || activeText) && <div className="text-group-controls"><strong>{selectedTextIds.length > 1 ? `${selectedTextIds.length} layers selected` : "Layer transform"}</strong><label className="studio-slider-row"><span>Scale</span><input type="range" min="0.5" max="2" step="0.05" value={activeText?.scale ?? 1} onChange={event => setTextLayers(current => current.map(item => selectedTextIds.includes(item.id) || item.id === activeTextId ? {...item,scale:Number(event.target.value)} : item))}/><small>{Math.round((activeText?.scale ?? 1)*100)}%</small></label><label className="studio-slider-row"><span>Rotate</span><input type="range" min="-180" max="180" value={activeText?.rotation ?? 0} onChange={event => setTextLayers(current => current.map(item => selectedTextIds.includes(item.id) || item.id === activeTextId ? {...item,rotation:Number(event.target.value)} : item))}/><small>{activeText?.rotation ?? 0}°</small></label></div>}
+        </div>}
         <p className="text-studio-hint">Tap text in the preview to select it. Drag unlocked text to reposition.</p>
         {fontDrawerOpen && <div className="text-font-drawer" role="dialog" aria-label="Font library">
           <div className="text-font-drawer-handle"/>
