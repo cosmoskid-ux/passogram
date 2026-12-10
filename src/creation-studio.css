@@ -170,7 +170,7 @@
 .editor-stage.is-text-editing .studio-compact-timeline,
 .editor-stage.is-text-editing .studio-cosmic-music-button { display: none; }
 .studio-direct-text-input {
-  position: absolute; z-index: 7; width: min(86%, 430px); min-height: 42px;
+  position: absolute; z-index: 7; width: max-content; min-width: 5ch; max-width: 86%; field-sizing: content; min-height: 1.2em;
   max-height: 42%; overflow: auto; resize: none; padding: 3px 6px;
   border: 0; outline: 0; border-radius: 4px; background: transparent;
   caret-color: #D9B76A; text-align: center; line-height: 1.2;
