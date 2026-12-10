@@ -127,6 +127,10 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
   const cameraVideoRef = useRef<HTMLVideoElement>(null);
   const [chatMediaTool, setChatMediaTool] = useState<"Stickers" | "GIFs" | "Drawing" | null>(null);
   const [chatGifSearch, setChatGifSearch] = useState("");
+  const [chatGifs, setChatGifs] = useState<Array<{ id: string; title: string; preview: string; original: string }>>([]);
+  const [chatGifsLoading, setChatGifsLoading] = useState(false);
+  const [chatGifsError, setChatGifsError] = useState("");
+  const [selectedChatGif, setSelectedChatGif] = useState<{ id: string; title: string; preview: string; original: string } | null>(null);
   const chatDrawingRef = useRef<HTMLCanvasElement>(null);
   const chatDrawingActive = useRef(false);
 
@@ -140,6 +144,33 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
       if (video.srcObject === cameraStream) video.srcObject = null;
     };
   }, [cameraStream]);
+
+  useEffect(() => {
+    if (chatMediaTool !== "GIFs") return;
+    const apiKey = import.meta.env.VITE_GIPHY_API_KEY;
+    if (!apiKey) { setChatGifs([]); setChatGifsError("GIF search is not configured in this preview yet."); return; }
+    let active = true;
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      setChatGifsLoading(true); setChatGifsError("");
+      try {
+        const endpoint = chatGifSearch.trim() ? "search" : "trending";
+        const params = new URLSearchParams({ api_key: apiKey, rating: "g", limit: "24", ...(chatGifSearch.trim() ? { q: chatGifSearch.trim() } : {}) });
+        const response = await fetch(`https://api.giphy.com/v1/gifs/${endpoint}?${params.toString()}`, { signal: controller.signal });
+        if (!response.ok) throw new Error(`GIPHY request failed (${response.status}).`);
+        const payload = await response.json() as { data?: Array<{ id: string; title?: string; images?: { fixed_height?: { url?: string }; downsized_medium?: { url?: string } } }> };
+        const results = (payload.data ?? []).flatMap(gif => {
+          const preview = gif.images?.fixed_height?.url;
+          const original = gif.images?.downsized_medium?.url ?? preview;
+          return preview && original ? [{ id: gif.id, title: gif.title || "GIPHY", preview, original }] : [];
+        });
+        if (active) setChatGifs(results);
+      } catch (error) {
+        if (active && !(error instanceof DOMException && error.name === "AbortError")) setChatGifsError("GIFs couldn't load. Check your connection and try again.");
+      } finally { if (active) setChatGifsLoading(false); }
+    }, chatGifSearch.trim() ? 320 : 0);
+    return () => { active = false; controller.abort(); window.clearTimeout(timer); };
+  }, [chatMediaTool, chatGifSearch]);
 
   const groupedMessages = messages.filter(message => !searchText.trim() || message.text.toLowerCase().includes(searchText.toLowerCase()));
   const themeStyle = {
@@ -255,6 +286,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
       return;
     }
     if (label === "Stickers" || label === "GIFs" || label === "Drawing") {
+      if (label === "GIFs") { setChatGifSearch(""); setSelectedChatGif(null); setChatGifsError(""); }
       setChatMediaTool(label);
       return;
     }
@@ -391,7 +423,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
                   <div className="private-message-stack">
                     {pinnedMessages.includes(message.id) && <span className="private-pinned-label"><Pin size={11}/> Pinned</span>}
                     {replyDraft === message.text && <span className="private-reply-context">Replying to this message</span>}
-                    <button type="button" className={`private-message-bubble ${message.imageUrl ? "private-message-image-bubble" : ""} ${message.kind === "sticker" ? "private-message-sticker" : ""}`} onContextMenu={event => { event.preventDefault(); setSelectedMessage(message.id); }} onClick={() => setSelectedMessage(current => current === message.id ? null : message.id)}>{message.imageUrl ? <img className="private-message-drawing" src={message.imageUrl} alt="Drawing attachment"/> : message.text}</button>
+                    <button type="button" className={`private-message-bubble ${message.imageUrl ? "private-message-image-bubble" : ""} ${message.kind === "sticker" ? "private-message-sticker" : ""}`} onContextMenu={event => { event.preventDefault(); setSelectedMessage(message.id); }} onClick={() => setSelectedMessage(current => current === message.id ? null : message.id)}>{message.imageUrl ? <img className="private-message-drawing" src={message.imageUrl} alt={message.text === "GIF" ? "GIF message" : "Drawing attachment"}/> : message.text}</button>
                     {message.fromMe && viewedMessageId === message.id && <span className="private-viewed-label">Viewed</span>}
                     </div>
                   {message.fromMe && showAvatar && <TinyAvatar initials="Y" tone="violet" own/>}
@@ -444,8 +476,27 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
               </div>
             ) : chatMediaTool === "GIFs" ? (
               <div className="private-chat-gif-picker">
-                <label className="private-chat-search"><Search size={16}/><input value={chatGifSearch} onChange={event => setChatGifSearch(event.target.value)} placeholder="Search GIFs" /></label>
-                <p>GIF search will be available when Passogram's GIF catalogue is connected. GIFs are opened only from this + menu.</p>
+                <label className="private-chat-search"><Search size={16}/><input value={chatGifSearch} onChange={event => { setChatGifSearch(event.target.value); setSelectedChatGif(null); }} placeholder="Search GIFs" /></label>
+                {selectedChatGif ? (
+                  <div className="private-chat-gif-preview">
+                    <button type="button" className="private-chat-gif-back" onClick={() => setSelectedChatGif(null)}>Back to GIFs</button>
+                    <img src={selectedChatGif.original} alt={selectedChatGif.title}/>
+                    <button type="button" className="private-apply-theme" onClick={() => {
+                      const next: ChatMessage = { id: `message-${Date.now()}`, text: "GIF", fromMe: true, time: timeNow(), imageUrl: selectedChatGif.original };
+                      setMessages(current => [...current, next]); onMessageSent("GIF", next.time); setSelectedChatGif(null); setChatMediaTool(null); setAttachmentOpen(false);
+                    }}>Send GIF</button>
+                  </div>
+                ) : (
+                  <>
+                    {chatGifsLoading && <p className="private-chat-gif-status">Loading GIFs…</p>}
+                    {chatGifsError && <p className="private-chat-gif-status">{chatGifsError}</p>}
+                    {!chatGifsLoading && !chatGifsError && !chatGifs.length && <p className="private-chat-gif-status">No GIFs found. Try another search.</p>}
+                    <div className="private-chat-gif-grid">
+                      {chatGifs.map(gif => <button type="button" key={gif.id} onClick={() => setSelectedChatGif(gif)} aria-label={`Preview ${gif.title}`}><img src={gif.preview} alt={gif.title} loading="lazy"/></button>)}
+                    </div>
+                    <div className="private-chat-giphy-credit">Powered by <strong>GIPHY</strong></div>
+                  </>
+                )}
               </div>
             ) : (
               <div className="private-chat-drawing-picker">
