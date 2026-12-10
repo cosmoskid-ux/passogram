@@ -13,6 +13,7 @@ export type SpotlightContent = {
 export function SpotlightViewer({ spotlight, onClose }: { spotlight: SpotlightContent; onClose: () => void }) {
   const [liked, setLiked] = useState(false);
   const [draft, setDraft] = useState("");
+  const [typing, setTyping] = useState(false);
   const [replies, setReplies] = useState<string[]>([]);
   const [commentsOpen, setCommentsOpen] = useState(false);
   const [reactionsOpen, setReactionsOpen] = useState(false);
@@ -24,6 +25,7 @@ export function SpotlightViewer({ spotlight, onClose }: { spotlight: SpotlightCo
     if (!message) return;
     setReplies(current => [...current, message]);
     setDraft("");
+    setTyping(false);
   }
 
   return (
@@ -60,9 +62,9 @@ export function SpotlightViewer({ spotlight, onClose }: { spotlight: SpotlightCo
         <button className="spotlight-side-action" type="button" onClick={() => setCommentsOpen(true)} aria-label="Comments">
           <MessageCircle size={22}/><small>Comments</small>
         </button>
-        <form className={draft ? "spotlight-reply-dock is-typing" : "spotlight-reply-dock"} onSubmit={sendReply}>
+        <form className={typing || draft ? "spotlight-reply-dock is-typing" : "spotlight-reply-dock"} onSubmit={sendReply}>
           {!draft && <button className={liked ? "spotlight-like is-liked" : "spotlight-like"} type="button" onClick={() => setLiked(value => !value)} aria-label={liked ? "Unlike Spotlight" : "Like Spotlight"}><Heart size={22} fill={liked ? "currentColor" : "none"}/></button>}
-          <input value={draft} onChange={event => setDraft(event.target.value)} placeholder="Write a reply..." aria-label="Write a reply"/>
+          <input value={draft} onFocus={() => setTyping(true)} onBlur={() => { if (!draft.trim()) setTyping(false); }} onChange={event => setDraft(event.target.value)} placeholder="Write a reply..." aria-label="Write a reply"/>
           <button className="spotlight-send" type="submit" disabled={!draft.trim()} aria-label="Send reply"><Send size={20}/></button>
         </form>
         <button className="spotlight-side-action" type="button" onClick={() => setViewsOpen(value => !value)} aria-label="Views">
