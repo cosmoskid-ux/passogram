@@ -1123,8 +1123,13 @@ button { color: inherit; cursor: pointer; }
 .private-reply-preview button { border:0; color:#c7bddb; background:transparent; }
 .private-attachment-name { position:absolute; bottom:58px; left:56px; color:#d9c9ff; font-size:.62rem; }
 .private-attachment-dismiss {
-  position:absolute; z-index:3; inset:66px 0 66px; width:100%; border:0; background:transparent;
+  position:absolute; z-index:3; inset:66px 0 66px; width:100%;
+  padding:0; border:0; outline:0; appearance:none; background:transparent;
+  -webkit-tap-highlight-color:transparent; touch-action:manipulation;
 }
+.private-attachment-dismiss:active,
+.private-attachment-dismiss:focus,
+.private-attachment-dismiss:focus-visible { background:transparent; outline:0; }
 .private-attachment-tray {
   position:absolute; z-index:4; right:10px;
   bottom:calc(76px + env(safe-area-inset-bottom));
@@ -1132,6 +1137,7 @@ button { color: inherit; cursor: pointer; }
   pointer-events:none;
 }
 .private-attachment-tray button {
+  -webkit-tap-highlight-color:transparent;
   display:flex; width:132px; min-height:43px; align-items:center; gap:11px;
   padding:0 13px; border:1px solid rgba(195,174,235,.16); border-radius:13px;
   color:#e4d9fb; background:linear-gradient(145deg,rgba(43,43,69,.98),rgba(24,29,51,.98));
