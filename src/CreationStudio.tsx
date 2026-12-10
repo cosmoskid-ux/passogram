@@ -734,13 +734,13 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
         <header><strong>Project timeline</strong><button type="button" onClick={() => setTimelineOpen(false)} aria-label="Collapse timeline"><ChevronDown size={16}/></button></header>
         <div className="studio-animation-track"><span>Animation</span><div>{textLayers.map(layer=><label key={layer.id} title={layer.text||"Text layer"}><span>{layer.text||"Text"}</span><small>{(layer.start??0).toFixed(1)}s – {(layer.end??videoDuration).toFixed(1)}s</small><input aria-label={"Start "+(layer.text||"text")} type="range" min="0" max={Math.max(1,videoDuration)} step=".1" value={Math.min(layer.start??0,videoDuration)} onChange={event=>{const nextStart=Number(event.target.value);setTextLayers(current=>current.map(item=>item.id===layer.id?{...item,start:nextStart,end:Math.max(nextStart+.1,item.end??videoDuration)}:item));}}/><input aria-label={"End "+(layer.text||"text")} type="range" min="0" max={Math.max(1,videoDuration)} step=".1" value={Math.min(layer.end??videoDuration,videoDuration)} onChange={event=>{const nextEnd=Number(event.target.value);setTextLayers(current=>current.map(item=>item.id===layer.id?{...item,end:Math.max((item.start??0)+.1,nextEnd)}:item));}}/></label>)}</div></div>
         <div><span>Audio</span><i/></div>
-        <small>Adjust each text layer's on-screen timing here or in Text Studio.</small>
+        <small>Adjust each text layer's on-screen timing here or in the text editor.</small>
       </section>}
     </div>
 
     <aside className={expanded ? "studio-tool-rail expanded" : "studio-tool-rail"} aria-label="Editing tools">
       {[{name:"Text",icon:Type},{name:"Stickers",icon:Smile},{name:"GIFs",icon:ImageIcon},{name:"Drawing",icon:Paintbrush}].map(({name,icon:Icon}) =>
-        <button type="button" key={name} className={`${tool === name ? "studio-tool active" : "studio-tool"} ${name === "Music" && selectedTrack ? "music-selected" : ""}`} onClick={() => { setTool(name); setWorkspace(name === "GIFs" ? "GIF" : name); }} aria-label={name}><Icon/><span>{name}</span></button>)}
+        <button type="button" key={name} className={`${tool === name ? "studio-tool active" : "studio-tool"} ${name === "Music" && selectedTrack ? "music-selected" : ""}`} onClick={() => { setTool(name); setWorkspace(name === "GIFs" ? "GIF" : name === "Text" ? null : name); }} aria-label={name}><Icon/><span>{name}</span></button>)}
       {expanded && [{name:"Filters",icon:Sparkles},{name:"Adjustments",icon:SlidersHorizontal},{name:"Crop",icon:Crop}].map(({name,icon:Icon}) =>
         <button type="button" key={name} className={tool === name ? "studio-tool active" : "studio-tool"} onClick={() => setTool(current => current === name ? null : name)} aria-label={name}><Icon/><span>{name}</span></button>)}
       <button type="button" className="studio-expand-tool" onClick={() => setExpanded(value => !value)} aria-label={expanded ? "Collapse editing tools" : "Show more editing tools"}>{expanded ? <ChevronDown/> : <ChevronUp/>}</button>
@@ -749,7 +749,6 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
     {tool && <section className="studio-tool-panel" aria-label={`${tool} controls`}>
       <header><strong>{tool}</strong><button type="button" onClick={() => setTool(null)} aria-label="Close tool"><X size={18}/></button></header>
       {tool === "Text" && <div className="studio-panel-content text-studio-panel">
-        <div className="text-studio-intro"><span>TEXT STUDIO</span><small>Style every word, then place it on your creation.</small></div>
         <div className="text-keyboard-toolbar" aria-label="Text formatting tools">
           <button type="button" disabled={Boolean(activeText?.locked)} onClick={openFontDrawer}>Font</button>
           <button type="button" className={(activeText?.weight ?? textWeight) === "bold" ? "selected" : ""} onClick={() => activeText ? applyWordStyle({weight:activeText.weight === "bold" ? "normal" : "bold"}) : setTextWeight(value => value === "bold" ? "normal" : "bold")}><strong>B</strong></button>
