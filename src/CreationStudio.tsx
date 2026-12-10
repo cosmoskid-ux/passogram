@@ -9,7 +9,8 @@ import "./creation-studio.css";
 
 type CreationType = "Spotlight" | "Moments" | "Post" | "Reel";
 export type StudioEntry = CreationType | "Drafts";
-type TextLayer = { id: string; text: string; color: string; font: string; size: number; align: "left" | "center" | "right"; background: boolean; x: number; y: number; animation?: "none" | "fade" | "rise" | "pop" | "pulse"; weight?: "normal" | "bold"; italic?: boolean; underline?: boolean; locked?: boolean; backgroundColor?: string; backgroundOpacity?: number; backgroundRadius?: number; gradient?: string | null; outlineColor?: string; outlineWidth?: number; shadowColor?: string; shadowBlur?: number; shadowDistance?: number; rotation?: number; scale?: number; start?: number; end?: number };
+type WordStyleRange = { start:number; end:number; color?:string; gradient?:string|null; weight?:"normal"|"bold"; italic?:boolean; underline?:boolean; size?:number; font?:string };
+type TextLayer = { id: string; wordStyles?: WordStyleRange[]; outlineStyle?:"solid"|"dashed"|"dotted"; shadowDirection?:number; text: string; color: string; font: string; size: number; align: "left" | "center" | "right"; background: boolean; x: number; y: number; animation?: "none" | "fade" | "rise" | "pop" | "pulse"; weight?: "normal" | "bold"; italic?: boolean; underline?: boolean; locked?: boolean; backgroundColor?: string; backgroundOpacity?: number; backgroundRadius?: number; gradient?: string | null; outlineColor?: string; outlineWidth?: number; shadowColor?: string; shadowBlur?: number; shadowDistance?: number; rotation?: number; scale?: number; start?: number; end?: number };
 type SavedDraft = {
   id: string; type: "Post" | "Reel"; media: Blob; mediaName: string; mediaType: string;
   caption: string; textLayers: TextLayer[]; stickers: string[]; filter: string; filterStrength: number;
@@ -149,6 +150,13 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
   const [shadowColor, setShadowColor] = useState("#000000");
   const [shadowBlur, setShadowBlur] = useState(8);
   const [shadowDistance, setShadowDistance] = useState(2);
+  const [outlineStyle, setOutlineStyle] = useState<"solid"|"dashed"|"dotted">("solid");
+  const [shadowDirection, setShadowDirection] = useState(135);
+  const [savedTextStyles, setSavedTextStyles] = useState<Array<{name:string;style:Partial<TextLayer>}>>([]);
+  const [styleName, setStyleName] = useState("");
+  const textHistory = useRef<TextLayer[][]>([]);
+  const textRedoHistory = useRef<TextLayer[][]>([]);
+  const [textHistoryState, setTextHistoryState] = useState(0);
   const [drafts, setDrafts] = useState<SavedDraft[]>([]);
   const [draftTab, setDraftTab] = useState<"Post" | "Reel">("Post");
   const [historyVersion, setHistoryVersion] = useState(0);
@@ -175,6 +183,41 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
   const toastTimer = useRef<number | null>(null);
 
   const activeText = textLayers.find(layer => layer.id === activeTextId) ?? null;
+  useEffect(() => {
+    try { const saved = window.localStorage.getItem("passogram-text-styles-v1"); if (saved) setSavedTextStyles(JSON.parse(saved)); } catch { /* optional local presets */ }
+  }, []);
+  function recordTextChange(next: TextLayer[]) {
+    textHistory.current = [...textHistory.current.slice(-39), textLayers.map(layer => ({...layer,wordStyles:layer.wordStyles?.map(range=>({...range}))}))];
+    textRedoHistory.current = [];
+    setTextHistoryState(value => value + 1);
+    setTextLayers(next);
+  }
+  function undoTextChange() {
+    const previous = textHistory.current.pop(); if (!previous) return;
+    textRedoHistory.current.push(textLayers); setTextLayers(previous); setTextHistoryState(value=>value+1);
+  }
+  function redoTextChange() {
+    const next = textRedoHistory.current.pop(); if (!next) return;
+    textHistory.current.push(textLayers); setTextLayers(next); setTextHistoryState(value=>value+1);
+  }
+  function applyWordStyle(patch:Partial<WordStyleRange>) {
+    if (!activeText || activeText.locked) return;
+    const input=textInputRef.current, start=input?.selectionStart??0, end=input?.selectionEnd??activeText.text.length;
+    const from=start===end?0:start, to=start===end?activeText.text.length:end;
+    const ranges=(activeText.wordStyles??[]).filter(range=>range.end<=from||range.start>=to);
+    ranges.push({start:from,end:to,...patch});
+    recordTextChange(textLayers.map(layer=>layer.id===activeText.id?{...layer,wordStyles:ranges}:layer));
+    window.requestAnimationFrame(()=>{input?.focus();input?.setSelectionRange(start,end);});
+  }
+  function saveTextStyle() {
+    const name=styleName.trim(); if(!name) return;
+    const style:Partial<TextLayer> = activeText ? {color:activeText.color,font:activeText.font,size:activeText.size,align:activeText.align,weight:activeText.weight,italic:activeText.italic,underline:activeText.underline,background:activeText.background,backgroundColor:activeText.backgroundColor,backgroundOpacity:activeText.backgroundOpacity,backgroundRadius:activeText.backgroundRadius,gradient:activeText.gradient,outlineColor:activeText.outlineColor,outlineWidth:activeText.outlineWidth,outlineStyle:activeText.outlineStyle,shadowColor:activeText.shadowColor,shadowBlur:activeText.shadowBlur,shadowDistance:activeText.shadowDistance,shadowDirection:activeText.shadowDirection} : {color:textColor,font:textFont,size:textSize,align:textAlign,weight:textWeight,italic:textItalic,underline:textUnderline,background:textBackground,backgroundColor,backgroundOpacity,backgroundRadius,gradient:textGradient,outlineColor,outlineWidth,outlineStyle,shadowColor,shadowBlur,shadowDistance,shadowDirection};
+    const next=[...savedTextStyles.filter(item=>item.name!==name),{name,style}]; setSavedTextStyles(next); window.localStorage.setItem("passogram-text-styles-v1",JSON.stringify(next)); setStyleName("");
+  }
+  function applySavedTextStyle(style:Partial<TextLayer>) {
+    if(activeText) recordTextChange(textLayers.map(layer=>layer.id===activeText.id?{...layer,...style}:layer));
+    else {setTextColor(style.color??textColor);setTextFont(style.font??textFont);setTextSize(style.size??textSize);setTextAlign(style.align??textAlign);setTextWeight(style.weight??textWeight);setTextItalic(style.italic??textItalic);setTextUnderline(style.underline??textUnderline);setTextBackground(style.background??textBackground);setBackgroundColor(style.backgroundColor??backgroundColor);setBackgroundOpacity(style.backgroundOpacity??backgroundOpacity);setBackgroundRadius(style.backgroundRadius??backgroundRadius);setTextGradient(style.gradient??null);setOutlineColor(style.outlineColor??outlineColor);setOutlineWidth(style.outlineWidth??outlineWidth);setOutlineStyle(style.outlineStyle??outlineStyle);setShadowColor(style.shadowColor??shadowColor);setShadowBlur(style.shadowBlur??shadowBlur);setShadowDistance(style.shadowDistance??shadowDistance);setShadowDirection(style.shadowDirection??shadowDirection);}
+  }
   useEffect(() => {
     if (!activeTextId || tool !== "Text") return;
     const input = textInputRef.current;
@@ -449,8 +492,8 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
   }
 
   function updateActiveText(patch: Partial<TextLayer>) {
-    if (!activeTextId) return;
-    setTextLayers(current => current.map(layer => layer.id === activeTextId && !layer.locked ? { ...layer, ...patch } : layer));
+    if (!activeTextId || activeText?.locked) return;
+    recordTextChange(textLayers.map(layer => layer.id === activeTextId ? { ...layer, ...patch } : layer));
   }
 
   function startTextDrag(event: PointerEvent<HTMLButtonElement>, layer: TextLayer) {
