@@ -137,7 +137,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
   const [chatGifSearch, setChatGifSearch] = useState("");
   const [chatGifs, setChatGifs] = useState<Array<{ id: string; title: string; preview: string; original: string }>>([]);
   const [chatGifsLoading, setChatGifsLoading] = useState(false);
-  const [chatGifsError, setChatGifsError] = useState("");
+  const [, setChatGifsError] = useState("");
   const [giphyUnavailable, setGiphyUnavailable] = useState(false);
   const [gifTab, setGifTab] = useState("Trending");
   const [vaultGifs, setVaultGifs] = useState<VaultGif[]>([]);
