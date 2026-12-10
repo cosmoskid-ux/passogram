@@ -1110,7 +1110,8 @@ button { color: inherit; cursor: pointer; }
 .private-chat-muted { padding:18px; color:#aeb6c9; text-align:center; font-size:.76rem; }
 .private-chat-search-count { align-self:center; margin:0 0 12px; color:#b5a8d2; font-size:.64rem; }
 .private-composer-row { position:relative; z-index:2; display:flex; flex:0 0 auto; align-items:flex-end; gap:7px; padding:9px 10px max(8px,env(safe-area-inset-bottom)); background:var(--private-chat-bg,#0b1026); }
-.private-plus-button { color:var(--private-accent,#c5b2ff); }
+.private-plus-button { order:2; color:var(--private-accent,#c5b2ff); }
+.private-composer { order:1; }
 .private-composer { display:flex; min-width:0; min-height:45px; flex:1; align-items:center; gap:7px; padding:5px 8px 5px 13px; border:1px solid rgba(195,184,224,.08); border-radius:23px; background:var(--private-composer,#191e32); }
 .private-composer textarea { display:block; width:100%; min-width:0; max-height:112px; min-height:24px; flex:1; resize:none; padding:5px 0; border:0; outline:0; color:#f7fbfd; background:transparent; font:inherit; font-size:.8rem; line-height:1.4; }
 .private-composer textarea::placeholder { color:#9ca6bd; }
@@ -1131,20 +1132,31 @@ button { color: inherit; cursor: pointer; }
   pointer-events:none;
 }
 .private-attachment-tray button {
-  --card-index:0; display:flex; width:132px; min-height:43px; align-items:center; gap:11px;
+  display:flex; width:132px; min-height:43px; align-items:center; gap:11px;
   padding:0 13px; border:1px solid rgba(195,174,235,.16); border-radius:13px;
   color:#e4d9fb; background:linear-gradient(145deg,rgba(43,43,69,.98),rgba(24,29,51,.98));
   box-shadow:0 7px 19px rgba(0,0,0,.25); font:inherit; font-size:.72rem; font-weight:650;
   text-align:left; pointer-events:auto; transform-origin:bottom right;
   animation:private-card-shuffle-in 520ms cubic-bezier(.2,.82,.2,1) both;
-  animation-delay:calc(var(--card-index) * 32ms);
 }
 .private-attachment-tray button svg { flex:0 0 auto; color:#cbb5fa; }
 .private-attachment-tray button:active { background:#383251; }
 .private-attachment-tray.is-closing button {
   animation-direction:reverse;
-  animation-delay:calc((5 - var(--card-index)) * 32ms);
+  animation-delay:0ms;
 }
+.private-attachment-tray button:nth-child(1) { animation-delay:0ms; }
+.private-attachment-tray button:nth-child(2) { animation-delay:32ms; }
+.private-attachment-tray button:nth-child(3) { animation-delay:64ms; }
+.private-attachment-tray button:nth-child(4) { animation-delay:96ms; }
+.private-attachment-tray button:nth-child(5) { animation-delay:128ms; }
+.private-attachment-tray button:nth-child(6) { animation-delay:160ms; }
+.private-attachment-tray.is-closing button:nth-child(1) { animation-delay:160ms; }
+.private-attachment-tray.is-closing button:nth-child(2) { animation-delay:128ms; }
+.private-attachment-tray.is-closing button:nth-child(3) { animation-delay:96ms; }
+.private-attachment-tray.is-closing button:nth-child(4) { animation-delay:64ms; }
+.private-attachment-tray.is-closing button:nth-child(5) { animation-delay:32ms; }
+.private-attachment-tray.is-closing button:nth-child(6) { animation-delay:0ms; }
 @keyframes private-card-shuffle-in {
   0% { opacity:0; transform:translate(34px,38px) rotate(13deg) scale(.72); }
   42% { opacity:1; transform:translate(var(--fan-x, -13px),var(--fan-y, -8px)) rotate(var(--fan-angle, 5deg)) scale(1.035); }
