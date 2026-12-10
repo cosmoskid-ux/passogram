@@ -1847,3 +1847,61 @@ button { color: inherit; cursor: pointer; }
 .private-chat-gif-back { align-self: flex-start; padding: 4px 0; border: 0; color: #c8b8f5; background: transparent; font-size: .78rem; }
 .private-chat-giphy-credit { padding: 3px 0 0; color: #aeb6cc; text-align: right; font-size: .65rem; }
 .private-chat-giphy-credit strong { color: #f7fbfd; letter-spacing: .04em; }
+
+/* GIPHY picker layout correction: fixed tiles and an independently scrolling gallery. */
+.private-menu-panel:has(.private-chat-gif-picker) {
+  display: flex;
+  width: min(100%, 420px);
+  height: min(68dvh, 600px);
+  max-height: calc(100% - 12px);
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+}
+.private-menu-panel:has(.private-chat-gif-picker) > header {
+  flex: 0 0 auto;
+}
+.private-chat-gif-picker {
+  min-height: 0;
+  max-height: none;
+  height: 100%;
+  flex: 1 1 auto;
+  gap: 10px;
+  overflow: hidden;
+}
+.private-chat-gif-picker > .private-chat-search {
+  flex: 0 0 44px;
+  min-height: 44px;
+}
+.private-chat-gif-grid {
+  min-height: 0;
+  flex: 1 1 auto;
+  grid-auto-rows: clamp(108px, 28vw, 132px);
+  align-content: start;
+  gap: 9px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(190,169,255,.35) transparent;
+}
+.private-chat-gif-grid button {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  aspect-ratio: auto;
+}
+.private-chat-giphy-credit {
+  flex: 0 0 auto;
+  padding: 5px 2px 2px;
+}
+.private-chat-gif-status {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 5px 0;
+}
+@media (max-height: 620px) {
+  .private-menu-panel:has(.private-chat-gif-picker) { height: min(72dvh, 520px); }
+  .private-chat-gif-grid { grid-auto-rows: 100px; }
+}
+
