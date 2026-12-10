@@ -61,3 +61,9 @@
 .studio-compact-timeline i{display:block;width:58%;height:7px;border-radius:99px;background:linear-gradient(90deg,#8b70c9,#d6bb80)}
 .studio-compact-timeline small{display:block;margin-top:5px;color:#aeb6cc;font-size:10px}
 .editor-stage.has-workspace .studio-timeline-toggle,.editor-stage.has-workspace .studio-compact-timeline{display:none}
+
+.studio-cosmic-music-button{position:absolute;z-index:12;left:14px;bottom:10px;width:48px;height:48px;border:1px solid rgba(224,196,130,.48);border-radius:50%;display:flex;align-items:center;justify-content:center;gap:0;background:radial-gradient(circle at 35% 28%,#56416f,#211b3b 66%,#11172b);color:#e6ca83;box-shadow:0 5px 18px #0006}
+.studio-cosmic-music-button span{position:absolute;top:50px;font-size:10px;color:#e4e6f1;white-space:nowrap}
+.studio-cosmic-music-button.has-track{border-color:#e6ca83;box-shadow:0 0 14px #d8b96b35}
+.studio-cosmic-music-button:active{transform:scale(.96)}
+.editor-stage.has-workspace .studio-cosmic-music-button{display:none}
