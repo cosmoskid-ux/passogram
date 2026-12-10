@@ -18,20 +18,40 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Check out source
+      - name: Check out production source
         uses: actions/checkout@v4
+      - name: Check out editor preview source
+        uses: actions/checkout@v4
+        with:
+          ref: feature/editor-foundation
+          path: editor
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Install dependencies
+      - name: Install production dependencies
         run: npm install --no-audit --no-fund
-      - name: Build application
+      - name: Build unchanged production app
         run: npm run build
+      - name: Install editor dependencies
+        working-directory: editor
+        run: npm install --no-audit --no-fund
+      - name: Type-check editor
+        working-directory: editor
+        run: npm run typecheck
+      - name: Build editor preview
+        working-directory: editor
+        run: npx vite build --base=/passogram/preview/ --outDir ../site/preview
+      - name: Assemble production and preview site
+        run: |
+          mkdir -p site
+          cp -a dist/. site/
+          test -f site/index.html
+          test -f site/preview/index.html
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: dist
+          path: site
 
   deploy:
     environment:
@@ -40,6 +60,6 @@ jobs:
     runs-on: ubuntu-latest
     needs: build
     steps:
-      - name: Deploy to GitHub Pages
+      - name: Deploy Pages artifact
         id: deployment
         uses: actions/deploy-pages@v4
