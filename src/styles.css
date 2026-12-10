@@ -1905,3 +1905,21 @@ button { color: inherit; cursor: pointer; }
   .private-chat-gif-grid { grid-auto-rows: 100px; }
 }
 
+
+
+/* Personal GIF Vault and graceful provider fallback */
+.private-chat-gif-tabs { display:flex; flex:0 0 auto; gap:7px; padding:0 1px 4px; }
+.private-chat-gif-tabs button { flex:1; min-width:0; padding:9px 5px; border:1px solid rgba(188,177,255,.16); border-radius:11px; color:#aeb6cc; background:rgba(255,255,255,.035); font-size:.76rem; }
+.private-chat-gif-tabs button.is-active { border-color:rgba(217,182,107,.48); color:#f7fbfd; background:rgba(128,96,213,.2); }
+.private-chat-vault { display:flex; min-height:0; flex:1 1 auto; flex-direction:column; gap:10px; overflow:hidden; }
+.private-chat-vault-heading { display:flex; align-items:center; justify-content:space-between; gap:10px; color:#aeb6cc; font-size:.73rem; }
+.private-chat-vault-add { padding:8px 12px; border:1px solid rgba(217,182,107,.42); border-radius:10px; color:#f7fbfd; background:rgba(128,96,213,.2); cursor:pointer; }
+.private-chat-vault-empty { display:grid; flex:1; align-content:center; justify-items:center; gap:9px; padding:28px 18px; color:#aeb6cc; text-align:center; font-size:.8rem; line-height:1.5; }
+.private-chat-vault-empty strong { color:#f7fbfd; font-size:.95rem; }
+.private-chat-vault-tile { position:relative; min-width:0; min-height:0; }
+.private-chat-vault-preview { width:100%; height:100%; min-height:0; padding:0; overflow:hidden; border:0; border-radius:10px; background:#080d20; }
+.private-chat-vault-preview img { display:block; width:100%; height:100%; object-fit:cover; }
+.private-chat-vault-remove { position:absolute; top:5px; right:5px; width:24px; height:24px; border:0; border-radius:50%; color:white; background:rgba(5,5,9,.75); }
+.private-chat-gif-fallback { display:flex; flex:0 0 auto; flex-wrap:wrap; align-items:center; gap:8px; padding:9px; border:1px solid rgba(217,182,107,.22); border-radius:12px; color:#c5cbe0; background:rgba(128,96,213,.1); font-size:.73rem; }
+.private-chat-gif-fallback span { flex:1 1 100%; }
+.private-chat-gif-fallback button { padding:7px 10px; border:1px solid rgba(188,177,255,.2); border-radius:9px; color:#f7fbfd; background:rgba(255,255,255,.06); font-size:.72rem; }
