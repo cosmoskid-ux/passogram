@@ -2246,7 +2246,7 @@ export default function App() {
         </div>
       )}
 
-      {activeSpotlight && <Suspense fallback={<ScreenLoading />}><SpotlightViewer key={activeSpotlight.id} spotlight={activeSpotlight} onClose={closeSpotlight} onNext={advanceSpotlight} /></Suspense>}
+      {activeSpotlight && <Suspense fallback={<ScreenLoading />}><SpotlightViewer key={activeSpotlight.id} spotlight={activeSpotlight} onClose={closeSpotlight} onNext={advanceSpotlight} queueIndex={spotlightQueueIndex} queueLength={spotlightQueue.length || 1} /></Suspense>}
 
       <nav className="dock" aria-label="Main navigation">
         {navigation.map(({ label, icon: Icon }) => (
