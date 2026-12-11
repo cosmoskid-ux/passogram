@@ -1217,23 +1217,100 @@ export default function App() {
     const handleCreationPublished = (event: Event) => {
       const detail = (event as CustomEvent<{ type: "Spotlight" | "Moments" | "Post" | "Reel"; media: Blob; mediaName: string; caption: string; trimStart?: number; trimEnd?: number; videoMuted?: boolean; filterStyle?: string; transformStyle?: string; textLayers?: NonNullable<SpotlightContent["textLayers"]>; stickers?: string[]; drawingDataUrl?: string }>).detail;
       if (!detail?.media) return;
-      const image = URL.createObjectURL(detail.media);
-      const id = `local-${detail.type.toLowerCase()}-${Date.now()}`;
+      const localImage = URL.createObjectURL(detail.media);
+      const localId = `local-${detail.type.toLowerCase()}-${Date.now()}`;
       if (detail.type === "Spotlight") {
-        setMySpotlightContent({ id, owner: myProfileName, handle: myProfileHandle, image, caption: detail.caption, mediaType: detail.media.type, trimStart: detail.trimStart, trimEnd: detail.trimEnd, videoMuted: detail.videoMuted, filterStyle: detail.filterStyle, transformStyle: detail.transformStyle, textLayers: detail.textLayers, stickers: detail.stickers, drawingDataUrl: detail.drawingDataUrl });
-        setMySpotlightActive(true);
-        setViewedSpotlights(current => {
-          const next = { ...current, "@you": false };
-          localStorage.setItem("passogram-viewed-spotlights", JSON.stringify(next));
-          return next;
-        });
+        void (async () => {
+          try {
+            const userId = await getOrCreatePassogramUserId();
+            const safeName = (detail.mediaName || "spotlight-media").replace(/[^a-zA-Z0-9._-]/g, "-");
+            const mediaPath = `${userId}/${crypto.randomUUID()}-${safeName}`;
+            const { error: uploadError } = await supabase.storage.from("spotlight-media").upload(mediaPath, detail.media, {
+              contentType: detail.media.type || "application/octet-stream",
+              upsert: false
+            });
+            if (uploadError) throw uploadError;
+            const { data: inserted, error: insertError } = await supabase.from("spotlights").insert({
+              owner_id: userId,
+              media_path: mediaPath,
+              media_type: detail.media.type,
+              caption: detail.caption ?? "",
+              trim_start: detail.trimStart ?? null,
+              trim_end: detail.trimEnd ?? null,
+              video_muted: detail.videoMuted ?? false,
+              filter_style: detail.filterStyle ?? null,
+              transform_style: detail.transformStyle ?? null,
+              text_layers: detail.textLayers ?? [],
+              stickers: detail.stickers ?? [],
+              drawing_data_url: detail.drawingDataUrl ?? null
+            }).select("id, expires_at").single();
+            if (insertError) {
+              await supabase.storage.from("spotlight-media").remove([mediaPath]);
+              throw insertError;
+            }
+            const { data: publicMedia } = supabase.storage.from("spotlight-media").getPublicUrl(mediaPath);
+            setMySpotlightContent({
+              id: inserted.id, owner: myProfileName, handle: myProfileHandle, image: publicMedia.publicUrl,
+              caption: detail.caption ?? "", mediaType: detail.media.type, trimStart: detail.trimStart,
+              trimEnd: detail.trimEnd, videoMuted: detail.videoMuted, filterStyle: detail.filterStyle,
+              transformStyle: detail.transformStyle, textLayers: detail.textLayers, stickers: detail.stickers,
+              drawingDataUrl: detail.drawingDataUrl, expiresAt: inserted.expires_at, ownerAvatar: myProfileAvatarUrl
+            });
+            setMySpotlightActive(true);
+            setViewedSpotlights(current => {
+              const next = { ...current, "@you": false };
+              localStorage.setItem("passogram-viewed-spotlights", JSON.stringify(next));
+              return next;
+            });
+          } catch (error) {
+            console.error("Passogram could not publish Spotlight:", error);
+            window.alert("Spotlight couldn't be saved. Please check your connection and try again.");
+          }
+        })();
       }
-      if (detail.type === "Moments") setMyMoments(current => [{ id, owner: "@you", image, caption: detail.caption, createdAt: "Just now" }, ...current]);
-      if (detail.type === "Post" || detail.type === "Reel") setMyCreations(current => [{ id, type: detail.type as "Post" | "Reel", image, caption: detail.caption, mediaType: detail.media.type }, ...current]);
+      if (detail.type === "Moments") setMyMoments(current => [{ id: localId, owner: "@you", image: localImage, caption: detail.caption, createdAt: "Just now" }, ...current]);
+      if (detail.type === "Post" || detail.type === "Reel") setMyCreations(current => [{ id: localId, type: detail.type as "Post" | "Reel", image: localImage, caption: detail.caption, mediaType: detail.media.type }, ...current]);
     };
     window.addEventListener("passogram:creation-published", handleCreationPublished);
     return () => window.removeEventListener("passogram:creation-published", handleCreationPublished);
-  }, []);
+  }, [myProfileName, myProfileHandle, myProfileAvatarUrl]);
+
+  useEffect(() => {
+    let active = true;
+    async function restoreMySpotlight() {
+      try {
+        const userId = await getOrCreatePassogramUserId();
+        const { data, error } = await supabase.from("spotlights")
+          .select("id, media_path, media_type, caption, trim_start, trim_end, video_muted, filter_style, transform_style, text_layers, stickers, drawing_data_url, expires_at")
+          .eq("owner_id", userId)
+          .gt("expires_at", new Date().toISOString())
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        if (error) throw error;
+        if (!active) return;
+        if (!data) {
+          setMySpotlightActive(false);
+          setMySpotlightContent(null);
+          return;
+        }
+        const { data: publicMedia } = supabase.storage.from("spotlight-media").getPublicUrl(data.media_path);
+        setMySpotlightContent({
+          id: data.id, owner: myProfileName, handle: myProfileHandle, image: publicMedia.publicUrl,
+          caption: data.caption, mediaType: data.media_type, trimStart: data.trim_start,
+          trimEnd: data.trim_end, videoMuted: data.video_muted, filterStyle: data.filter_style,
+          transformStyle: data.transform_style, textLayers: data.text_layers ?? [],
+          stickers: data.stickers ?? [], drawingDataUrl: data.drawing_data_url,
+          expiresAt: data.expires_at, ownerAvatar: myProfileAvatarUrl
+        });
+        setMySpotlightActive(true);
+      } catch (error) {
+        console.error("Passogram could not restore Spotlight:", error);
+      }
+    }
+    void restoreMySpotlight();
+    return () => { active = false; };
+  }, [myProfileName, myProfileHandle, myProfileAvatarUrl]);
 
   useEffect(() => {
     try {
@@ -1613,7 +1690,7 @@ export default function App() {
     setActiveTab("Home");
   }
 
-  function openSpotlightFor(profile: Profile, index: number) {
+  async function openSpotlightFor(profile: Profile, index: number) {
     const isMine = index === 0;
     const isActive = isMine ? mySpotlightActive : Boolean(profile.spotlight);
     if (!isActive) return;
@@ -1621,6 +1698,26 @@ export default function App() {
     let spotlight: SpotlightContent | null = null;
     if (isMine) {
       spotlight = mySpotlightContent;
+      if (!spotlight) {
+        try {
+          const userId = await getOrCreatePassogramUserId();
+          const { data, error } = await supabase.from("spotlights")
+            .select("id, media_path, media_type, caption, trim_start, trim_end, video_muted, filter_style, transform_style, text_layers, stickers, drawing_data_url, expires_at")
+            .eq("owner_id", userId).gt("expires_at", new Date().toISOString())
+            .order("created_at", { ascending: false }).limit(1).maybeSingle();
+          if (error) throw error;
+          if (data) {
+            const { data: media } = supabase.storage.from("spotlight-media").getPublicUrl(data.media_path);
+            spotlight = { id: data.id, owner: myProfileName, handle: myProfileHandle, image: media.publicUrl, caption: data.caption, mediaType: data.media_type, trimStart: data.trim_start, trimEnd: data.trim_end, videoMuted: data.video_muted, filterStyle: data.filter_style, transformStyle: data.transform_style, textLayers: data.text_layers ?? [], stickers: data.stickers ?? [], drawingDataUrl: data.drawing_data_url, expiresAt: data.expires_at, ownerAvatar: myProfileAvatarUrl };
+            setMySpotlightContent(spotlight);
+            setMySpotlightActive(true);
+          } else {
+            setMySpotlightActive(false);
+          }
+        } catch (error) {
+          console.error("Passogram could not open Spotlight:", error);
+        }
+      }
     } else {
       const moment = profileMoments.find(item => item.owner === profile.handle);
       const post = posts.find(item => item.name === profile.name);
