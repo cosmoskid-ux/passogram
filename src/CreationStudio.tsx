@@ -172,7 +172,7 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
   const [trimPlayhead, setTrimPlayhead] = useState(0);
   const [trimZoom, setTrimZoom] = useState(1);
   const [trimThumbnails, setTrimThumbnails] = useState<string[]>([]);
-  const [trimHistoryVersion, setTrimHistoryVersion] = useState(0);
+  const [, setTrimHistoryVersion] = useState(0);
   const [videoError, setVideoError] = useState("");
   const [videoMuted, setVideoMuted] = useState(false);
   const [draftId, setDraftId] = useState<string | null>(null);
