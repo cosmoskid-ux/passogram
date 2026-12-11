@@ -54,10 +54,10 @@ export function SpotlightViewer({ spotlight, onClose }: { spotlight: SpotlightCo
   function keepVideoInsideTrim(video: HTMLVideoElement) {
     setVideoTime(video.currentTime);
     if (Number.isFinite(trimEnd) && video.currentTime >= trimEnd - 0.08 && !loopSeekPending.current) {
-      // Pause once, seek to the chosen in-point, then resume after the seek completes.
-      // Calling play() during the seek can race on mobile browsers and leave the video paused.
+      // Seek back to the chosen in-point without deliberately pausing playback.
+      // Browsers normally continue playback through a seek; on devices that pause,
+      // the seeked handler below resumes only if the video is actually paused.
       loopSeekPending.current = true;
-      video.pause();
       video.currentTime = Math.min(trimStart, Math.max(0, video.duration - 0.1));
     }
   }
@@ -65,7 +65,7 @@ export function SpotlightViewer({ spotlight, onClose }: { spotlight: SpotlightCo
     if (!loopSeekPending.current) return;
     loopSeekPending.current = false;
     setVideoTime(video.currentTime);
-    void video.play().catch(() => setSoundNeedsTap(true));
+    if (video.paused) void video.play().catch(() => setSoundNeedsTap(true));
   }
   function enableOrToggleSound() {
     const video = videoRef.current;
