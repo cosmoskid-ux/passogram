@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties, type FormEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { PhotoQuickEditor } from "./PhotoQuickEditor";
 import {
   ArrowLeft, Phone, Video, Gamepad2, MoreHorizontal, Search, Pin, Image,
@@ -149,6 +149,14 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
   const [selectedChatGif, setSelectedChatGif] = useState<{ id: string; title: string; preview: string; original: string } | null>(null);
   const chatDrawingRef = useRef<HTMLCanvasElement>(null);
   const chatDrawingActive = useRef(false);
+  const chatDrawingHistory = useRef<string[]>([]);
+  const chatDrawingHistoryIndex = useRef(0);
+  const chatEyeDropperMode = useRef(false);
+  const [chatBrushColour, setChatBrushColour] = useState("#d8c5ff");
+  const [chatBrushSize, setChatBrushSize] = useState(7);
+  const [chatEraser, setChatEraser] = useState(false);
+  const [chatCanUndo, setChatCanUndo] = useState(false);
+  const [chatCanRedo, setChatCanRedo] = useState(false);
 
   useEffect(() => {
     const video = cameraVideoRef.current;
@@ -160,6 +168,71 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
       if (video.srcObject === cameraStream) video.srcObject = null;
     };
   }, [cameraStream]);
+
+
+  useEffect(() => {
+    if (chatMediaTool !== "Drawing" && chatMediaTool !== "Draw on screen") return;
+    const canvas = chatDrawingRef.current;
+    if (!canvas) return;
+    canvas.getContext("2d")?.clearRect(0, 0, canvas.width, canvas.height);
+    chatDrawingHistory.current = [canvas.toDataURL("image/png")];
+    chatDrawingHistoryIndex.current = 0;
+    setChatCanUndo(false); setChatCanRedo(false); setChatEraser(false);
+  }, [chatMediaTool]);
+
+  function saveChatDrawingHistory() {
+    const canvas = chatDrawingRef.current; if (!canvas) return;
+    const next = chatDrawingHistory.current.slice(0, chatDrawingHistoryIndex.current + 1);
+    next.push(canvas.toDataURL("image/png"));
+    if (next.length > 25) next.shift();
+    chatDrawingHistory.current = next; chatDrawingHistoryIndex.current = next.length - 1;
+    setChatCanUndo(next.length > 1); setChatCanRedo(false);
+  }
+  function restoreChatDrawingHistory(index: number) {
+    const canvas = chatDrawingRef.current; const snapshot = chatDrawingHistory.current[index];
+    if (!canvas || !snapshot) return;
+    const image = new Image();
+    image.onload = () => { const ctx = canvas.getContext("2d"); if (ctx) { ctx.clearRect(0,0,canvas.width,canvas.height); ctx.drawImage(image,0,0,canvas.width,canvas.height); } };
+    image.src = snapshot; chatDrawingHistoryIndex.current = index;
+    setChatCanUndo(index > 0); setChatCanRedo(index < chatDrawingHistory.current.length - 1);
+  }
+  function handleChatDrawingStart(event: ReactPointerEvent<HTMLCanvasElement>) {
+    const canvas = event.currentTarget; const rect = canvas.getBoundingClientRect();
+    const x = (event.clientX - rect.left) * canvas.width / rect.width;
+    const y = (event.clientY - rect.top) * canvas.height / rect.height;
+    const ctx = canvas.getContext("2d"); if (!ctx) return;
+    if (chatEyeDropperMode.current) {
+      const pixel = ctx.getImageData(Math.max(0,Math.min(canvas.width-1,Math.round(x))),Math.max(0,Math.min(canvas.height-1,Math.round(y))),1,1).data;
+      setChatBrushColour("#" + [pixel[0],pixel[1],pixel[2]].map(v=>v.toString(16).padStart(2,"0")).join(""));
+      chatEyeDropperMode.current = false; return;
+    }
+    chatDrawingActive.current = true; canvas.setPointerCapture(event.pointerId);
+    ctx.beginPath(); ctx.moveTo(x,y); ctx.lineCap = "round"; ctx.lineJoin = "round";
+    ctx.lineWidth = chatBrushSize * Math.max(1, canvas.width / 500);
+    ctx.globalCompositeOperation = chatEraser ? "destination-out" : "source-over";
+    ctx.strokeStyle = chatBrushColour;
+  }
+  function handleChatDrawingMove(event: ReactPointerEvent<HTMLCanvasElement>) {
+    if (!chatDrawingActive.current) return;
+    const canvas = event.currentTarget; const rect = canvas.getBoundingClientRect(); const ctx = canvas.getContext("2d"); if (!ctx) return;
+    ctx.lineTo((event.clientX-rect.left)*canvas.width/rect.width,(event.clientY-rect.top)*canvas.height/rect.height); ctx.stroke();
+  }
+  function handleChatDrawingEnd() {
+    if (!chatDrawingActive.current) return;
+    chatDrawingActive.current = false;
+    const ctx = chatDrawingRef.current?.getContext("2d"); if (ctx) ctx.globalCompositeOperation = "source-over";
+    saveChatDrawingHistory();
+  }
+  async function chooseChatEyeDropper() {
+    const EyeDropperApi = (window as Window & { EyeDropper?: new () => { open: () => Promise<{ sRGBHex: string }> } }).EyeDropper;
+    if (EyeDropperApi) {
+      try { const result = await new EyeDropperApi().open(); setChatBrushColour(result.sRGBHex); }
+      catch { /* user cancelled */ }
+    } else {
+      chatEyeDropperMode.current = true;
+      showToast("Tap a colour on the drawing canvas to pick it.");
+    }
+  }
 
   useEffect(() => { if (chatMediaTool !== "GIFs") return; let active = true; void readGifVault().then(items => { if (active) setVaultGifs(items); }).catch(() => { if (active) setVaultError("Could not open your GIF Vault on this device."); }); return () => { active = false; }; }, [chatMediaTool]);
   useEffect(() => { const urls = vaultGifs.map(gif => ({id:gif.id,name:gif.name,url:URL.createObjectURL(gif.blob)})); setVaultUrls(urls); return () => urls.forEach(item => URL.revokeObjectURL(item.url)); }, [vaultGifs]);
