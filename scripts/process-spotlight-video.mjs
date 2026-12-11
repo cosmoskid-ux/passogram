@@ -77,9 +77,13 @@ async function processJob(job) {
     }
     // The bucket is private: embed time-limited signed URLs for every child
     // playlist and segment so HLS.js can fetch the complete stream securely.
+    const {data:spotlightRow,error:spotlightLookupError}=await supabase.from("spotlights").select("expires_at").eq("id",job.spotlight_id).single();
+    if(spotlightLookupError || !spotlightRow) throw spotlightLookupError ?? new Error("Spotlight record not found.");
+    const signedExpiry=Math.floor((new Date(spotlightRow.expires_at).getTime()-Date.now())/1000);
+    if(signedExpiry<60) throw new Error("Spotlight expired before adaptive processing completed.");
     const signedPaths = new Map();
     for (const [relative,destination] of storagePaths) {
-      const {data,error}=await supabase.storage.from("spotlight-media").createSignedUrl(destination, 24*60*60);
+      const {data,error}=await supabase.storage.from("spotlight-media").createSignedUrl(destination, signedExpiry);
       if(error || !data?.signedUrl) throw error ?? new Error(`Could not sign ${relative}`);
       signedPaths.set(relative,data.signedUrl);
     }
