@@ -137,6 +137,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
   const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
   const cameraVideoRef = useRef<HTMLVideoElement>(null);
   const [chatMediaTool, setChatMediaTool] = useState<"Stickers" | "GIFs" | "Drawing" | "DrawingOptions" | "Draw on screen" | null>(null);
+  const [chatScreenAnnotation, setChatScreenAnnotation] = useState<string | null>(() => { try { return localStorage.getItem(`passogram-chat-annotation-${person.handle}`); } catch { return null; } });
   const [chatGifSearch, setChatGifSearch] = useState("");
   const [chatGifs, setChatGifs] = useState<Array<{ id: string; title: string; preview: string; original: string }>>([]);
   const [chatGifsLoading, setChatGifsLoading] = useState(false);
@@ -573,6 +574,10 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
             })}
           </div>
         )}
+        {chatScreenAnnotation && <div className="private-chat-annotation-layer" aria-label="Chat screen drawing">
+          <img src={chatScreenAnnotation} alt="" />
+          <button type="button" onClick={() => { setChatScreenAnnotation(null); try { localStorage.removeItem(`passogram-chat-annotation-${person.handle}`); } catch { /* local-only cleanup */ } }} aria-label="Clear drawing for this chat">Clear drawing</button>
+        </div>}
       </div>
 
       {selectedMessage && messages.find(message => message.id === selectedMessage) && (
@@ -668,7 +673,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
                 <div className="private-screen-drawing-toolbar">
                   <button type="button" onClick={() => setChatMediaTool("DrawingOptions")}><X size={18}/> Cancel</button>
                   <button type="button" onClick={() => { const canvas=chatDrawingRef.current; const ctx=canvas?.getContext("2d"); if(canvas&&ctx)ctx.clearRect(0,0,canvas.width,canvas.height); }}>Clear</button>
-                  <button type="button" onClick={() => { const canvas=chatDrawingRef.current; if(!canvas)return; const imageUrl=canvas.toDataURL("image/png"); const next:ChatMessage={id:`message-${Date.now()}`,text:"Chat annotation",fromMe:true,time:timeNow(),imageUrl,kind:"drawing"}; setMessages(current=>[...current,next]); onMessageSent("Chat annotation",next.time); setChatMediaTool(null); setAttachmentOpen(false); }}><Send size={17}/> Send</button>
+                  <button type="button" onClick={() => { const canvas=chatDrawingRef.current; if(!canvas)return; const imageUrl=canvas.toDataURL("image/png"); setChatScreenAnnotation(imageUrl); try { localStorage.setItem(`passogram-chat-annotation-${person.handle}`,imageUrl); } catch { /* annotation remains visible for this session */ } setChatMediaTool(null); setAttachmentOpen(false); showToast("Drawing added over this chat preview. Cross-device sharing is not connected yet."); }}><Send size={17}/> Send</button>
                 </div>
               </div>
             ) : (
