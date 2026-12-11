@@ -37,6 +37,7 @@ type SpotlightComment = {
 
 export function SpotlightViewer({ spotlight, onClose }: { spotlight: SpotlightContent; onClose: () => void }) {
   const [userId, setUserId] = useState<string | null>(null);
+  const userIdRef = useRef<string | null>(null);
   const [liked, setLiked] = useState(false);
   const [likeCount, setLikeCount] = useState(0);
   const [draft, setDraft] = useState("");
@@ -150,6 +151,7 @@ export function SpotlightViewer({ spotlight, onClose }: { spotlight: SpotlightCo
         if (!id) throw new Error("No Passogram user session.");
         if (!active) return;
         setUserId(id);
+        userIdRef.current = id;
         const [likeRows, ownLike, countResult] = await Promise.all([
           supabase.from("spotlight_likes").select("user_id").eq("spotlight_id", spotlight.id),
           supabase.from("spotlight_likes").select("user_id").eq("spotlight_id", spotlight.id).eq("user_id", id).maybeSingle(),
@@ -171,7 +173,7 @@ export function SpotlightViewer({ spotlight, onClose }: { spotlight: SpotlightCo
     void initialise();
     const channel = supabase.channel(`spotlight-engagement-${spotlight.id}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "spotlight_likes", filter: `spotlight_id=eq.${spotlight.id}` }, payload => {
-        if (payload.eventType === "INSERT" && payload.new.user_id !== userId) {
+        if (payload.eventType === "INSERT" && payload.new.user_id !== userIdRef.current) {
           const key = Date.now() + Math.random();
           setFloatingHearts(current => [...current, key]);
           window.setTimeout(() => setFloatingHearts(current => current.filter(item => item !== key)), 1900);
