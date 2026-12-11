@@ -54,6 +54,7 @@ export function SpotlightViewer({ spotlight, onClose }: { spotlight: SpotlightCo
   const [viewsOpen, setViewsOpen] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
   const loopSeekPending = useRef(false);
+  const playbackRecoveryTimer = useRef<number | null>(null);
   const [muted, setMuted] = useState(spotlight.videoMuted ?? false);
   const [videoTime, setVideoTime] = useState(spotlight.trimStart ?? 0);
   const [soundNeedsTap, setSoundNeedsTap] = useState(false);
@@ -187,6 +188,10 @@ export function SpotlightViewer({ spotlight, onClose }: { spotlight: SpotlightCo
       .subscribe();
     return () => {
       active = false;
+      if (playbackRecoveryTimer.current !== null) {
+        window.clearTimeout(playbackRecoveryTimer.current);
+        playbackRecoveryTimer.current = null;
+      }
       void supabase.removeChannel(channel);
     };
   }, [spotlight.id]);
@@ -238,6 +243,20 @@ export function SpotlightViewer({ spotlight, onClose }: { spotlight: SpotlightCo
     // timeupdate handler gets a chance to seek and restart it.
     loopSeekPending.current = false;
     seekSpotlightLoopStart(video);
+  }
+  function recoverUnexpectedSpotlightPause(video: HTMLVideoElement) {
+    // There is no pause control in the Spotlight viewer. Recover only genuine
+    // in-viewer pauses; do not fight trim seeks, ended clips, or background tabs.
+    if (playbackRecoveryTimer.current !== null) {
+      window.clearTimeout(playbackRecoveryTimer.current);
+      playbackRecoveryTimer.current = null;
+    }
+    if (video.ended || video.seeking || loopSeekPending.current || document.visibilityState !== "visible") return;
+    playbackRecoveryTimer.current = window.setTimeout(() => {
+      playbackRecoveryTimer.current = null;
+      if (!video.isConnected || video.ended || video.seeking || loopSeekPending.current || document.visibilityState !== "visible") return;
+      if (video.paused) void video.play().catch(() => setSoundNeedsTap(true));
+    }, 140);
   }
   function enableOrToggleSound() {
     const video = videoRef.current;
@@ -326,11 +345,14 @@ export function SpotlightViewer({ spotlight, onClose }: { spotlight: SpotlightCo
       {spotlight.mediaType?.startsWith("video/") ? (
         <>
           <video ref={videoRef} className="spotlight-media" src={spotlight.image} style={{ filter: spotlight.filterStyle, transform: spotlight.transformStyle, transformOrigin: "center" }} autoPlay muted={muted} playsInline
-            onLoadedMetadata={event => { const video = event.currentTarget; if (trimStart > 0 && trimStart < video.duration) video.currentTime = trimStart; setVideoTime(video.currentTime); void video.play().catch(() => setSoundNeedsTap(true)); }}
-            onCanPlay={event => { void event.currentTarget.play().catch(() => setSoundNeedsTap(true)); }}
+            preload="auto"
+            onLoadedMetadata={event => { const video = event.currentTarget; if (trimStart > 0 && trimStart < video.duration) video.currentTime = trimStart; setVideoTime(video.currentTime); if (video.paused) void video.play().catch(() => setSoundNeedsTap(true)); }}
+            onCanPlay={event => { const video = event.currentTarget; if (video.paused && !video.ended && !loopSeekPending.current) void video.play().catch(() => setSoundNeedsTap(true)); }}
             onTimeUpdate={event => keepVideoInsideTrim(event.currentTarget)}
             onSeeked={event => resumeAfterTrimSeek(event.currentTarget)}
             onEnded={event => restartSpotlightAfterEnded(event.currentTarget)}
+            onPause={event => recoverUnexpectedSpotlightPause(event.currentTarget)}
+            onPlay={() => { if (playbackRecoveryTimer.current !== null) { window.clearTimeout(playbackRecoveryTimer.current); playbackRecoveryTimer.current = null; } }}
             onVolumeChange={event => setMuted(event.currentTarget.muted)}
             onClick={event => { if (event.currentTarget.paused) void event.currentTarget.play().catch(() => setSoundNeedsTap(true)); }} />
           <button type="button" className="spotlight-sound-toggle" onClick={enableOrToggleSound} aria-label={muted ? "Enable Spotlight sound" : "Mute Spotlight sound"}><span>{muted ? <VolumeX size={19}/> : <Volume2 size={19}/>}</span>{soundNeedsTap && <small>Tap for sound</small>}</button>
