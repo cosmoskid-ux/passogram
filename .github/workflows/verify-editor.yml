@@ -23,5 +23,7 @@ jobs:
           node-version: 22
       - name: Install dependencies
         run: npm install --no-audit --no-fund
+      - name: Check Spotlight worker syntax
+        run: node --check scripts/process-spotlight-video.mjs
       - name: Type-check and production build
         run: npm run build
