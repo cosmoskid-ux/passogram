@@ -345,7 +345,7 @@ export function SpotlightViewer({ spotlight, onClose, onNext }: { spotlight: Spo
       {spotlight.mediaType?.startsWith("video/") ? (
         <>
           <video ref={videoRef} className="spotlight-media" src={spotlight.image} style={{ filter: spotlight.filterStyle, transform: spotlight.transformStyle, transformOrigin: "center" }} autoPlay muted={muted} playsInline
-            preload="auto"
+            preload="metadata"
             onLoadedMetadata={event => { const video = event.currentTarget; if (trimStart > 0 && trimStart < video.duration) video.currentTime = trimStart; setVideoTime(video.currentTime); if (video.paused) void video.play().catch(() => setSoundNeedsTap(true)); }}
             onCanPlay={event => { const video = event.currentTarget; if (video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) setVideoBuffering(false); if (video.paused && !video.ended && !loopSeekPending.current && video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) void video.play().catch(() => setSoundNeedsTap(true)); }}
             onWaiting={() => setVideoBuffering(true)}
