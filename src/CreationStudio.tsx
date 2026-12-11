@@ -169,6 +169,10 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
   const [trimStart, setTrimStart] = useState(0);
   const [trimEnd, setTrimEnd] = useState(30);
   const [videoDuration, setVideoDuration] = useState(30);
+  const [trimPlayhead, setTrimPlayhead] = useState(0);
+  const [trimZoom, setTrimZoom] = useState(1);
+  const [trimThumbnails, setTrimThumbnails] = useState<string[]>([]);
+  const [trimHistoryVersion, setTrimHistoryVersion] = useState(0);
   const [videoError, setVideoError] = useState("");
   const [videoMuted, setVideoMuted] = useState(false);
   const [draftId, setDraftId] = useState<string | null>(null);
@@ -178,6 +182,9 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
   const textInputRef = useRef<HTMLTextAreaElement>(null);
   const groupDragRef = useRef<{ pointerId:number; startX:number; startY:number; positions:Record<string,{x:number;y:number}> } | null>(null);
   const trimVideoRef = useRef<HTMLVideoElement>(null);
+  const trimHistoryRef = useRef<Array<{start:number;end:number}>>([]);
+  const trimRedoRef = useRef<Array<{start:number;end:number}>>([]);
+  const trimScrollRef = useRef<HTMLDivElement>(null);
   const editorVideoRef = useRef<HTMLVideoElement>(null);
   const drawCanvasRef = useRef<HTMLCanvasElement>(null);
   const isDrawing = useRef(false);
@@ -423,11 +430,118 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
     if (isVideo) {
       setTrimStart(0);
       setTrimEnd(30);
+      setTrimPlayhead(0);
+      setTrimZoom(1);
+      setTrimThumbnails([]);
+      trimHistoryRef.current = []; trimRedoRef.current = [];
       setStage("trim");
     } else {
       setStage("editor");
     }
   }
+
+  function rememberTrimChange() {
+    trimHistoryRef.current = [...trimHistoryRef.current.slice(-39), { start: trimStart, end: trimEnd }];
+    trimRedoRef.current = [];
+    setTrimHistoryVersion(value => value + 1);
+  }
+
+  function updateTrimStart(value:number) {
+    const next = Math.max(0, Math.min(value, trimEnd - 0.2));
+    if (Math.abs(next - trimStart) < 0.001) return;
+    rememberTrimChange();
+    setTrimStart(next);
+    setTrimPlayhead(next);
+    if (trimVideoRef.current) trimVideoRef.current.currentTime = next;
+  }
+
+  function updateTrimEnd(value:number) {
+    const next = Math.max(trimStart + 0.2, Math.min(value, videoDuration));
+    if (Math.abs(next - trimEnd) < 0.001) return;
+    rememberTrimChange();
+    setTrimEnd(next);
+    if (trimPlayhead > next) {
+      setTrimPlayhead(next);
+      if (trimVideoRef.current) trimVideoRef.current.currentTime = next;
+    }
+  }
+
+  function undoTrim() {
+    const previous = trimHistoryRef.current.pop();
+    if (!previous) return;
+    trimRedoRef.current.push({ start: trimStart, end: trimEnd });
+    setTrimStart(previous.start); setTrimEnd(previous.end); setTrimPlayhead(previous.start);
+    if (trimVideoRef.current) { trimVideoRef.current.currentTime = previous.start; trimVideoRef.current.pause(); }
+    setTrimHistoryVersion(value => value + 1);
+  }
+
+  function redoTrim() {
+    const next = trimRedoRef.current.pop();
+    if (!next) return;
+    trimHistoryRef.current.push({ start: trimStart, end: trimEnd });
+    setTrimStart(next.start); setTrimEnd(next.end); setTrimPlayhead(next.start);
+    if (trimVideoRef.current) { trimVideoRef.current.currentTime = next.start; trimVideoRef.current.pause(); }
+    setTrimHistoryVersion(value => value + 1);
+  }
+
+  function resetTrim() {
+    rememberTrimChange();
+    setTrimStart(0); setTrimEnd(videoDuration); setTrimPlayhead(0); setTrimZoom(1);
+    if (trimVideoRef.current) { trimVideoRef.current.pause(); trimVideoRef.current.currentTime = 0; }
+    if (trimScrollRef.current) trimScrollRef.current.scrollLeft = 0;
+  }
+
+  function seekTrimTo(value:number) {
+    const next = Math.max(trimStart, Math.min(value, trimEnd));
+    setTrimPlayhead(next);
+    if (trimVideoRef.current) trimVideoRef.current.currentTime = next;
+  }
+
+  function stepTrimFrame(direction:number) {
+    const frame = 1 / 30;
+    const next = Math.max(trimStart, Math.min(trimPlayhead + direction * frame, trimEnd));
+    seekTrimTo(next);
+    if (trimVideoRef.current) trimVideoRef.current.pause();
+  }
+
+  useEffect(() => {
+    if (stage !== "trim" || !mediaUrl || !videoDuration || !Number.isFinite(videoDuration)) return;
+    let cancelled = false;
+    const source = document.createElement("video");
+    source.preload = "auto";
+    source.muted = true;
+    source.playsInline = true;
+    source.src = mediaUrl;
+    const capture = async () => {
+      const count = Math.max(8, Math.min(18, Math.round(10 * trimZoom)));
+      const canvas = document.createElement("canvas");
+      canvas.width = 112; canvas.height = 72;
+      const context = canvas.getContext("2d");
+      if (!context) return;
+      const frames:string[] = [];
+      for (let index=0; index<count; index++) {
+        if (cancelled) return;
+        const time = Math.min(Math.max(0.02, (videoDuration - 0.04) * (index / Math.max(1,count - 1))), Math.max(0, videoDuration - 0.01));
+        await new Promise<void>(resolve => {
+          const done = () => { source.removeEventListener("seeked", done); resolve(); };
+          source.addEventListener("seeked", done, { once:true });
+          try { source.currentTime = time; } catch { source.removeEventListener("seeked", done); resolve(); }
+          window.setTimeout(done, 900);
+        });
+        if (cancelled) return;
+        try {
+          context.drawImage(source, 0, 0, canvas.width, canvas.height);
+          frames.push(canvas.toDataURL("image/jpeg", 0.62));
+        } catch { /* Keep the filmstrip usable if a frame cannot be decoded. */ }
+      }
+      if (!cancelled) setTrimThumbnails(frames);
+    };
+    const onReady = () => { void capture(); };
+    source.addEventListener("loadedmetadata", onReady, { once:true });
+    source.addEventListener("error", () => { if (!cancelled) setTrimThumbnails([]); }, { once:true });
+    source.load();
+    return () => { cancelled = true; source.pause(); source.removeAttribute("src"); source.load(); };
+  }, [stage, mediaUrl, videoDuration, trimZoom]);
 
   function onVideoMetadata() {
     const video = trimVideoRef.current;
@@ -437,6 +551,9 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
     setVideoDuration(duration);
     setTrimStart(0);
     setTrimEnd(duration);
+    setTrimPlayhead(0);
+    setTrimThumbnails([]);
+    trimHistoryRef.current = []; trimRedoRef.current = [];
   }
 
   function continueFromTrim() {
@@ -731,22 +848,46 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
   }
 
   if (stage === "trim") {
+    const playheadPercent = videoDuration > 0 ? Math.max(0, Math.min(100, trimPlayhead / videoDuration * 100)) : 0;
+    const startPercent = videoDuration > 0 ? trimStart / videoDuration * 100 : 0;
+    const endPercent = videoDuration > 0 ? trimEnd / videoDuration * 100 : 100;
+    const canUndoTrim = trimHistoryRef.current.length > 0;
+    const canRedoTrim = trimRedoRef.current.length > 0;
     return <main className="creation-studio trim-stage">
       <header className="studio-topbar"><button type="button" className="studio-icon" onClick={closeStudio} aria-label="Close video trim"><X/></button><strong>Trim video</strong><button type="button" className="studio-next-button" onClick={continueFromTrim}>Next</button></header>
       <div className="trim-preview-wrap">
-        <video ref={trimVideoRef} key={`trim-${mediaUrl}`} src={mediaUrl} className="trim-video" controls playsInline muted={videoMuted} autoPlay preload="auto" onVolumeChange={event => setVideoMuted(event.currentTarget.muted)} onLoadedMetadata={onVideoMetadata} onDurationChange={onVideoMetadata} onCanPlay={event => startVideoPreview(event.currentTarget)} onPlaying={() => setVideoError("")} onWaiting={() => setVideoError("Video playback is waiting for more data…")} onStalled={() => setVideoError("The browser has stopped loading this video. It may be having trouble decoding this file.")} onError={() => handleVideoError(trimVideoRef.current ?? undefined)} onTimeUpdate={event => { const video = event.currentTarget; if (trimEnd > trimStart && video.currentTime >= trimEnd - 0.05) { video.currentTime = trimStart; void video.play().catch(() => setVideoError("Video playback was blocked. Tap the preview to play it.")); } }}/>
+        <video ref={trimVideoRef} key={`trim-${mediaUrl}`} src={mediaUrl} className="trim-video" controls playsInline muted={videoMuted} autoPlay preload="auto" onVolumeChange={event => setVideoMuted(event.currentTarget.muted)} onLoadedMetadata={onVideoMetadata} onDurationChange={onVideoMetadata} onCanPlay={event => startVideoPreview(event.currentTarget)} onPlaying={() => setVideoError("")} onWaiting={() => setVideoError("Video playback is waiting for more data…")} onStalled={() => setVideoError("The browser has stopped loading this video. It may be having trouble decoding this file.")} onError={() => handleVideoError(trimVideoRef.current ?? undefined)} onTimeUpdate={event => { const video = event.currentTarget; setTrimPlayhead(video.currentTime); if (trimEnd > trimStart && video.currentTime >= trimEnd - 0.05) { video.currentTime = trimStart; setTrimPlayhead(trimStart); void video.play().catch(() => setVideoError("Video playback was blocked. Tap the preview to play it.")); } }}/>
       </div>
       {videoError && <p className="studio-error" role="alert">{videoError}</p>}
       <section className="trim-controls">
         <div className="trim-label-row"><strong>Trim your video</strong><span>{Math.max(0, trimEnd - trimStart).toFixed(1)} sec selected</span></div>
-        <div className="trim-timeline">
-          <span className="trim-track"/>
-          <input aria-label="Trim start" type="range" min="0" max={Math.max(0, videoDuration - 0.2)} step="0.1" value={Math.min(trimStart, videoDuration)} onChange={event => { const value = Number(event.target.value); setTrimStart(Math.min(value, trimEnd - 0.2)); if (trimVideoRef.current) trimVideoRef.current.currentTime = value; }}/>
-          <input aria-label="Trim end" type="range" min="0.2" max={videoDuration} step="0.1" value={Math.min(trimEnd, videoDuration)} onChange={event => setTrimEnd(Math.max(Number(event.target.value), trimStart + 0.2))}/>
+        <div className="trim-tools-row">
+          <div className="trim-history-actions">
+            <button type="button" onClick={undoTrim} disabled={!canUndoTrim} aria-label="Undo trim"><Undo2 size={17}/></button>
+            <button type="button" onClick={redoTrim} disabled={!canRedoTrim} aria-label="Redo trim"><Redo2 size={17}/></button>
+            <button type="button" onClick={resetTrim} aria-label="Reset trim"><RotateCcw size={16}/><span>Reset</span></button>
+          </div>
+          <label className="trim-zoom-control"><span>Zoom</span><input aria-label="Timeline zoom" type="range" min="1" max="4" step=".5" value={trimZoom} onChange={event => setTrimZoom(Number(event.target.value))}/></label>
         </div>
-        <div className="trim-time-row"><span>Start · {trimStart.toFixed(1)}s</span><span>End · {trimEnd.toFixed(1)}s</span></div>
-        <button type="button" className="trim-preview-button" onClick={() => { if (trimVideoRef.current) { trimVideoRef.current.currentTime = trimStart; void trimVideoRef.current.play(); } }}><Play size={17}/> Preview selected section</button>
-        <p className="studio-muted">Only trimming happens here. All other editing tools are in the main editor.</p>
+        <div className="trim-filmstrip-scroll" ref={trimScrollRef}>
+          <div className="trim-filmstrip" style={{width:`${trimZoom*100}%`}}>
+            <div className="trim-filmstrip-frames" aria-label="Video filmstrip">
+              {trimThumbnails.length ? trimThumbnails.map((src,index)=><img key={index} src={src} alt="" draggable={false}/>) : <div className="trim-filmstrip-placeholder"><Film size={20}/><span>Preparing video frames…</span></div>}
+            </div>
+            <div className="trim-selected-window" style={{left:`${startPercent}%`,width:`${Math.max(0,endPercent-startPercent)}%`}}/>
+            <div className="trim-playhead" style={{left:`${playheadPercent}%`}}/>
+            <input className="trim-range trim-start-range" aria-label="Trim start" type="range" min="0" max={Math.max(0,videoDuration-.2)} step=".01" value={Math.min(trimStart,videoDuration)} onChange={event=>updateTrimStart(Number(event.target.value))}/>
+            <input className="trim-range trim-end-range" aria-label="Trim end" type="range" min=".2" max={Math.max(.2,videoDuration)} step=".01" value={Math.min(trimEnd,videoDuration)} onChange={event=>updateTrimEnd(Number(event.target.value))}/>
+            <input className="trim-range trim-seek-range" aria-label="Move playhead through video" type="range" min={trimStart} max={Math.max(trimStart+.01,trimEnd)} step=".01" value={Math.max(trimStart,Math.min(trimPlayhead,trimEnd))} onChange={event=>seekTrimTo(Number(event.target.value))}/>
+          </div>
+        </div>
+        <div className="trim-time-row"><span>In · {trimStart.toFixed(2)}s</span><span>Playhead · {trimPlayhead.toFixed(2)}s</span><span>Out · {trimEnd.toFixed(2)}s</span></div>
+        <div className="trim-frame-controls">
+          <button type="button" onClick={()=>stepTrimFrame(-1)}>− 1 frame</button>
+          <button type="button" className="trim-preview-button" onClick={() => { if (trimVideoRef.current) { trimVideoRef.current.currentTime = trimStart; setTrimPlayhead(trimStart); void trimVideoRef.current.play(); } }}><Play size={16}/> Preview selection</button>
+          <button type="button" onClick={()=>stepTrimFrame(1)}>+ 1 frame</button>
+        </div>
+        <p className="studio-muted">Drag the gold handles to trim, or move the white playhead to inspect a frame. The preview loops inside your selection.</p>
       </section>
     </main>;
   }
