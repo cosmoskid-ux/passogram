@@ -2045,3 +2045,24 @@ button { color: inherit; cursor: pointer; }
 .private-menu-panel:has(.private-screen-drawing) { position:static; width:100%; height:100%; max-width:none; padding:0; overflow:visible; border:0; border-radius:0; background:transparent; box-shadow:none; pointer-events:none; }
 .private-menu-panel:has(.private-screen-drawing) > header { display:none; }
 .private-menu-panel:has(.private-screen-drawing) .private-screen-drawing { pointer-events:auto; }
+
+
+/* Passogram filter studio: real-photo thumbnails in one horizontal rail. */
+.photo-editor-panel:has(.photo-editor-filters-panel) { min-height:142px; max-height:29vh; padding-top:8px; }
+.photo-editor-filters-panel { display:flex; flex-direction:column; gap:8px; }
+.photo-editor-filter-list { display:flex; flex:0 0 auto; flex-wrap:nowrap; align-items:flex-start; gap:10px; overflow-x:auto; overflow-y:hidden; padding:2px 2px 7px; scroll-snap-type:x mandatory; scrollbar-width:none; }
+.photo-editor-filter-list::-webkit-scrollbar { display:none; }
+.photo-editor-filter-list button { display:flex; flex:0 0 66px; width:66px; min-width:66px; flex-direction:column; align-items:center; gap:5px; padding:0 1px 3px; color:#aeb6cc; font-size:.65rem; scroll-snap-align:start; }
+.photo-editor-filter-list button.selected { color:#f4e9ff; font-weight:750; }
+.photo-filter-thumb { display:block; width:62px; height:62px; overflow:hidden; border:2px solid transparent; border-radius:12px; background:#171d32; }
+.photo-editor-filter-list button.selected .photo-filter-thumb { border-color:#d9b45f; box-shadow:0 0 0 1px rgba(217,180,95,.18); }
+.photo-filter-thumb img { display:block; width:100%; height:100%; object-fit:cover; }
+.photo-editor-filter-intensity { display:grid; grid-template-columns:58px minmax(0,1fr) 38px; align-items:center; gap:9px; color:#c7cce0; font-size:.69rem; }
+.photo-editor-filter-intensity input { width:100%; min-width:0; accent-color:#a98af5; }
+.photo-editor-filter-intensity output { color:#d9b45f; text-align:right; font-variant-numeric:tabular-nums; }
+.photo-editor-filter-intensity input:disabled { opacity:.35; }
+@media (max-height:620px) {
+  .photo-editor-panel:has(.photo-editor-filters-panel) { min-height:126px; max-height:31vh; }
+  .photo-filter-thumb { width:52px; height:52px; }
+  .photo-editor-filter-list button { flex-basis:58px; width:58px; min-width:58px; }
+}
