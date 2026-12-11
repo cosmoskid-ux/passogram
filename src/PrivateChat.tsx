@@ -136,7 +136,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
   const [photoEditorOpen, setPhotoEditorOpen] = useState(false);
   const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
   const cameraVideoRef = useRef<HTMLVideoElement>(null);
-  const [chatMediaTool, setChatMediaTool] = useState<"Stickers" | "GIFs" | "Drawing" | null>(null);
+  const [chatMediaTool, setChatMediaTool] = useState<"Stickers" | "GIFs" | "Drawing" | "DrawingOptions" | "Draw on screen" | null>(null);
   const [chatGifSearch, setChatGifSearch] = useState("");
   const [chatGifs, setChatGifs] = useState<Array<{ id: string; title: string; preview: string; original: string }>>([]);
   const [chatGifsLoading, setChatGifsLoading] = useState(false);
@@ -351,7 +351,8 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
       }
       return;
     }
-    if (label === "Stickers" || label === "GIFs" || label === "Drawing") {
+    if (label === "Drawing") { setChatMediaTool("DrawingOptions"); return; }
+    if (label === "Stickers" || label === "GIFs") {
       if (label === "GIFs") { setChatGifSearch(""); setSelectedChatGif(null); setChatGifsError(""); setGifTab("Trending"); setGiphyUnavailable(false); }
       setChatMediaTool(label);
       return;
@@ -531,7 +532,20 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
         <div className="private-menu-backdrop" onClick={() => setChatMediaTool(null)}>
           <section className="private-menu-panel private-chat-media-picker" role="dialog" aria-modal="true" aria-label={chatMediaTool} onClick={event => event.stopPropagation()}>
             <header><strong>{chatMediaTool}</strong><button type="button" onClick={() => setChatMediaTool(null)} aria-label="Close"><X size={18}/></button></header>
-            {chatMediaTool === "Stickers" ? (
+            {chatMediaTool === "DrawingOptions" ? (
+              <div className="private-drawing-options">
+                <button type="button" onClick={() => setChatMediaTool("Drawing")}>
+                  <span className="private-drawing-option-icon"><Paintbrush size={23}/></span>
+                  <span><strong>Make a drawing</strong><small>Start with a blank Sketchbook-style canvas.</small></span>
+                  <ChevronRight size={18}/>
+                </button>
+                <button type="button" onClick={() => setChatMediaTool("Draw on screen")}>
+                  <span className="private-drawing-option-icon"><Palette size={23}/></span>
+                  <span><strong>Draw on screen</strong><small>Draw over the private chat currently on your screen.</small></span>
+                  <ChevronRight size={18}/>
+                </button>
+              </div>
+            ) : chatMediaTool === "Stickers" ? (
               <div className="private-chat-sticker-grid">
                 {["✨","⭐","💜","🌸","🦋","☀️","🌙","💫","🎉","🤍","🔥","🌿","🥹","😎","💭","📍"].map(sticker => <button type="button" key={sticker} onClick={() => {
                   const next: ChatMessage = { id: `message-${Date.now()}`, text: sticker, fromMe: true, time: timeNow(), kind: "sticker" };
@@ -562,6 +576,19 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
                     <div className="private-chat-giphy-credit">Powered by <strong>GIPHY</strong></div>
                   </>
                 )}
+              </div>
+            ) : chatMediaTool === "Draw on screen" ? (
+              <div className="private-screen-drawing">
+                <div className="private-screen-drawing-note">Draw over this chat. The chat itself will not be changed.</div>
+                <canvas ref={chatDrawingRef} width={900} height={1500} className="private-screen-drawing-canvas"
+                  onPointerDown={event => { const canvas=event.currentTarget; const rect=canvas.getBoundingClientRect(); const ctx=canvas.getContext("2d"); if(!ctx)return; chatDrawingActive.current=true; canvas.setPointerCapture(event.pointerId); ctx.strokeStyle="#d8c5ff"; ctx.lineWidth=7; ctx.lineCap="round"; ctx.lineJoin="round"; ctx.beginPath(); ctx.moveTo((event.clientX-rect.left)*canvas.width/rect.width,(event.clientY-rect.top)*canvas.height/rect.height); }}
+                  onPointerMove={event => { if(!chatDrawingActive.current)return; const canvas=event.currentTarget; const rect=canvas.getBoundingClientRect(); const ctx=canvas.getContext("2d"); if(!ctx)return; ctx.lineTo((event.clientX-rect.left)*canvas.width/rect.width,(event.clientY-rect.top)*canvas.height/rect.height); ctx.stroke(); }}
+                  onPointerUp={() => {chatDrawingActive.current=false;}} onPointerCancel={() => {chatDrawingActive.current=false;}}/>
+                <div className="private-screen-drawing-toolbar">
+                  <button type="button" onClick={() => setChatMediaTool("DrawingOptions")}><X size={18}/> Cancel</button>
+                  <button type="button" onClick={() => { const canvas=chatDrawingRef.current; const ctx=canvas?.getContext("2d"); if(canvas&&ctx)ctx.clearRect(0,0,canvas.width,canvas.height); }}>Clear</button>
+                  <button type="button" onClick={() => { const canvas=chatDrawingRef.current; if(!canvas)return; const imageUrl=canvas.toDataURL("image/png"); const next:ChatMessage={id:`message-${Date.now()}`,text:"Chat annotation",fromMe:true,time:timeNow(),imageUrl,kind:"drawing"}; setMessages(current=>[...current,next]); onMessageSent("Chat annotation",next.time); setChatMediaTool(null); setAttachmentOpen(false); }}><Send size={17}/> Send</button>
+                </div>
               </div>
             ) : (
               <div className="private-chat-drawing-picker">
