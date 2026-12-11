@@ -6,6 +6,7 @@ export type SpotlightContent = {
   id: string;
   expiresAt?: string;
   owner: string;
+  ownerId?: string;
   handle: string;
   image: string;
   caption: string;
@@ -217,22 +218,6 @@ export function SpotlightViewer({ spotlight, onClose, onNext }: { spotlight: Spo
     return () => window.clearTimeout(expiryTimer);
   }, [spotlight.expiresAt, onClose]);
 
-  function seekSpotlightLoopStart(video: HTMLVideoElement) {
-    if (loopSeekPending.current) return;
-    loopSeekPending.current = true;
-    const target = Math.min(trimStart, Math.max(0, (video.duration || trimStart + 0.1) - 0.05));
-    if (Math.abs(video.currentTime - target) < 0.04) {
-      loopSeekPending.current = false;
-      if (video.paused) void video.play().catch(() => setSoundNeedsTap(true));
-      return;
-    }
-    try {
-      video.currentTime = target;
-    } catch {
-      loopSeekPending.current = false;
-      if (video.paused) void video.play().catch(() => setSoundNeedsTap(true));
-    }
-  }
   function keepVideoInsideTrim(video: HTMLVideoElement) {
     setVideoTime(video.currentTime);
     const actualEnd = Number.isFinite(trimEnd)
