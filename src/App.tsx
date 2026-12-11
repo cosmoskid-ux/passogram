@@ -1717,7 +1717,7 @@ export default function App() {
       if (signedError || !signedMedia) return null;
       const owner = ownerMap.get(row.owner_id);
       return {
-        id: row.id, owner: owner?.full_name || owner?.username || "Passogram member",
+        id: row.id, ownerId: row.owner_id, owner: owner?.full_name || owner?.username || "Passogram member",
         handle: owner?.username ? `@${owner.username}` : row.owner_id,
         image: signedMedia.signedUrl, caption: row.caption ?? "", mediaType: row.media_type,
         trimStart: row.trim_start, trimEnd: row.trim_end, videoMuted: row.video_muted,
@@ -1740,8 +1740,8 @@ export default function App() {
       loadedQueue = await loadActiveSpotlightQueue();
       const currentUserId = isMine ? await getOrCreatePassogramUserId() : null;
       const matchedIndex = loadedQueue.findIndex(item => isMine
-        ? item.handle === currentUserId
-        : item.handle.toLowerCase() === profile.handle.toLowerCase().replace(/^@/, "@"));
+        ? item.ownerId === currentUserId
+        : item.handle.toLowerCase() === profile.handle.toLowerCase());
       if (matchedIndex >= 0) {
         setSpotlightQueue(loadedQueue);
         setSpotlightQueueIndex(matchedIndex);
@@ -1783,8 +1783,8 @@ export default function App() {
       if (source) spotlight = { id: source.id, owner: profile.name, handle: profile.handle, image: source.image, caption: source.caption };
     }
     if (!spotlight) return;
-    const fallbackQueue = loadedQueue.length ? loadedQueue : [spotlight];
-    const fallbackIndex = Math.max(0, fallbackQueue.findIndex(item => item.id === spotlight!.id));
+    const fallbackQueue = [spotlight];
+    const fallbackIndex = 0;
     setSpotlightQueue(fallbackQueue);
     setSpotlightQueueIndex(fallbackIndex);
     setActiveSpotlightKey(isMine ? "@you" : profile.handle);
