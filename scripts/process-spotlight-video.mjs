@@ -103,6 +103,7 @@ async function processJob(job) {
       });
       if(error) throw error;
     }
+    await supabase.from("spotlight_processing_jobs").update({progress:95,updated_at:new Date().toISOString()}).eq("id",job.id);
     const variants={
       hls_path:`${base}/adaptive/master.m3u8`,
       low:`${base}/adaptive/low/index.m3u8`,
