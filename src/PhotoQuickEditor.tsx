@@ -50,11 +50,13 @@ export function PhotoQuickEditor({ imageUrl, onCancel, onApply }: Props) {
     };image.onerror=()=>setReady(false);image.src=imageUrl;
   },[imageUrl]);
   function applyFilter(value:string) {
-    const canvas=canvasRef.current;const image=imageRef.current;if(!canvas||!image)return;
+    const canvas=canvasRef.current;if(!canvas)return;
     const ctx=canvas.getContext("2d");if(!ctx)return;
+    const current=document.createElement("canvas");current.width=canvas.width;current.height=canvas.height;
+    current.getContext("2d")?.drawImage(canvas,0,0);
     ctx.clearRect(0,0,canvas.width,canvas.height);
     ctx.filter=value==="none"?"none":value;
-    ctx.drawImage(image,0,0,canvas.width,canvas.height);ctx.filter="none";
+    ctx.drawImage(current,0,0);ctx.filter="none";
     setFilter(value);saveHistory();
   }
   function rotatePhoto() {
@@ -72,9 +74,9 @@ export function PhotoQuickEditor({ imageUrl, onCancel, onApply }: Props) {
   }
   function applyAdjustments() {
     const canvas=canvasRef.current;if(!canvas)return;const ctx=canvas.getContext("2d");if(!ctx)return;
-    const image=ctx.getImageData(0,0,canvas.width,canvas.height);const factor=(259*(contrast+255))/(255*(259-contrast));
-    for(let i=0;i<image.data.length;i+=4){for(let c=0;c<3;c++){let v=image.data[i+c]*brightness/100;v=factor*(v-128)+128;image.data[i+c]=Math.max(0,Math.min(255,v));}}
-    ctx.putImageData(image,0,0);setBrightness(100);setContrast(100);saveHistory();
+    const image=ctx.getImageData(0,0,canvas.width,canvas.height);const factor=(259*(contrast+255))/(255*(259-contrast));const sat=saturation/100;
+    for(let i=0;i<image.data.length;i+=4){let r=image.data[i]*brightness/100,g=image.data[i+1]*brightness/100,b=image.data[i+2]*brightness/100;r=factor*(r-128)+128;g=factor*(g-128)+128;b=factor*(b-128)+128;const l=.299*r+.587*g+.114*b;r=l+(r-l)*sat;g=l+(g-l)*sat;b=l+(b-l)*sat;image.data[i]=Math.max(0,Math.min(255,r));image.data[i+1]=Math.max(0,Math.min(255,g));image.data[i+2]=Math.max(0,Math.min(255,b));}
+    ctx.putImageData(image,0,0);setBrightness(100);setContrast(100);setSaturation(100);saveHistory();
   }
   function addText() {
     const canvas=canvasRef.current;if(!canvas||!textValue.trim())return;const ctx=canvas.getContext("2d");if(!ctx)return;
