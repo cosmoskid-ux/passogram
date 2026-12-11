@@ -27,6 +27,7 @@ export function SpotlightViewer({ spotlight, onClose }: { spotlight: SpotlightCo
   const [reactionsOpen, setReactionsOpen] = useState(false);
   const [viewsOpen, setViewsOpen] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const loopSeekPending = useRef(false);
   const [muted, setMuted] = useState(spotlight.videoMuted ?? false);
   const [videoTime, setVideoTime] = useState(spotlight.trimStart ?? 0);
   const [soundNeedsTap, setSoundNeedsTap] = useState(false);
@@ -52,10 +53,19 @@ export function SpotlightViewer({ spotlight, onClose }: { spotlight: SpotlightCo
   });
   function keepVideoInsideTrim(video: HTMLVideoElement) {
     setVideoTime(video.currentTime);
-    if (Number.isFinite(trimEnd) && video.currentTime >= trimEnd - 0.08) {
+    if (Number.isFinite(trimEnd) && video.currentTime >= trimEnd - 0.08 && !loopSeekPending.current) {
+      // Pause once, seek to the chosen in-point, then resume after the seek completes.
+      // Calling play() during the seek can race on mobile browsers and leave the video paused.
+      loopSeekPending.current = true;
+      video.pause();
       video.currentTime = Math.min(trimStart, Math.max(0, video.duration - 0.1));
-      void video.play().catch(() => setSoundNeedsTap(true));
     }
+  }
+  function resumeAfterTrimSeek(video: HTMLVideoElement) {
+    if (!loopSeekPending.current) return;
+    loopSeekPending.current = false;
+    setVideoTime(video.currentTime);
+    void video.play().catch(() => setSoundNeedsTap(true));
   }
   function enableOrToggleSound() {
     const video = videoRef.current;
@@ -90,7 +100,8 @@ export function SpotlightViewer({ spotlight, onClose }: { spotlight: SpotlightCo
             onLoadedMetadata={event => { const video = event.currentTarget; if (trimStart > 0 && trimStart < video.duration) video.currentTime = trimStart; setVideoTime(video.currentTime); void video.play().catch(() => setSoundNeedsTap(true)); }}
             onCanPlay={event => { void event.currentTarget.play().catch(() => setSoundNeedsTap(true)); }}
             onTimeUpdate={event => keepVideoInsideTrim(event.currentTarget)}
-            onPlay={event => { const video = event.currentTarget; if (video.currentTime < trimStart - 0.1 || video.currentTime >= trimEnd) video.currentTime = Math.min(trimStart, Math.max(0, video.duration - 0.1)); }}
+            onSeeking={() => { /* keep the selected trim loop stable while seeking */ }}
+            onSeeked={event => resumeAfterTrimSeek(event.currentTarget)}
             onVolumeChange={event => setMuted(event.currentTarget.muted)}
             onClick={event => { if (event.currentTarget.paused) void event.currentTarget.play().catch(() => setSoundNeedsTap(true)); }} />
           <button type="button" className="spotlight-sound-toggle" onClick={enableOrToggleSound} aria-label={muted ? "Enable Spotlight sound" : "Mute Spotlight sound"}><span>{muted ? <VolumeX size={19}/> : <Volume2 size={19}/>}</span>{soundNeedsTap && <small>Tap for sound</small>}</button>
