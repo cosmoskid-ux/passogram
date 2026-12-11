@@ -17,7 +17,7 @@ type SavedDraft = {
   brightness: number; contrast: number; saturation: number; warmth: number; highlights: number; shadows: number; sharpness: number;
   trimStart: number; trimEnd: number; videoMuted?: boolean; cropZoom?: number; cropX?: number; cropY?: number; location?: string; taggedPeople?: string; audience?: string; selectedTrack?: string | null; musicStart?: number; musicEnd?: number; cropRatio?: string; rotation?: number; flipX?: boolean; flipY?: boolean; updatedAt: number;
 };
-type PublishedItem = { id: string; type: CreationType; media: Blob; mediaName: string; caption: string; location?: string; taggedPeople?: string; audience?: string; selectedTrack?: string | null; createdAt: number };
+type PublishedItem = { id: string; type: CreationType; media: Blob; mediaName: string; caption: string; location?: string; taggedPeople?: string; audience?: string; selectedTrack?: string | null; trimStart?: number; trimEnd?: number; videoMuted?: boolean; filterStyle?: string; transformStyle?: string; textLayers?: TextLayer[]; stickers?: string[]; drawingDataUrl?: string; createdAt: number };
 
 const DB_NAME = "passogram-creation-studio";
 const DB_VERSION = 1;
@@ -326,9 +326,9 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
     if (!element) return;
     let cancelled = false;
     const seekToTrimStart = () => {
-      if (!Number.isFinite(trimStart) || trimStart <= 0 || !Number.isFinite(element.duration)) return;
+      if (!Number.isFinite(trimStart) || !Number.isFinite(element.duration)) return;
       const target = Math.min(trimStart, Math.max(0, element.duration - 0.1));
-      if (Math.abs(element.currentTime - target) > 0.25) {
+      if (element.currentTime < trimStart - 0.15 || element.currentTime >= trimEnd - 0.1 || Math.abs(element.currentTime - target) > 0.25) {
         try { element.currentTime = target; } catch { /* wait for the browser to finish loading metadata */ }
       }
     };
@@ -443,6 +443,7 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
     if (trimEnd <= trimStart) { showToast("Choose a valid video section first."); return; }
     if (trimVideoRef.current) trimVideoRef.current.pause();
     setVideoError("");
+    setPreviewTime(trimStart);
     setStage("editor");
   }
 
@@ -470,6 +471,10 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
   function startVideoPreview(element: HTMLVideoElement) {
     element.muted = videoMuted;
     element.playsInline = true;
+    element.loop = false;
+    if (Number.isFinite(element.duration) && (element.currentTime < trimStart - 0.1 || element.currentTime >= trimEnd - 0.1)) {
+      try { element.currentTime = Math.min(trimStart, Math.max(0, element.duration - 0.1)); } catch { /* wait for metadata */ }
+    }
     const playback = element.play();
     if (playback) playback.catch(() => setVideoError("Video playback was blocked. Tap the video to play it."));
   }
@@ -505,10 +510,22 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
     setBusy(true);
     setSaveError("");
     try {
+      const drawingDataUrl = drawCanvasRef.current?.toDataURL("image/png");
+      const spotlightEdits = {
+        trimStart: mediaKind === "video" ? trimStart : 0,
+        trimEnd: mediaKind === "video" ? trimEnd : 0,
+        videoMuted,
+        filterStyle: String(previewStyle.filter ?? ""),
+        transformStyle: String(previewStyle.transform ?? ""),
+        textLayers: [...textLayers],
+        stickers: [...stickers],
+        drawingDataUrl: drawingDataUrl && drawingDataUrl !== "data:," ? drawingDataUrl : undefined
+      };
       await storeRecord(STORE_PUBLISHED, {
-        id: `${destination.toLowerCase()}-${Date.now()}`, type: destination, media, mediaName, caption: "", createdAt: Date.now()
+        id: `${destination.toLowerCase()}-${Date.now()}`, type: destination, media, mediaName, caption: "",
+        ...spotlightEdits, createdAt: Date.now()
       } satisfies PublishedItem);
-      window.dispatchEvent(new CustomEvent("passogram:creation-published", { detail: { type: destination, media, mediaName, caption: "" } }));
+      window.dispatchEvent(new CustomEvent("passogram:creation-published", { detail: { type: destination, media, mediaName, caption: "", ...spotlightEdits } }));
       showToast(destination === "Spotlight" ? "Spotlight added to your profile." : "Moment added to your profile.");
       window.setTimeout(onClose, 650);
     } catch (error) {
@@ -746,7 +763,7 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
 
     <div className="studio-preview-area" ref={previewRef} onClick={event => { const target = event.target as HTMLElement; if (target.closest(".studio-text-layer") || target.closest(".studio-direct-text-input, .studio-text-edit-dock, .text-advanced-drawer") || target.closest(".studio-tool-rail") || target.closest(".studio-tool-panel") || target.closest(".studio-cosmic-music-button, .studio-timeline-toggle, .studio-compact-timeline, .studio-audio-toggle")) return; setActiveTextId(null); setTool(null); }}>
       <div className={`studio-media-frame ratio-${cropRatio.replace("/", "-").toLowerCase()}`}>
-        {mediaKind === "video" ? <video ref={editorVideoRef} key={`editor-${mediaUrl}`} src={mediaUrl} className="studio-media studio-main-video" style={imageTransform} controls={false} muted={videoMuted} loop playsInline autoPlay preload="auto" onVolumeChange={event => setVideoMuted(event.currentTarget.muted)} onClick={event => { const video = event.currentTarget; if (video.paused) startVideoPreview(video); else video.pause(); }} onTimeUpdate={event => setPreviewTime(event.currentTarget.currentTime)}/> :
+        {mediaKind === "video" ? <video ref={editorVideoRef} key={`editor-${mediaUrl}`} src={mediaUrl} className="studio-media studio-main-video" style={imageTransform} controls={false} muted={videoMuted} playsInline autoPlay preload="auto" onVolumeChange={event => setVideoMuted(event.currentTarget.muted)} onClick={event => { const video = event.currentTarget; if (video.paused) startVideoPreview(video); else video.pause(); }} onTimeUpdate={event => { const video = event.currentTarget; setPreviewTime(video.currentTime); if (Number.isFinite(trimEnd) && trimEnd > trimStart && video.currentTime >= trimEnd - 0.08) { video.currentTime = Math.min(trimStart, Math.max(0, video.duration - 0.1)); void video.play().catch(() => setVideoError("Video playback was blocked. Tap the video to play it.")); } }}/> :
           <img src={mediaUrl} className="studio-media" style={imageTransform} alt="Selected creation preview"/>}
         {mediaKind === "video" && <button type="button" className="studio-audio-toggle" aria-label={videoMuted ? "Unmute video" : "Mute video"} aria-pressed={videoMuted} onClick={() => { const nextMuted = !videoMuted; setVideoMuted(nextMuted); if (editorVideoRef.current) editorVideoRef.current.muted = nextMuted; }}>{videoMuted ? <VolumeX size={19}/> : <Volume2 size={19}/>}</button>}
         {filter !== "none" && filterStrength < 100 && mediaKind === "image" &&
