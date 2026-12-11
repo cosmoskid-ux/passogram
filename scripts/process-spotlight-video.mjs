@@ -61,17 +61,43 @@ async function processJob(job) {
     await run("ffmpeg",args,{maxBuffer:10*1024*1024});
     const base = job.source_path.replace(/\.[^/.]+$/, "");
     const files = await walk(output);
+    const storagePaths = new Map();
     for (let i=0;i<files.length;i++) {
       const file=files[i];
       const relative=path.relative(output,file).split(path.sep).join("/");
       const destination=`${base}/adaptive/${relative}`;
+      storagePaths.set(relative,destination);
       const contentType=relative.endsWith(".m3u8")?"application/vnd.apple.mpegurl":"video/mp2t";
       const {error}=await supabase.storage.from("spotlight-media").upload(destination,await readFile(file),{
         contentType,cacheControl:"31536000",upsert:true
       });
       if(error) throw error;
-      const progress=Math.min(95,Math.round(((i+1)/files.length)*95));
+      const progress=Math.min(80,Math.round(((i+1)/files.length)*80));
       await supabase.from("spotlight_processing_jobs").update({progress,updated_at:new Date().toISOString()}).eq("id",job.id);
+    }
+    // The bucket is private: embed time-limited signed URLs for every child
+    // playlist and segment so HLS.js can fetch the complete stream securely.
+    const signedPaths = new Map();
+    for (const [relative,destination] of storagePaths) {
+      const {data,error}=await supabase.storage.from("spotlight-media").createSignedUrl(destination, 24*60*60);
+      if(error || !data?.signedUrl) throw error ?? new Error(`Could not sign ${relative}`);
+      signedPaths.set(relative,data.signedUrl);
+    }
+    for (const file of files.filter(file=>file.endsWith(".m3u8"))) {
+      const relative=path.relative(output,file).split(path.sep).join("/");
+      const original=await readFile(file,"utf8");
+      const rewritten=original.split(/\r?\n/).map(line=>{
+        const entry=line.trim();
+        if(!entry || entry.startsWith("#") || /^https?:\/\//i.test(entry)) return line;
+        const signed=signedPaths.get(entry.replace(/^\.\//,""));
+        if(!signed) throw new Error(`Missing signed HLS resource for ${entry}`);
+        return signed;
+      }).join("\n");
+      const destination=storagePaths.get(relative);
+      const {error}=await supabase.storage.from("spotlight-media").upload(destination,Buffer.from(rewritten),{
+        contentType:"application/vnd.apple.mpegurl",cacheControl:"60",upsert:true
+      });
+      if(error) throw error;
     }
     const variants={
       hls_path:`${base}/adaptive/master.m3u8`,
