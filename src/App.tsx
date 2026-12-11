@@ -1186,6 +1186,8 @@ export default function App() {
   const [mySpotlightContent, setMySpotlightContent] = useState<SpotlightContent | null>(null);
   const [activeSpotlight, setActiveSpotlight] = useState<SpotlightContent | null>(null);
   const [activeSpotlightKey, setActiveSpotlightKey] = useState<string | null>(null);
+  const [spotlightQueue, setSpotlightQueue] = useState<SpotlightContent[]>([]);
+  const [spotlightQueueIndex, setSpotlightQueueIndex] = useState(0);
   const [viewedSpotlights, setViewedSpotlights] = useState<Record<string, boolean>>(() => {
     try { return JSON.parse(localStorage.getItem("passogram-viewed-spotlights") || "{}") as Record<string, boolean>; }
     catch { return {}; }
@@ -1694,12 +1696,62 @@ export default function App() {
     setActiveTab("Home");
   }
 
+  async function loadActiveSpotlightQueue() {
+    const now = new Date().toISOString();
+    const { data, error } = await supabase.from("spotlights")
+      .select("id, owner_id, media_path, media_type, caption, trim_start, trim_end, video_muted, filter_style, transform_style, text_layers, stickers, drawing_data_url, expires_at, created_at")
+      .gt("expires_at", now)
+      .order("created_at", { ascending: true });
+    if (error) throw error;
+    const rows = data ?? [];
+    if (!rows.length) return [] as SpotlightContent[];
+    const ownerIds = [...new Set(rows.map(row => row.owner_id))];
+    const { data: owners, error: ownersError } = await supabase.from("profiles")
+      .select("id, username, full_name, avatar_url").in("id", ownerIds);
+    if (ownersError) throw ownersError;
+    const ownerMap = new Map((owners ?? []).map(owner => [owner.id, owner]));
+    return (await Promise.all(rows.map(async row => {
+      const remainingSeconds = Math.max(1, Math.floor((new Date(row.expires_at).getTime() - Date.now()) / 1000));
+      const { data: signedMedia, error: signedError } = await supabase.storage.from("spotlight-media")
+        .createSignedUrl(row.media_path, remainingSeconds);
+      if (signedError || !signedMedia) return null;
+      const owner = ownerMap.get(row.owner_id);
+      return {
+        id: row.id, owner: owner?.full_name || owner?.username || "Passogram member",
+        handle: owner?.username ? `@${owner.username}` : row.owner_id,
+        image: signedMedia.signedUrl, caption: row.caption ?? "", mediaType: row.media_type,
+        trimStart: row.trim_start, trimEnd: row.trim_end, videoMuted: row.video_muted,
+        filterStyle: row.filter_style, transformStyle: row.transform_style,
+        textLayers: row.text_layers ?? [], stickers: row.stickers ?? [],
+        drawingDataUrl: row.drawing_data_url, expiresAt: row.expires_at,
+        ownerAvatar: owner?.avatar_url ?? null
+      } satisfies SpotlightContent;
+    }))).filter((item): item is SpotlightContent => Boolean(item));
+  }
+
   async function openSpotlightFor(profile: Profile, index: number) {
     const isMine = index === 0;
     const isActive = isMine ? mySpotlightActive : Boolean(profile.spotlight);
     if (!isActive) return;
 
     let spotlight: SpotlightContent | null = null;
+    let loadedQueue: SpotlightContent[] = [];
+    try {
+      loadedQueue = await loadActiveSpotlightQueue();
+      const currentUserId = isMine ? await getOrCreatePassogramUserId() : null;
+      const matchedIndex = loadedQueue.findIndex(item => isMine
+        ? item.handle === currentUserId
+        : item.handle.toLowerCase() === profile.handle.toLowerCase().replace(/^@/, "@"));
+      if (matchedIndex >= 0) {
+        setSpotlightQueue(loadedQueue);
+        setSpotlightQueueIndex(matchedIndex);
+        setActiveSpotlightKey(loadedQueue[matchedIndex].handle);
+        setActiveSpotlight(loadedQueue[matchedIndex]);
+        return;
+      }
+    } catch (error) {
+      console.warn("Passogram could not load the full active Spotlight queue:", error);
+    }
     if (isMine) {
       spotlight = mySpotlightContent;
       if (!spotlight) {
@@ -1731,12 +1783,27 @@ export default function App() {
       if (source) spotlight = { id: source.id, owner: profile.name, handle: profile.handle, image: source.image, caption: source.caption };
     }
     if (!spotlight) return;
+    const fallbackQueue = loadedQueue.length ? loadedQueue : [spotlight];
+    const fallbackIndex = Math.max(0, fallbackQueue.findIndex(item => item.id === spotlight!.id));
+    setSpotlightQueue(fallbackQueue);
+    setSpotlightQueueIndex(fallbackIndex);
     setActiveSpotlightKey(isMine ? "@you" : profile.handle);
     setActiveSpotlight(spotlight);
   }
 
+  function advanceSpotlight() {
+    const nextIndex = spotlightQueueIndex + 1;
+    const next = spotlightQueue[nextIndex];
+    if (!next) { closeSpotlight(); return; }
+    setSpotlightQueueIndex(nextIndex);
+    setActiveSpotlightKey(next.handle);
+    setActiveSpotlight(next);
+  }
+
   function closeSpotlight() {
     setActiveSpotlight(null);
+    setSpotlightQueue([]);
+    setSpotlightQueueIndex(0);
     if (activeSpotlightKey) {
       setViewedSpotlights(current => {
         const next = { ...current, [activeSpotlightKey]: true };
@@ -2153,7 +2220,7 @@ export default function App() {
         </div>
       )}
 
-      {activeSpotlight && <Suspense fallback={<ScreenLoading />}><SpotlightViewer spotlight={activeSpotlight} onClose={closeSpotlight} /></Suspense>}
+      {activeSpotlight && <Suspense fallback={<ScreenLoading />}><SpotlightViewer key={activeSpotlight.id} spotlight={activeSpotlight} onClose={closeSpotlight} onNext={advanceSpotlight} /></Suspense>}
 
       <nav className="dock" aria-label="Main navigation">
         {navigation.map(({ label, icon: Icon }) => (
