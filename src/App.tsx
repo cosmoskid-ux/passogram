@@ -1295,7 +1295,7 @@ export default function App() {
           setMySpotlightContent(null);
           return;
         }
-        const remainingSeconds = Math.max(60, Math.floor((new Date(data.expires_at).getTime() - Date.now()) / 1000));
+        const remainingSeconds = Math.max(1, Math.floor((new Date(data.expires_at).getTime() - Date.now()) / 1000));
         const { data: signedMedia, error: signedError } = await supabase.storage.from("spotlight-media").createSignedUrl(data.media_path, remainingSeconds);
         if (signedError) throw signedError;
         setMySpotlightContent({
@@ -1710,7 +1710,7 @@ export default function App() {
             .order("created_at", { ascending: false }).limit(1).maybeSingle();
           if (error) throw error;
           if (data) {
-            const remainingSeconds = Math.max(60, Math.floor((new Date(data.expires_at).getTime() - Date.now()) / 1000));
+            const remainingSeconds = Math.max(1, Math.floor((new Date(data.expires_at).getTime() - Date.now()) / 1000));
             const { data: media, error: signedError } = await supabase.storage.from("spotlight-media").createSignedUrl(data.media_path, remainingSeconds);
             if (signedError) throw signedError;
             spotlight = { id: data.id, owner: myProfileName, handle: myProfileHandle, image: media.signedUrl, caption: data.caption, mediaType: data.media_type, trimStart: data.trim_start, trimEnd: data.trim_end, videoMuted: data.video_muted, filterStyle: data.filter_style, transformStyle: data.transform_style, textLayers: data.text_layers ?? [], stickers: data.stickers ?? [], drawingDataUrl: data.drawing_data_url, expiresAt: data.expires_at, ownerAvatar: myProfileAvatarUrl };
