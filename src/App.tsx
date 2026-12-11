@@ -18,6 +18,24 @@ const CreationStudio = lazy(() => import("./CreationStudio").then(module => ({ d
 const SpotlightViewer = lazy(() => import("./SpotlightViewer").then(module => ({ default: module.SpotlightViewer })));
 const ScreenLoading = () => <div className="screen-loading" role="status">Loading Passogram…</div>;
 
+type CachedSpotlightUrl = { url: string; expiresAt: number };
+const spotlightSignedUrlCache = new Map<string, CachedSpotlightUrl>();
+
+async function getSpotlightSignedUrl(mediaPath: string, expiresInSeconds: number) {
+  const now = Date.now();
+  const cached = spotlightSignedUrlCache.get(mediaPath);
+  if (cached && cached.expiresAt > now + 60_000) return cached.url;
+  const safeExpirySeconds = Math.max(60, Math.floor(expiresInSeconds));
+  const { data, error } = await supabase.storage.from("spotlight-media")
+    .createSignedUrl(mediaPath, safeExpirySeconds);
+  if (error || !data?.signedUrl) throw error ?? new Error("Could not create a Spotlight media link.");
+  spotlightSignedUrlCache.set(mediaPath, {
+    url: data.signedUrl,
+    expiresAt: now + safeExpirySeconds * 1000
+  });
+  return data.signedUrl;
+}
+
 type Comment = { id: string; post_id: string; user_id: string; parent_id: string | null; content: string; created_at: string; };
 type ThoughtEngagementMember = { user_id: string; username: string; avatar_url: string | null; created_at: string; viewed_at?: string; };
 type ProfileMoment = { id: string; owner: string; image: string; caption: string; createdAt: string; };
@@ -1251,10 +1269,9 @@ export default function App() {
               await supabase.storage.from("spotlight-media").remove([mediaPath]);
               throw insertError;
             }
-            const { data: signedMedia, error: signedError } = await supabase.storage.from("spotlight-media").createSignedUrl(mediaPath, 24 * 60 * 60);
-            if (signedError) throw signedError;
+            const signedUrl = await getSpotlightSignedUrl(mediaPath, 24 * 60 * 60);
             setMySpotlightContent({
-              id: inserted.id, owner: myProfileName, handle: myProfileHandle, image: signedMedia.signedUrl,
+              id: inserted.id, owner: myProfileName, handle: myProfileHandle, image: signedUrl,
               caption: detail.caption ?? "", mediaType: detail.media.type, trimStart: detail.trimStart,
               trimEnd: detail.trimEnd, videoMuted: detail.videoMuted, filterStyle: detail.filterStyle,
               transformStyle: detail.transformStyle, textLayers: detail.textLayers, stickers: detail.stickers,
@@ -1299,10 +1316,9 @@ export default function App() {
           return;
         }
         const remainingSeconds = Math.max(1, Math.floor((new Date(data.expires_at).getTime() - Date.now()) / 1000));
-        const { data: signedMedia, error: signedError } = await supabase.storage.from("spotlight-media").createSignedUrl(data.media_path, remainingSeconds);
-        if (signedError) throw signedError;
+        const signedUrl = await getSpotlightSignedUrl(data.media_path, remainingSeconds);
         setMySpotlightContent({
-          id: data.id, owner: myProfileName, handle: myProfileHandle, image: signedMedia.signedUrl,
+          id: data.id, owner: myProfileName, handle: myProfileHandle, image: signedUrl,
           caption: data.caption, mediaType: data.media_type, trimStart: data.trim_start,
           trimEnd: data.trim_end, videoMuted: data.video_muted, filterStyle: data.filter_style,
           transformStyle: data.transform_style, textLayers: data.text_layers ?? [],
@@ -1712,14 +1728,17 @@ export default function App() {
     const ownerMap = new Map((owners ?? []).map(owner => [owner.id, owner]));
     return (await Promise.all(rows.map(async row => {
       const remainingSeconds = Math.max(1, Math.floor((new Date(row.expires_at).getTime() - Date.now()) / 1000));
-      const { data: signedMedia, error: signedError } = await supabase.storage.from("spotlight-media")
-        .createSignedUrl(row.media_path, remainingSeconds);
-      if (signedError || !signedMedia) return null;
+      let signedUrl: string;
+      try {
+        signedUrl = await getSpotlightSignedUrl(row.media_path, remainingSeconds);
+      } catch {
+        return null;
+      }
       const owner = ownerMap.get(row.owner_id);
       return {
         id: row.id, ownerId: row.owner_id, owner: owner?.full_name || owner?.username || "Passogram member",
         handle: owner?.username ? `@${owner.username}` : row.owner_id,
-        image: signedMedia.signedUrl, caption: row.caption ?? "", mediaType: row.media_type,
+        image: signedUrl, caption: row.caption ?? "", mediaType: row.media_type,
         trimStart: row.trim_start, trimEnd: row.trim_end, videoMuted: row.video_muted,
         filterStyle: row.filter_style, transformStyle: row.transform_style,
         textLayers: row.text_layers ?? [], stickers: row.stickers ?? [],
