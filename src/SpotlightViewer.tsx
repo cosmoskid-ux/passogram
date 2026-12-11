@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { X, Heart, MessageCircle, Eye, Sparkles, Send, Star } from "lucide-react";
+import { useRef, useState, type CSSProperties } from "react";
+import { X, Heart, MessageCircle, Eye, Sparkles, Send, Star, Volume2, VolumeX } from "lucide-react";
 
 export type SpotlightContent = {
   id: string;
@@ -8,6 +8,14 @@ export type SpotlightContent = {
   image: string;
   caption: string;
   mediaType?: string;
+  trimStart?: number;
+  trimEnd?: number;
+  videoMuted?: boolean;
+  filterStyle?: string;
+  transformStyle?: string;
+  textLayers?: Array<{ id:string; text:string; color:string; font:string; size:number; align:"left"|"center"|"right"; background:boolean; x:number; y:number; weight?:"normal"|"bold"; italic?:boolean; underline?:boolean; backgroundColor?:string; backgroundOpacity?:number; backgroundRadius?:number; gradient?:string|null; backgroundGradient?:string|null; outlineColor?:string; outlineWidth?:number; shadowColor?:string; shadowBlur?:number; shadowDistance?:number; rotation?:number; scale?:number; start?:number; end?:number }>;
+  stickers?: string[];
+  drawingDataUrl?: string;
 };
 
 export function SpotlightViewer({ spotlight, onClose }: { spotlight: SpotlightContent; onClose: () => void }) {
@@ -18,6 +26,52 @@ export function SpotlightViewer({ spotlight, onClose }: { spotlight: SpotlightCo
   const [commentsOpen, setCommentsOpen] = useState(false);
   const [reactionsOpen, setReactionsOpen] = useState(false);
   const [viewsOpen, setViewsOpen] = useState(false);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const [muted, setMuted] = useState(spotlight.videoMuted ?? false);
+  const [videoTime, setVideoTime] = useState(spotlight.trimStart ?? 0);
+  const [soundNeedsTap, setSoundNeedsTap] = useState(false);
+  const trimStart = Math.max(0, spotlight.trimStart ?? 0);
+  const trimEnd = spotlight.trimEnd && spotlight.trimEnd > trimStart ? spotlight.trimEnd : Number.POSITIVE_INFINITY;
+  const visibleTextLayers = (spotlight.textLayers ?? []).filter(layer => !spotlight.mediaType?.startsWith("video/") || (videoTime >= (layer.start ?? 0) && videoTime <= (layer.end ?? Number.POSITIVE_INFINITY)));
+  const overlayTextStyle = (layer: NonNullable<SpotlightContent["textLayers"]>[number]): CSSProperties => ({
+    left: `${layer.x}%`, top: `${layer.y}%`,
+    transform: `translate(-50%,-50%) rotate(${layer.rotation ?? 0}deg) scale(${layer.scale ?? 1})`,
+    color: layer.gradient ? "transparent" : layer.color,
+    fontFamily: layer.font, fontSize: `${layer.size}px`, textAlign: layer.align,
+    fontWeight: layer.weight ?? "bold", fontStyle: layer.italic ? "italic" : "normal",
+    textDecoration: layer.underline ? "underline" : "none",
+    background: layer.background ? `${layer.backgroundColor ?? "#111827"}${Math.round((layer.backgroundOpacity ?? 72) * 2.55).toString(16).padStart(2,"0")}` : "transparent",
+    backgroundImage: layer.gradient ?? (layer.backgroundGradient || undefined),
+    backgroundClip: layer.gradient ? "text" : undefined,
+    WebkitBackgroundClip: layer.gradient ? "text" : undefined,
+    WebkitTextFillColor: layer.gradient ? "transparent" : undefined,
+    borderRadius: `${layer.backgroundRadius ?? 12}px`,
+    padding: layer.background ? "6px 10px" : "2px",
+    WebkitTextStroke: layer.outlineWidth ? `${layer.outlineWidth}px ${layer.outlineColor ?? "#161616"}` : "0 transparent",
+    textShadow: layer.shadowBlur ? `0 0 ${layer.shadowBlur}px ${layer.shadowColor ?? "#000"}, 0 ${layer.shadowDistance ?? 2}px ${layer.shadowBlur}px ${layer.shadowColor ?? "#000"}` : undefined
+  });
+  function keepVideoInsideTrim(video: HTMLVideoElement) {
+    setVideoTime(video.currentTime);
+    if (Number.isFinite(trimEnd) && video.currentTime >= trimEnd - 0.08) {
+      video.currentTime = Math.min(trimStart, Math.max(0, video.duration - 0.1));
+      void video.play().catch(() => setSoundNeedsTap(true));
+    }
+  }
+  function enableOrToggleSound() {
+    const video = videoRef.current;
+    if (!video) return;
+    if (video.muted) {
+      video.muted = false;
+      setMuted(false);
+      setSoundNeedsTap(false);
+      void video.play().catch(() => setSoundNeedsTap(true));
+    } else if (video.paused) {
+      void video.play().catch(() => setSoundNeedsTap(true));
+    } else {
+      video.muted = true;
+      setMuted(true);
+    }
+  }
 
   function sendReply(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -31,10 +85,24 @@ export function SpotlightViewer({ spotlight, onClose }: { spotlight: SpotlightCo
   return (
     <section className="spotlight-viewer" role="dialog" aria-modal="true" aria-label={`${spotlight.owner}'s Spotlight`}>
       {spotlight.mediaType?.startsWith("video/") ? (
-        <video className="spotlight-media" src={spotlight.image} autoPlay muted loop playsInline />
+        <>
+          <video ref={videoRef} className="spotlight-media" src={spotlight.image} style={{ filter: spotlight.filterStyle, transform: spotlight.transformStyle, transformOrigin: "center" }} autoPlay muted={muted} playsInline
+            onLoadedMetadata={event => { const video = event.currentTarget; if (trimStart > 0 && trimStart < video.duration) video.currentTime = trimStart; setVideoTime(video.currentTime); void video.play().catch(() => setSoundNeedsTap(true)); }}
+            onCanPlay={event => { void event.currentTarget.play().catch(() => setSoundNeedsTap(true)); }}
+            onTimeUpdate={event => keepVideoInsideTrim(event.currentTarget)}
+            onPlay={event => { const video = event.currentTarget; if (video.currentTime < trimStart - 0.1 || video.currentTime >= trimEnd) video.currentTime = Math.min(trimStart, Math.max(0, video.duration - 0.1)); }}
+            onVolumeChange={event => setMuted(event.currentTarget.muted)}
+            onClick={event => { if (event.currentTarget.paused) void event.currentTarget.play().catch(() => setSoundNeedsTap(true)); }} />
+          <button type="button" className="spotlight-sound-toggle" onClick={enableOrToggleSound} aria-label={muted ? "Enable Spotlight sound" : "Mute Spotlight sound"}><span>{muted ? <VolumeX size={19}/> : <Volume2 size={19}/>}</span>{soundNeedsTap && <small>Tap for sound</small>}</button>
+        </>
       ) : (
-        <img className="spotlight-media" src={spotlight.image} alt={spotlight.caption || `${spotlight.owner}'s Spotlight`} />
+        <img className="spotlight-media" src={spotlight.image} style={{ filter: spotlight.filterStyle, transform: spotlight.transformStyle, transformOrigin: "center" }} alt={spotlight.caption || `${spotlight.owner}'s Spotlight`} />
       )}
+      <div className="spotlight-edit-overlay" aria-hidden="true">
+        {visibleTextLayers.map(layer => <span key={layer.id} className="spotlight-text-layer" style={overlayTextStyle(layer)}>{layer.text}</span>)}
+        {(spotlight.stickers ?? []).map((sticker,index) => <span key={index} className="spotlight-sticker-layer" style={{left:`${22+(index%4)*18}%`,top:`${28+Math.floor(index/4)*15}%`}}>{sticker}</span>)}
+        {spotlight.drawingDataUrl && <img className="spotlight-drawing-overlay" src={spotlight.drawingDataUrl} alt=""/>}
+      </div>
       <div className="spotlight-shade" />
       <header className="spotlight-viewer-top">
         <button className="spotlight-close" type="button" onClick={onClose} aria-label="Close Spotlight"><X size={22}/></button>
