@@ -1227,6 +1227,7 @@ export default function App() {
             const mediaPath = `${userId}/${crypto.randomUUID()}-${safeName}`;
             const { error: uploadError } = await supabase.storage.from("spotlight-media").upload(mediaPath, detail.media, {
               contentType: detail.media.type || "application/octet-stream",
+              cacheControl: "86400",
               upsert: false
             });
             if (uploadError) throw uploadError;
