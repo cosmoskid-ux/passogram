@@ -202,11 +202,29 @@ export function SpotlightViewer({ spotlight, onClose }: { spotlight: SpotlightCo
     return () => window.clearTimeout(expiryTimer);
   }, [spotlight.expiresAt, onClose]);
 
+  function seekSpotlightLoopStart(video: HTMLVideoElement) {
+    if (loopSeekPending.current) return;
+    loopSeekPending.current = true;
+    const target = Math.min(trimStart, Math.max(0, (video.duration || trimStart + 0.1) - 0.05));
+    if (Math.abs(video.currentTime - target) < 0.04) {
+      loopSeekPending.current = false;
+      if (video.paused) void video.play().catch(() => setSoundNeedsTap(true));
+      return;
+    }
+    try {
+      video.currentTime = target;
+    } catch {
+      loopSeekPending.current = false;
+      if (video.paused) void video.play().catch(() => setSoundNeedsTap(true));
+    }
+  }
   function keepVideoInsideTrim(video: HTMLVideoElement) {
     setVideoTime(video.currentTime);
-    if (Number.isFinite(trimEnd) && video.currentTime >= trimEnd - 0.08 && !loopSeekPending.current) {
-      loopSeekPending.current = true;
-      video.currentTime = Math.min(trimStart, Math.max(0, video.duration - 0.1));
+    const actualEnd = Number.isFinite(trimEnd)
+      ? Math.min(trimEnd, video.duration || trimEnd)
+      : video.duration;
+    if (Number.isFinite(actualEnd) && actualEnd > trimStart && video.currentTime >= actualEnd - 0.12 && !video.seeking) {
+      seekSpotlightLoopStart(video);
     }
   }
   function resumeAfterTrimSeek(video: HTMLVideoElement) {
@@ -214,6 +232,12 @@ export function SpotlightViewer({ spotlight, onClose }: { spotlight: SpotlightCo
     loopSeekPending.current = false;
     setVideoTime(video.currentTime);
     if (video.paused) void video.play().catch(() => setSoundNeedsTap(true));
+  }
+  function restartSpotlightAfterEnded(video: HTMLVideoElement) {
+    // Fallback for mobile browsers that end a clip before the trim boundary
+    // timeupdate handler gets a chance to seek and restart it.
+    loopSeekPending.current = false;
+    seekSpotlightLoopStart(video);
   }
   function enableOrToggleSound() {
     const video = videoRef.current;
@@ -306,6 +330,7 @@ export function SpotlightViewer({ spotlight, onClose }: { spotlight: SpotlightCo
             onCanPlay={event => { void event.currentTarget.play().catch(() => setSoundNeedsTap(true)); }}
             onTimeUpdate={event => keepVideoInsideTrim(event.currentTarget)}
             onSeeked={event => resumeAfterTrimSeek(event.currentTarget)}
+            onEnded={event => restartSpotlightAfterEnded(event.currentTarget)}
             onVolumeChange={event => setMuted(event.currentTarget.muted)}
             onClick={event => { if (event.currentTarget.paused) void event.currentTarget.play().catch(() => setSoundNeedsTap(true)); }} />
           <button type="button" className="spotlight-sound-toggle" onClick={enableOrToggleSound} aria-label={muted ? "Enable Spotlight sound" : "Mute Spotlight sound"}><span>{muted ? <VolumeX size={19}/> : <Volume2 size={19}/>}</span>{soundNeedsTap && <small>Tap for sound</small>}</button>
