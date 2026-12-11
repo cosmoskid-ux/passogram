@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties, type FormEvent } from "react";
+import { PhotoQuickEditor } from "./PhotoQuickEditor";
 import {
   ArrowLeft, Phone, Video, Gamepad2, MoreHorizontal, Search, Pin, Image,
   Camera, Mic, Send, PlusCircle,
@@ -133,6 +134,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
   const [replyDraft, setReplyDraft] = useState<string | null>(null);
   const [cameraFile, setCameraFile] = useState<string | null>(null);
   const [selectedGalleryMedia, setSelectedGalleryMedia] = useState<{ file: File; url: string; isVideo: boolean } | null>(null);
+  const [photoEditorOpen, setPhotoEditorOpen] = useState(false);
   const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
   const cameraVideoRef = useRef<HTMLVideoElement>(null);
   const [chatMediaTool, setChatMediaTool] = useState<"Stickers" | "GIFs" | "Drawing" | null>(null);
@@ -318,12 +320,24 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     const context = canvas.getContext("2d");
     if (!context) { showToast("This photo could not be captured. Please try again."); return; }
     context.drawImage(video, 0, 0, canvas.width, canvas.height);
-    const imageUrl = canvas.toDataURL("image/jpeg", 0.9);
-    const next: ChatMessage = { id: "message-" + Date.now(), text: "Photo", fromMe: true, time: timeNow(), imageUrl };
-    setMessages(current => [...current, next]);
-    onMessageSent("Photo", next.time);
-    setCameraFile("Photo captured");
-    closeDeviceCamera();
+    canvas.toBlob(blob => {
+      if (!blob) { showToast("This photo could not be saved. Please try again."); return; }
+      const file = new File([blob], "passogram-camera-photo.jpg", { type: "image/jpeg" });
+      setSelectedGalleryMedia({ file, url: URL.createObjectURL(file), isVideo: false });
+      closeDeviceCamera();
+    }, "image/jpeg", 0.92);
+  }
+
+  async function applyEditedPhoto(imageDataUrl: string) {
+    const response = await fetch(imageDataUrl);
+    const blob = await response.blob();
+    const file = new File([blob], "passogram-edited-photo.jpg", { type: "image/jpeg" });
+    const url = URL.createObjectURL(file);
+    setSelectedGalleryMedia(current => {
+      if (current) URL.revokeObjectURL(current.url);
+      return current ? { ...current, file, url, isVideo: false } : current;
+    });
+    setPhotoEditorOpen(false);
   }
 
   function handleAttachment(label: string) {
@@ -567,7 +581,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
         </div>
       )}
 
-      {selectedGalleryMedia && (
+      {selectedGalleryMedia && !photoEditorOpen && (
         <div className="private-camera-backdrop private-gallery-preview-backdrop" role="dialog" aria-modal="true" aria-label="Preview attachment">
           <section className="private-camera-panel private-gallery-preview-panel">
             <header><strong>{selectedGalleryMedia.isVideo ? "Preview video" : "Preview photo"}</strong><button type="button" onClick={cancelGalleryMedia} aria-label="Cancel attachment"><X size={20}/></button></header>
@@ -579,10 +593,14 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
             </div>
             <footer className="private-gallery-preview-actions">
               <button type="button" onClick={cancelGalleryMedia}>Cancel</button>
+              {!selectedGalleryMedia.isVideo && <button type="button" onClick={() => setPhotoEditorOpen(true)}><Paintbrush size={17}/> Edit</button>}
               <button type="button" onClick={sendGalleryMedia}><Send size={17}/> Send {selectedGalleryMedia.isVideo ? "video" : "photo"}</button>
             </footer>
           </section>
         </div>
+      )}
+      {selectedGalleryMedia && photoEditorOpen && !selectedGalleryMedia.isVideo && (
+        <PhotoQuickEditor imageUrl={selectedGalleryMedia.url} onCancel={() => setPhotoEditorOpen(false)} onApply={imageDataUrl => void applyEditedPhoto(imageDataUrl)}/>
       )}
 
       <form className="private-composer-row" onSubmit={event => sendMessage(event)} style={{background:"transparent"}}>
