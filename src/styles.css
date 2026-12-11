@@ -2117,7 +2117,7 @@ button { color: inherit; cursor: pointer; }
   background: rgba(13,15,25,.58);
   box-shadow: 0 4px 16px rgba(0,0,0,.16);
   backdrop-filter: blur(16px);
-  animation: spotlight-comment-arrive .24s ease-out both;
+  animation: spotlight-comment-float 4.8s cubic-bezier(.2,.65,.25,1) both;
   pointer-events: auto;
 }
 .spotlight-floating-comment > img,
@@ -2170,9 +2170,11 @@ button { color: inherit; cursor: pointer; }
   text-shadow: 0 2px 12px rgba(225,105,142,.48);
   animation: spotlight-heart-rise 1.9s ease-out both;
 }
-@keyframes spotlight-comment-arrive {
-  from { opacity: 0; transform: translateY(9px); }
-  to { opacity: 1; transform: translateY(0); }
+@keyframes spotlight-comment-float {
+  0% { opacity: 0; transform: translate3d(0,14px,0) scale(.98); }
+  12% { opacity: 1; transform: translate3d(0,0,0) scale(1); }
+  78% { opacity: 1; transform: translate3d(0,-34px,0) scale(1); }
+  100% { opacity: 0; transform: translate3d(0,-58px,0) scale(.985); }
 }
 @keyframes spotlight-heart-rise {
   0% { opacity: 0; transform: translateY(18px) scale(.65); }
