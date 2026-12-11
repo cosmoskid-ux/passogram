@@ -1726,7 +1726,7 @@ export default function App() {
         drawingDataUrl: row.drawing_data_url, expiresAt: row.expires_at,
         ownerAvatar: owner?.avatar_url ?? null
       } satisfies SpotlightContent;
-    }))).filter((item): item is SpotlightContent => Boolean(item));
+    }))).filter((item): item is NonNullable<typeof item> => item !== null);
   }
 
   async function openSpotlightFor(profile: Profile, index: number) {
