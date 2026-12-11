@@ -19,7 +19,6 @@ export function PhotoQuickEditor({ imageUrl, onCancel, onApply }: Props) {
   const [brushColour,setBrushColour] = useState("#ffffff");
   const [brushSize,setBrushSize] = useState(7);
   const [textValue,setTextValue] = useState("");
-  const [sticker,setSticker] = useState("✨");
   const [canUndo,setCanUndo] = useState(false);
   const [canRedo,setCanRedo] = useState(false);
   const [ready,setReady] = useState(false);
