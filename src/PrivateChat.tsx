@@ -28,6 +28,7 @@ type ChatMessage = {
   fromMe: boolean;
   time: string;
   imageUrl?: string;
+  videoUrl?: string;
   kind?: "sticker" | "drawing";
 };
 
@@ -131,6 +132,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
   const [selectedMessage, setSelectedMessage] = useState<string | null>(null);
   const [replyDraft, setReplyDraft] = useState<string | null>(null);
   const [cameraFile, setCameraFile] = useState<string | null>(null);
+  const [selectedGalleryMedia, setSelectedGalleryMedia] = useState<{ file: File; url: string; isVideo: boolean } | null>(null);
   const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
   const cameraVideoRef = useRef<HTMLVideoElement>(null);
   const [chatMediaTool, setChatMediaTool] = useState<"Stickers" | "GIFs" | "Drawing" | null>(null);
@@ -271,6 +273,42 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
   }
 
   function closeDeviceCamera() { setCameraStream(null); }
+
+  function selectGalleryMedia(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.currentTarget.value = "";
+    if (!file) return;
+    if (!file.type.startsWith("image/") && !file.type.startsWith("video/")) {
+      showToast("Please choose an image or video from your Gallery.");
+      return;
+    }
+    setSelectedGalleryMedia(current => {
+      if (current) URL.revokeObjectURL(current.url);
+      return { file, url: URL.createObjectURL(file), isVideo: file.type.startsWith("video/") };
+    });
+  }
+
+  function cancelGalleryMedia() {
+    if (selectedGalleryMedia) URL.revokeObjectURL(selectedGalleryMedia.url);
+    setSelectedGalleryMedia(null);
+  }
+
+  function sendGalleryMedia() {
+    if (!selectedGalleryMedia) return;
+    const { url, isVideo } = selectedGalleryMedia;
+    const next: ChatMessage = {
+      id: `message-${Date.now()}`,
+      text: isVideo ? "Video" : "Photo",
+      fromMe: true,
+      time: timeNow(),
+      ...(isVideo ? { videoUrl: url } : { imageUrl: url })
+    };
+    setMessages(current => [...current, next]);
+    onMessageSent(next.text, next.time);
+    setViewedMessageId(next.id);
+    setSelectedGalleryMedia(null);
+    setAttachmentOpen(false);
+  }
 
   function captureCameraPhoto() {
     const video = cameraVideoRef.current;
@@ -438,7 +476,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
                   <div className="private-message-stack">
                     {pinnedMessages.includes(message.id) && <span className="private-pinned-label"><Pin size={11}/> Pinned</span>}
                     {replyDraft === message.text && <span className="private-reply-context">Replying to this message</span>}
-                    <button type="button" className={`private-message-bubble ${message.imageUrl ? "private-message-image-bubble" : ""} ${message.kind === "sticker" ? "private-message-sticker" : ""}`} onContextMenu={event => { event.preventDefault(); setSelectedMessage(message.id); }} onClick={() => setSelectedMessage(current => current === message.id ? null : message.id)}>{message.imageUrl ? <img className="private-message-drawing" src={message.imageUrl} alt={message.text === "GIF" ? "GIF message" : "Drawing attachment"} loading="lazy" decoding="async"/> : message.text}</button>
+                    <button type="button" className={`private-message-bubble ${(message.imageUrl || message.videoUrl) ? "private-message-image-bubble" : ""} ${message.kind === "sticker" ? "private-message-sticker" : ""}`} onContextMenu={event => { event.preventDefault(); setSelectedMessage(message.id); }} onClick={() => setSelectedMessage(current => current === message.id ? null : message.id)}>{message.imageUrl ? <img className="private-message-drawing" src={message.imageUrl} alt={message.text === "GIF" ? "GIF message" : message.kind === "drawing" ? "Drawing attachment" : "Photo attachment"} loading="lazy" decoding="async"/> : message.videoUrl ? <video className="private-message-drawing" src={message.videoUrl} controls playsInline preload="metadata"/> : message.text}</button>
                     {message.fromMe && viewedMessageId === message.id && <span className="private-viewed-label">Viewed</span>}
                     </div>
                   {message.fromMe && showAvatar && <TinyAvatar initials="Y" tone="violet" own/>}
@@ -529,6 +567,24 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
         </div>
       )}
 
+      {selectedGalleryMedia && (
+        <div className="private-camera-backdrop private-gallery-preview-backdrop" role="dialog" aria-modal="true" aria-label="Preview attachment">
+          <section className="private-camera-panel private-gallery-preview-panel">
+            <header><strong>{selectedGalleryMedia.isVideo ? "Preview video" : "Preview photo"}</strong><button type="button" onClick={cancelGalleryMedia} aria-label="Cancel attachment"><X size={20}/></button></header>
+            <div className="private-gallery-preview-stage">
+              {selectedGalleryMedia.isVideo
+                ? <video src={selectedGalleryMedia.url} controls playsInline preload="metadata"/>
+                : <img src={selectedGalleryMedia.url} alt="Selected photo preview"/>
+              }
+            </div>
+            <footer className="private-gallery-preview-actions">
+              <button type="button" onClick={cancelGalleryMedia}>Cancel</button>
+              <button type="button" onClick={sendGalleryMedia}><Send size={17}/> Send {selectedGalleryMedia.isVideo ? "video" : "photo"}</button>
+            </footer>
+          </section>
+        </div>
+      )}
+
       <form className="private-composer-row" onSubmit={event => sendMessage(event)} style={{background:"transparent"}}>
         <button type="button" className="private-icon-button private-plus-button" onClick={toggleAttachmentMenu} aria-label={attachmentOpen ? "Close attachments" : "Open attachments"} aria-expanded={attachmentOpen}>{attachmentOpen ? <X size={23}/> : <PlusCircle size={23}/>}</button>
         <div className="private-composer" style={{background:composerColour}}>
@@ -536,7 +592,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
           <textarea value={draft} onChange={event => setDraft(event.target.value)} placeholder="Write a message..." rows={1} aria-label="Write a message" onKeyDown={event => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); sendMessage(); } }}/>
           {draft.trim() ? <button type="submit" className="private-send-button" aria-label="Send message"><Send size={19}/></button> : <>
             <button type="button" className="private-composer-icon" onClick={() => void openDeviceCamera()} aria-label="Open camera"><Camera size={19}/></button>
-            <input id="private-chat-media-input" type="file" accept="image/*,video/*" hidden onChange={event => { const file = event.target.files?.[0]; if (file) setCameraFile(file.name); event.currentTarget.value = ""; }}/>
+            <input id="private-chat-media-input" type="file" accept="image/*,video/*" hidden onChange={selectGalleryMedia}/>
             <button type="button" className="private-composer-icon" onClick={() => showToast("Voice recording will be connected in a later build.")} aria-label="Record voice message"><Mic size={19}/></button>
           </>}
         </div>
