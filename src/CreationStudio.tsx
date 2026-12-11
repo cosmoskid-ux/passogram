@@ -809,6 +809,69 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
     onClose();
   }
 
+  function handleStudioBack(): boolean {
+    if (workspace) {
+      setWorkspace(null);
+      setTool(null);
+      return false;
+    }
+    if (fontDrawerOpen) {
+      closeFontDrawer();
+      return false;
+    }
+    if (textAdvancedOpen) {
+      setTextAdvancedOpen(false);
+      window.requestAnimationFrame(() => textInputRef.current?.focus());
+      return false;
+    }
+    if (tool) {
+      setTool(null);
+      setActiveTextId(null);
+      return false;
+    }
+    if (timelineOpen) {
+      setTimelineOpen(false);
+      return false;
+    }
+    if (stage === "publish") {
+      setStage("editor");
+      return false;
+    }
+    if (stage === "editor") {
+      setStage(mediaKind === "video" ? "trim" : "select");
+      return false;
+    }
+    if (stage === "trim") {
+      setStage("select");
+      return false;
+    }
+    closeStudio();
+    return true;
+  }
+
+  const studioBackHandler = useRef<() => boolean>(() => false);
+  studioBackHandler.current = handleStudioBack;
+
+  useEffect(() => {
+    window.history.pushState({ passogramStudio: true }, "", window.location.href);
+    const handlePopState = () => {
+      const closed = studioBackHandler.current();
+      if (!closed) window.history.pushState({ passogramStudio: true }, "", window.location.href);
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        studioBackHandler.current();
+      }
+    };
+    window.addEventListener("popstate", handlePopState);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("popstate", handlePopState);
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, []);
+
   function removeDraft(id: string) {
     void deleteRecord(STORE_DRAFTS, id).then(refreshDrafts).catch(error => {
       console.error("Draft deletion failed:", error);
@@ -854,7 +917,7 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
     const canUndoTrim = trimHistoryRef.current.length > 0;
     const canRedoTrim = trimRedoRef.current.length > 0;
     return <main className="creation-studio trim-stage">
-      <header className="studio-topbar"><button type="button" className="studio-icon" onClick={closeStudio} aria-label="Close video trim"><X/></button><strong>Trim video</strong><button type="button" className="studio-next-button" onClick={continueFromTrim}>Next</button></header>
+      <header className="studio-topbar"><button type="button" className="studio-icon" onClick={handleStudioBack} aria-label="Back to media selection"><ArrowLeft/></button><strong>Trim video</strong><button type="button" className="studio-next-button" onClick={continueFromTrim}>Next</button></header>
       <div className="trim-preview-wrap">
         <video ref={trimVideoRef} key={`trim-${mediaUrl}`} src={mediaUrl} className="trim-video" controls playsInline muted={videoMuted} autoPlay preload="auto" onVolumeChange={event => setVideoMuted(event.currentTarget.muted)} onLoadedMetadata={onVideoMetadata} onDurationChange={onVideoMetadata} onCanPlay={event => startVideoPreview(event.currentTarget)} onPlaying={() => setVideoError("")} onWaiting={() => setVideoError("Video playback is waiting for more data…")} onStalled={() => setVideoError("The browser has stopped loading this video. It may be having trouble decoding this file.")} onError={() => handleVideoError(trimVideoRef.current ?? undefined)} onTimeUpdate={event => { const video = event.currentTarget; setTrimPlayhead(video.currentTime); if (trimEnd > trimStart && video.currentTime >= trimEnd - 0.05) { video.currentTime = trimStart; setTrimPlayhead(trimStart); void video.play().catch(() => setVideoError("Video playback was blocked. Tap the preview to play it.")); } }}/>
       </div>
@@ -893,9 +956,15 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
   }
 
   return <main className={`creation-studio editor-stage ${tool && tool !== "Text" || textAdvancedOpen ? "has-tool-panel" : ""} ${workspace ? "has-workspace" : ""} ${tool === "Text" ? "is-text-editing" : ""} ${textAdvancedOpen ? "has-text-advanced" : ""}`}>
-    {workspace && <header className="studio-workspace-topbar"><button type="button" className="studio-icon" onClick={() => { setWorkspace(null); setTool(null); }} aria-label="Back to editor"><ArrowLeft/></button><strong>{workspace} Studio</strong><button type="button" className="studio-next-button" onClick={() => { setWorkspace(null); setTool(null); showToast("Back in your editor. Your changes remain in this session."); }}>Done</button></header>}
+    {workspace && <header className="studio-workspace-topbar"><button type="button" className="studio-icon" onClick={handleStudioBack} aria-label="Back to editor"><ArrowLeft/></button><strong>{workspace} Studio</strong><button type="button" className="studio-next-button" onClick={handleStudioBack}>Done</button></header>}
     <header className="studio-topbar editor-topbar">
-      <button type="button" className="studio-icon" onClick={closeStudio} aria-label="Close editor"><X/></button>
+      <button type="button" className="studio-icon" onClick={() => {
+        const hasNestedView = Boolean(workspace || fontDrawerOpen || textAdvancedOpen || tool || timelineOpen);
+        if (hasNestedView) handleStudioBack();
+        else closeStudio();
+      }} aria-label={workspace || fontDrawerOpen || textAdvancedOpen || tool || timelineOpen ? "Back" : "Close editor"}>
+        {workspace || fontDrawerOpen || textAdvancedOpen || tool || timelineOpen ? <ArrowLeft/> : <X/>}
+      </button>
       <span className="studio-destination-label">{destination}</span>
       {destination === "Spotlight" || destination === "Moments" ?
         <button type="button" className="studio-next-button" disabled={!media || busy} onClick={() => void finishDone()}>{busy ? "Saving…" : "Done"}</button> :
