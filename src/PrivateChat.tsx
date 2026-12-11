@@ -132,7 +132,6 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
   const [expiry, setExpiry] = useState("Off");
   const [selectedMessage, setSelectedMessage] = useState<string | null>(null);
   const [replyDraft, setReplyDraft] = useState<string | null>(null);
-  const [cameraFile, setCameraFile] = useState<string | null>(null);
   const [selectedGalleryMedia, setSelectedGalleryMedia] = useState<{ file: File; url: string; isVideo: boolean } | null>(null);
   const [photoEditorOpen, setPhotoEditorOpen] = useState(false);
   const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
@@ -614,7 +613,6 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
             <button type="button" className="private-composer-icon" onClick={() => showToast("Voice recording will be connected in a later build.")} aria-label="Record voice message"><Mic size={19}/></button>
           </>}
         </div>
-        {cameraFile && <span className="private-attachment-name">{cameraFile}</span>}
       </form>
 
       {cameraStream && (
