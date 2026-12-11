@@ -1779,7 +1779,7 @@ export default function App() {
         try {
           const userId = await getOrCreatePassogramUserId();
           const { data, error } = await supabase.from("spotlights")
-            .select("id, media_path, media_type, caption, trim_start, trim_end, video_muted, filter_style, transform_style, text_layers, stickers, drawing_data_url, expires_at")
+            .select("id, media_path, media_type, caption, trim_start, trim_end, video_muted, filter_style, transform_style, text_layers, stickers, drawing_data_url, expires_at, processing_status, playback_variants")
             .eq("owner_id", userId).gt("expires_at", new Date().toISOString())
             .order("created_at", { ascending: false }).limit(1).maybeSingle();
           if (error) throw error;
