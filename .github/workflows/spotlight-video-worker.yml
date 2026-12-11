@@ -1,8 +1,6 @@
 name: Prepare Spotlight adaptive video
 on:
   workflow_dispatch:
-  schedule:
-    - cron: "*/5 * * * *"
 concurrency:
   group: spotlight-video-worker
   cancel-in-progress: false
