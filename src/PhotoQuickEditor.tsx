@@ -3,16 +3,35 @@ import { X, Check, Undo2, Redo2, Crop, SlidersHorizontal, Sparkles, Type, Pencil
 
 type Props = { imageUrl: string; onCancel: () => void; onApply: (imageDataUrl: string) => void };
 type Tool = "Crop" | "Filters" | "Adjust" | "Text" | "Draw" | "Stickers";
-const filters = [{name:"Original",value:"none"},{name:"Soft",value:"saturate(.88) contrast(.96) brightness(1.04)"},{name:"Warm",value:"sepia(.2) saturate(1.12)"},{name:"Cinematic",value:"contrast(1.18) saturate(.82)"},{name:"Vivid",value:"saturate(1.35) contrast(1.06)"},{name:"Mono",value:"grayscale(1) contrast(1.08)"}];
+const filters = [
+  {name:"Original",value:"none"},
+  {name:"Soft",value:"brightness(1.06) contrast(.94) saturate(.88)"},
+  {name:"Warm",value:"sepia(.24) saturate(1.18)"},
+  {name:"Golden",value:"sepia(.32) saturate(1.28) contrast(1.04)"},
+  {name:"Film",value:"contrast(1.12) saturate(.78) sepia(.12)"},
+  {name:"Fade",value:"contrast(.86) brightness(1.08) saturate(.76)"},
+  {name:"Cinematic",value:"contrast(1.24) saturate(.78) brightness(.96)"},
+  {name:"Moody",value:"contrast(1.2) saturate(.72) brightness(.88)"},
+  {name:"Cool",value:"saturate(.92) hue-rotate(12deg) contrast(1.06)"},
+  {name:"Dreamy",value:"brightness(1.1) contrast(.88) saturate(1.08)"},
+  {name:"Vivid",value:"saturate(1.42) contrast(1.08)"},
+  {name:"Bright",value:"brightness(1.12) contrast(1.04) saturate(1.05)"},
+  {name:"Noir",value:"grayscale(1) contrast(1.32) brightness(.9)"},
+  {name:"Mono",value:"grayscale(1) contrast(1.08)"},
+  {name:"Silver",value:"grayscale(1) contrast(.92) brightness(1.08)"},
+  {name:"Vintage",value:"sepia(.42) contrast(.92) saturate(.82)"}
+];
 
 export function PhotoQuickEditor({ imageUrl, onCancel, onApply }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const imageRef = useRef<HTMLImageElement | null>(null);
+  const filterBaseRef = useRef<HTMLCanvasElement | null>(null);
   const drawingRef = useRef(false);
   const historyRef = useRef<string[]>([]);
   const historyIndexRef = useRef(0);
   const [tool,setTool] = useState<Tool>("Filters");
   const [filter,setFilter] = useState("none");
+  const [filterIntensity,setFilterIntensity] = useState(100);
   const [brightness,setBrightness] = useState(100);
   const [contrast,setContrast] = useState(100);
   const [saturation,setSaturation] = useState(100);
@@ -50,19 +69,26 @@ export function PhotoQuickEditor({ imageUrl, onCancel, onApply }: Props) {
       const scale=Math.min(1,1600/image.naturalWidth,1600/image.naturalHeight);
       canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
       const ctx=canvas.getContext("2d");if(ctx){ctx.drawImage(image,0,0,canvas.width,canvas.height);}
-      historyRef.current=[canvas.toDataURL("image/png")];historyIndexRef.current=0;setCanUndo(false);setCanRedo(false);setReady(true);
+      const filterBase=document.createElement("canvas");filterBase.width=canvas.width;filterBase.height=canvas.height;filterBase.getContext("2d")?.drawImage(canvas,0,0);filterBaseRef.current=filterBase;
+      historyRef.current=[canvas.toDataURL("image/png")];historyIndexRef.current=0;setFilter("none");setFilterIntensity(100);setCanUndo(false);setCanRedo(false);setReady(true);
     };image.onerror=()=>{if(active){setReady(false);setLoadError(true);}};image.src=imageUrl;
     return ()=>{active=false;image.onload=null;image.onerror=null;};
   },[imageUrl]);
-  function applyFilter(value:string) {
-    const canvas=canvasRef.current;if(!canvas)return;
+  function renderFilter(value:string,intensity:number) {
+    const canvas=canvasRef.current;const base=filterBaseRef.current;if(!canvas||!base)return;
     const ctx=canvas.getContext("2d");if(!ctx)return;
-    const current=document.createElement("canvas");current.width=canvas.width;current.height=canvas.height;
-    current.getContext("2d")?.drawImage(canvas,0,0);
-    ctx.clearRect(0,0,canvas.width,canvas.height);
-    ctx.filter=value==="none"?"none":value;
-    ctx.drawImage(current,0,0);ctx.filter="none";
-    setFilter(value);saveHistory();
+    ctx.clearRect(0,0,canvas.width,canvas.height);ctx.drawImage(base,0,0);
+    if(value!=="none"&&intensity>0){
+      const filtered=document.createElement("canvas");filtered.width=base.width;filtered.height=base.height;
+      const filteredCtx=filtered.getContext("2d");if(!filteredCtx)return;
+      filteredCtx.filter=value;filteredCtx.drawImage(base,0,0);filteredCtx.filter="none";
+      ctx.save();ctx.globalAlpha=Math.max(0,Math.min(100,intensity))/100;ctx.drawImage(filtered,0,0);ctx.restore();
+    }
+    setFilter(value);setFilterIntensity(intensity);
+  }
+  function applyFilter(value:string) {
+    renderFilter(value,100);
+    saveHistory();
   }
   function rotatePhoto() {
     const canvas=canvasRef.current;if(!canvas)return;
@@ -110,7 +136,15 @@ export function PhotoQuickEditor({ imageUrl, onCancel, onApply }: Props) {
     <nav className="photo-editor-tools">{tools.map(item=><button type="button" key={item.name} className={tool===item.name?"active":""} onClick={()=>setTool(item.name)}><item.icon size={18}/><span>{item.name}</span></button>)}</nav>
     <div className="photo-editor-panel">
       {tool==="Crop"&&<div className="photo-editor-control-row"><button type="button" onClick={rotatePhoto}><RotateCw size={17}/> Rotate</button><button type="button" onClick={cropSquare}><Crop size={17}/> Square crop</button></div>}
-      {tool==="Filters"&&<div className="photo-editor-filter-list">{filters.map(item=><button type="button" key={item.name} className={filter===item.value?"selected":""} onClick={()=>applyFilter(item.value)}><span className={`photo-filter-swatch filter-${item.name.toLowerCase()}`}/>{item.name}</button>)}</div>}
+      {tool==="Filters"&&<div className="photo-editor-filters-panel">
+        <div className="photo-editor-filter-list" aria-label="Photo filters">
+          {filters.map(item=><button type="button" key={item.name} className={filter===item.value?"selected":""} aria-pressed={filter===item.value} onClick={()=>applyFilter(item.value)}>
+            <span className="photo-filter-thumb"><img src={imageUrl} alt="" style={{filter:item.value==="none"?"none":item.value}}/></span>
+            <span>{item.name}</span>
+          </button>)}
+        </div>
+        <label className="photo-editor-filter-intensity"><span>Intensity</span><input aria-label="Filter intensity" type="range" min="0" max="100" value={filterIntensity} disabled={filter==="none"} onChange={e=>renderFilter(filter,Number(e.target.value))} onPointerUp={saveHistory} onTouchEnd={saveHistory}/><output>{filter==="none"?"—":`${filterIntensity}%`}</output></label>
+      </div>}
       {tool==="Adjust"&&<div className="photo-editor-sliders"><label>Brightness <input type="range" min="50" max="150" value={brightness} onChange={e=>setBrightness(Number(e.target.value))}/></label><label>Contrast <input type="range" min="50" max="150" value={contrast} onChange={e=>setContrast(Number(e.target.value))}/></label><label>Saturation <input type="range" min="0" max="200" value={saturation} onChange={e=>setSaturation(Number(e.target.value))}/></label><button type="button" onClick={applyAdjustments}>Apply adjustments</button></div>}
       {tool==="Text"&&<div className="photo-editor-control-row"><input value={textValue} onChange={e=>setTextValue(e.target.value)} placeholder="Add text to your photo"/><button type="button" onClick={addText} disabled={!textValue.trim()}>Add text</button></div>}
       {tool==="Draw"&&<div className="photo-editor-draw-controls"><div>{["#ffffff","#d9b45f","#a98af5","#ff8da8","#63c9b2","#111111"].map(colour=><button key={colour} type="button" className={brushColour===colour?"selected":""} style={{background:colour}} aria-label={`Brush colour ${colour}`} onClick={()=>setBrushColour(colour)}/>)}</div><label>Brush size <input type="range" min="2" max="22" value={brushSize} onChange={e=>setBrushSize(Number(e.target.value))}/></label></div>}
