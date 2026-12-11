@@ -2238,3 +2238,9 @@ button { color: inherit; cursor: pointer; }
   .spotlight-floating-comments { left: 8px; width: 74vw; }
   .spotlight-floating-text { font-size: .68rem; }
 }
+
+
+/* Subtle status shown only while Spotlight media is waiting for data. */
+.spotlight-buffering { position:absolute; z-index:5; top:50%; left:50%; display:flex; align-items:center; gap:9px; padding:10px 14px; border:1px solid rgba(255,255,255,.14); border-radius:24px; color:#f4f2fa; background:rgba(5,7,16,.68); font-size:.72rem; letter-spacing:.02em; backdrop-filter:blur(12px); transform:translate(-50%,-50%); pointer-events:none; }
+.spotlight-buffering-spinner { width:15px; height:15px; border:2px solid rgba(255,255,255,.3); border-top-color:#d9b45f; border-radius:50%; animation:spotlight-buffer-spin .8s linear infinite; }
+@keyframes spotlight-buffer-spin { to { transform:rotate(360deg); } }
