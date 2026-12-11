@@ -1,5 +1,6 @@
-import { useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { X, Heart, MessageCircle, Eye, Sparkles, Send, Star, Volume2, VolumeX } from "lucide-react";
+import { supabase } from "./lib/supabase";
 
 export type SpotlightContent = {
   id: string;
@@ -8,6 +9,7 @@ export type SpotlightContent = {
   image: string;
   caption: string;
   mediaType?: string;
+  ownerAvatar?: string | null;
   trimStart?: number;
   trimEnd?: number;
   videoMuted?: boolean;
@@ -18,12 +20,32 @@ export type SpotlightContent = {
   drawingDataUrl?: string;
 };
 
+type SpotlightComment = {
+  id: string;
+  spotlight_id: string;
+  user_id: string;
+  content: string;
+  created_at: string;
+  parent_id: string | null;
+  username: string;
+  full_name: string;
+  avatar_url: string | null;
+};
+
 export function SpotlightViewer({ spotlight, onClose }: { spotlight: SpotlightContent; onClose: () => void }) {
+  const [userId, setUserId] = useState<string | null>(null);
   const [liked, setLiked] = useState(false);
+  const [likeCount, setLikeCount] = useState(0);
   const [draft, setDraft] = useState("");
   const [typing, setTyping] = useState(false);
-  const [replies, setReplies] = useState<string[]>([]);
+  const [comments, setComments] = useState<SpotlightComment[]>([]);
+  const [floatingComments, setFloatingComments] = useState<SpotlightComment[]>([]);
+  const [floatingHearts, setFloatingHearts] = useState<number[]>([]);
   const [commentsOpen, setCommentsOpen] = useState(false);
+  const [commentsLoading, setCommentsLoading] = useState(false);
+  const [commentSending, setCommentSending] = useState(false);
+  const [commentError, setCommentError] = useState("");
+  const [likeBusy, setLikeBusy] = useState(false);
   const [reactionsOpen, setReactionsOpen] = useState(false);
   const [viewsOpen, setViewsOpen] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -51,12 +73,108 @@ export function SpotlightViewer({ spotlight, onClose }: { spotlight: SpotlightCo
     WebkitTextStroke: layer.outlineWidth ? `${layer.outlineWidth}px ${layer.outlineColor ?? "#161616"}` : "0 transparent",
     textShadow: layer.shadowBlur ? `0 0 ${layer.shadowBlur}px ${layer.shadowColor ?? "#000"}, 0 ${layer.shadowDistance ?? 2}px ${layer.shadowBlur}px ${layer.shadowColor ?? "#000"}` : undefined
   });
+
+  async function loadComments(showLoading = false) {
+    if (showLoading) setCommentsLoading(true);
+    setCommentError("");
+    try {
+      const { data, error } = await supabase.from("spotlight_comments")
+        .select("id, spotlight_id, user_id, content, created_at, parent_id")
+        .eq("spotlight_id", spotlight.id)
+        .order("created_at", { ascending: true });
+      if (error) throw error;
+      const rows = data ?? [];
+      const ids = [...new Set(rows.map(row => row.user_id))];
+      const profileResult = ids.length
+        ? await supabase.from("profiles").select("id, username, full_name, avatar_url").in("id", ids)
+        : { data: [], error: null };
+      if (profileResult.error) throw profileResult.error;
+      const profileMap = new Map((profileResult.data ?? []).map(profile => [profile.id, profile]));
+      setComments(rows.map(row => {
+        const profile = profileMap.get(row.user_id);
+        return { ...row, username: profile?.username ?? "Passogram member", full_name: profile?.full_name ?? "", avatar_url: profile?.avatar_url ?? null };
+      }));
+    } catch (error) {
+      console.error("Passogram could not load Spotlight comments:", error);
+      setCommentError("Comments couldn't load. Please try again.");
+    } finally {
+      if (showLoading) setCommentsLoading(false);
+    }
+  }
+
+  async function fetchComment(commentId: string) {
+    const { data, error } = await supabase.from("spotlight_comments")
+      .select("id, spotlight_id, user_id, content, created_at, parent_id")
+      .eq("id", commentId).maybeSingle();
+    if (error || !data) return;
+    const { data: profile } = await supabase.from("profiles")
+      .select("id, username, full_name, avatar_url").eq("id", data.user_id).maybeSingle();
+    const comment: SpotlightComment = {
+      ...data, username: profile?.username ?? "Passogram member",
+      full_name: profile?.full_name ?? "", avatar_url: profile?.avatar_url ?? null
+    };
+    setComments(current => current.some(item => item.id === comment.id) ? current : [...current, comment].sort((a,b) => a.created_at.localeCompare(b.created_at)));
+    setFloatingComments(current => [...current.filter(item => item.id !== comment.id), comment].slice(-3));
+    window.setTimeout(() => setFloatingComments(current => current.filter(item => item.id !== comment.id)), 4800);
+  }
+
+  useEffect(() => {
+    let active = true;
+    async function initialise() {
+      try {
+        const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+        if (sessionError) throw sessionError;
+        let id = sessionData.session?.user.id;
+        if (!id) {
+          const { data, error } = await supabase.auth.signInAnonymously();
+          if (error) throw error;
+          id = data.user?.id;
+        }
+        if (!id) throw new Error("No Passogram user session.");
+        if (!active) return;
+        setUserId(id);
+        const [likeRows, ownLike, countResult] = await Promise.all([
+          supabase.from("spotlight_likes").select("user_id").eq("spotlight_id", spotlight.id),
+          supabase.from("spotlight_likes").select("user_id").eq("spotlight_id", spotlight.id).eq("user_id", id).maybeSingle(),
+          supabase.from("spotlight_likes").select("user_id", { count: "exact", head: true }).eq("spotlight_id", spotlight.id)
+        ]);
+        if (likeRows.error) throw likeRows.error;
+        if (ownLike.error) throw ownLike.error;
+        if (countResult.error) throw countResult.error;
+        if (active) {
+          setLiked(Boolean(ownLike.data));
+          setLikeCount(countResult.count ?? likeRows.data?.length ?? 0);
+        }
+        await loadComments(false);
+      } catch (error) {
+        console.error("Passogram could not initialise Spotlight engagement:", error);
+        if (active) setCommentError("Spotlight interactions couldn't load. Please try again.");
+      }
+    }
+    void initialise();
+    const channel = supabase.channel(`spotlight-engagement-${spotlight.id}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "spotlight_likes", filter: `spotlight_id=eq.${spotlight.id}` }, payload => {
+        if (payload.eventType === "INSERT" && payload.new.user_id !== userId) {
+          const key = Date.now() + Math.random();
+          setFloatingHearts(current => [...current, key]);
+          window.setTimeout(() => setFloatingHearts(current => current.filter(item => item !== key)), 1900);
+        }
+        void supabase.from("spotlight_likes").select("user_id", { count: "exact", head: true }).eq("spotlight_id", spotlight.id)
+          .then(({ count }) => setLikeCount(count ?? 0));
+      })
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "spotlight_comments", filter: `spotlight_id=eq.${spotlight.id}` }, payload => {
+        if (payload.new.user_id !== userId) void fetchComment(payload.new.id);
+      })
+      .subscribe();
+    return () => {
+      active = false;
+      void supabase.removeChannel(channel);
+    };
+  }, [spotlight.id]);
+
   function keepVideoInsideTrim(video: HTMLVideoElement) {
     setVideoTime(video.currentTime);
     if (Number.isFinite(trimEnd) && video.currentTime >= trimEnd - 0.08 && !loopSeekPending.current) {
-      // Seek back to the chosen in-point without deliberately pausing playback.
-      // Browsers normally continue playback through a seek; on devices that pause,
-      // the seeked handler below resumes only if the video is actually paused.
       loopSeekPending.current = true;
       video.currentTime = Math.min(trimStart, Math.max(0, video.duration - 0.1));
     }
@@ -83,13 +201,51 @@ export function SpotlightViewer({ spotlight, onClose }: { spotlight: SpotlightCo
     }
   }
 
-  function sendReply(event: React.FormEvent<HTMLFormElement>) {
+  async function toggleLike() {
+    if (!userId || likeBusy) return;
+    setLikeBusy(true);
+    try {
+      if (liked) {
+        const { error } = await supabase.from("spotlight_likes").delete().eq("spotlight_id", spotlight.id).eq("user_id", userId);
+        if (error) throw error;
+        setLiked(false);
+        setLikeCount(count => Math.max(0, count - 1));
+      } else {
+        const { error } = await supabase.from("spotlight_likes").insert({ spotlight_id: spotlight.id, user_id: userId });
+        if (error) throw error;
+        setLiked(true);
+        setLikeCount(count => count + 1);
+        const key = Date.now() + Math.random();
+        setFloatingHearts(current => [...current, key]);
+        window.setTimeout(() => setFloatingHearts(current => current.filter(item => item !== key)), 1900);
+      }
+    } catch (error) {
+      console.error("Passogram could not update Spotlight like:", error);
+    } finally {
+      setLikeBusy(false);
+    }
+  }
+
+  async function sendReply(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const message = draft.trim();
-    if (!message) return;
-    setReplies(current => [...current, message]);
-    setDraft("");
-    setTyping(false);
+    if (!message || !userId || commentSending) return;
+    setCommentSending(true);
+    setCommentError("");
+    try {
+      const { data, error } = await supabase.from("spotlight_comments")
+        .insert({ spotlight_id: spotlight.id, user_id: userId, content: message })
+        .select("id").single();
+      if (error) throw error;
+      setDraft("");
+      setTyping(false);
+      if (data?.id) await fetchComment(data.id);
+    } catch (error) {
+      console.error("Passogram could not save Spotlight comment:", error);
+      setCommentError("Your comment couldn't be posted. Please try again.");
+    } finally {
+      setCommentSending(false);
+    }
   }
 
   return (
@@ -100,7 +256,6 @@ export function SpotlightViewer({ spotlight, onClose }: { spotlight: SpotlightCo
             onLoadedMetadata={event => { const video = event.currentTarget; if (trimStart > 0 && trimStart < video.duration) video.currentTime = trimStart; setVideoTime(video.currentTime); void video.play().catch(() => setSoundNeedsTap(true)); }}
             onCanPlay={event => { void event.currentTarget.play().catch(() => setSoundNeedsTap(true)); }}
             onTimeUpdate={event => keepVideoInsideTrim(event.currentTarget)}
-            onSeeking={() => { /* keep the selected trim loop stable while seeking */ }}
             onSeeked={event => resumeAfterTrimSeek(event.currentTarget)}
             onVolumeChange={event => setMuted(event.currentTarget.muted)}
             onClick={event => { if (event.currentTarget.paused) void event.currentTarget.play().catch(() => setSoundNeedsTap(true)); }} />
@@ -114,49 +269,56 @@ export function SpotlightViewer({ spotlight, onClose }: { spotlight: SpotlightCo
         {(spotlight.stickers ?? []).map((sticker,index) => <span key={index} className="spotlight-sticker-layer" style={{left:`${22+(index%4)*18}%`,top:`${28+Math.floor(index/4)*15}%`}}>{sticker}</span>)}
         {spotlight.drawingDataUrl && <img className="spotlight-drawing-overlay" src={spotlight.drawingDataUrl} alt=""/>}
       </div>
-      <div className="spotlight-shade" />
+      <div className="spotlight-shade"/>
       <header className="spotlight-viewer-top">
         <button className="spotlight-close" type="button" onClick={onClose} aria-label="Close Spotlight"><X size={22}/></button>
         <div className="spotlight-owner">
-          <span className="spotlight-owner-avatar">{spotlight.owner.slice(0, 1).toUpperCase()}</span>
+          {spotlight.ownerAvatar ? <img className="spotlight-owner-avatar-image" src={spotlight.ownerAvatar} alt=""/> : <span className="spotlight-owner-avatar">{spotlight.owner.slice(0,1).toUpperCase()}</span>}
           <span><strong>{spotlight.owner}</strong><small>{spotlight.handle}</small></span>
           <Star className="spotlight-owner-star" size={17} fill="currentColor"/>
         </div>
       </header>
-
-      <button className="spotlight-reactions-trigger" type="button" onClick={() => setReactionsOpen(value => !value)} aria-label="Open reactions">
-        <Sparkles size={22}/><small>Reactions</small>
-      </button>
-      {reactionsOpen && (
-        <div className="spotlight-reaction-tray" aria-label="Choose a reaction">
-          {["❤️", "👏", "🔥", "✨", "😍"].map(reaction => (
-            <button key={reaction} type="button" onClick={() => setReactionsOpen(false)} aria-label={`React ${reaction}`}>{reaction}</button>
-          ))}
-        </div>
-      )}
-
+      <button className="spotlight-reactions-trigger" type="button" onClick={() => setReactionsOpen(value => !value)} aria-label="Open reactions"><Sparkles size={22}/><small>Reactions</small></button>
+      {reactionsOpen && <div className="spotlight-reaction-tray" aria-label="Choose a reaction">{["❤️","👏","🔥","✨","😍"].map(reaction => <button key={reaction} type="button" onClick={() => setReactionsOpen(false)} aria-label={`React ${reaction}`}>{reaction}</button>)}</div>}
       <div className="spotlight-caption">{spotlight.caption}</div>
 
+      <div className="spotlight-floating-comments" aria-live="polite">
+        {floatingComments.map(comment => (
+          <div className="spotlight-floating-comment" key={comment.id}>
+            {comment.avatar_url ? <img src={comment.avatar_url} alt=""/> : <span className="spotlight-floating-avatar">{comment.username.slice(0,1).toUpperCase()}</span>}
+            <span className="spotlight-floating-text">{comment.content}</span>
+            <button type="button" aria-label="Like comment" onClick={() => setCommentsOpen(true)}><Heart size={14}/></button>
+          </div>
+        ))}
+      </div>
+      <div className="spotlight-floating-hearts" aria-hidden="true">
+        {floatingHearts.map(key => <span key={key} className="spotlight-floating-heart">♥</span>)}
+      </div>
+
       <div className="spotlight-bottom-row">
-        <button className="spotlight-side-action" type="button" onClick={() => setCommentsOpen(true)} aria-label="Comments">
+        <button className="spotlight-side-action" type="button" onClick={() => { setCommentsOpen(true); void loadComments(true); }} aria-label="Comments">
           <MessageCircle size={22}/><small>Comments</small>
         </button>
         <form className={typing || draft ? "spotlight-reply-dock is-typing" : "spotlight-reply-dock"} onSubmit={sendReply}>
-          {!draft && <button className={liked ? "spotlight-like is-liked" : "spotlight-like"} type="button" onClick={() => setLiked(value => !value)} aria-label={liked ? "Unlike Spotlight" : "Like Spotlight"}><Heart size={22} fill={liked ? "currentColor" : "none"}/></button>}
-          <input value={draft} onFocus={() => setTyping(true)} onBlur={() => { if (!draft.trim()) setTyping(false); }} onChange={event => setDraft(event.target.value)} placeholder="Write a reply..." aria-label="Write a reply"/>
-          <button className="spotlight-send" type="submit" disabled={!draft.trim()} aria-label="Send reply"><Send size={20}/></button>
+          {!draft && <button className={liked ? "spotlight-like is-liked" : "spotlight-like"} type="button" onClick={toggleLike} disabled={likeBusy} aria-label={liked ? "Unlike Spotlight" : "Like Spotlight"}><Heart size={22} fill={liked ? "currentColor" : "none"}/><small className="spotlight-like-count">{likeCount}</small></button>}
+          <input value={draft} onFocus={() => setTyping(true)} onBlur={() => { if (!draft.trim()) setTyping(false); }} onChange={event => setDraft(event.target.value)} placeholder="Write a comment..." aria-label="Write a comment" maxLength={2000}/>
+          <button className="spotlight-send" type="submit" disabled={!draft.trim() || commentSending} aria-label="Send comment"><Send size={20}/></button>
         </form>
-        <button className="spotlight-side-action" type="button" onClick={() => setViewsOpen(value => !value)} aria-label="Views">
-          <Eye size={22}/><small>Views</small>
-        </button>
+        <button className="spotlight-side-action" type="button" onClick={() => setViewsOpen(value => !value)} aria-label="Views"><Eye size={22}/><small>Views</small></button>
       </div>
-
       {viewsOpen && <div className="spotlight-views-note">Spotlight views</div>}
-
       {commentsOpen && (
         <div className="spotlight-comments-panel">
           <div className="spotlight-panel-heading"><strong>Comments</strong><button type="button" onClick={() => setCommentsOpen(false)} aria-label="Close comments"><X size={19}/></button></div>
-          <div className="spotlight-comments-empty">{replies.length ? replies.map((reply, index) => <p key={index}>{reply}</p>) : "No comments yet. Start the conversation."}</div>
+          <div className="spotlight-comments-list">
+            {commentsLoading ? <p className="spotlight-comments-empty">Loading comments…</p> : comments.length ? comments.map(comment => (
+              <article className="spotlight-full-comment" key={comment.id}>
+                {comment.avatar_url ? <img src={comment.avatar_url} alt=""/> : <span className="spotlight-comment-avatar">{comment.username.slice(0,1).toUpperCase()}</span>}
+                <div><strong>{comment.username}</strong><p>{comment.content}</p><time>{new Date(comment.created_at).toLocaleString()}</time></div>
+              </article>
+            )) : <p className="spotlight-comments-empty">No comments yet. Start the conversation.</p>}
+          </div>
+          {commentError && <p className="spotlight-comment-error">{commentError}</p>}
         </div>
       )}
     </section>
