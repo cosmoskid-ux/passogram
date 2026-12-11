@@ -2002,3 +2002,22 @@ button { color: inherit; cursor: pointer; }
   .photo-quick-editor { left:50%; width:min(100%,760px); transform:translateX(-50%); border-left:1px solid rgba(255,255,255,.06); border-right:1px solid rgba(255,255,255,.06); }
   .photo-editor-canvas-wrap { padding:20px; }
 }
+
+
+/* Two clear drawing destinations in private chat. */
+.private-drawing-options { display:grid; gap:12px; padding:12px 2px 4px; }
+.private-drawing-options > button { display:flex; width:100%; min-height:82px; align-items:center; gap:13px; padding:13px; border:1px solid rgba(205,187,255,.14); border-radius:16px; color:#f7fbfd; text-align:left; background:rgba(255,255,255,.035); }
+.private-drawing-options > button > span:nth-child(2) { display:grid; flex:1; gap:5px; }
+.private-drawing-options strong { font-size:.88rem; }
+.private-drawing-options small { color:#aeb6cc; font-size:.72rem; line-height:1.4; }
+.private-drawing-option-icon { display:grid; width:48px; height:48px; flex:0 0 48px; place-items:center; border-radius:14px; color:#d8c5ff; background:rgba(128,96,213,.2); }
+.private-screen-drawing { position:fixed; z-index:180; inset:0; display:flex; flex-direction:column; width:100vw; height:100dvh; overflow:hidden; background:transparent; }
+.private-screen-drawing-note { position:absolute; z-index:2; top:max(12px,env(safe-area-inset-top)); left:50%; max-width:calc(100% - 24px); padding:8px 12px; border:1px solid rgba(255,255,255,.14); border-radius:12px; color:#fff; background:rgba(8,13,32,.78); font-size:.72rem; transform:translateX(-50%); pointer-events:none; }
+.private-screen-drawing-canvas { position:absolute; inset:0; display:block; width:100%; height:100%; touch-action:none; background:transparent; }
+.private-screen-drawing-toolbar { position:absolute; z-index:3; right:12px; bottom:max(14px,env(safe-area-inset-bottom)); left:12px; display:flex; align-items:center; justify-content:space-between; gap:8px; padding:9px; border:1px solid rgba(205,187,255,.18); border-radius:16px; background:rgba(8,13,32,.94); box-shadow:0 12px 36px rgba(0,0,0,.32); }
+.private-screen-drawing-toolbar button { display:inline-flex; min-height:40px; align-items:center; justify-content:center; gap:6px; padding:0 12px; border:1px solid rgba(205,187,255,.15); border-radius:11px; color:#f7fbfd; background:rgba(255,255,255,.06); font:inherit; font-size:.76rem; }
+.private-screen-drawing-toolbar button:last-child { border-color:transparent; background:#7655cf; font-weight:700; }
+.private-menu-backdrop:has(.private-screen-drawing) { padding:0; background:transparent; backdrop-filter:none; pointer-events:none; }
+.private-menu-panel:has(.private-screen-drawing) { position:static; width:100%; height:100%; max-width:none; padding:0; overflow:visible; border:0; border-radius:0; background:transparent; box-shadow:none; pointer-events:none; }
+.private-menu-panel:has(.private-screen-drawing) > header { display:none; }
+.private-menu-panel:has(.private-screen-drawing) .private-screen-drawing { pointer-events:auto; }
