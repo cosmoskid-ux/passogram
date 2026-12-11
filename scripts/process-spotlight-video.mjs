@@ -93,7 +93,8 @@ async function processJob(job) {
       const rewritten=original.split(/\r?\n/).map(line=>{
         const entry=line.trim();
         if(!entry || entry.startsWith("#") || /^https?:\/\//i.test(entry)) return line;
-        const signed=signedPaths.get(entry.replace(/^\.\//,""));
+        const resourcePath=path.posix.normalize(path.posix.join(path.posix.dirname(relative),entry));
+        const signed=signedPaths.get(resourcePath);
         if(!signed) throw new Error(`Missing signed HLS resource for ${entry}`);
         return signed;
       }).join("\n");
