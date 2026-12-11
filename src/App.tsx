@@ -1792,6 +1792,13 @@ export default function App() {
   }
 
   function advanceSpotlight() {
+    if (activeSpotlightKey) {
+      setViewedSpotlights(current => {
+        const next = { ...current, [activeSpotlightKey]: true };
+        localStorage.setItem("passogram-viewed-spotlights", JSON.stringify(next));
+        return next;
+      });
+    }
     const nextIndex = spotlightQueueIndex + 1;
     const next = spotlightQueue[nextIndex];
     if (!next) { closeSpotlight(); return; }
