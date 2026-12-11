@@ -37,7 +37,7 @@ async function processJob(job) {
     const args = [
       "-y","-i",source,
       "-filter_complex",
-      "[0:v:0]split=3[v0][v1][v2];[v0]scale=-2:240:force_original_aspect_ratio=decrease[vlow];[v1]scale=-2:480:force_original_aspect_ratio=decrease[vmid];[v2]scale=-2:720:force_original_aspect_ratio=decrease[vhigh]",
+      "[0:v:0]split=3[v0][v1][v2];[v0]scale=w=\u0027trunc(iw*min(1\\,240/ih)/2)*2\u0027:h=\u0027trunc(ih*min(1\\,240/ih)/2)*2\u0027[vlow];[v1]scale=w=\u0027trunc(iw*min(1\\,480/ih)/2)*2\u0027:h=\u0027trunc(ih*min(1\\,480/ih)/2)*2\u0027[vmid];[v2]scale=w=\u0027trunc(iw*min(1\\,720/ih)/2)*2\u0027:h=\u0027trunc(ih*min(1\\,720/ih)/2)*2\u0027[vhigh]",
       "-map","[vlow]", ...(hasAudio ? ["-map","0:a:0"] : []),
       "-map","[vmid]", ...(hasAudio ? ["-map","0:a:0"] : []),
       "-map","[vhigh]", ...(hasAudio ? ["-map","0:a:0"] : []),
