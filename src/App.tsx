@@ -1248,9 +1248,10 @@ export default function App() {
               await supabase.storage.from("spotlight-media").remove([mediaPath]);
               throw insertError;
             }
-            const { data: publicMedia } = supabase.storage.from("spotlight-media").getPublicUrl(mediaPath);
+            const { data: signedMedia, error: signedError } = await supabase.storage.from("spotlight-media").createSignedUrl(mediaPath, 24 * 60 * 60);
+            if (signedError) throw signedError;
             setMySpotlightContent({
-              id: inserted.id, owner: myProfileName, handle: myProfileHandle, image: publicMedia.publicUrl,
+              id: inserted.id, owner: myProfileName, handle: myProfileHandle, image: signedMedia.signedUrl,
               caption: detail.caption ?? "", mediaType: detail.media.type, trimStart: detail.trimStart,
               trimEnd: detail.trimEnd, videoMuted: detail.videoMuted, filterStyle: detail.filterStyle,
               transformStyle: detail.transformStyle, textLayers: detail.textLayers, stickers: detail.stickers,
@@ -1294,9 +1295,11 @@ export default function App() {
           setMySpotlightContent(null);
           return;
         }
-        const { data: publicMedia } = supabase.storage.from("spotlight-media").getPublicUrl(data.media_path);
+        const remainingSeconds = Math.max(60, Math.floor((new Date(data.expires_at).getTime() - Date.now()) / 1000));
+        const { data: signedMedia, error: signedError } = await supabase.storage.from("spotlight-media").createSignedUrl(data.media_path, remainingSeconds);
+        if (signedError) throw signedError;
         setMySpotlightContent({
-          id: data.id, owner: myProfileName, handle: myProfileHandle, image: publicMedia.publicUrl,
+          id: data.id, owner: myProfileName, handle: myProfileHandle, image: signedMedia.signedUrl,
           caption: data.caption, mediaType: data.media_type, trimStart: data.trim_start,
           trimEnd: data.trim_end, videoMuted: data.video_muted, filterStyle: data.filter_style,
           transformStyle: data.transform_style, textLayers: data.text_layers ?? [],
@@ -1707,8 +1710,10 @@ export default function App() {
             .order("created_at", { ascending: false }).limit(1).maybeSingle();
           if (error) throw error;
           if (data) {
-            const { data: media } = supabase.storage.from("spotlight-media").getPublicUrl(data.media_path);
-            spotlight = { id: data.id, owner: myProfileName, handle: myProfileHandle, image: media.publicUrl, caption: data.caption, mediaType: data.media_type, trimStart: data.trim_start, trimEnd: data.trim_end, videoMuted: data.video_muted, filterStyle: data.filter_style, transformStyle: data.transform_style, textLayers: data.text_layers ?? [], stickers: data.stickers ?? [], drawingDataUrl: data.drawing_data_url, expiresAt: data.expires_at, ownerAvatar: myProfileAvatarUrl };
+            const remainingSeconds = Math.max(60, Math.floor((new Date(data.expires_at).getTime() - Date.now()) / 1000));
+            const { data: media, error: signedError } = await supabase.storage.from("spotlight-media").createSignedUrl(data.media_path, remainingSeconds);
+            if (signedError) throw signedError;
+            spotlight = { id: data.id, owner: myProfileName, handle: myProfileHandle, image: media.signedUrl, caption: data.caption, mediaType: data.media_type, trimStart: data.trim_start, trimEnd: data.trim_end, videoMuted: data.video_muted, filterStyle: data.filter_style, transformStyle: data.transform_style, textLayers: data.text_layers ?? [], stickers: data.stickers ?? [], drawingDataUrl: data.drawing_data_url, expiresAt: data.expires_at, ownerAvatar: myProfileAvatarUrl };
             setMySpotlightContent(spotlight);
             setMySpotlightActive(true);
           } else {
