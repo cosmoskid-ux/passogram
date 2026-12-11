@@ -58,6 +58,7 @@ export function SpotlightViewer({ spotlight, onClose }: { spotlight: SpotlightCo
   const [muted, setMuted] = useState(spotlight.videoMuted ?? false);
   const [videoTime, setVideoTime] = useState(spotlight.trimStart ?? 0);
   const [soundNeedsTap, setSoundNeedsTap] = useState(false);
+  const [videoBuffering, setVideoBuffering] = useState(false);
   const trimStart = Math.max(0, spotlight.trimStart ?? 0);
   const trimEnd = spotlight.trimEnd && spotlight.trimEnd > trimStart ? spotlight.trimEnd : Number.POSITIVE_INFINITY;
   const visibleTextLayers = (spotlight.textLayers ?? []).filter(layer => !spotlight.mediaType?.startsWith("video/") || (videoTime >= (layer.start ?? 0) && videoTime <= (layer.end ?? Number.POSITIVE_INFINITY)));
@@ -252,6 +253,10 @@ export function SpotlightViewer({ spotlight, onClose }: { spotlight: SpotlightCo
       playbackRecoveryTimer.current = null;
     }
     if (video.ended || video.seeking || loopSeekPending.current || document.visibilityState !== "visible") return;
+    if (video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA) {
+      setVideoBuffering(true);
+      return;
+    }
     playbackRecoveryTimer.current = window.setTimeout(() => {
       playbackRecoveryTimer.current = null;
       if (!video.isConnected || video.ended || video.seeking || loopSeekPending.current || document.visibilityState !== "visible") return;
@@ -347,14 +352,18 @@ export function SpotlightViewer({ spotlight, onClose }: { spotlight: SpotlightCo
           <video ref={videoRef} className="spotlight-media" src={spotlight.image} style={{ filter: spotlight.filterStyle, transform: spotlight.transformStyle, transformOrigin: "center" }} autoPlay muted={muted} playsInline
             preload="auto"
             onLoadedMetadata={event => { const video = event.currentTarget; if (trimStart > 0 && trimStart < video.duration) video.currentTime = trimStart; setVideoTime(video.currentTime); if (video.paused) void video.play().catch(() => setSoundNeedsTap(true)); }}
-            onCanPlay={event => { const video = event.currentTarget; if (video.paused && !video.ended && !loopSeekPending.current) void video.play().catch(() => setSoundNeedsTap(true)); }}
+            onCanPlay={event => { const video = event.currentTarget; if (video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) setVideoBuffering(false); if (video.paused && !video.ended && !loopSeekPending.current && video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) void video.play().catch(() => setSoundNeedsTap(true)); }}
+            onWaiting={() => setVideoBuffering(true)}
+            onStalled={() => setVideoBuffering(true)}
+            onPlaying={() => setVideoBuffering(false)}
             onTimeUpdate={event => keepVideoInsideTrim(event.currentTarget)}
             onSeeked={event => resumeAfterTrimSeek(event.currentTarget)}
             onEnded={event => restartSpotlightAfterEnded(event.currentTarget)}
             onPause={event => recoverUnexpectedSpotlightPause(event.currentTarget)}
-            onPlay={() => { if (playbackRecoveryTimer.current !== null) { window.clearTimeout(playbackRecoveryTimer.current); playbackRecoveryTimer.current = null; } }}
+            onPlay={() => { setVideoBuffering(false); if (playbackRecoveryTimer.current !== null) { window.clearTimeout(playbackRecoveryTimer.current); playbackRecoveryTimer.current = null; } }}
             onVolumeChange={event => setMuted(event.currentTarget.muted)}
             onClick={event => { if (event.currentTarget.paused) void event.currentTarget.play().catch(() => setSoundNeedsTap(true)); }} />
+          {videoBuffering && <div className="spotlight-buffering" role="status" aria-live="polite"><span className="spotlight-buffering-spinner" />Buffering…</div>}
           <button type="button" className="spotlight-sound-toggle" onClick={enableOrToggleSound} aria-label={muted ? "Enable Spotlight sound" : "Mute Spotlight sound"}><span>{muted ? <VolumeX size={19}/> : <Volume2 size={19}/>}</span>{soundNeedsTap && <small>Tap for sound</small>}</button>
         </>
       ) : (
