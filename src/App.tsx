@@ -1271,13 +1271,16 @@ export default function App() {
               throw insertError;
             }
             const signedUrl = await getSpotlightSignedUrl(mediaPath, 24 * 60 * 60);
-            setMySpotlightContent({
+            const uploadedSpotlight: SpotlightContent = {
               id: inserted.id, owner: myProfileName, handle: myProfileHandle, image: signedUrl,
               caption: detail.caption ?? "", mediaType: detail.media.type, trimStart: detail.trimStart,
               trimEnd: detail.trimEnd, videoMuted: detail.videoMuted, filterStyle: detail.filterStyle,
               transformStyle: detail.transformStyle, textLayers: detail.textLayers, stickers: detail.stickers,
               drawingDataUrl: detail.drawingDataUrl, processingStatus: detail.media.type.startsWith("video/") ? "processing" : "ready", playbackVariants: {}, expiresAt: inserted.expires_at, ownerAvatar: myProfileAvatarUrl
-            });
+            };
+            setMySpotlightContent(uploadedSpotlight);
+            setActiveSpotlightKey("@you");
+            setActiveSpotlight(uploadedSpotlight);
             setMySpotlightActive(true);
             setViewedSpotlights(current => {
               const next = { ...current, "@you": false };
