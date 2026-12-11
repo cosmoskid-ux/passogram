@@ -469,7 +469,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
               {label:"Drawing",icon:Paintbrush}
             ].map(({label,icon:Icon}, index) => (
               <button type="button" role="menuitem" key={label} style={{"--card-index":index} as CSSProperties} onClick={() => handleAttachment(label)}>
-                <Icon size={19}/><span>{label}</span>
+                {label === "GIFs" ? <span className="private-giphy-logo" aria-hidden="true">GIPHY</span> : <Icon size={19}/>}<span>{label}</span>
               </button>
             ))}
           </div>
