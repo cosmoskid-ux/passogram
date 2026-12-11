@@ -432,7 +432,7 @@ export function SpotlightViewer({ spotlight, onClose, onNext, queueIndex = 0, qu
     <section className="spotlight-viewer" role="dialog" aria-modal="true" aria-label={`${spotlight.owner}'s Spotlight`}>
       {spotlight.mediaType?.startsWith("video/") ? (
         <>
-          <video ref={videoRef} className="spotlight-media" src={adaptiveManifestUrl ? undefined : spotlight.image} style={{ filter: spotlight.filterStyle, transform: spotlight.transformStyle, transformOrigin: "center" }} autoPlay muted={muted} playsInline
+          <video ref={videoRef} className="spotlight-media" src={adaptiveManifestUrl || processingState === "processing" ? undefined : spotlight.image} style={{ filter: spotlight.filterStyle, transform: spotlight.transformStyle, transformOrigin: "center" }} autoPlay muted={muted} playsInline
             preload="metadata"
             onLoadedMetadata={event => { const video = event.currentTarget; if (Number.isFinite(video.duration)) setVideoDuration(video.duration); if (trimStart > 0 && trimStart < video.duration) video.currentTime = trimStart; setVideoTime(video.currentTime); if (video.paused) void video.play().catch(() => setSoundNeedsTap(true)); }}
             onCanPlay={event => { const video = event.currentTarget; if (video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) setVideoBuffering(false); if (video.paused && !video.ended && !loopSeekPending.current && video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) void video.play().catch(() => setSoundNeedsTap(true)); }}
@@ -446,7 +446,7 @@ export function SpotlightViewer({ spotlight, onClose, onNext, queueIndex = 0, qu
             onPlay={() => { setVideoBuffering(false); if (playbackRecoveryTimer.current !== null) { window.clearTimeout(playbackRecoveryTimer.current); playbackRecoveryTimer.current = null; } }}
             onVolumeChange={event => setMuted(event.currentTarget.muted)}
             onClick={event => { if (event.currentTarget.paused) void event.currentTarget.play().catch(() => setSoundNeedsTap(true)); }} />
-          {processingState === "processing" && <div className="spotlight-buffering" role="status" aria-live="polite"><span className="spotlight-buffering-spinner" />Preparing video… {processingProgress > 0 ? `${processingProgress}%` : ""}</div>}
+          {processingState === "processing" && <div className="spotlight-processing-screen" role="status" aria-live="polite"><div className="spotlight-processing-ring" style={{ background: `conic-gradient(#d9b45f ${Math.max(0, Math.min(100, processingProgress)) * 3.6}deg, rgba(255,255,255,.13) 0deg)` }}><span>{Math.max(0, Math.min(100, processingProgress))}%</span></div><strong>Preparing your Spotlight</strong><small>Getting it ready for smooth playback</small></div>}
           {processingState === "failed" && <div className="spotlight-buffering" role="status" aria-live="polite"><span className="spotlight-buffering-spinner" />Using original video quality</div>}
           {videoBuffering && processingState !== "processing" && <div className="spotlight-buffering" role="status" aria-live="polite"><span className="spotlight-buffering-spinner" />Buffering…</div>}
           <button type="button" className="spotlight-sound-toggle" onClick={enableOrToggleSound} aria-label={muted ? "Enable Spotlight sound" : "Mute Spotlight sound"}><span>{muted ? <VolumeX size={19}/> : <Volume2 size={19}/>}</span>{soundNeedsTap && <small>Tap for sound</small>}</button>
