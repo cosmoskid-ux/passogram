@@ -652,7 +652,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
               </div>
             ) : chatMediaTool === "Draw on screen" ? (
               <div className="private-screen-drawing">
-                <div className="private-screen-drawing-note">Draw over this chat. The chat itself will not be changed.</div>
+                <div className="private-screen-drawing-note">Draw directly over your chat. Your messages stay untouched.</div>
                 <canvas ref={chatDrawingRef} width={900} height={1500} className="private-screen-drawing-canvas" onPointerDown={handleChatDrawingStart} onPointerMove={handleChatDrawingMove} onPointerUp={handleChatDrawingEnd} onPointerCancel={handleChatDrawingEnd}/>
                 <div className="private-screen-drawing-tools"><div className="private-drawing-toolbar">
                   <div className="private-drawing-colours">{["#ffffff","#d8c5ff","#d9b45f","#ff718f","#ff9f43","#63c9b2","#56a8ff","#111111"].map(colour=><button type="button" key={colour} aria-label={`Choose ${colour}`} className={chatBrushColour===colour?"selected":""} style={{background:colour}} onClick={()=>{setChatBrushColour(colour);setChatEraser(false);}}/>)}</div>
