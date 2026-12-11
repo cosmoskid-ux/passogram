@@ -1263,7 +1263,8 @@ export default function App() {
               transform_style: detail.transformStyle ?? null,
               text_layers: detail.textLayers ?? [],
               stickers: detail.stickers ?? [],
-              drawing_data_url: detail.drawingDataUrl ?? null
+              drawing_data_url: detail.drawingDataUrl ?? null,
+              processing_requested: detail.media.type.startsWith("video/")
             }).select("id, expires_at").single();
             if (insertError) {
               await supabase.storage.from("spotlight-media").remove([mediaPath]);
