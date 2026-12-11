@@ -60,6 +60,8 @@ export function SpotlightViewer({ spotlight, onClose, onNext }: { spotlight: Spo
   const [soundNeedsTap, setSoundNeedsTap] = useState(false);
   const [videoBuffering, setVideoBuffering] = useState(false);
   const advancedRef = useRef(false);
+  const onNextRef = useRef(onNext);
+  onNextRef.current = onNext;
   const trimStart = Math.max(0, spotlight.trimStart ?? 0);
   const trimEnd = spotlight.trimEnd && spotlight.trimEnd > trimStart ? spotlight.trimEnd : Number.POSITIVE_INFINITY;
   const visibleTextLayers = (spotlight.textLayers ?? []).filter(layer => !spotlight.mediaType?.startsWith("video/") || (videoTime >= (layer.start ?? 0) && videoTime <= (layer.end ?? Number.POSITIVE_INFINITY)));
@@ -200,9 +202,9 @@ export function SpotlightViewer({ spotlight, onClose, onNext }: { spotlight: Spo
 
   useEffect(() => {
     if (spotlight.mediaType?.startsWith("video/")) return;
-    const timer = window.setTimeout(onNext, 5000);
+    const timer = window.setTimeout(() => onNextRef.current(), 5000);
     return () => window.clearTimeout(timer);
-  }, [spotlight.id, spotlight.mediaType, onNext]);
+  }, [spotlight.id, spotlight.mediaType]);
 
   useEffect(() => {
     if (!spotlight.expiresAt) return;
@@ -238,7 +240,7 @@ export function SpotlightViewer({ spotlight, onClose, onNext }: { spotlight: Spo
       : video.duration;
     if (Number.isFinite(actualEnd) && actualEnd > trimStart && video.currentTime >= actualEnd - 0.12 && !video.seeking && !advancedRef.current) {
       advancedRef.current = true;
-      onNext();
+      onNextRef.current();
     }
   }
   function resumeAfterTrimSeek(video: HTMLVideoElement) {
@@ -251,7 +253,7 @@ export function SpotlightViewer({ spotlight, onClose, onNext }: { spotlight: Spo
     // Advance the queue when the clip reaches its natural end.
     if (advancedRef.current) return;
     advancedRef.current = true;
-    onNext();
+    onNextRef.current();
   }
   function recoverUnexpectedSpotlightPause(video: HTMLVideoElement) {
     // There is no pause control in the Spotlight viewer. Recover only genuine
