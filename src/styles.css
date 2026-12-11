@@ -2066,3 +2066,17 @@ button { color: inherit; cursor: pointer; }
   .photo-filter-thumb { width:52px; height:52px; }
   .photo-editor-filter-list button { flex-basis:58px; width:58px; min-width:58px; }
 }
+
+
+/* Spotlight playback controls and preserved editor overlays. */
+.spotlight-edit-overlay { position:absolute; z-index:1; inset:0; overflow:hidden; pointer-events:none; }
+.spotlight-text-layer { position:absolute; display:block; max-width:88%; white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.12; }
+.spotlight-sticker-layer { position:absolute; font-size:clamp(28px,7vw,48px); line-height:1; transform:translate(-50%,-50%); }
+.spotlight-drawing-overlay { position:absolute; inset:0; width:100%; height:100%; object-fit:fill; }
+.spotlight-sound-toggle { position:absolute; z-index:3; top:max(13px,env(safe-area-inset-top)); right:14px; display:flex; min-width:42px; min-height:42px; align-items:center; justify-content:center; gap:7px; padding:0 11px; border:1px solid rgba(255,255,255,.22); border-radius:24px; color:#fff; background:rgba(5,7,16,.58); backdrop-filter:blur(12px); }
+.spotlight-sound-toggle span { display:grid; place-items:center; }
+.spotlight-sound-toggle small { font-size:.68rem; white-space:nowrap; }
+.private-chat-history { position:relative; }
+.private-chat-annotation-layer { position:absolute; z-index:8; inset:0; pointer-events:none; }
+.private-chat-annotation-layer img { display:block; width:100%; height:100%; object-fit:fill; }
+.private-chat-annotation-layer button { position:absolute; top:9px; right:10px; min-height:34px; padding:0 11px; border:1px solid rgba(255,255,255,.2); border-radius:18px; color:#fff; background:rgba(8,13,32,.82); font:inherit; font-size:.7rem; pointer-events:auto; }
