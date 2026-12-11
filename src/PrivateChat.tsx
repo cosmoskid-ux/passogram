@@ -653,10 +653,18 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
             ) : chatMediaTool === "Draw on screen" ? (
               <div className="private-screen-drawing">
                 <div className="private-screen-drawing-note">Draw over this chat. The chat itself will not be changed.</div>
-                <canvas ref={chatDrawingRef} width={900} height={1500} className="private-screen-drawing-canvas"
-                  onPointerDown={event => { const canvas=event.currentTarget; const rect=canvas.getBoundingClientRect(); const ctx=canvas.getContext("2d"); if(!ctx)return; chatDrawingActive.current=true; canvas.setPointerCapture(event.pointerId); ctx.strokeStyle="#d8c5ff"; ctx.lineWidth=7; ctx.lineCap="round"; ctx.lineJoin="round"; ctx.beginPath(); ctx.moveTo((event.clientX-rect.left)*canvas.width/rect.width,(event.clientY-rect.top)*canvas.height/rect.height); }}
-                  onPointerMove={event => { if(!chatDrawingActive.current)return; const canvas=event.currentTarget; const rect=canvas.getBoundingClientRect(); const ctx=canvas.getContext("2d"); if(!ctx)return; ctx.lineTo((event.clientX-rect.left)*canvas.width/rect.width,(event.clientY-rect.top)*canvas.height/rect.height); ctx.stroke(); }}
-                  onPointerUp={() => {chatDrawingActive.current=false;}} onPointerCancel={() => {chatDrawingActive.current=false;}}/>
+                <canvas ref={chatDrawingRef} width={900} height={1500} className="private-screen-drawing-canvas" onPointerDown={handleChatDrawingStart} onPointerMove={handleChatDrawingMove} onPointerUp={handleChatDrawingEnd} onPointerCancel={handleChatDrawingEnd}/>
+                <div className="private-screen-drawing-tools"><div className="private-drawing-toolbar">
+                  <div className="private-drawing-colours">{["#ffffff","#d8c5ff","#d9b45f","#ff718f","#ff9f43","#63c9b2","#56a8ff","#111111"].map(colour=><button type="button" key={colour} aria-label={`Choose ${colour}`} className={chatBrushColour===colour?"selected":""} style={{background:colour}} onClick={()=>{setChatBrushColour(colour);setChatEraser(false);}}/>)}</div>
+                  <label className="private-drawing-size">Brush <input type="range" min="1" max="30" value={chatBrushSize} onChange={event=>setChatBrushSize(Number(event.target.value))}/><span>{chatBrushSize}px</span></label>
+                  <div className="private-drawing-actions-row">
+                    <button type="button" className={chatEraser?"active":""} onClick={()=>setChatEraser(value=>!value)}>Eraser</button>
+                    <button type="button" onClick={chooseChatEyeDropper}>Eyedropper</button>
+                    <button type="button" disabled={!chatCanUndo} onClick={()=>restoreChatDrawingHistory(chatDrawingHistoryIndex.current-1)}>Undo</button>
+                    <button type="button" disabled={!chatCanRedo} onClick={()=>restoreChatDrawingHistory(chatDrawingHistoryIndex.current+1)}>Redo</button>
+                    <button type="button" onClick={()=>{const canvas=chatDrawingRef.current;const ctx=canvas?.getContext("2d");if(canvas&&ctx){ctx.clearRect(0,0,canvas.width,canvas.height);saveChatDrawingHistory();}}}>Clear</button>
+                  </div>
+                </div></div>
                 <div className="private-screen-drawing-toolbar">
                   <button type="button" onClick={() => setChatMediaTool("DrawingOptions")}><X size={18}/> Cancel</button>
                   <button type="button" onClick={() => { const canvas=chatDrawingRef.current; const ctx=canvas?.getContext("2d"); if(canvas&&ctx)ctx.clearRect(0,0,canvas.width,canvas.height); }}>Clear</button>
@@ -666,10 +674,18 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
             ) : (
               <div className="private-chat-drawing-picker">
                 <p>Draw a message to send in this conversation.</p>
-                <canvas ref={chatDrawingRef} width={720} height={420} className="private-chat-drawing-canvas"
-                  onPointerDown={event => { const canvas=event.currentTarget; const rect=canvas.getBoundingClientRect(); const ctx=canvas.getContext("2d"); if(!ctx)return; chatDrawingActive.current=true; canvas.setPointerCapture(event.pointerId); ctx.strokeStyle="#d8c5ff"; ctx.lineWidth=7; ctx.lineCap="round"; ctx.beginPath(); ctx.moveTo((event.clientX-rect.left)*canvas.width/rect.width,(event.clientY-rect.top)*canvas.height/rect.height); }}
-                  onPointerMove={event => { if(!chatDrawingActive.current)return; const canvas=event.currentTarget; const rect=canvas.getBoundingClientRect(); const ctx=canvas.getContext("2d"); if(!ctx)return; ctx.lineTo((event.clientX-rect.left)*canvas.width/rect.width,(event.clientY-rect.top)*canvas.height/rect.height); ctx.stroke(); }}
-                  onPointerUp={() => {chatDrawingActive.current=false;}} onPointerCancel={() => {chatDrawingActive.current=false;}}/>
+                <div className="private-drawing-toolbar">
+                  <div className="private-drawing-colours">{["#ffffff","#d8c5ff","#d9b45f","#ff718f","#ff9f43","#63c9b2","#56a8ff","#111111"].map(colour=><button type="button" key={colour} aria-label={`Choose ${colour}`} className={chatBrushColour===colour?"selected":""} style={{background:colour}} onClick={()=>{setChatBrushColour(colour);setChatEraser(false);}}/>)}</div>
+                  <label className="private-drawing-size">Brush <input type="range" min="1" max="30" value={chatBrushSize} onChange={event=>setChatBrushSize(Number(event.target.value))}/><span>{chatBrushSize}px</span></label>
+                  <div className="private-drawing-actions-row">
+                    <button type="button" className={chatEraser?"active":""} onClick={()=>setChatEraser(value=>!value)}>Eraser</button>
+                    <button type="button" onClick={chooseChatEyeDropper}>Eyedropper</button>
+                    <button type="button" disabled={!chatCanUndo} onClick={()=>restoreChatDrawingHistory(chatDrawingHistoryIndex.current-1)}>Undo</button>
+                    <button type="button" disabled={!chatCanRedo} onClick={()=>restoreChatDrawingHistory(chatDrawingHistoryIndex.current+1)}>Redo</button>
+                    <button type="button" onClick={()=>{const canvas=chatDrawingRef.current;const ctx=canvas?.getContext("2d");if(canvas&&ctx){ctx.clearRect(0,0,canvas.width,canvas.height);saveChatDrawingHistory();}}}>Clear</button>
+                  </div>
+                </div>
+                <canvas ref={chatDrawingRef} width={720} height={420} className="private-chat-drawing-canvas" onPointerDown={handleChatDrawingStart} onPointerMove={handleChatDrawingMove} onPointerUp={handleChatDrawingEnd} onPointerCancel={handleChatDrawingEnd}/>
                 <div className="private-chat-drawing-actions">
                   <button type="button" onClick={() => { const canvas=chatDrawingRef.current; const ctx=canvas?.getContext("2d"); if(canvas&&ctx)ctx.clearRect(0,0,canvas.width,canvas.height); }}>Clear</button>
                   <button type="button" onClick={() => { const canvas=chatDrawingRef.current; if(!canvas)return; const imageUrl=canvas.toDataURL("image/png"); const next:ChatMessage={id:`message-${Date.now()}`,text:"Drawing",fromMe:true,time:timeNow(),imageUrl,kind:"drawing"}; setMessages(current=>[...current,next]); onMessageSent("Drawing",next.time); setChatMediaTool(null); setAttachmentOpen(false); }}>Send drawing</button>
