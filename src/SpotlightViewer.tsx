@@ -36,7 +36,7 @@ type SpotlightComment = {
   liked_by_me: boolean;
 };
 
-export function SpotlightViewer({ spotlight, onClose, onNext }: { spotlight: SpotlightContent; onClose: () => void; onNext: () => void }) {
+export function SpotlightViewer({ spotlight, onClose, onNext, queueIndex = 0, queueLength = 1 }: { spotlight: SpotlightContent; onClose: () => void; onNext: () => void; queueIndex?: number; queueLength?: number }) {
   const [userId, setUserId] = useState<string | null>(null);
   const userIdRef = useRef<string | null>(null);
   const [liked, setLiked] = useState(false);
@@ -58,6 +58,8 @@ export function SpotlightViewer({ spotlight, onClose, onNext }: { spotlight: Spo
   const playbackRecoveryTimer = useRef<number | null>(null);
   const [muted, setMuted] = useState(spotlight.videoMuted ?? false);
   const [videoTime, setVideoTime] = useState(spotlight.trimStart ?? 0);
+  const [videoDuration, setVideoDuration] = useState(0);
+  const [photoProgress, setPhotoProgress] = useState(0);
   const [soundNeedsTap, setSoundNeedsTap] = useState(false);
   const [videoBuffering, setVideoBuffering] = useState(false);
   const advancedRef = useRef(false);
@@ -203,8 +205,16 @@ export function SpotlightViewer({ spotlight, onClose, onNext }: { spotlight: Spo
 
   useEffect(() => {
     if (spotlight.mediaType?.startsWith("video/")) return;
-    const timer = window.setTimeout(() => onNextRef.current(), 5000);
-    return () => window.clearTimeout(timer);
+    const startedAt = Date.now();
+    const interval = window.setInterval(() => {
+      const elapsed = Math.min(5000, Date.now() - startedAt);
+      setPhotoProgress(elapsed / 5000);
+      if (elapsed >= 5000) {
+        window.clearInterval(interval);
+        onNextRef.current();
+      }
+    }, 50);
+    return () => window.clearInterval(interval);
   }, [spotlight.id, spotlight.mediaType]);
 
   useEffect(() => {
@@ -220,6 +230,7 @@ export function SpotlightViewer({ spotlight, onClose, onNext }: { spotlight: Spo
 
   function keepVideoInsideTrim(video: HTMLVideoElement) {
     setVideoTime(video.currentTime);
+    if (Number.isFinite(video.duration) && video.duration > 0) setVideoDuration(video.duration);
     const actualEnd = Number.isFinite(trimEnd)
       ? Math.min(trimEnd, video.duration || trimEnd)
       : video.duration;
@@ -346,7 +357,7 @@ export function SpotlightViewer({ spotlight, onClose, onNext }: { spotlight: Spo
         <>
           <video ref={videoRef} className="spotlight-media" src={spotlight.image} style={{ filter: spotlight.filterStyle, transform: spotlight.transformStyle, transformOrigin: "center" }} autoPlay muted={muted} playsInline
             preload="metadata"
-            onLoadedMetadata={event => { const video = event.currentTarget; if (trimStart > 0 && trimStart < video.duration) video.currentTime = trimStart; setVideoTime(video.currentTime); if (video.paused) void video.play().catch(() => setSoundNeedsTap(true)); }}
+            onLoadedMetadata={event => { const video = event.currentTarget; if (Number.isFinite(video.duration)) setVideoDuration(video.duration); if (trimStart > 0 && trimStart < video.duration) video.currentTime = trimStart; setVideoTime(video.currentTime); if (video.paused) void video.play().catch(() => setSoundNeedsTap(true)); }}
             onCanPlay={event => { const video = event.currentTarget; if (video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) setVideoBuffering(false); if (video.paused && !video.ended && !loopSeekPending.current && video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) void video.play().catch(() => setSoundNeedsTap(true)); }}
             onWaiting={() => setVideoBuffering(true)}
             onStalled={() => setVideoBuffering(true)}
@@ -368,6 +379,15 @@ export function SpotlightViewer({ spotlight, onClose, onNext }: { spotlight: Spo
         {visibleTextLayers.map(layer => <span key={layer.id} className="spotlight-text-layer" style={overlayTextStyle(layer)}>{layer.text}</span>)}
         {(spotlight.stickers ?? []).map((sticker,index) => <span key={index} className="spotlight-sticker-layer" style={{left:`${22+(index%4)*18}%`,top:`${28+Math.floor(index/4)*15}%`}}>{sticker}</span>)}
         {spotlight.drawingDataUrl && <img className="spotlight-drawing-overlay" src={spotlight.drawingDataUrl} alt=""/>}
+      </div>
+      <div className="spotlight-progress" role="progressbar" aria-label={`Spotlight ${Math.min(queueIndex + 1, queueLength)} of ${queueLength}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((spotlight.mediaType?.startsWith("video/") && Number.isFinite(trimEnd) ? Math.max(0, Math.min(1, (videoTime - trimStart) / Math.max(0.01, trimEnd - trimStart))) : spotlight.mediaType?.startsWith("video/") && videoDuration > trimStart ? Math.max(0, Math.min(1, (videoTime - trimStart) / (videoDuration - trimStart))) : photoProgress) * 100)} style={{ position: "absolute", top: "max(8px, env(safe-area-inset-top))", left: 12, right: 12, zIndex: 30, display: "flex", gap: 4, height: 3, pointerEvents: "none" }}>
+        {Array.from({ length: Math.max(1, queueLength) }, (_, index) => {
+          const currentProgress = spotlight.mediaType?.startsWith("video/")
+            ? (Number.isFinite(trimEnd) ? (videoTime - trimStart) / Math.max(0.01, trimEnd - trimStart) : videoDuration > trimStart ? (videoTime - trimStart) / (videoDuration - trimStart) : 0)
+            : photoProgress;
+          const fill = index < queueIndex ? 1 : index > queueIndex ? 0 : Math.max(0, Math.min(1, currentProgress));
+          return <span key={index} style={{ flex: 1, height: "100%", borderRadius: 99, background: "rgba(255,255,255,.38)", overflow: "hidden" }}><span style={{ display: "block", width: `${fill * 100}%`, height: "100%", borderRadius: 99, background: "#fff", transition: "width 100ms linear" }} /></span>;
+        })}
       </div>
       <div className="spotlight-shade"/>
       <header className="spotlight-viewer-top">
