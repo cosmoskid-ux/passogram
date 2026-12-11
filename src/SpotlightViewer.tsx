@@ -35,7 +35,7 @@ type SpotlightComment = {
   liked_by_me: boolean;
 };
 
-export function SpotlightViewer({ spotlight, onClose }: { spotlight: SpotlightContent; onClose: () => void }) {
+export function SpotlightViewer({ spotlight, onClose, onNext }: { spotlight: SpotlightContent; onClose: () => void; onNext: () => void }) {
   const [userId, setUserId] = useState<string | null>(null);
   const userIdRef = useRef<string | null>(null);
   const [liked, setLiked] = useState(false);
@@ -59,6 +59,7 @@ export function SpotlightViewer({ spotlight, onClose }: { spotlight: SpotlightCo
   const [videoTime, setVideoTime] = useState(spotlight.trimStart ?? 0);
   const [soundNeedsTap, setSoundNeedsTap] = useState(false);
   const [videoBuffering, setVideoBuffering] = useState(false);
+  const advancedRef = useRef(false);
   const trimStart = Math.max(0, spotlight.trimStart ?? 0);
   const trimEnd = spotlight.trimEnd && spotlight.trimEnd > trimStart ? spotlight.trimEnd : Number.POSITIVE_INFINITY;
   const visibleTextLayers = (spotlight.textLayers ?? []).filter(layer => !spotlight.mediaType?.startsWith("video/") || (videoTime >= (layer.start ?? 0) && videoTime <= (layer.end ?? Number.POSITIVE_INFINITY)));
@@ -198,6 +199,12 @@ export function SpotlightViewer({ spotlight, onClose }: { spotlight: SpotlightCo
   }, [spotlight.id]);
 
   useEffect(() => {
+    if (spotlight.mediaType?.startsWith("video/")) return;
+    const timer = window.setTimeout(onNext, 5000);
+    return () => window.clearTimeout(timer);
+  }, [spotlight.id, spotlight.mediaType, onNext]);
+
+  useEffect(() => {
     if (!spotlight.expiresAt) return;
     const remaining = new Date(spotlight.expiresAt).getTime() - Date.now();
     if (remaining <= 0) {
@@ -229,8 +236,9 @@ export function SpotlightViewer({ spotlight, onClose }: { spotlight: SpotlightCo
     const actualEnd = Number.isFinite(trimEnd)
       ? Math.min(trimEnd, video.duration || trimEnd)
       : video.duration;
-    if (Number.isFinite(actualEnd) && actualEnd > trimStart && video.currentTime >= actualEnd - 0.12 && !video.seeking) {
-      seekSpotlightLoopStart(video);
+    if (Number.isFinite(actualEnd) && actualEnd > trimStart && video.currentTime >= actualEnd - 0.12 && !video.seeking && !advancedRef.current) {
+      advancedRef.current = true;
+      onNext();
     }
   }
   function resumeAfterTrimSeek(video: HTMLVideoElement) {
@@ -239,11 +247,11 @@ export function SpotlightViewer({ spotlight, onClose }: { spotlight: SpotlightCo
     setVideoTime(video.currentTime);
     if (video.paused) void video.play().catch(() => setSoundNeedsTap(true));
   }
-  function restartSpotlightAfterEnded(video: HTMLVideoElement) {
-    // Fallback for mobile browsers that end a clip before the trim boundary
-    // timeupdate handler gets a chance to seek and restart it.
-    loopSeekPending.current = false;
-    seekSpotlightLoopStart(video);
+  function restartSpotlightAfterEnded(_video: HTMLVideoElement) {
+    // Advance the queue when the clip reaches its natural end.
+    if (advancedRef.current) return;
+    advancedRef.current = true;
+    onNext();
   }
   function recoverUnexpectedSpotlightPause(video: HTMLVideoElement) {
     // There is no pause control in the Spotlight viewer. Recover only genuine
