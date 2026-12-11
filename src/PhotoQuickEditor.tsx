@@ -22,6 +22,7 @@ export function PhotoQuickEditor({ imageUrl, onCancel, onApply }: Props) {
   const [canUndo,setCanUndo] = useState(false);
   const [canRedo,setCanRedo] = useState(false);
   const [ready,setReady] = useState(false);
+  const [loadError,setLoadError] = useState(false);
 
   function saveHistory() {
     const canvas=canvasRef.current;
@@ -41,13 +42,17 @@ export function PhotoQuickEditor({ imageUrl, onCancel, onApply }: Props) {
     image.src=snap;historyIndexRef.current=index;setCanUndo(index>0);setCanRedo(index<historyRef.current.length-1);
   }
   useEffect(()=>{
+    let active=true;
+    setReady(false);setLoadError(false);
     const image=new Image();image.onload=()=>{
-      imageRef.current=image;const canvas=canvasRef.current;if(!canvas)return;
+      if(!active)return;
+      imageRef.current=image;const canvas=canvasRef.current;if(!canvas){setLoadError(true);return;}
       const scale=Math.min(1,1600/image.naturalWidth,1600/image.naturalHeight);
       canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
       const ctx=canvas.getContext("2d");if(ctx){ctx.drawImage(image,0,0,canvas.width,canvas.height);}
-      historyRef.current=[canvas.toDataURL("image/png")];historyIndexRef.current=0;setReady(true);
-    };image.onerror=()=>setReady(false);image.src=imageUrl;
+      historyRef.current=[canvas.toDataURL("image/png")];historyIndexRef.current=0;setCanUndo(false);setCanRedo(false);setReady(true);
+    };image.onerror=()=>{if(active){setReady(false);setLoadError(true);}};image.src=imageUrl;
+    return ()=>{active=false;image.onload=null;image.onerror=null;};
   },[imageUrl]);
   function applyFilter(value:string) {
     const canvas=canvasRef.current;if(!canvas)return;
@@ -101,7 +106,7 @@ export function PhotoQuickEditor({ imageUrl, onCancel, onApply }: Props) {
 
   return <div className="photo-quick-editor" role="dialog" aria-modal="true" aria-label="Edit photo">
     <header className="photo-editor-topbar"><button type="button" onClick={onCancel} aria-label="Close editor"><X size={21}/></button><strong>Edit photo</strong><div><button type="button" onClick={undo} disabled={!canUndo} aria-label="Undo"><Undo2 size={19}/></button><button type="button" onClick={redo} disabled={!canRedo} aria-label="Redo"><Redo2 size={19}/></button><button type="button" className="photo-editor-done" onClick={apply} disabled={!ready}><Check size={18}/> Done</button></div></header>
-    <div className="photo-editor-canvas-wrap">{ready?<canvas ref={canvasRef} onPointerDown={startDraw} onPointerMove={moveDraw} onPointerUp={endDraw} onPointerCancel={endDraw} className={tool==="Draw"?"is-drawing":""}/>:<span>Loading photo…</span>}</div>
+    <div className="photo-editor-canvas-wrap"><canvas ref={canvasRef} onPointerDown={startDraw} onPointerMove={moveDraw} onPointerUp={endDraw} onPointerCancel={endDraw} className={tool==="Draw"?"is-drawing":""} style={{visibility:ready?"visible":"hidden"}}/>{!ready&&<span>{loadError?"This photo could not be opened. Please close the editor and try again.":"Loading photo…"}</span>}</div>
     <nav className="photo-editor-tools">{tools.map(item=><button type="button" key={item.name} className={tool===item.name?"active":""} onClick={()=>setTool(item.name)}><item.icon size={18}/><span>{item.name}</span></button>)}</nav>
     <div className="photo-editor-panel">
       {tool==="Crop"&&<div className="photo-editor-control-row"><button type="button" onClick={rotatePhoto}><RotateCw size={17}/> Rotate</button><button type="button" onClick={cropSquare}><Crop size={17}/> Square crop</button></div>}
