@@ -191,7 +191,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
   function restoreChatDrawingHistory(index: number) {
     const canvas = chatDrawingRef.current; const snapshot = chatDrawingHistory.current[index];
     if (!canvas || !snapshot) return;
-    const image = new Image();
+    const image = new window.Image();
     image.onload = () => { const ctx = canvas.getContext("2d"); if (ctx) { ctx.clearRect(0,0,canvas.width,canvas.height); ctx.drawImage(image,0,0,canvas.width,canvas.height); } };
     image.src = snapshot; chatDrawingHistoryIndex.current = index;
     setChatCanUndo(index > 0); setChatCanRedo(index < chatDrawingHistory.current.length - 1);
