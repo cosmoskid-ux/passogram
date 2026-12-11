@@ -1275,7 +1275,7 @@ export default function App() {
               caption: detail.caption ?? "", mediaType: detail.media.type, trimStart: detail.trimStart,
               trimEnd: detail.trimEnd, videoMuted: detail.videoMuted, filterStyle: detail.filterStyle,
               transformStyle: detail.transformStyle, textLayers: detail.textLayers, stickers: detail.stickers,
-              drawingDataUrl: detail.drawingDataUrl, expiresAt: inserted.expires_at, ownerAvatar: myProfileAvatarUrl
+              drawingDataUrl: detail.drawingDataUrl, processingStatus: detail.media.type.startsWith("video/") ? "processing" : "ready", playbackVariants: {}, expiresAt: inserted.expires_at, ownerAvatar: myProfileAvatarUrl
             });
             setMySpotlightActive(true);
             setViewedSpotlights(current => {
@@ -1302,7 +1302,7 @@ export default function App() {
       try {
         const userId = await getOrCreatePassogramUserId();
         const { data, error } = await supabase.from("spotlights")
-          .select("id, media_path, media_type, caption, trim_start, trim_end, video_muted, filter_style, transform_style, text_layers, stickers, drawing_data_url, expires_at")
+          .select("id, media_path, media_type, caption, trim_start, trim_end, video_muted, filter_style, transform_style, text_layers, stickers, drawing_data_url, expires_at, processing_status, playback_variants")
           .eq("owner_id", userId)
           .gt("expires_at", new Date().toISOString())
           .order("created_at", { ascending: false })
@@ -1323,6 +1323,7 @@ export default function App() {
           trimEnd: data.trim_end, videoMuted: data.video_muted, filterStyle: data.filter_style,
           transformStyle: data.transform_style, textLayers: data.text_layers ?? [],
           stickers: data.stickers ?? [], drawingDataUrl: data.drawing_data_url,
+          processingStatus: data.processing_status ?? "ready", playbackVariants: data.playback_variants ?? {},
           expiresAt: data.expires_at, ownerAvatar: myProfileAvatarUrl
         });
         setMySpotlightActive(true);
@@ -1715,7 +1716,7 @@ export default function App() {
   async function loadActiveSpotlightQueue() {
     const now = new Date().toISOString();
     const { data, error } = await supabase.from("spotlights")
-      .select("id, owner_id, media_path, media_type, caption, trim_start, trim_end, video_muted, filter_style, transform_style, text_layers, stickers, drawing_data_url, expires_at, created_at")
+      .select("id, owner_id, media_path, media_type, caption, trim_start, trim_end, video_muted, filter_style, transform_style, text_layers, stickers, drawing_data_url, expires_at, created_at, processing_status, playback_variants")
       .gt("expires_at", now)
       .order("created_at", { ascending: true });
     if (error) throw error;
@@ -1743,6 +1744,7 @@ export default function App() {
         filterStyle: row.filter_style, transformStyle: row.transform_style,
         textLayers: row.text_layers ?? [], stickers: row.stickers ?? [],
         drawingDataUrl: row.drawing_data_url, expiresAt: row.expires_at,
+        processingStatus: row.processing_status ?? "ready", playbackVariants: row.playback_variants ?? {},
         ownerAvatar: owner?.avatar_url ?? null
       } satisfies SpotlightContent;
     }))).filter((item): item is NonNullable<typeof item> => item !== null);
@@ -1785,7 +1787,7 @@ export default function App() {
             const remainingSeconds = Math.max(1, Math.floor((new Date(data.expires_at).getTime() - Date.now()) / 1000));
             const { data: media, error: signedError } = await supabase.storage.from("spotlight-media").createSignedUrl(data.media_path, remainingSeconds);
             if (signedError) throw signedError;
-            spotlight = { id: data.id, owner: myProfileName, handle: myProfileHandle, image: media.signedUrl, caption: data.caption, mediaType: data.media_type, trimStart: data.trim_start, trimEnd: data.trim_end, videoMuted: data.video_muted, filterStyle: data.filter_style, transformStyle: data.transform_style, textLayers: data.text_layers ?? [], stickers: data.stickers ?? [], drawingDataUrl: data.drawing_data_url, expiresAt: data.expires_at, ownerAvatar: myProfileAvatarUrl };
+            spotlight = { id: data.id, owner: myProfileName, handle: myProfileHandle, image: media.signedUrl, caption: data.caption, mediaType: data.media_type, trimStart: data.trim_start, trimEnd: data.trim_end, videoMuted: data.video_muted, filterStyle: data.filter_style, transformStyle: data.transform_style, textLayers: data.text_layers ?? [], stickers: data.stickers ?? [], drawingDataUrl: data.drawing_data_url, processingStatus: data.processing_status ?? "ready", playbackVariants: data.playback_variants ?? {}, expiresAt: data.expires_at, ownerAvatar: myProfileAvatarUrl };
             setMySpotlightContent(spotlight);
             setMySpotlightActive(true);
           } else {
