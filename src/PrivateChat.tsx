@@ -1,7 +1,8 @@
-import { useMemo, useRef, useState, type ChangeEvent, type CSSProperties, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties, type FormEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { PhotoQuickEditor } from "./PhotoQuickEditor";
 import {
   ArrowLeft, Phone, Video, Gamepad2, MoreHorizontal, Search, Pin, Image,
-  FileText, MapPin, Music2, CalendarDays, Camera, Mic, Send, PlusCircle,
+  Camera, Mic, Send, PlusCircle,
   ChevronRight, BellOff, Palette, Clock, ShieldCheck, UserRound, X, Check,
   Copy, Forward, Trash2, Reply, Sticker, Smile, Paintbrush
 } from "lucide-react";
@@ -28,6 +29,7 @@ type ChatMessage = {
   fromMe: boolean;
   time: string;
   imageUrl?: string;
+  videoUrl?: string;
   kind?: "sticker" | "drawing";
 };
 
@@ -51,6 +53,14 @@ const composerColours = ["#191e32", "#24233d", "#292f45", "#263b48", "#493047", 
 function TinyAvatar({ initials, tone, own = false }: { initials: string; tone: string; own?: boolean }) {
   return <span className={`private-chat-avatar ${own ? "private-chat-avatar-own" : `avatar-${tone}`}`}>{initials}</span>;
 }
+
+type VaultGif = { id: string; name: string; blob: Blob };
+const GIF_VAULT_DB = "passogram-personal-gif-vault";
+const GIF_VAULT_STORE = "owned-gifs";
+function openGifVault(): Promise<IDBDatabase> { return new Promise((resolve, reject) => { const req = indexedDB.open(GIF_VAULT_DB, 1); req.onupgradeneeded = () => { if (!req.result.objectStoreNames.contains(GIF_VAULT_STORE)) req.result.createObjectStore(GIF_VAULT_STORE, { keyPath: "id" }); }; req.onsuccess = () => resolve(req.result); req.onerror = () => reject(req.error); }); }
+async function readGifVault(): Promise<VaultGif[]> { const db = await openGifVault(); return new Promise((resolve, reject) => { const req = db.transaction(GIF_VAULT_STORE, "readonly").objectStore(GIF_VAULT_STORE).getAll(); req.onsuccess = () => { db.close(); resolve(req.result as VaultGif[]); }; req.onerror = () => { db.close(); reject(req.error); }; }); }
+async function writeGifVault(item: VaultGif): Promise<void> { const db = await openGifVault(); return new Promise((resolve, reject) => { const tx = db.transaction(GIF_VAULT_STORE, "readwrite"); tx.objectStore(GIF_VAULT_STORE).put(item); tx.oncomplete = () => { db.close(); resolve(); }; tx.onerror = () => { db.close(); reject(tx.error); }; }); }
+async function deleteGifVault(id: string): Promise<void> { const db = await openGifVault(); return new Promise((resolve, reject) => { const tx = db.transaction(GIF_VAULT_STORE, "readwrite"); tx.objectStore(GIF_VAULT_STORE).delete(id); tx.oncomplete = () => { db.close(); resolve(); }; tx.onerror = () => { db.close(); reject(tx.error); }; }); }
 
 function timeNow() {
   return new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
@@ -105,6 +115,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuSection, setMenuSection] = useState("");
   const [attachmentOpen, setAttachmentOpen] = useState(false);
+  const [attachmentClosing, setAttachmentClosing] = useState(false);
   const [gameOpen, setGameOpen] = useState(false);
   const [selectedGame, setSelectedGame] = useState("Quick Quiz");
   const [composerColour, setComposerColour] = useState(() => {
@@ -121,11 +132,137 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
   const [expiry, setExpiry] = useState("Off");
   const [selectedMessage, setSelectedMessage] = useState<string | null>(null);
   const [replyDraft, setReplyDraft] = useState<string | null>(null);
-  const [cameraFile, setCameraFile] = useState<string | null>(null);
-  const [chatMediaTool, setChatMediaTool] = useState<"Stickers" | "GIFs" | "Drawing" | null>(null);
+  const [selectedGalleryMedia, setSelectedGalleryMedia] = useState<{ file: File; url: string; isVideo: boolean } | null>(null);
+  const [photoEditorOpen, setPhotoEditorOpen] = useState(false);
+  const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
+  const cameraVideoRef = useRef<HTMLVideoElement>(null);
+  const [chatMediaTool, setChatMediaTool] = useState<"Stickers" | "GIFs" | "Drawing" | "DrawingOptions" | "Draw on screen" | null>(null);
+  const [chatScreenAnnotation, setChatScreenAnnotation] = useState<string | null>(() => { try { return localStorage.getItem(`passogram-chat-annotation-${person.handle}`); } catch { return null; } });
   const [chatGifSearch, setChatGifSearch] = useState("");
+  const [chatGifs, setChatGifs] = useState<Array<{ id: string; title: string; preview: string; original: string }>>([]);
+  const [chatGifsLoading, setChatGifsLoading] = useState(false);
+  const [, setChatGifsError] = useState("");
+  const [giphyUnavailable, setGiphyUnavailable] = useState(false);
+  const [gifTab, setGifTab] = useState("Trending");
+  const [vaultGifs, setVaultGifs] = useState<VaultGif[]>([]);
+  const [vaultUrls, setVaultUrls] = useState<Array<{id:string;name:string;url:string}>>([]);
+  const [vaultError, setVaultError] = useState("");
+  const [selectedChatGif, setSelectedChatGif] = useState<{ id: string; title: string; preview: string; original: string } | null>(null);
   const chatDrawingRef = useRef<HTMLCanvasElement>(null);
   const chatDrawingActive = useRef(false);
+  const chatDrawingHistory = useRef<string[]>([]);
+  const chatDrawingHistoryIndex = useRef(0);
+  const chatEyeDropperMode = useRef(false);
+  const [chatBrushColour, setChatBrushColour] = useState("#d8c5ff");
+  const [chatBrushSize, setChatBrushSize] = useState(7);
+  const [chatEraser, setChatEraser] = useState(false);
+  const [chatCanUndo, setChatCanUndo] = useState(false);
+  const [chatCanRedo, setChatCanRedo] = useState(false);
+
+  useEffect(() => {
+    const video = cameraVideoRef.current;
+    if (!cameraStream || !video) return;
+    video.srcObject = cameraStream;
+    void video.play().catch(() => showToast("The camera preview could not start. Please try again."));
+    return () => {
+      cameraStream.getTracks().forEach(track => track.stop());
+      if (video.srcObject === cameraStream) video.srcObject = null;
+    };
+  }, [cameraStream]);
+
+
+  useEffect(() => {
+    if (chatMediaTool !== "Drawing" && chatMediaTool !== "Draw on screen") return;
+    const canvas = chatDrawingRef.current;
+    if (!canvas) return;
+    canvas.getContext("2d")?.clearRect(0, 0, canvas.width, canvas.height);
+    chatDrawingHistory.current = [canvas.toDataURL("image/png")];
+    chatDrawingHistoryIndex.current = 0;
+    setChatCanUndo(false); setChatCanRedo(false); setChatEraser(false);
+  }, [chatMediaTool]);
+
+  function saveChatDrawingHistory() {
+    const canvas = chatDrawingRef.current; if (!canvas) return;
+    const next = chatDrawingHistory.current.slice(0, chatDrawingHistoryIndex.current + 1);
+    next.push(canvas.toDataURL("image/png"));
+    if (next.length > 25) next.shift();
+    chatDrawingHistory.current = next; chatDrawingHistoryIndex.current = next.length - 1;
+    setChatCanUndo(next.length > 1); setChatCanRedo(false);
+  }
+  function restoreChatDrawingHistory(index: number) {
+    const canvas = chatDrawingRef.current; const snapshot = chatDrawingHistory.current[index];
+    if (!canvas || !snapshot) return;
+    const image = new window.Image();
+    image.onload = () => { const ctx = canvas.getContext("2d"); if (ctx) { ctx.clearRect(0,0,canvas.width,canvas.height); ctx.drawImage(image,0,0,canvas.width,canvas.height); } };
+    image.src = snapshot; chatDrawingHistoryIndex.current = index;
+    setChatCanUndo(index > 0); setChatCanRedo(index < chatDrawingHistory.current.length - 1);
+  }
+  function handleChatDrawingStart(event: ReactPointerEvent<HTMLCanvasElement>) {
+    const canvas = event.currentTarget; const rect = canvas.getBoundingClientRect();
+    const x = (event.clientX - rect.left) * canvas.width / rect.width;
+    const y = (event.clientY - rect.top) * canvas.height / rect.height;
+    const ctx = canvas.getContext("2d"); if (!ctx) return;
+    if (chatEyeDropperMode.current) {
+      const pixel = ctx.getImageData(Math.max(0,Math.min(canvas.width-1,Math.round(x))),Math.max(0,Math.min(canvas.height-1,Math.round(y))),1,1).data;
+      setChatBrushColour("#" + [pixel[0],pixel[1],pixel[2]].map(v=>v.toString(16).padStart(2,"0")).join(""));
+      chatEyeDropperMode.current = false; return;
+    }
+    chatDrawingActive.current = true; canvas.setPointerCapture(event.pointerId);
+    ctx.beginPath(); ctx.moveTo(x,y); ctx.lineCap = "round"; ctx.lineJoin = "round";
+    ctx.lineWidth = chatBrushSize * Math.max(1, canvas.width / 500);
+    ctx.globalCompositeOperation = chatEraser ? "destination-out" : "source-over";
+    ctx.strokeStyle = chatBrushColour;
+  }
+  function handleChatDrawingMove(event: ReactPointerEvent<HTMLCanvasElement>) {
+    if (!chatDrawingActive.current) return;
+    const canvas = event.currentTarget; const rect = canvas.getBoundingClientRect(); const ctx = canvas.getContext("2d"); if (!ctx) return;
+    ctx.lineTo((event.clientX-rect.left)*canvas.width/rect.width,(event.clientY-rect.top)*canvas.height/rect.height); ctx.stroke();
+  }
+  function handleChatDrawingEnd() {
+    if (!chatDrawingActive.current) return;
+    chatDrawingActive.current = false;
+    const ctx = chatDrawingRef.current?.getContext("2d"); if (ctx) ctx.globalCompositeOperation = "source-over";
+    saveChatDrawingHistory();
+  }
+  async function chooseChatEyeDropper() {
+    const EyeDropperApi = (window as Window & { EyeDropper?: new () => { open: () => Promise<{ sRGBHex: string }> } }).EyeDropper;
+    if (EyeDropperApi) {
+      try { const result = await new EyeDropperApi().open(); setChatBrushColour(result.sRGBHex); }
+      catch { /* user cancelled */ }
+    } else {
+      chatEyeDropperMode.current = true;
+      showToast("Tap a colour on the drawing canvas to pick it.");
+    }
+  }
+
+  useEffect(() => { if (chatMediaTool !== "GIFs") return; let active = true; void readGifVault().then(items => { if (active) setVaultGifs(items); }).catch(() => { if (active) setVaultError("Could not open your GIF Vault on this device."); }); return () => { active = false; }; }, [chatMediaTool]);
+  useEffect(() => { const urls = vaultGifs.map(gif => ({id:gif.id,name:gif.name,url:URL.createObjectURL(gif.blob)})); setVaultUrls(urls); return () => urls.forEach(item => URL.revokeObjectURL(item.url)); }, [vaultGifs]);
+  useEffect(() => {
+    if (chatMediaTool !== "GIFs" || gifTab === "My Vault") return;
+    const apiKey = import.meta.env.VITE_GIPHY_API_KEY;
+    if (!apiKey) { setChatGifs([]); setChatGifsError("GIPHY is temporarily unavailable."); setGiphyUnavailable(true); return; }
+    let active = true;
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      setChatGifsLoading(true); setChatGifsError("");
+      try {
+        const endpoint = chatGifSearch.trim() ? "search" : "trending";
+        const params = new URLSearchParams({ api_key: apiKey, rating: "g", limit: "18", ...(chatGifSearch.trim() ? { q: chatGifSearch.trim() } : {}) });
+        const response = await fetch(`https://api.giphy.com/v1/gifs/${endpoint}?${params.toString()}`, { signal: controller.signal });
+        if (!response.ok) throw new Error(`GIPHY request failed (${response.status}).`);
+        const payload = await response.json() as { data?: Array<{ id: string; title?: string; images?: { fixed_width_small?: { url?: string }; fixed_height?: { url?: string }; downsized_medium?: { url?: string } } }> };
+        const results = (payload.data ?? []).flatMap(gif => {
+          const preview = gif.images?.fixed_width_small?.url ?? gif.images?.fixed_height?.url;
+          const original = gif.images?.downsized_medium?.url ?? preview;
+          return preview && original ? [{ id: gif.id, title: gif.title || "GIPHY", preview, original }] : [];
+        });
+        if (active) { if (!results.length) throw new Error("Empty GIPHY response"); setChatGifs(results); setGiphyUnavailable(false); setChatGifsError(""); }
+      } catch (error) {
+        if (active && !(error instanceof DOMException && error.name === "AbortError")) setChatGifsError("GIPHY is temporarily unavailable."); setGiphyUnavailable(true); setChatGifs([]);
+      } finally { if (active) setChatGifsLoading(false); }
+    }, chatGifSearch.trim() ? 320 : 0);
+    return () => { active = false; controller.abort(); window.clearTimeout(timer); };
+  }, [chatMediaTool, chatGifSearch, gifTab]);
 
   const groupedMessages = messages.filter(message => !searchText.trim() || message.text.toLowerCase().includes(searchText.toLowerCase()));
   const themeStyle = {
@@ -177,10 +314,121 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     reader.readAsDataURL(file);
   }
 
-  function handleAttachment(label: string) {
+  function closeAttachmentMenu() {
+    if (!attachmentOpen || attachmentClosing) return;
+    setAttachmentClosing(true);
+    // Keep the cards mounted through the final staggered reverse-shuffle.
+    window.setTimeout(() => {
+      setAttachmentOpen(false);
+      setAttachmentClosing(false);
+    }, 740);
+  }
+
+  function toggleAttachmentMenu() {
+    if (attachmentOpen) {
+      closeAttachmentMenu();
+      return;
+    }
+    setAttachmentClosing(false);
+    setAttachmentOpen(true);
+  }
+
+  async function openDeviceCamera() {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      showToast("Camera access is unavailable in this browser. Try opening Passogram in Chrome.");
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
+      setCameraStream(stream);
+    } catch (error) {
+      const denied = error instanceof DOMException && (error.name === "NotAllowedError" || error.name === "PermissionDeniedError");
+      showToast(denied ? "Camera permission was denied. Allow camera access in Android site settings, then try again." : "The camera could not be opened. Please try again.");
+    }
+  }
+
+  function closeDeviceCamera() { setCameraStream(null); }
+
+  function selectGalleryMedia(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.currentTarget.value = "";
+    if (!file) return;
+    if (!file.type.startsWith("image/") && !file.type.startsWith("video/")) {
+      showToast("Please choose an image or video from your Gallery.");
+      return;
+    }
+    setSelectedGalleryMedia(current => {
+      if (current) URL.revokeObjectURL(current.url);
+      return { file, url: URL.createObjectURL(file), isVideo: file.type.startsWith("video/") };
+    });
+  }
+
+  function cancelGalleryMedia() {
+    if (selectedGalleryMedia) URL.revokeObjectURL(selectedGalleryMedia.url);
+    setSelectedGalleryMedia(null);
+  }
+
+  function sendGalleryMedia() {
+    if (!selectedGalleryMedia) return;
+    const { url, isVideo } = selectedGalleryMedia;
+    const next: ChatMessage = {
+      id: `message-${Date.now()}`,
+      text: isVideo ? "Video" : "Photo",
+      fromMe: true,
+      time: timeNow(),
+      ...(isVideo ? { videoUrl: url } : { imageUrl: url })
+    };
+    setMessages(current => [...current, next]);
+    onMessageSent(next.text, next.time);
+    setViewedMessageId(next.id);
+    setSelectedGalleryMedia(null);
     setAttachmentOpen(false);
+  }
+
+  function captureCameraPhoto() {
+    const video = cameraVideoRef.current;
+    if (!video || !video.videoWidth || !video.videoHeight) { showToast("The camera is still starting. Please try again."); return; }
+    const canvas = document.createElement("canvas");
+    canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+    const context = canvas.getContext("2d");
+    if (!context) { showToast("This photo could not be captured. Please try again."); return; }
+    context.drawImage(video, 0, 0, canvas.width, canvas.height);
+    canvas.toBlob(blob => {
+      if (!blob) { showToast("This photo could not be saved. Please try again."); return; }
+      const file = new File([blob], "passogram-camera-photo.jpg", { type: "image/jpeg" });
+      setSelectedGalleryMedia({ file, url: URL.createObjectURL(file), isVideo: false });
+      closeDeviceCamera();
+    }, "image/jpeg", 0.92);
+  }
+
+  async function applyEditedPhoto(imageDataUrl: string) {
+    const response = await fetch(imageDataUrl);
+    const blob = await response.blob();
+    const file = new File([blob], "passogram-edited-photo.jpg", { type: "image/jpeg" });
+    const url = URL.createObjectURL(file);
+    setSelectedGalleryMedia(current => {
+      if (current) URL.revokeObjectURL(current.url);
+      return current ? { ...current, file, url, isVideo: false } : current;
+    });
+    setPhotoEditorOpen(false);
+  }
+
+  function handleAttachment(label: string) {
+    closeAttachmentMenu();
     if (label === "Gallery" || label === "Camera") {
-      document.getElementById("private-chat-media-input")?.click();
+      const input = document.getElementById("private-chat-media-input") as HTMLInputElement | null;
+      if (input) {
+        input.accept = "image/*,video/*";
+        if (label === "Camera") input.setAttribute("capture", "environment");
+        else input.removeAttribute("capture");
+        input.click();
+      }
+      return;
+    }
+    if (label === "Drawing") { setChatMediaTool("DrawingOptions"); return; }
+    if (label === "Stickers" || label === "GIFs") {
+      if (label === "GIFs") { setChatGifSearch(""); setSelectedChatGif(null); setChatGifsError(""); setGifTab("Trending"); setGiphyUnavailable(false); }
+      setChatMediaTool(label);
       return;
     }
     if (label === "Games") { setGameOpen(true); return; }
@@ -316,7 +564,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
                   <div className="private-message-stack">
                     {pinnedMessages.includes(message.id) && <span className="private-pinned-label"><Pin size={11}/> Pinned</span>}
                     {replyDraft === message.text && <span className="private-reply-context">Replying to this message</span>}
-                    <button type="button" className={`private-message-bubble ${message.kind === "sticker" ? "private-message-sticker" : ""}`} onContextMenu={event => { event.preventDefault(); setSelectedMessage(message.id); }} onClick={() => setSelectedMessage(current => current === message.id ? null : message.id)}>{message.imageUrl ? <img className="private-message-drawing" src={message.imageUrl} alt="Drawing attachment"/> : message.text}</button>
+                    <button type="button" className={`private-message-bubble ${(message.imageUrl || message.videoUrl) ? "private-message-image-bubble" : ""} ${message.kind === "sticker" ? "private-message-sticker" : ""}`} onContextMenu={event => { event.preventDefault(); setSelectedMessage(message.id); }} onClick={() => setSelectedMessage(current => current === message.id ? null : message.id)}>{message.imageUrl ? <img className="private-message-drawing" src={message.imageUrl} alt={message.text === "GIF" ? "GIF message" : message.kind === "drawing" ? "Drawing attachment" : "Photo attachment"} loading="lazy" decoding="async"/> : message.videoUrl ? <video className="private-message-drawing" src={message.videoUrl} controls playsInline preload="metadata"/> : message.text}</button>
                     {message.fromMe && viewedMessageId === message.id && <span className="private-viewed-label">Viewed</span>}
                     </div>
                   {message.fromMe && showAvatar && <TinyAvatar initials="Y" tone="violet" own/>}
@@ -326,6 +574,10 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
             })}
           </div>
         )}
+        {chatScreenAnnotation && <div className="private-chat-annotation-layer" aria-label="Chat screen drawing">
+          <img src={chatScreenAnnotation} alt="" />
+          <button type="button" onClick={() => { setChatScreenAnnotation(null); try { localStorage.removeItem(`passogram-chat-annotation-${person.handle}`); } catch { /* local-only cleanup */ } }} aria-label="Clear drawing for this chat">Clear drawing</button>
+        </div>}
       </div>
 
       {selectedMessage && messages.find(message => message.id === selectedMessage) && (
@@ -337,16 +589,41 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
       )}
 
       {attachmentOpen && (
-        <div className="private-attachment-tray">
-          {[{label:"Gallery",icon:Image},{label:"Files",icon:FileText},{label:"Location",icon:MapPin},{label:"Music",icon:Music2},{label:"Events",icon:CalendarDays},{label:"Games",icon:Gamepad2},{label:"Stickers",icon:Sticker},{label:"GIFs",icon:Smile},{label:"Drawing",icon:Paintbrush}].map(({label,icon:Icon}) => <button type="button" key={label} onClick={() => handleAttachment(label)}><Icon size={21}/><span>{label}</span></button>)}
-        </div>
+        <>
+          <button type="button" className="private-attachment-dismiss" onClick={closeAttachmentMenu} aria-label="Close attachments"/>
+          <div className={`private-attachment-tray ${attachmentClosing ? "is-closing" : ""}`} role="menu" aria-label="Message attachments">
+            {[
+              {label:"Gallery",icon:Image},
+              {label:"Stickers",icon:Sticker},
+              {label:"GIFs",icon:Smile},
+              {label:"Drawing",icon:Paintbrush}
+            ].map(({label,icon:Icon}, index) => (
+              <button type="button" role="menuitem" key={label} style={{"--card-index":index} as CSSProperties} onClick={() => handleAttachment(label)}>
+                {label === "GIFs" ? <span className="private-giphy-logo" aria-hidden="true">GIPHY</span> : <Icon size={19}/>}<span>{label}</span>
+              </button>
+            ))}
+          </div>
+        </>
       )}
 
       {chatMediaTool && (
         <div className="private-menu-backdrop" onClick={() => setChatMediaTool(null)}>
           <section className="private-menu-panel private-chat-media-picker" role="dialog" aria-modal="true" aria-label={chatMediaTool} onClick={event => event.stopPropagation()}>
             <header><strong>{chatMediaTool}</strong><button type="button" onClick={() => setChatMediaTool(null)} aria-label="Close"><X size={18}/></button></header>
-            {chatMediaTool === "Stickers" ? (
+            {chatMediaTool === "DrawingOptions" ? (
+              <div className="private-drawing-options">
+                <button type="button" onClick={() => setChatMediaTool("Drawing")}>
+                  <span className="private-drawing-option-icon"><Paintbrush size={23}/></span>
+                  <span><strong>Make a drawing</strong><small>Start with a blank Sketchbook-style canvas.</small></span>
+                  <ChevronRight size={18}/>
+                </button>
+                <button type="button" onClick={() => setChatMediaTool("Draw on screen")}>
+                  <span className="private-drawing-option-icon"><Palette size={23}/></span>
+                  <span><strong>Draw on screen</strong><small>Draw over the private chat currently on your screen.</small></span>
+                  <ChevronRight size={18}/>
+                </button>
+              </div>
+            ) : chatMediaTool === "Stickers" ? (
               <div className="private-chat-sticker-grid">
                 {["✨","⭐","💜","🌸","🦋","☀️","🌙","💫","🎉","🤍","🔥","🌿","🥹","😎","💭","📍"].map(sticker => <button type="button" key={sticker} onClick={() => {
                   const next: ChatMessage = { id: `message-${Date.now()}`, text: sticker, fromMe: true, time: timeNow(), kind: "sticker" };
@@ -355,16 +632,65 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
               </div>
             ) : chatMediaTool === "GIFs" ? (
               <div className="private-chat-gif-picker">
-                <label className="private-chat-search"><Search size={16}/><input value={chatGifSearch} onChange={event => setChatGifSearch(event.target.value)} placeholder="Search GIFs" /></label>
-                <p>GIF search will be available when Passogram's GIF catalogue is connected. GIFs are opened only from this + menu.</p>
+                <div className="private-chat-gif-tabs">{["Trending", "Search", "My Vault"].map(tab => <button type="button" key={tab} className={gifTab === tab ? "is-active" : ""} onClick={() => { setGifTab(tab); setSelectedChatGif(null); if (tab === "Trending") setChatGifSearch(""); }}>{tab}</button>)}</div>
+                {gifTab === "Search" && <label className="private-chat-search"><Search size={16}/><input value={chatGifSearch} onChange={event => { setChatGifSearch(event.target.value); setSelectedChatGif(null); }} placeholder="Search GIPHY" /></label>}
+                {gifTab === "My Vault" ? (<div className="private-chat-vault"><div className="private-chat-vault-heading"><span>GIFs saved on this device</span><label className="private-chat-vault-add">Add GIF<input type="file" accept="image/gif,.gif" multiple hidden onChange={async event => { const files = Array.from(event.currentTarget.files || []); for (const file of files) { if (file.type !== "image/gif") continue; const item: VaultGif = {id:"owned-" + Date.now() + "-" + Math.random().toString(36).slice(2,8),name:file.name || "My GIF",blob:file}; try { await writeGifVault(item); setVaultGifs(items => [...items,item]); setVaultError(""); } catch { setVaultError("Could not save GIF. Check device storage."); } } event.currentTarget.value = ""; }}/></label></div>{vaultError && <p className="private-chat-gif-status">{vaultError}</p>}{vaultUrls.length ? <div className="private-chat-gif-grid">{vaultUrls.map(gif => <div className="private-chat-vault-tile" key={gif.id}><button type="button" className="private-chat-vault-preview" onClick={() => setSelectedChatGif({id:gif.id,title:gif.name,preview:gif.url,original:gif.url})}><img src={gif.url} alt={gif.name} loading="lazy" decoding="async"/></button><button type="button" className="private-chat-vault-remove" onClick={async () => { await deleteGifVault(gif.id); setVaultGifs(items => items.filter(item => item.id !== gif.id)); }} aria-label="Remove GIF">×</button></div>)}</div> : <div className="private-chat-vault-empty"><strong>Your Vault is ready</strong><span>Add GIFs you own or created. They stay on this device and work when GIPHY is offline.</span></div>}</div>) : selectedChatGif ? (
+                  <div className="private-chat-gif-preview">
+                    <button type="button" className="private-chat-gif-back" onClick={() => setSelectedChatGif(null)}>Back to GIFs</button>
+                    <img src={selectedChatGif.original} alt={selectedChatGif.title} decoding="async"/>
+                    <button type="button" className="private-apply-theme" onClick={() => {
+                      const next: ChatMessage = { id: `message-${Date.now()}`, text: "GIF", fromMe: true, time: timeNow(), imageUrl: selectedChatGif.original };
+                      setMessages(current => [...current, next]); onMessageSent("GIF", next.time); setSelectedChatGif(null); setChatMediaTool(null); setAttachmentOpen(false);
+                    }}>Send GIF</button>
+                  </div>
+                ) : (
+                  <>
+                    {chatGifsLoading && <p className="private-chat-gif-status">Loading GIFs…</p>}
+                    {giphyUnavailable && <div className="private-chat-gif-fallback"><span>GIPHY is taking a break. Your Vault is still here.</span><button type="button" onClick={() => setGifTab("My Vault")}>Open My Vault</button><button type="button" onClick={() => { setGiphyUnavailable(false); setChatGifsError(""); setGifTab("Trending"); }}>Try GIPHY again</button></div>}
+                    {!chatGifsLoading && !giphyUnavailable && !chatGifs.length && <p className="private-chat-gif-status">No GIFs found. Try another search.</p>}
+                    <div className="private-chat-gif-grid">
+                      {chatGifs.map(gif => <button type="button" key={gif.id} onClick={() => setSelectedChatGif(gif)} aria-label={`Preview ${gif.title}`}><img src={gif.preview} alt={gif.title} loading="lazy" decoding="async"/></button>)}
+                    </div>
+                    <div className="private-chat-giphy-credit">Powered by <strong>GIPHY</strong></div>
+                  </>
+                )}
+              </div>
+            ) : chatMediaTool === "Draw on screen" ? (
+              <div className="private-screen-drawing">
+                <div className="private-screen-drawing-note">Draw directly over your chat. Your messages stay untouched.</div>
+                <canvas ref={chatDrawingRef} width={900} height={1500} className="private-screen-drawing-canvas" onPointerDown={handleChatDrawingStart} onPointerMove={handleChatDrawingMove} onPointerUp={handleChatDrawingEnd} onPointerCancel={handleChatDrawingEnd}/>
+                <div className="private-screen-drawing-tools"><div className="private-drawing-toolbar">
+                  <div className="private-drawing-colours">{["#ffffff","#d8c5ff","#d9b45f","#ff718f","#ff9f43","#63c9b2","#56a8ff","#111111"].map(colour=><button type="button" key={colour} aria-label={`Choose ${colour}`} className={chatBrushColour===colour?"selected":""} style={{background:colour}} onClick={()=>{setChatBrushColour(colour);setChatEraser(false);}}/>)}</div>
+                  <label className="private-drawing-size">Brush <input type="range" min="1" max="30" value={chatBrushSize} onChange={event=>setChatBrushSize(Number(event.target.value))}/><span>{chatBrushSize}px</span></label>
+                  <div className="private-drawing-actions-row">
+                    <button type="button" className={chatEraser?"active":""} onClick={()=>setChatEraser(value=>!value)}>Eraser</button>
+                    <button type="button" onClick={chooseChatEyeDropper}>Eyedropper</button>
+                    <button type="button" disabled={!chatCanUndo} onClick={()=>restoreChatDrawingHistory(chatDrawingHistoryIndex.current-1)}>Undo</button>
+                    <button type="button" disabled={!chatCanRedo} onClick={()=>restoreChatDrawingHistory(chatDrawingHistoryIndex.current+1)}>Redo</button>
+                    <button type="button" onClick={()=>{const canvas=chatDrawingRef.current;const ctx=canvas?.getContext("2d");if(canvas&&ctx){ctx.clearRect(0,0,canvas.width,canvas.height);saveChatDrawingHistory();}}}>Clear</button>
+                  </div>
+                </div></div>
+                <div className="private-screen-drawing-toolbar">
+                  <button type="button" onClick={() => setChatMediaTool("DrawingOptions")}><X size={18}/> Cancel</button>
+                  <button type="button" onClick={() => { const canvas=chatDrawingRef.current; const ctx=canvas?.getContext("2d"); if(canvas&&ctx)ctx.clearRect(0,0,canvas.width,canvas.height); }}>Clear</button>
+                  <button type="button" onClick={() => { const canvas=chatDrawingRef.current; if(!canvas)return; const imageUrl=canvas.toDataURL("image/png"); setChatScreenAnnotation(imageUrl); try { localStorage.setItem(`passogram-chat-annotation-${person.handle}`,imageUrl); } catch { /* annotation remains visible for this session */ } setChatMediaTool(null); setAttachmentOpen(false); showToast("Drawing added over this chat preview. Cross-device sharing is not connected yet."); }}><Send size={17}/> Send</button>
+                </div>
               </div>
             ) : (
               <div className="private-chat-drawing-picker">
                 <p>Draw a message to send in this conversation.</p>
-                <canvas ref={chatDrawingRef} width={720} height={420} className="private-chat-drawing-canvas"
-                  onPointerDown={event => { const canvas=event.currentTarget; const rect=canvas.getBoundingClientRect(); const ctx=canvas.getContext("2d"); if(!ctx)return; chatDrawingActive.current=true; canvas.setPointerCapture(event.pointerId); ctx.strokeStyle="#d8c5ff"; ctx.lineWidth=7; ctx.lineCap="round"; ctx.beginPath(); ctx.moveTo((event.clientX-rect.left)*canvas.width/rect.width,(event.clientY-rect.top)*canvas.height/rect.height); }}
-                  onPointerMove={event => { if(!chatDrawingActive.current)return; const canvas=event.currentTarget; const rect=canvas.getBoundingClientRect(); const ctx=canvas.getContext("2d"); if(!ctx)return; ctx.lineTo((event.clientX-rect.left)*canvas.width/rect.width,(event.clientY-rect.top)*canvas.height/rect.height); ctx.stroke(); }}
-                  onPointerUp={() => {chatDrawingActive.current=false;}} onPointerCancel={() => {chatDrawingActive.current=false;}}/>
+                <div className="private-drawing-toolbar">
+                  <div className="private-drawing-colours">{["#ffffff","#d8c5ff","#d9b45f","#ff718f","#ff9f43","#63c9b2","#56a8ff","#111111"].map(colour=><button type="button" key={colour} aria-label={`Choose ${colour}`} className={chatBrushColour===colour?"selected":""} style={{background:colour}} onClick={()=>{setChatBrushColour(colour);setChatEraser(false);}}/>)}</div>
+                  <label className="private-drawing-size">Brush <input type="range" min="1" max="30" value={chatBrushSize} onChange={event=>setChatBrushSize(Number(event.target.value))}/><span>{chatBrushSize}px</span></label>
+                  <div className="private-drawing-actions-row">
+                    <button type="button" className={chatEraser?"active":""} onClick={()=>setChatEraser(value=>!value)}>Eraser</button>
+                    <button type="button" onClick={chooseChatEyeDropper}>Eyedropper</button>
+                    <button type="button" disabled={!chatCanUndo} onClick={()=>restoreChatDrawingHistory(chatDrawingHistoryIndex.current-1)}>Undo</button>
+                    <button type="button" disabled={!chatCanRedo} onClick={()=>restoreChatDrawingHistory(chatDrawingHistoryIndex.current+1)}>Redo</button>
+                    <button type="button" onClick={()=>{const canvas=chatDrawingRef.current;const ctx=canvas?.getContext("2d");if(canvas&&ctx){ctx.clearRect(0,0,canvas.width,canvas.height);saveChatDrawingHistory();}}}>Clear</button>
+                  </div>
+                </div>
+                <canvas ref={chatDrawingRef} width={720} height={420} className="private-chat-drawing-canvas" onPointerDown={handleChatDrawingStart} onPointerMove={handleChatDrawingMove} onPointerUp={handleChatDrawingEnd} onPointerCancel={handleChatDrawingEnd}/>
                 <div className="private-chat-drawing-actions">
                   <button type="button" onClick={() => { const canvas=chatDrawingRef.current; const ctx=canvas?.getContext("2d"); if(canvas&&ctx)ctx.clearRect(0,0,canvas.width,canvas.height); }}>Clear</button>
                   <button type="button" onClick={() => { const canvas=chatDrawingRef.current; if(!canvas)return; const imageUrl=canvas.toDataURL("image/png"); const next:ChatMessage={id:`message-${Date.now()}`,text:"Drawing",fromMe:true,time:timeNow(),imageUrl,kind:"drawing"}; setMessages(current=>[...current,next]); onMessageSent("Drawing",next.time); setChatMediaTool(null); setAttachmentOpen(false); }}>Send drawing</button>
@@ -375,19 +701,50 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
         </div>
       )}
 
+      {selectedGalleryMedia && !photoEditorOpen && (
+        <div className="private-camera-backdrop private-gallery-preview-backdrop" role="dialog" aria-modal="true" aria-label="Preview attachment">
+          <section className="private-camera-panel private-gallery-preview-panel">
+            <header><strong>{selectedGalleryMedia.isVideo ? "Preview video" : "Preview photo"}</strong><button type="button" onClick={cancelGalleryMedia} aria-label="Cancel attachment"><X size={20}/></button></header>
+            <div className="private-gallery-preview-stage">
+              {selectedGalleryMedia.isVideo
+                ? <video src={selectedGalleryMedia.url} controls playsInline preload="metadata"/>
+                : <img src={selectedGalleryMedia.url} alt="Selected photo preview"/>
+              }
+            </div>
+            <footer className="private-gallery-preview-actions">
+              <button type="button" onClick={cancelGalleryMedia}>Cancel</button>
+              {!selectedGalleryMedia.isVideo && <button type="button" onClick={() => setPhotoEditorOpen(true)}><Paintbrush size={17}/> Edit</button>}
+              <button type="button" onClick={sendGalleryMedia}><Send size={17}/> Send {selectedGalleryMedia.isVideo ? "video" : "photo"}</button>
+            </footer>
+          </section>
+        </div>
+      )}
+      {selectedGalleryMedia && photoEditorOpen && !selectedGalleryMedia.isVideo && (
+        <PhotoQuickEditor imageUrl={selectedGalleryMedia.url} onCancel={() => setPhotoEditorOpen(false)} onApply={imageDataUrl => void applyEditedPhoto(imageDataUrl)}/>
+      )}
+
       <form className="private-composer-row" onSubmit={event => sendMessage(event)} style={{background:"transparent"}}>
-        <button type="button" className="private-icon-button private-plus-button" onClick={() => setAttachmentOpen(value => !value)} aria-label="Attachments"><PlusCircle size={23}/></button>
+        <button type="button" className="private-icon-button private-plus-button" onClick={toggleAttachmentMenu} aria-label={attachmentOpen ? "Close attachments" : "Open attachments"} aria-expanded={attachmentOpen}>{attachmentOpen ? <X size={23}/> : <PlusCircle size={23}/>}</button>
         <div className="private-composer" style={{background:composerColour}}>
           {replyDraft && <div className="private-reply-preview"><Reply size={13}/><span>{replyDraft}</span><button type="button" onClick={() => setReplyDraft(null)} aria-label="Cancel reply"><X size={14}/></button></div>}
           <textarea value={draft} onChange={event => setDraft(event.target.value)} placeholder="Write a message..." rows={1} aria-label="Write a message" onKeyDown={event => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); sendMessage(); } }}/>
           {draft.trim() ? <button type="submit" className="private-send-button" aria-label="Send message"><Send size={19}/></button> : <>
-            <label className="private-composer-icon" aria-label="Open camera"><Camera size={19}/><input id="private-chat-media-input" type="file" accept="image/*,video/*" capture="environment" onChange={event => { const file = event.target.files?.[0]; if (file) setCameraFile(file.name); }}/></label>
+            <button type="button" className="private-composer-icon" onClick={() => void openDeviceCamera()} aria-label="Open camera"><Camera size={19}/></button>
+            <input id="private-chat-media-input" type="file" accept="image/*,video/*" hidden onChange={selectGalleryMedia}/>
             <button type="button" className="private-composer-icon" onClick={() => showToast("Voice recording will be connected in a later build.")} aria-label="Record voice message"><Mic size={19}/></button>
           </>}
         </div>
-        {cameraFile && <span className="private-attachment-name">{cameraFile}</span>}
       </form>
 
+      {cameraStream && (
+        <div className="private-camera-backdrop" role="dialog" aria-modal="true" aria-label="Camera">
+          <div className="private-camera-panel">
+            <header><strong>Camera</strong><button type="button" onClick={closeDeviceCamera} aria-label="Close camera"><X size={20}/></button></header>
+            <video ref={cameraVideoRef} className="private-camera-preview" autoPlay playsInline muted />
+            <div className="private-camera-actions"><button type="button" onClick={closeDeviceCamera}>Cancel</button><button type="button" className="private-camera-capture" onClick={captureCameraPhoto} aria-label="Take photo"><Camera size={22}/></button></div>
+          </div>
+        </div>
+      )}
       {gameOpen && <div className="private-menu-backdrop" onClick={() => setGameOpen(false)}><section className="private-menu-panel private-game-panel" role="dialog" aria-modal="true" aria-label="Game invitation" onClick={event => event.stopPropagation()}>
         <header><strong>Invite to play</strong><button type="button" onClick={() => setGameOpen(false)} aria-label="Close"><X size={18}/></button></header>
         <p>Choose a game to play together.</p>

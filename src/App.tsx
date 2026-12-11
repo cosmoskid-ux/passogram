@@ -1,16 +1,40 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "./lib/supabase";
-import { ProfileEditor } from "./ProfileEditor";
 import { getProfileTheme } from "./profileThemes";
-import { PrivateChatScreen, NewMessageScreen, type ChatPerson } from "./PrivateChat";
-import { CreationStudio, type StudioEntry } from "./CreationStudio";
-import { SpotlightViewer, type SpotlightContent } from "./SpotlightViewer";
+import type { ChatPerson } from "./PrivateChat";
+import type { StudioEntry } from "./CreationStudio";
+import type { SpotlightContent } from "./SpotlightViewer";
 import {
   ArrowLeft, Bookmark, Heart, House, MessageCircle, MoreHorizontal, Plus,
   Repeat2, Search, Send, Share2, Star, UserRound, Video, Volume2, Gauge,
   ImagePlus, Clapperboard, Sparkles, Camera, Users, Gamepad2, DoorOpen,
   GraduationCap, Pin, Paintbrush, Music2, Pencil, Eye, Check, BadgeCheck
 } from "lucide-react";
+
+const ProfileEditor = lazy(() => import("./ProfileEditor").then(module => ({ default: module.ProfileEditor })));
+const PrivateChatScreen = lazy(() => import("./PrivateChat").then(module => ({ default: module.PrivateChatScreen })));
+const NewMessageScreen = lazy(() => import("./PrivateChat").then(module => ({ default: module.NewMessageScreen })));
+const CreationStudio = lazy(() => import("./CreationStudio").then(module => ({ default: module.CreationStudio })));
+const SpotlightViewer = lazy(() => import("./SpotlightViewer").then(module => ({ default: module.SpotlightViewer })));
+const ScreenLoading = () => <div className="screen-loading" role="status">Loading Passogram…</div>;
+
+type CachedSpotlightUrl = { url: string; expiresAt: number };
+const spotlightSignedUrlCache = new Map<string, CachedSpotlightUrl>();
+
+async function getSpotlightSignedUrl(mediaPath: string, expiresInSeconds: number) {
+  const now = Date.now();
+  const cached = spotlightSignedUrlCache.get(mediaPath);
+  if (cached && cached.expiresAt > now + 60_000) return cached.url;
+  const safeExpirySeconds = Math.max(60, Math.floor(expiresInSeconds));
+  const { data, error } = await supabase.storage.from("spotlight-media")
+    .createSignedUrl(mediaPath, safeExpirySeconds);
+  if (error || !data?.signedUrl) throw error ?? new Error("Could not create a Spotlight media link.");
+  spotlightSignedUrlCache.set(mediaPath, {
+    url: data.signedUrl,
+    expiresAt: now + safeExpirySeconds * 1000
+  });
+  return data.signedUrl;
+}
 
 type Comment = { id: string; post_id: string; user_id: string; parent_id: string | null; content: string; created_at: string; };
 type ThoughtEngagementMember = { user_id: string; username: string; avatar_url: string | null; created_at: string; viewed_at?: string; };
@@ -865,7 +889,7 @@ function MessagesScreen({ onOpenProfile }: { onOpenProfile: (person: ChatPerson)
   const existingHandles = conversations.map(chat => chat.handle);
 
   if (activeChat) {
-    return <PrivateChatScreen person={activeChat.person} initialPreview={activeChat.hasHistory ? activeChat.preview : undefined}
+    return <Suspense fallback={<ScreenLoading />}><PrivateChatScreen person={activeChat.person} initialPreview={activeChat.hasHistory ? activeChat.preview : undefined}
       onMessageSent={(text, time) => {
         setConversations(current => {
           const existing = current.find(chat => chat.handle === activeChat.person.handle);
@@ -880,17 +904,17 @@ function MessagesScreen({ onOpenProfile }: { onOpenProfile: (person: ChatPerson)
           return [next, ...current.filter(chat => chat.handle !== activeChat.person.handle)];
         });
       }}
-      onBack={() => setActiveChat(null)} onOpenProfile={onOpenProfile} />;
+      onBack={() => setActiveChat(null)} onOpenProfile={onOpenProfile} /></Suspense>;
   }
   if (newMessageOpen) {
-    return <NewMessageScreen contacts={chatContacts} existingHandles={existingHandles}
+    return <Suspense fallback={<ScreenLoading />}><NewMessageScreen contacts={chatContacts} existingHandles={existingHandles}
       onBack={() => setNewMessageOpen(false)}
       onSelect={(person, hasHistory) => {
         const existing = conversations.find(chat => chat.handle === person.handle);
         setActiveChat({ person, preview: existing?.message, hasHistory });
         setNewMessageOpen(false);
       }}
-      onOpenProfile={onOpenProfile} />;
+      onOpenProfile={onOpenProfile} /></Suspense>;
   }
 
   return (
@@ -1180,6 +1204,8 @@ export default function App() {
   const [mySpotlightContent, setMySpotlightContent] = useState<SpotlightContent | null>(null);
   const [activeSpotlight, setActiveSpotlight] = useState<SpotlightContent | null>(null);
   const [activeSpotlightKey, setActiveSpotlightKey] = useState<string | null>(null);
+  const [spotlightQueue, setSpotlightQueue] = useState<SpotlightContent[]>([]);
+  const [spotlightQueueIndex, setSpotlightQueueIndex] = useState(0);
   const [viewedSpotlights, setViewedSpotlights] = useState<Record<string, boolean>>(() => {
     try { return JSON.parse(localStorage.getItem("passogram-viewed-spotlights") || "{}") as Record<string, boolean>; }
     catch { return {}; }
@@ -1209,25 +1235,109 @@ export default function App() {
 
   useEffect(() => {
     const handleCreationPublished = (event: Event) => {
-      const detail = (event as CustomEvent<{ type: "Spotlight" | "Moments" | "Post" | "Reel"; media: Blob; mediaName: string; caption: string }>).detail;
+      const detail = (event as CustomEvent<{ type: "Spotlight" | "Moments" | "Post" | "Reel"; media: Blob; mediaName: string; caption: string; trimStart?: number; trimEnd?: number; videoMuted?: boolean; filterStyle?: string; transformStyle?: string; textLayers?: NonNullable<SpotlightContent["textLayers"]>; stickers?: string[]; drawingDataUrl?: string }>).detail;
       if (!detail?.media) return;
-      const image = URL.createObjectURL(detail.media);
-      const id = `local-${detail.type.toLowerCase()}-${Date.now()}`;
+      const localImage = URL.createObjectURL(detail.media);
+      const localId = `local-${detail.type.toLowerCase()}-${Date.now()}`;
       if (detail.type === "Spotlight") {
-        setMySpotlightContent({ id, owner: myProfileName, handle: myProfileHandle, image, caption: detail.caption, mediaType: detail.media.type });
-        setMySpotlightActive(true);
-        setViewedSpotlights(current => {
-          const next = { ...current, "@you": false };
-          localStorage.setItem("passogram-viewed-spotlights", JSON.stringify(next));
-          return next;
-        });
+        void (async () => {
+          try {
+            const userId = await getOrCreatePassogramUserId();
+            const safeName = (detail.mediaName || "spotlight-media").replace(/[^a-zA-Z0-9._-]/g, "-");
+            const mediaPath = `${userId}/${crypto.randomUUID()}-${safeName}`;
+            const { error: uploadError } = await supabase.storage.from("spotlight-media").upload(mediaPath, detail.media, {
+              contentType: detail.media.type || "application/octet-stream",
+              cacheControl: "86400",
+              upsert: false
+            });
+            if (uploadError) throw uploadError;
+            const { data: inserted, error: insertError } = await supabase.from("spotlights").insert({
+              owner_id: userId,
+              media_path: mediaPath,
+              media_type: detail.media.type,
+              caption: detail.caption ?? "",
+              trim_start: detail.trimStart ?? null,
+              trim_end: detail.trimEnd ?? null,
+              video_muted: detail.videoMuted ?? false,
+              filter_style: detail.filterStyle ?? null,
+              transform_style: detail.transformStyle ?? null,
+              text_layers: detail.textLayers ?? [],
+              stickers: detail.stickers ?? [],
+              drawing_data_url: detail.drawingDataUrl ?? null,
+              processing_requested: detail.media.type.startsWith("video/")
+            }).select("id, expires_at").single();
+            if (insertError) {
+              await supabase.storage.from("spotlight-media").remove([mediaPath]);
+              throw insertError;
+            }
+            const signedUrl = await getSpotlightSignedUrl(mediaPath, 24 * 60 * 60);
+            const uploadedSpotlight: SpotlightContent = {
+              id: inserted.id, owner: myProfileName, handle: myProfileHandle, image: signedUrl,
+              caption: detail.caption ?? "", mediaType: detail.media.type, trimStart: detail.trimStart,
+              trimEnd: detail.trimEnd, videoMuted: detail.videoMuted, filterStyle: detail.filterStyle,
+              transformStyle: detail.transformStyle, textLayers: detail.textLayers, stickers: detail.stickers,
+              drawingDataUrl: detail.drawingDataUrl, processingStatus: detail.media.type.startsWith("video/") ? "processing" : "ready", playbackVariants: {}, expiresAt: inserted.expires_at, ownerAvatar: myProfileAvatarUrl
+            };
+            setMySpotlightContent(uploadedSpotlight);
+            setActiveSpotlightKey("@you");
+            setActiveSpotlight(uploadedSpotlight);
+            setMySpotlightActive(true);
+            setViewedSpotlights(current => {
+              const next = { ...current, "@you": false };
+              localStorage.setItem("passogram-viewed-spotlights", JSON.stringify(next));
+              return next;
+            });
+          } catch (error) {
+            console.error("Passogram could not publish Spotlight:", error);
+            window.alert("Spotlight couldn't be saved. Please check your connection and try again.");
+          }
+        })();
       }
-      if (detail.type === "Moments") setMyMoments(current => [{ id, owner: "@you", image, caption: detail.caption, createdAt: "Just now" }, ...current]);
-      if (detail.type === "Post" || detail.type === "Reel") setMyCreations(current => [{ id, type: detail.type as "Post" | "Reel", image, caption: detail.caption, mediaType: detail.media.type }, ...current]);
+      if (detail.type === "Moments") setMyMoments(current => [{ id: localId, owner: "@you", image: localImage, caption: detail.caption, createdAt: "Just now" }, ...current]);
+      if (detail.type === "Post" || detail.type === "Reel") setMyCreations(current => [{ id: localId, type: detail.type as "Post" | "Reel", image: localImage, caption: detail.caption, mediaType: detail.media.type }, ...current]);
     };
     window.addEventListener("passogram:creation-published", handleCreationPublished);
     return () => window.removeEventListener("passogram:creation-published", handleCreationPublished);
-  }, []);
+  }, [myProfileName, myProfileHandle, myProfileAvatarUrl]);
+
+  useEffect(() => {
+    let active = true;
+    async function restoreMySpotlight() {
+      try {
+        const userId = await getOrCreatePassogramUserId();
+        const { data, error } = await supabase.from("spotlights")
+          .select("id, media_path, media_type, caption, trim_start, trim_end, video_muted, filter_style, transform_style, text_layers, stickers, drawing_data_url, expires_at, processing_status, playback_variants")
+          .eq("owner_id", userId)
+          .gt("expires_at", new Date().toISOString())
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        if (error) throw error;
+        if (!active) return;
+        if (!data) {
+          setMySpotlightActive(false);
+          setMySpotlightContent(null);
+          return;
+        }
+        const remainingSeconds = Math.max(1, Math.floor((new Date(data.expires_at).getTime() - Date.now()) / 1000));
+        const signedUrl = await getSpotlightSignedUrl(data.media_path, remainingSeconds);
+        setMySpotlightContent({
+          id: data.id, owner: myProfileName, handle: myProfileHandle, image: signedUrl,
+          caption: data.caption, mediaType: data.media_type, trimStart: data.trim_start,
+          trimEnd: data.trim_end, videoMuted: data.video_muted, filterStyle: data.filter_style,
+          transformStyle: data.transform_style, textLayers: data.text_layers ?? [],
+          stickers: data.stickers ?? [], drawingDataUrl: data.drawing_data_url,
+          processingStatus: data.processing_status ?? "ready", playbackVariants: data.playback_variants ?? {},
+          expiresAt: data.expires_at, ownerAvatar: myProfileAvatarUrl
+        });
+        setMySpotlightActive(true);
+      } catch (error) {
+        console.error("Passogram could not restore Spotlight:", error);
+      }
+    }
+    void restoreMySpotlight();
+    return () => { active = false; };
+  }, [myProfileName, myProfileHandle, myProfileAvatarUrl]);
 
   useEffect(() => {
     try {
@@ -1607,14 +1717,90 @@ export default function App() {
     setActiveTab("Home");
   }
 
-  function openSpotlightFor(profile: Profile, index: number) {
+  async function loadActiveSpotlightQueue() {
+    const now = new Date().toISOString();
+    const { data, error } = await supabase.from("spotlights")
+      .select("id, owner_id, media_path, media_type, caption, trim_start, trim_end, video_muted, filter_style, transform_style, text_layers, stickers, drawing_data_url, expires_at, created_at, processing_status, playback_variants")
+      .gt("expires_at", now)
+      .order("created_at", { ascending: true });
+    if (error) throw error;
+    const rows = data ?? [];
+    if (!rows.length) return [] as SpotlightContent[];
+    const ownerIds = [...new Set(rows.map(row => row.owner_id))];
+    const { data: owners, error: ownersError } = await supabase.from("profiles")
+      .select("id, username, full_name, avatar_url").in("id", ownerIds);
+    if (ownersError) throw ownersError;
+    const ownerMap = new Map((owners ?? []).map(owner => [owner.id, owner]));
+    return (await Promise.all(rows.map(async row => {
+      const remainingSeconds = Math.max(1, Math.floor((new Date(row.expires_at).getTime() - Date.now()) / 1000));
+      let signedUrl: string;
+      try {
+        signedUrl = await getSpotlightSignedUrl(row.media_path, remainingSeconds);
+      } catch {
+        return null;
+      }
+      const owner = ownerMap.get(row.owner_id);
+      return {
+        id: row.id, ownerId: row.owner_id, owner: owner?.full_name || owner?.username || "Passogram member",
+        handle: owner?.username ? `@${owner.username}` : row.owner_id,
+        image: signedUrl, caption: row.caption ?? "", mediaType: row.media_type,
+        trimStart: row.trim_start, trimEnd: row.trim_end, videoMuted: row.video_muted,
+        filterStyle: row.filter_style, transformStyle: row.transform_style,
+        textLayers: row.text_layers ?? [], stickers: row.stickers ?? [],
+        drawingDataUrl: row.drawing_data_url, expiresAt: row.expires_at,
+        processingStatus: row.processing_status ?? "ready", playbackVariants: row.playback_variants ?? {},
+        ownerAvatar: owner?.avatar_url ?? null
+      } satisfies SpotlightContent;
+    }))).filter((item): item is NonNullable<typeof item> => item !== null);
+  }
+
+  async function openSpotlightFor(profile: Profile, index: number) {
     const isMine = index === 0;
     const isActive = isMine ? mySpotlightActive : Boolean(profile.spotlight);
     if (!isActive) return;
 
     let spotlight: SpotlightContent | null = null;
+    let loadedQueue: SpotlightContent[] = [];
+    try {
+      loadedQueue = await loadActiveSpotlightQueue();
+      const currentUserId = isMine ? await getOrCreatePassogramUserId() : null;
+      const matchedIndex = loadedQueue.findIndex(item => isMine
+        ? item.ownerId === currentUserId
+        : item.handle.toLowerCase() === profile.handle.toLowerCase());
+      if (matchedIndex >= 0) {
+        setSpotlightQueue(loadedQueue);
+        setSpotlightQueueIndex(matchedIndex);
+        setActiveSpotlightKey(loadedQueue[matchedIndex].handle);
+        setActiveSpotlight(loadedQueue[matchedIndex]);
+        return;
+      }
+    } catch (error) {
+      console.warn("Passogram could not load the full active Spotlight queue:", error);
+    }
     if (isMine) {
       spotlight = mySpotlightContent;
+      if (!spotlight) {
+        try {
+          const userId = await getOrCreatePassogramUserId();
+          const { data, error } = await supabase.from("spotlights")
+            .select("id, media_path, media_type, caption, trim_start, trim_end, video_muted, filter_style, transform_style, text_layers, stickers, drawing_data_url, expires_at, processing_status, playback_variants")
+            .eq("owner_id", userId).gt("expires_at", new Date().toISOString())
+            .order("created_at", { ascending: false }).limit(1).maybeSingle();
+          if (error) throw error;
+          if (data) {
+            const remainingSeconds = Math.max(1, Math.floor((new Date(data.expires_at).getTime() - Date.now()) / 1000));
+            const { data: media, error: signedError } = await supabase.storage.from("spotlight-media").createSignedUrl(data.media_path, remainingSeconds);
+            if (signedError) throw signedError;
+            spotlight = { id: data.id, owner: myProfileName, handle: myProfileHandle, image: media.signedUrl, caption: data.caption, mediaType: data.media_type, trimStart: data.trim_start, trimEnd: data.trim_end, videoMuted: data.video_muted, filterStyle: data.filter_style, transformStyle: data.transform_style, textLayers: data.text_layers ?? [], stickers: data.stickers ?? [], drawingDataUrl: data.drawing_data_url, processingStatus: data.processing_status ?? "ready", playbackVariants: data.playback_variants ?? {}, expiresAt: data.expires_at, ownerAvatar: myProfileAvatarUrl };
+            setMySpotlightContent(spotlight);
+            setMySpotlightActive(true);
+          } else {
+            setMySpotlightActive(false);
+          }
+        } catch (error) {
+          console.error("Passogram could not open Spotlight:", error);
+        }
+      }
     } else {
       const moment = profileMoments.find(item => item.owner === profile.handle);
       const post = posts.find(item => item.name === profile.name);
@@ -1622,12 +1808,34 @@ export default function App() {
       if (source) spotlight = { id: source.id, owner: profile.name, handle: profile.handle, image: source.image, caption: source.caption };
     }
     if (!spotlight) return;
+    const fallbackQueue = [spotlight];
+    const fallbackIndex = 0;
+    setSpotlightQueue(fallbackQueue);
+    setSpotlightQueueIndex(fallbackIndex);
     setActiveSpotlightKey(isMine ? "@you" : profile.handle);
     setActiveSpotlight(spotlight);
   }
 
+  function advanceSpotlight() {
+    if (activeSpotlightKey) {
+      setViewedSpotlights(current => {
+        const next = { ...current, [activeSpotlightKey]: true };
+        localStorage.setItem("passogram-viewed-spotlights", JSON.stringify(next));
+        return next;
+      });
+    }
+    const nextIndex = spotlightQueueIndex + 1;
+    const next = spotlightQueue[nextIndex];
+    if (!next) { closeSpotlight(); return; }
+    setSpotlightQueueIndex(nextIndex);
+    setActiveSpotlightKey(next.handle);
+    setActiveSpotlight(next);
+  }
+
   function closeSpotlight() {
     setActiveSpotlight(null);
+    setSpotlightQueue([]);
+    setSpotlightQueueIndex(0);
     if (activeSpotlightKey) {
       setViewedSpotlights(current => {
         const next = { ...current, [activeSpotlightKey]: true };
@@ -1638,7 +1846,7 @@ export default function App() {
     setActiveSpotlightKey(null);
   }
 
-  if (studioType) return <CreationStudio initialType={studioType} onClose={() => setStudioType(null)} />;
+  if (studioType) return <Suspense fallback={<ScreenLoading />}><CreationStudio initialType={studioType} onClose={() => setStudioType(null)} /></Suspense>;
 
   return (
     <main className="app-shell">
@@ -1729,7 +1937,7 @@ export default function App() {
               <div className="search-results">
                 {filteredPosts.length ? filteredPosts.map(post => (
                   <button className="search-post" type="button" key={post.id} onClick={() => { setSearchOpen(false); setSearchQuery(""); setSelectedProfile(profiles.find(p => p.name === post.name) ?? null); }}>
-                    <img src={post.image} alt=""/><span><strong>{post.name}</strong><small>{post.caption}</small></span>
+                    <img src={post.image} alt="" loading="lazy" decoding="async"/><span><strong>{post.name}</strong><small>{post.caption}</small></span>
                   </button>
                 )) : <p className="empty-state">No posts match “{searchQuery}”.</p>}
               </div>
@@ -1751,7 +1959,7 @@ export default function App() {
           <button className="back-button" type="button" onClick={goHome}><ArrowLeft size={19} /> Back to Home</button>
           {selectedProfile.name === "Your profile" ? (
             profileEditOpen ? (
-              <ProfileEditor
+              <Suspense fallback={<ScreenLoading />}><ProfileEditor
                 name={myProfileName}
                 handle={myProfileHandle}
                 bio={myProfileBio}
@@ -1773,7 +1981,7 @@ export default function App() {
                   setMyProfileThemeId(profile.themeId);
                   setProfileEditOpen(false);
                 }}
-              />
+              /></Suspense>
             ) : (
               <>
                 <div className="profile-hero profile-hero-own">
@@ -1801,7 +2009,7 @@ export default function App() {
                       <button type="button" className="profile-moment-tile profile-moment-add" onClick={() => setStudioType("Moments")}>
                         <Plus size={21}/><span>Add Moment</span>
                       </button>
-                      {myMoments.map(moment => <button type="button" className="profile-moment-tile profile-moment-image" key={moment.id} onClick={() => setActiveProfileMoment(moment)}><img src={moment.image} alt="Your Moment"/><span className="profile-moment-view"><Eye size={14}/></span></button>)}
+                      {myMoments.map(moment => <button type="button" className="profile-moment-tile profile-moment-image" key={moment.id} onClick={() => setActiveProfileMoment(moment)}><img src={moment.image} alt="Your Moment" loading="lazy" decoding="async"/><span className="profile-moment-view"><Eye size={14}/></span></button>)}
                       {!myMoments.length && <div className="profile-moment-tile profile-moment-empty"><span>Your Moments</span></div>}
                     </div>
                   </div>
@@ -1852,7 +2060,7 @@ export default function App() {
               </div>
               <div className="profile-posts-heading">Posts</div>
               {posts.filter(post => post.name === selectedProfile.name).length ? (
-                <div className="profile-post-grid">{posts.filter(post => post.name === selectedProfile.name).map(post => <img key={post.id} src={post.image} alt={post.alt}/>)}</div>
+                <div className="profile-post-grid">{posts.filter(post => post.name === selectedProfile.name).map(post => <img key={post.id} src={post.image} alt={post.alt} loading="lazy" decoding="async"/>)}</div>
               ) : <p className="empty-state">Posts will appear here when shared.</p>}
             </>
           )}
@@ -1927,7 +2135,7 @@ export default function App() {
               <button className="comments-close" type="button" aria-label="Close Spotlight editor" onClick={() => setSpotlightPost(null)}>×</button>
             </div>
             <div className="post-spotlight-preview">
-              <img src={spotlightPost.image} alt={spotlightPost.alt} />
+              <img src={spotlightPost.image} alt={spotlightPost.alt} decoding="async" />
               <div><strong>{spotlightPost.name}</strong><p>{spotlightPost.caption}</p></div>
             </div>
             <p className="spotlight-editor-note">{postSpotlightId ? "Your post is visible in Spotlight and will expire automatically after 24 hours." : "Review your post preview. Publishing adds it to Spotlight for 24 hours."}</p>
@@ -1973,7 +2181,7 @@ export default function App() {
       {activeProfileMoment && (
         <div className="profile-moment-viewer-backdrop" onClick={() => setActiveProfileMoment(null)}>
           <section className="profile-moment-viewer" role="dialog" aria-modal="true" aria-label="Moment" onClick={event => event.stopPropagation()}>
-            <img src={activeProfileMoment.image} alt="Moment shared on Passogram"/>
+            <img src={activeProfileMoment.image} alt="Moment shared on Passogram" decoding="async"/>
             <button className="profile-moment-viewer-close" type="button" onClick={() => setActiveProfileMoment(null)} aria-label="Close moment">×</button>
             <div className="profile-moment-viewer-meta">
               <span>{activeProfileMoment.owner === "@you" ? myProfileName : profiles.find(profile => profile.handle === activeProfileMoment.owner)?.name ?? "Passogram user"}</span>
@@ -1992,7 +2200,7 @@ export default function App() {
               <button className="comments-close" type="button" aria-label="Close share options" onClick={() => setSharePost(null)}>×</button>
             </div>
             <div className="share-preview">
-              <img src={sharePost.image} alt="" />
+              <img src={sharePost.image} alt="" loading="lazy" decoding="async" />
               <div><strong>{sharePost.name}</strong><p>{sharePost.caption}</p></div>
             </div>
             <button className="share-option" type="button" onClick={sharePostWithApps}><Send size={19} /> Share with other apps</button>
@@ -2044,7 +2252,7 @@ export default function App() {
         </div>
       )}
 
-      {activeSpotlight && <SpotlightViewer spotlight={activeSpotlight} onClose={closeSpotlight} />}
+      {activeSpotlight && <Suspense fallback={<ScreenLoading />}><SpotlightViewer key={activeSpotlight.id} spotlight={activeSpotlight} onClose={closeSpotlight} onNext={advanceSpotlight} queueIndex={spotlightQueueIndex} queueLength={spotlightQueue.length || 1} /></Suspense>}
 
       <nav className="dock" aria-label="Main navigation">
         {navigation.map(({ label, icon: Icon }) => (
