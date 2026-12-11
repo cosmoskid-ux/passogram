@@ -1215,12 +1215,12 @@ export default function App() {
 
   useEffect(() => {
     const handleCreationPublished = (event: Event) => {
-      const detail = (event as CustomEvent<{ type: "Spotlight" | "Moments" | "Post" | "Reel"; media: Blob; mediaName: string; caption: string }>).detail;
+      const detail = (event as CustomEvent<{ type: "Spotlight" | "Moments" | "Post" | "Reel"; media: Blob; mediaName: string; caption: string; trimStart?: number; trimEnd?: number; videoMuted?: boolean; filterStyle?: string; transformStyle?: string; textLayers?: NonNullable<SpotlightContent["textLayers"]>; stickers?: string[]; drawingDataUrl?: string }>).detail;
       if (!detail?.media) return;
       const image = URL.createObjectURL(detail.media);
       const id = `local-${detail.type.toLowerCase()}-${Date.now()}`;
       if (detail.type === "Spotlight") {
-        setMySpotlightContent({ id, owner: myProfileName, handle: myProfileHandle, image, caption: detail.caption, mediaType: detail.media.type });
+        setMySpotlightContent({ id, owner: myProfileName, handle: myProfileHandle, image, caption: detail.caption, mediaType: detail.media.type, trimStart: detail.trimStart, trimEnd: detail.trimEnd, videoMuted: detail.videoMuted, filterStyle: detail.filterStyle, transformStyle: detail.transformStyle, textLayers: detail.textLayers, stickers: detail.stickers, drawingDataUrl: detail.drawingDataUrl });
         setMySpotlightActive(true);
         setViewedSpotlights(current => {
           const next = { ...current, "@you": false };
