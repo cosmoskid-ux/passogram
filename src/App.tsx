@@ -101,6 +101,7 @@ type Profile = {
   musicTitle?: string;
   musicArtist?: string;
   musicLyrics?: string;
+  avatarUrl?: string | null;
 };
 
 const profiles: Profile[] = [
@@ -145,8 +146,8 @@ const navigation = [
   { label: "My Page", icon: UserRound }
 ];
 
-function Avatar({ profile, large = false }: { profile: Pick<Profile, "initials" | "tone">; large?: boolean }) {
-  return <span className={`avatar avatar-${profile.tone} ${large ? "avatar-large" : ""}`}>{profile.initials}</span>;
+function Avatar({ profile, large = false }: { profile: Pick<Profile, "initials" | "tone"> & { avatarUrl?: string | null }; large?: boolean }) {
+  return <span className={`avatar avatar-${profile.tone} ${large ? "avatar-large" : ""}`}>{profile.avatarUrl ? <img className="avatar-photo" src={profile.avatarUrl} alt="" /> : profile.initials}</span>;
 }
 
 const MUSIC_TRACKS: MusicTrack[] = [
@@ -2310,13 +2311,13 @@ export default function App() {
             <div className="profile-strip">
               {profiles.map((profile, index) => {
                 const shownProfile = index === 0
-                  ? { ...profile, name: myProfileName, handle: myProfileHandle, initials: myProfileName.trim().charAt(0).toUpperCase() || "Y" }
+                  ? { ...profile, name: myProfileName, handle: myProfileHandle, initials: myProfileName.trim().charAt(0).toUpperCase() || "Y", avatarUrl: myProfileAvatarUrl }
                   : profile;
                 const isActive = index === 0 ? mySpotlightActive : Boolean(profile.spotlight);
                 const isViewed = Boolean(viewedSpotlights[index === 0 ? "@you" : profile.handle]);
                 return (
-                  <div className="profile-item" key={profile.handle}>
-                    <span className={`profile-frame ${isActive ? (isViewed ? "spotlight-viewed" : "spotlight-unviewed") : "spotlight-inactive"}`}>
+                  <div className={`profile-item ${index === 0 ? "own-profile-item" : ""}`} key={profile.handle}>
+                    <span className={`profile-frame ${index === 0 ? "own-profile-frame " : ""}${isActive ? (isViewed ? "spotlight-viewed" : "spotlight-unviewed") : "spotlight-inactive"}`}>
                       <button className="profile-avatar-trigger" type="button" aria-label={`Open ${shownProfile.name} profile`} onClick={() => openProfile(shownProfile)}>
                         <Avatar profile={shownProfile} large />
                       </button>
