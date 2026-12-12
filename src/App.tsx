@@ -1203,6 +1203,9 @@ export default function App() {
   const [mySpotlightActive, setMySpotlightActive] = useState(false);
   const [mySpotlightContent, setMySpotlightContent] = useState<SpotlightContent | null>(null);
   const [activeSpotlight, setActiveSpotlight] = useState<SpotlightContent | null>(null);
+  const [pendingSpotlight, setPendingSpotlight] = useState<SpotlightContent | null>(null);
+  const [pendingSpotlightProgress, setPendingSpotlightProgress] = useState(0);
+  const [pendingSpotlightError, setPendingSpotlightError] = useState("");
   const [activeSpotlightKey, setActiveSpotlightKey] = useState<string | null>(null);
   const [spotlightQueue, setSpotlightQueue] = useState<SpotlightContent[]>([]);
   const [spotlightQueueIndex, setSpotlightQueueIndex] = useState(0);
@@ -1280,8 +1283,14 @@ export default function App() {
             };
             setMySpotlightContent(uploadedSpotlight);
             setActiveSpotlightKey("@you");
-            setActiveSpotlight(uploadedSpotlight);
             setMySpotlightActive(true);
+            if (detail.media.type.startsWith("video/")) {
+              setPendingSpotlight(uploadedSpotlight);
+              setPendingSpotlightProgress(0);
+              setPendingSpotlightError("");
+            } else {
+              setActiveSpotlight(uploadedSpotlight);
+            }
             setViewedSpotlights(current => {
               const next = { ...current, "@you": false };
               localStorage.setItem("passogram-viewed-spotlights", JSON.stringify(next));
@@ -1299,6 +1308,39 @@ export default function App() {
     window.addEventListener("passogram:creation-published", handleCreationPublished);
     return () => window.removeEventListener("passogram:creation-published", handleCreationPublished);
   }, [myProfileName, myProfileHandle, myProfileAvatarUrl]);
+
+
+  useEffect(() => {
+    if (!pendingSpotlight) return;
+    let active = true;
+    let timer: number | null = null;
+    const check = async () => {
+      try {
+        const { data, error } = await supabase.from("spotlights")
+          .select("processing_status, processing_error, playback_variants")
+          .eq("id", pendingSpotlight.id).maybeSingle();
+        if (error) throw error;
+        if (!active || !data) return;
+        const { data: job } = await supabase.from("spotlight_processing_jobs")
+          .select("progress").eq("spotlight_id", pendingSpotlight.id).maybeSingle();
+        if (active && job) setPendingSpotlightProgress(Math.max(0, Math.min(100, job.progress ?? 0)));
+        if (data.processing_status === "ready" && data.playback_variants?.hls_path) {
+          if (active) {
+            setPendingSpotlightProgress(100);
+            setActiveSpotlight({ ...pendingSpotlight, processingStatus: "ready", playbackVariants: data.playback_variants });
+            setPendingSpotlight(null);
+          }
+        } else if (data.processing_status === "failed") {
+          if (active) setPendingSpotlightError(data.processing_error || "Spotlight preparation failed. Please try again.");
+        }
+      } catch (error) {
+        console.error("Passogram could not check Spotlight preparation:", error);
+      }
+    };
+    void check();
+    timer = window.setInterval(() => { void check(); }, 2500);
+    return () => { active = false; if (timer !== null) window.clearInterval(timer); };
+  }, [pendingSpotlight?.id]);
 
   useEffect(() => {
     let active = true;
@@ -2252,7 +2294,20 @@ export default function App() {
         </div>
       )}
 
-      {activeSpotlight && <Suspense fallback={<ScreenLoading />}><SpotlightViewer key={activeSpotlight.id} spotlight={activeSpotlight} onClose={closeSpotlight} onNext={advanceSpotlight} onDeleted={(id) => { const remaining = spotlightQueue.filter(item => item.id !== id); setSpotlightQueue(remaining); const ownerId = activeSpotlight?.ownerId; const nextMine = remaining.find(item => item.ownerId === ownerId); setMySpotlightContent(nextMine ?? null); setMySpotlightActive(Boolean(nextMine)); closeSpotlight(); }} queueIndex={spotlightQueueIndex} queueLength={spotlightQueue.length || 1} /></Suspense>}
+
+      {pendingSpotlight && (
+        <div role="status" aria-live="polite" style={{ position: "fixed", inset: 0, zIndex: 1200, background: "#05060b", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 20, color: "#fff" }}>
+          <div style={{ width: 184, height: 184, borderRadius: "50%", padding: 8, background: `conic-gradient(#39e58c ${pendingSpotlightProgress * 3.6}deg, rgba(255,255,255,.13) 0deg)`, boxShadow: "0 0 28px rgba(57,229,140,.22)", display: "grid", placeItems: "center" }}>
+            <div style={{ width: "100%", height: "100%", borderRadius: "50%", background: "#05060b", display: "grid", placeItems: "center" }}>
+              <strong style={{ fontSize: 30, fontVariantNumeric: "tabular-nums" }}>{pendingSpotlightProgress}%</strong>
+            </div>
+          </div>
+          <strong style={{ fontSize: 21 }}>Preparing your Spotlight</strong>
+          <span style={{ color: "#a5a7b2", fontSize: 15 }}>Getting it ready for smooth playback</span>
+          {pendingSpotlightError && <div style={{ maxWidth: 300, textAlign: "center", color: "#ff9a9a" }}>{pendingSpotlightError}<button type="button" onClick={() => { setPendingSpotlight(null); setActiveSpotlight(pendingSpotlight); }} style={{ display: "block", margin: "14px auto", padding: "10px 18px", borderRadius: 20 }}>Open original video</button></div>}
+        </div>
+      )}
+\n      {activeSpotlight && <Suspense fallback={<ScreenLoading />}><SpotlightViewer key={activeSpotlight.id} spotlight={activeSpotlight} onClose={closeSpotlight} onNext={advanceSpotlight} onDeleted={(id) => { const remaining = spotlightQueue.filter(item => item.id !== id); setSpotlightQueue(remaining); const ownerId = activeSpotlight?.ownerId; const nextMine = remaining.find(item => item.ownerId === ownerId); setMySpotlightContent(nextMine ?? null); setMySpotlightActive(Boolean(nextMine)); closeSpotlight(); }} queueIndex={spotlightQueueIndex} queueLength={spotlightQueue.length || 1} /></Suspense>}
 
       <nav className="dock" aria-label="Main navigation">
         {navigation.map(({ label, icon: Icon }) => (
