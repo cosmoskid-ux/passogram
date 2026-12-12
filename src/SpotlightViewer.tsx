@@ -65,13 +65,14 @@ export function SpotlightViewer({ spotlight, onClose, onNext, onDeleted, queueIn
   const playbackRecoveryTimer = useRef<number | null>(null);
   const playbackStartPending = useRef(false);
   const playbackHasStarted = useRef(false);
+  const adaptiveUrlRequested = useRef(false);
   const [muted, setMuted] = useState(spotlight.videoMuted ?? false);
   const [videoTime, setVideoTime] = useState(spotlight.trimStart ?? 0);
   const [videoDuration, setVideoDuration] = useState(0);
   const [photoProgress, setPhotoProgress] = useState(0);
   const [soundNeedsTap, setSoundNeedsTap] = useState(false);
   const [videoBuffering, setVideoBuffering] = useState(false);
-  const [processingState, setProcessingState] = useState(spotlight.processingStatus ?? "ready");
+  const [processingState, setProcessingState] = useState("checking");
   const [, setProcessingProgress] = useState(0);
   const [adaptiveManifestUrl, setAdaptiveManifestUrl] = useState<string | null>(null);
   const [adaptivePlaybackFailed, setAdaptivePlaybackFailed] = useState(false);
@@ -98,15 +99,19 @@ export function SpotlightViewer({ spotlight, onClose, onNext, onDeleted, queueIn
           if (active && job) setProcessingProgress(job.progress ?? 0);
         }
         const hlsPath = data.playback_variants?.hls_path;
-        if (status === "ready" && hlsPath) {
+        if (status === "ready" && hlsPath && !adaptiveUrlRequested.current) {
+          // Sign and attach the adaptive stream only once. Re-signing on every
+          // four-second status poll changes the HLS URL and tears down the
+          // active media pipeline, causing repeated buffering on mobile.
+          adaptiveUrlRequested.current = true;
           const remaining = Math.max(60, Math.floor((new Date(data.expires_at).getTime() - Date.now()) / 1000));
           const { data: signed, error: signedError } = await supabase.storage
             .from("spotlight-media").createSignedUrl(hlsPath, remaining);
-          if (signedError) throw signedError;
-          // Never replace the media source after playback has begun.
-          // Switching from the original MP4 to HLS mid-session can interrupt
-          // both audio and video and cause repeated buffering on mobile.
-          if (active && signed?.signedUrl && !playbackHasStarted.current) {
+          if (signedError) {
+            adaptiveUrlRequested.current = false;
+            throw signedError;
+          }
+          if (active && signed?.signedUrl) {
             setAdaptiveManifestUrl(signed.signedUrl);
             setVideoBuffering(true);
           }
@@ -159,6 +164,9 @@ export function SpotlightViewer({ spotlight, onClose, onNext, onDeleted, queueIn
         setVideoBuffering(false);
         setAdaptivePlaybackFailed(true);
       }, { once: true });
+    } else {
+      setVideoBuffering(false);
+      setAdaptivePlaybackFailed(true);
     }
     return () => {
       if (hls) hls.destroy();
@@ -502,8 +510,8 @@ export function SpotlightViewer({ spotlight, onClose, onNext, onDeleted, queueIn
     <section className="spotlight-viewer" role="dialog" aria-modal="true" aria-label={`${spotlight.owner}'s Spotlight`}>
       {spotlight.mediaType?.startsWith("video/") ? (
         <>
-          <video ref={videoRef} className="spotlight-media" src={adaptiveManifestUrl && !adaptivePlaybackFailed ? undefined : spotlight.image} style={{ filter: spotlight.filterStyle, transform: spotlight.transformStyle, transformOrigin: "center" }} muted={muted} playsInline
-            preload="auto"
+          <video ref={videoRef} className="spotlight-media" src={adaptiveManifestUrl && !adaptivePlaybackFailed ? undefined : (processingState === "checking" || processingState === "processing" ? undefined : spotlight.image)} style={{ filter: spotlight.filterStyle, transform: spotlight.transformStyle, transformOrigin: "center" }} muted={muted} playsInline
+            preload="metadata"
             onLoadedMetadata={event => { const video = event.currentTarget; if (Number.isFinite(video.duration)) setVideoDuration(video.duration); if (trimStart > 0 && trimStart < video.duration) { loopSeekPending.current = true; video.currentTime = trimStart; } setVideoTime(video.currentTime); }}
             onLoadedData={event => startVideoWhenFrameReady(event.currentTarget)}
             onCanPlay={event => { const video = event.currentTarget; if (video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) setVideoBuffering(false); if (video.paused && !video.ended && !loopSeekPending.current) startVideoWhenFrameReady(video); }}
