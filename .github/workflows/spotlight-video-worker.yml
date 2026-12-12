@@ -3,6 +3,8 @@ on:
   # Run only when deliberately requested. Never run a production-keyed worker
   # automatically as a side effect of preview code changes.
   workflow_dispatch:
+  schedule:
+    - cron: '*/5 * * * *'
 concurrency:
   group: spotlight-video-worker-preview
   cancel-in-progress: false
