@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { X, Heart, MessageCircle, Eye, Sparkles, Send, Star, Volume2, VolumeX, MoreVertical } from "lucide-react";
 import { supabase } from "./lib/supabase";
+import Hls from "hls.js";
 
 export type SpotlightContent = {
   id: string;
@@ -210,6 +211,58 @@ export function SpotlightViewer({ spotlight, onClose, onNext, onDeleted, queueIn
   }, [spotlight.id]);
 
   useEffect(() => {
+    if (!spotlight.mediaType?.startsWith("video/") || !spotlight.image) return;
+    const video = videoRef.current;
+    if (!video) return;
+    let hls: Hls | null = null;
+    let refreshed = false;
+    const playbackUrl = spotlight.image;
+    if (Hls.isSupported()) {
+      hls = new Hls({
+        enableWorker: true,
+        lowLatencyMode: false,
+        backBufferLength: 30,
+        maxBufferLength: 30,
+        maxMaxBufferLength: 60
+      });
+      hls.attachMedia(video);
+      hls.on(Hls.Events.MEDIA_ATTACHED, () => hls?.loadSource(playbackUrl));
+      hls.on(Hls.Events.ERROR, async (_event, data) => {
+        if (!data.fatal || !hls) return;
+        if (data.type === Hls.ErrorTypes.NETWORK_ERROR && !refreshed) {
+          refreshed = true;
+          try {
+            const { data: tokenData, error } = await supabase.functions.invoke("mux-playback-token", {
+              body: { spotlightId: spotlight.id }
+            });
+            if (error || !tokenData?.playbackUrl) throw error ?? new Error("Mux playback token refresh failed.");
+            hls.loadSource(String(tokenData.playbackUrl));
+            hls.startLoad();
+          } catch (error) {
+            console.error("Passogram could not refresh the Mux playback link:", error);
+            setVideoBuffering(false);
+          }
+        } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+          hls.recoverMediaError();
+        } else {
+          setVideoBuffering(false);
+          hls.destroy();
+          hls = null;
+        }
+      });
+    } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
+      video.src = playbackUrl;
+    } else {
+      console.error("This browser does not support HLS playback.");
+    }
+    return () => {
+      if (hls) hls.destroy();
+      video.removeAttribute("src");
+      video.load();
+    };
+  }, [spotlight.id, spotlight.image, spotlight.mediaType]);
+
+  useEffect(() => {
     if (spotlight.mediaType?.startsWith("video/")) return;
     const startedAt = Date.now();
     const interval = window.setInterval(() => {
@@ -297,8 +350,8 @@ export function SpotlightViewer({ spotlight, onClose, onNext, onDeleted, queueIn
     setDeleteBusy(true);
     setDeleteError("");
     try {
-      const paths = spotlight.mediaPath ? [spotlight.mediaPath] : [];
-      if (spotlight.mediaPath) {
+      const paths = spotlight.mediaPath && !spotlight.mediaPath.startsWith("mux://") ? [spotlight.mediaPath] : [];
+      if (spotlight.mediaPath && !spotlight.mediaPath.startsWith("mux://")) {
         const base = spotlight.mediaPath.replace(/\\.[^/.]+$/, "");
         for (const folder of ["adaptive", "adaptive/low", "adaptive/medium", "adaptive/high"]) {
           const { data, error: listError } = await supabase.storage.from("spotlight-media").list(base + "/" + folder, { limit: 1000 });
@@ -391,7 +444,7 @@ export function SpotlightViewer({ spotlight, onClose, onNext, onDeleted, queueIn
     <section className="spotlight-viewer" role="dialog" aria-modal="true" aria-label={`${spotlight.owner}'s Spotlight`}>
       {spotlight.mediaType?.startsWith("video/") ? (
         <>
-          <video ref={videoRef} className="spotlight-media" src={spotlight.image} style={{ filter: spotlight.filterStyle, transform: spotlight.transformStyle, transformOrigin: "center" }} muted={muted} playsInline
+          <video ref={videoRef} className="spotlight-media" style={{ filter: spotlight.filterStyle, transform: spotlight.transformStyle, transformOrigin: "center" }} muted={muted} playsInline
             autoPlay
             preload="metadata"
             onLoadedMetadata={event => { const video = event.currentTarget; if (Number.isFinite(video.duration)) setVideoDuration(video.duration); if (trimStart > 0 && trimStart < video.duration) video.currentTime = trimStart; setVideoTime(video.currentTime); if (video.paused) void video.play().catch(() => setSoundNeedsTap(true)); }}
