@@ -113,10 +113,23 @@ Deno.serve(async (req) => {
         updated_at: new Date().toISOString()
       }, { onConflict: "spotlight_id" });
       if (assetError) return Response.json({ error: "Could not save playback metadata." }, { status: 500 });
+      const { data: linkedSpotlight } = await db.from("spotlights")
+        .select("media_path")
+        .eq("id", upload.spotlight_id)
+        .eq("owner_id", upload.owner_id)
+        .maybeSingle();
+      const legacyStoragePath = linkedSpotlight?.media_path && !String(linkedSpotlight.media_path).startsWith("mux://")
+        ? String(linkedSpotlight.media_path)
+        : null;
       await db.from("spotlights").update({
+        media_path: `mux://asset/${data.id}`,
         processing_status: "ready",
         processing_error: null
       }).eq("id", upload.spotlight_id).eq("owner_id", upload.owner_id);
+      if (legacyStoragePath) {
+        const { error: cleanupError } = await db.storage.from("spotlight-media").remove([legacyStoragePath]);
+        if (cleanupError) console.warn("Mux playback is ready, but the legacy Spotlight source needs cleanup:", cleanupError.message);
+      }
     }
   } else if (event.type === "video.asset.errored" && data.id) {
     const message = data.errors?.messages?.join("; ") ?? "Mux could not process this video.";
