@@ -1499,7 +1499,14 @@ export default function App() {
             .select("status").eq("spotlight_id", data.id).maybeSingle();
           if (muxAssetError) throw muxAssetError;
           muxReady = muxAsset?.status === "ready";
-          if (muxReady) playbackUrl = await getMuxSpotlightPlaybackUrl(data.id);
+          if (muxReady) {
+            playbackUrl = await getMuxSpotlightPlaybackUrl(data.id);
+          } else if (!String(data.media_path).startsWith("mux://")) {
+            const { error: migrationError } = await supabase.functions.invoke("mux-migrate-spotlight", {
+              body: { spotlightId: data.id }
+            });
+            if (migrationError) throw migrationError;
+          }
         } else {
           const remainingSeconds = Math.max(1, Math.floor((new Date(data.expires_at).getTime() - Date.now()) / 1000));
           playbackUrl = await getSpotlightSignedUrl(data.media_path, remainingSeconds);
