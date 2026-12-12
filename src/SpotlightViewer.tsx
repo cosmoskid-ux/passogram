@@ -110,7 +110,7 @@ export function SpotlightViewer({ spotlight, onClose, onNext, onDeleted, queueIn
       }
     };
     void refreshProcessing();
-    if ((spotlight.processingStatus ?? "ready") === "processing") {
+    if (spotlight.mediaType?.startsWith("video/")) {
       timer = window.setInterval(() => { void refreshProcessing(); }, 4000);
     }
     return () => { active = false; if (timer !== null) window.clearInterval(timer); };
@@ -466,7 +466,7 @@ export function SpotlightViewer({ spotlight, onClose, onNext, onDeleted, queueIn
     <section className="spotlight-viewer" role="dialog" aria-modal="true" aria-label={`${spotlight.owner}'s Spotlight`}>
       {spotlight.mediaType?.startsWith("video/") ? (
         <>
-          <video ref={videoRef} className="spotlight-media" src={adaptiveManifestUrl || processingState === "processing" ? undefined : spotlight.image} style={{ filter: spotlight.filterStyle, transform: spotlight.transformStyle, transformOrigin: "center" }} autoPlay muted={muted} playsInline
+          <video ref={videoRef} className="spotlight-media" src={adaptiveManifestUrl ? undefined : spotlight.image} style={{ filter: spotlight.filterStyle, transform: spotlight.transformStyle, transformOrigin: "center" }} autoPlay muted={muted} playsInline
             preload="metadata"
             onLoadedMetadata={event => { const video = event.currentTarget; if (Number.isFinite(video.duration)) setVideoDuration(video.duration); if (trimStart > 0 && trimStart < video.duration) video.currentTime = trimStart; setVideoTime(video.currentTime); if (video.paused) void video.play().catch(() => setSoundNeedsTap(true)); }}
             onCanPlay={event => { const video = event.currentTarget; if (video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) setVideoBuffering(false); if (video.paused && !video.ended && !loopSeekPending.current && video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) void video.play().catch(() => setSoundNeedsTap(true)); }}
