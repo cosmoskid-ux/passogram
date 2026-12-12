@@ -36,6 +36,27 @@ async function getSpotlightSignedUrl(mediaPath: string, expiresInSeconds: number
   return data.signedUrl;
 }
 
+async function createMuxSpotlightUpload(media: Blob): Promise<string | null> {
+  try {
+    const { data, error } = await supabase.functions.invoke("mux-create-upload", {
+      body: { mimeType: media.type, size: media.size }
+    });
+    if (error) throw error;
+    if (!data?.uploadUrl || !data?.uploadId) throw new Error("Mux did not return an upload URL.");
+    const response = await fetch(data.uploadUrl, {
+      method: "PUT",
+      headers: { "Content-Type": media.type || "application/octet-stream" },
+      body: media
+    });
+    if (!response.ok) throw new Error(`Mux upload failed with status ${response.status}.`);
+    return String(data.uploadId);
+  } catch (error) {
+    // Supabase Storage remains the fallback until Mux is configured and verified.
+    console.warn("Passogram Mux upload is unavailable; keeping the existing Spotlight upload:", error);
+    return null;
+  }
+}
+
 type Comment = { id: string; post_id: string; user_id: string; parent_id: string | null; content: string; created_at: string; };
 type ThoughtEngagementMember = { user_id: string; username: string; avatar_url: string | null; created_at: string; viewed_at?: string; };
 type ProfileMoment = { id: string; owner: string; image: string; caption: string; createdAt: string; };
@@ -1235,7 +1256,7 @@ export default function App() {
   const [myProfileThemeId, setMyProfileThemeId] = useState("midnight");
   const [profileEditOpen, setProfileEditOpen] = useState(false);
   const [profileContentTab, setProfileContentTab] = useState<"Post" | "Reels" | "Saved" | "Repost">("Post");
-  const spotlightPreparationsRef = useRef(new WeakMap<Blob, Promise<{ userId: string; mediaPath: string }>>());
+  const spotlightPreparationsRef = useRef(new WeakMap<Blob, Promise<{ userId: string; mediaPath: string; muxUploadId: string | null }>>());
 
   useEffect(() => {
     const handleSpotlightMediaSelected = (event: Event) => {
@@ -1251,7 +1272,8 @@ export default function App() {
           upsert: false
         });
         if (error) throw error;
-        return { userId, mediaPath };
+        const muxUploadId = await createMuxSpotlightUpload(detail.media);
+        return { userId, mediaPath, muxUploadId };
       })();
       spotlightPreparationsRef.current.set(detail.media, preparation);
       void preparation.catch(error => console.error("Passogram early Spotlight upload failed:", error));
@@ -1285,8 +1307,9 @@ export default function App() {
             const earlyPreparation = spotlightPreparationsRef.current.get(detail.media);
             let userId: string;
             let mediaPath: string;
+            let muxUploadId: string | null = null;
             if (earlyPreparation) {
-              ({ userId, mediaPath } = await earlyPreparation);
+              ({ userId, mediaPath, muxUploadId } = await earlyPreparation);
               spotlightPreparationsRef.current.delete(detail.media);
             } else {
               userId = await getOrCreatePassogramUserId();
@@ -1298,6 +1321,7 @@ export default function App() {
                 upsert: false
               });
               if (uploadError) throw uploadError;
+              muxUploadId = await createMuxSpotlightUpload(detail.media);
             }
             const { data: inserted, error: insertError } = await supabase.from("spotlights").insert({
               owner_id: userId,
@@ -1317,6 +1341,12 @@ export default function App() {
             if (insertError) {
               await supabase.storage.from("spotlight-media").remove([mediaPath]);
               throw insertError;
+            }
+            if (muxUploadId) {
+              const { error: muxLinkError } = await supabase.functions.invoke("mux-link-spotlight", {
+                body: { spotlightId: inserted.id, uploadId: muxUploadId }
+              });
+              if (muxLinkError) console.warn("Spotlight saved with the existing fallback; Mux linking will need retry:", muxLinkError);
             }
             const signedUrl = await getSpotlightSignedUrl(mediaPath, 24 * 60 * 60);
             const uploadedSpotlight: SpotlightContent = {
@@ -1369,7 +1399,9 @@ export default function App() {
         const { data: job } = await supabase.from("spotlight_processing_jobs")
           .select("progress").eq("spotlight_id", pendingSpotlight.id).maybeSingle();
         if (active && job) setPendingSpotlightProgress(Math.max(0, Math.min(100, job.progress ?? 0)));
-        if (data.processing_status === "ready" && data.playback_variants?.hls_path) {
+        const { data: muxAsset } = await supabase.from("spotlight_mux_assets")
+          .select("status").eq("spotlight_id", pendingSpotlight.id).maybeSingle();
+        if ((data.processing_status === "ready" && data.playback_variants?.hls_path) || muxAsset?.status === "ready") {
           if (active) {
             setPendingSpotlightProgress(100);
             setActiveSpotlight({ ...pendingSpotlight, processingStatus: "ready", playbackVariants: data.playback_variants });
