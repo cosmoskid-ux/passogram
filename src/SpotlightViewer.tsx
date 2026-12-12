@@ -359,6 +359,12 @@ export function SpotlightViewer({ spotlight, onClose, onNext, onDeleted, queueIn
           for (const item of data ?? []) if (item.id) paths.push(base + "/" + folder + "/" + item.name);
         }
       }
+      if (spotlight.mediaType?.startsWith("video/") && spotlight.mediaPath?.startsWith("mux://")) {
+        const { error: muxDeleteError } = await supabase.functions.invoke("mux-delete-spotlight", {
+          body: { spotlightId: spotlight.id }
+        });
+        if (muxDeleteError) throw muxDeleteError;
+      }
       const { error } = await supabase.from("spotlights").delete().eq("id", spotlight.id).eq("owner_id", userId);
       if (error) throw error;
       if (paths.length) {
