@@ -83,8 +83,9 @@ button { color: inherit; cursor: pointer; }
 }
 .profile-strip { display: flex; gap: 14px; overflow-x: auto; padding: 2px 18px 7px; scrollbar-width: none; }
 .profile-strip::-webkit-scrollbar { display: none; }
-.profile-item { display: flex; min-width: 62px; flex-direction: column; align-items: center; gap: 5px; padding: 0; border: 0; background: transparent; }
-.profile-frame { position: relative; display: block; width: 58px; height: 58px; padding: 2px; border: 1px solid rgba(217,182,107,.72); border-radius: 50%; background: linear-gradient(150deg, rgba(139,114,232,.24), rgba(217,182,107,.08)); }
+.profile-item { display: flex; min-width: 78px; flex-direction: column; align-items: center; gap: 6px; padding: 0; border: 0; background: transparent; }
+.profile-frame { position: relative; display: block; flex: 0 0 auto; width: 72px; height: 94px; padding: 2px; border: 1px solid rgba(217,182,107,.72); border-radius: 48% / 38%; background: linear-gradient(150deg, rgba(139,114,232,.24), rgba(217,182,107,.08)); }
+.profile-frame .avatar-large { width: 100%; height: 100%; border-radius: inherit; font-size: 1rem; }
 .avatar { display: grid; flex: 0 0 auto; width: 37px; height: 37px; place-items: center; border: 1px solid rgba(255,255,255,.2); border-radius: 50%; color: white; font-size: .82rem; font-weight: 800; }
 .avatar-large { width: 100%; height: 100%; border: 0; border-radius: 50%; font-size: 1rem; }
 .avatar-violet { background: linear-gradient(145deg,#7862bd,#2d315f); }
@@ -96,7 +97,7 @@ button { color: inherit; cursor: pointer; }
 .online-dot { position: absolute; right: 1px; bottom: 5px; width: 11px; height: 11px; border: 2px solid var(--night); border-radius: 50%; background: #4fca83; }
 .spotlight-star { position: absolute; left: -8px; bottom: 1px; display: grid; width: 32px; height: 32px; place-items: center; border: 0; border-radius: 0; color: #ffd700; background: transparent; font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; font-size: 1.55rem; line-height: 1; filter: drop-shadow(0 0 3px rgba(255,215,0,.75)) drop-shadow(0 0 8px rgba(255,190,35,.55)); }
 .add-profile-mark { position: absolute; right: -4px; bottom: 4px; display: grid; width: 19px; height: 19px; place-items: center; border: 2px solid var(--night); border-radius: 50%; color: #171326; background: var(--gold); }
-.profile-name { max-width: 76px; overflow: hidden; color: #f0eff8; font-size: .68rem; font-weight: 800; text-overflow: ellipsis; white-space: nowrap; }
+.profile-name { max-width: 86px; overflow: hidden; color: #f0eff8; font-size: .68rem; font-weight: 800; text-overflow: ellipsis; white-space: nowrap; }
 
 .feed-section { padding-top: 0; }
 .feed-heading { display: flex; align-items: center; justify-content: space-between; padding: 0 10px 13px 0; }
