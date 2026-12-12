@@ -1228,8 +1228,8 @@ export default function App() {
   const [mySpotlightContent, setMySpotlightContent] = useState<SpotlightContent | null>(null);
   const [activeSpotlight, setActiveSpotlight] = useState<SpotlightContent | null>(null);
   const [pendingSpotlight, setPendingSpotlight] = useState<SpotlightContent | null>(null);
-  const [pendingSpotlightProgress, setPendingSpotlightProgress] = useState(0);
-  const [pendingSpotlightError, setPendingSpotlightError] = useState("");
+  const [, setPendingSpotlightProgress] = useState(0);
+  const [, setPendingSpotlightError] = useState("");
   const [activeSpotlightKey, setActiveSpotlightKey] = useState<string | null>(null);
   const [spotlightQueue, setSpotlightQueue] = useState<SpotlightContent[]>([]);
   const [spotlightQueueIndex, setSpotlightQueueIndex] = useState(0);
