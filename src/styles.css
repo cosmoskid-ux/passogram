@@ -52,6 +52,35 @@ button { color: inherit; cursor: pointer; }
 
 .profiles-section { padding: 13px 0 0; border-bottom: 0; }
 .section-kicker { padding: 0 18px; color: var(--gold); font-size: .64rem; font-weight: 800; letter-spacing: .16em; }
+.spotlight-upload-ring {
+  --upload-progress: 0%;
+  position: absolute;
+  inset: -5px;
+  z-index: 8;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: conic-gradient(#d8b45f var(--upload-progress), rgba(216,180,95,.16) 0);
+  padding: 3px;
+  pointer-events: none;
+  filter: drop-shadow(0 0 5px rgba(216,180,95,.24));
+}
+.spotlight-upload-ring::before {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  border-radius: 50%;
+  background: #101426;
+}
+.spotlight-upload-ring > span {
+  position: relative;
+  z-index: 1;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #d8b45f;
+  box-shadow: 0 0 7px rgba(216,180,95,.7);
+}
 .profile-strip { display: flex; gap: 20px; overflow-x: auto; padding: 15px 18px 3px; scrollbar-width: none; }
 .profile-strip::-webkit-scrollbar { display: none; }
 .profile-item { display: flex; min-width: 102px; flex-direction: column; align-items: center; gap: 7px; padding: 0; border: 0; background: transparent; }
