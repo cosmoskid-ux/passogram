@@ -124,7 +124,6 @@ export function SpotlightViewer({ spotlight, onClose, onNext, onDeleted, queueIn
         }
 
         const hlsPath = data.playback_variants?.hls_path;
-        const videoHasStarted = playbackHasStarted.current || Boolean(videoRef.current && videoRef.current.currentTime > 0.15);
         if (status === "ready" && hlsPath && !videoHasStarted && !adaptiveUrlRequested.current) {
           // Select HLS only before playback. Never swap the media source under
           // a playing video, which causes repeated stalls on mobile.
