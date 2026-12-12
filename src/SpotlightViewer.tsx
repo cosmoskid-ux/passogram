@@ -21,6 +21,8 @@ export type SpotlightContent = {
   textLayers?: Array<{ id:string; text:string; color:string; font:string; size:number; align:"left"|"center"|"right"; background:boolean; x:number; y:number; weight?:"normal"|"bold"; italic?:boolean; underline?:boolean; backgroundColor?:string; backgroundOpacity?:number; backgroundRadius?:number; gradient?:string|null; backgroundGradient?:string|null; outlineColor?:string; outlineWidth?:number; shadowColor?:string; shadowBlur?:number; shadowDistance?:number; rotation?:number; scale?:number; start?:number; end?:number }>;
   stickers?: string[];
   drawingDataUrl?: string;
+  processingStatus?: "processing" | "ready" | "failed" | string;
+  playbackVariants?: { hls_path?: string; low?: string; medium?: string; high?: string };
 };
 
 type SpotlightComment = {
