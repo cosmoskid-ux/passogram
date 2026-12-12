@@ -103,14 +103,19 @@ export function SpotlightViewer({ spotlight, onClose, onNext, onDeleted, queueIn
         // path remains the fallback if Mux is unavailable or playback signing fails.
         const { data: muxAsset } = await supabase.from("spotlight_mux_assets")
           .select("status").eq("spotlight_id", spotlight.id).maybeSingle();
-        if (active && muxAsset?.status === "ready" && !adaptiveUrlRequested.current) {
+        // Never replace a source after playback has begun. Switching from the
+        // original MP4 to HLS mid-playback can interrupt every viewer, especially
+        // on mobile connections. HLS is selected only before the first frame plays.
+        const videoHasStarted = playbackHasStarted.current || Boolean(videoRef.current && videoRef.current.currentTime > 0.15);
+        if (active && !videoHasStarted && muxAsset?.status === "ready" && !adaptiveUrlRequested.current) {
           adaptiveUrlRequested.current = true;
           const { data: muxPlayback, error: muxPlaybackError } = await supabase.functions.invoke("mux-playback-token", {
             body: { spotlightId: spotlight.id }
           });
-          if (muxPlaybackError || !muxPlayback?.playbackUrl) {
+          const startedDuringTokenRequest = playbackHasStarted.current || Boolean(videoRef.current && videoRef.current.currentTime > 0.15);
+          if (muxPlaybackError || !muxPlayback?.playbackUrl || startedDuringTokenRequest) {
             adaptiveUrlRequested.current = false;
-            console.warn("Passogram Mux playback is unavailable; using the existing video fallback:", muxPlaybackError);
+            if (muxPlaybackError) console.warn("Passogram Mux playback is unavailable; using the existing video fallback:", muxPlaybackError);
           } else if (active) {
             setAdaptiveManifestUrl(muxPlayback.playbackUrl);
             setVideoBuffering(true);
@@ -119,21 +124,24 @@ export function SpotlightViewer({ spotlight, onClose, onNext, onDeleted, queueIn
         }
 
         const hlsPath = data.playback_variants?.hls_path;
-        if (status === "ready" && hlsPath && !adaptiveUrlRequested.current) {
-          // Sign and attach the adaptive stream only once. Re-signing on every
-          // four-second status poll changes the HLS URL and tears down the
-          // active media pipeline, causing repeated buffering on mobile.
+        const videoHasStarted = playbackHasStarted.current || Boolean(videoRef.current && videoRef.current.currentTime > 0.15);
+        if (status === "ready" && hlsPath && !videoHasStarted && !adaptiveUrlRequested.current) {
+          // Select HLS only before playback. Never swap the media source under
+          // a playing video, which causes repeated stalls on mobile.
           adaptiveUrlRequested.current = true;
           const remaining = Math.max(60, Math.floor((new Date(data.expires_at).getTime() - Date.now()) / 1000));
           const { data: signed, error: signedError } = await supabase.storage
             .from("spotlight-media").createSignedUrl(hlsPath, remaining);
+          const startedDuringSigning = playbackHasStarted.current || Boolean(videoRef.current && videoRef.current.currentTime > 0.15);
           if (signedError) {
             adaptiveUrlRequested.current = false;
             throw signedError;
           }
-          if (active && signed?.signedUrl) {
+          if (active && signed?.signedUrl && !startedDuringSigning) {
             setAdaptiveManifestUrl(signed.signedUrl);
             setVideoBuffering(true);
+          } else {
+            adaptiveUrlRequested.current = false;
           }
         }
       } catch (error) {
@@ -531,7 +539,7 @@ export function SpotlightViewer({ spotlight, onClose, onNext, onDeleted, queueIn
       {spotlight.mediaType?.startsWith("video/") ? (
         <>
           <video ref={videoRef} className="spotlight-media" src={adaptiveManifestUrl && !adaptivePlaybackFailed ? undefined : spotlight.image} style={{ filter: spotlight.filterStyle, transform: spotlight.transformStyle, transformOrigin: "center" }} muted={muted} playsInline
-            preload="metadata"
+            preload="auto"
             onLoadedMetadata={event => { const video = event.currentTarget; if (Number.isFinite(video.duration)) setVideoDuration(video.duration); if (trimStart > 0 && trimStart < video.duration) { loopSeekPending.current = true; video.currentTime = trimStart; } setVideoTime(video.currentTime); }}
             onLoadedData={event => startVideoWhenFrameReady(event.currentTarget)}
             onCanPlay={event => { const video = event.currentTarget; if (video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) setVideoBuffering(false); if (video.paused && !video.ended && !loopSeekPending.current) startVideoWhenFrameReady(video); }}
