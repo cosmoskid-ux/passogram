@@ -1,7 +1,9 @@
 name: Prepare Spotlight adaptive video
 on:
-  # Run only when deliberately requested. Never run a production-keyed worker
-  # automatically as a side effect of preview code changes.
+  # Process queued Spotlight videos only from the isolated Preview branch.
+  push:
+    branches:
+      - feature/editor-foundation
   workflow_dispatch:
   schedule:
     - cron: '*/5 * * * *'
