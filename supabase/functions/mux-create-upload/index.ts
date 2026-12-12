@@ -48,13 +48,13 @@ const handler = withSupabase({ auth: "user" }, async (req, ctx) => {
       })
     });
   } catch {
-    return json({ error: "Mux could not be reached. Your original upload is still available as a fallback." }, 502);
+    return json({ error: "Mux could not be reached. Please try again." }, 502);
   }
 
   const muxPayload = await muxResponse.json().catch(() => null);
   if (!muxResponse.ok || !muxPayload?.data?.id || !muxPayload?.data?.url) {
     console.error("Mux direct upload creation failed:", muxPayload?.error?.messages ?? muxResponse.status);
-    return json({ error: "Mux could not create an upload. Please use the existing upload fallback." }, 502);
+    return json({ error: "Mux could not create an upload. Please try again." }, 502);
   }
 
   const { error: saveError } = await ctx.supabaseAdmin.from("spotlight_mux_uploads").insert({
