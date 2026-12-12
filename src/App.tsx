@@ -1924,29 +1924,47 @@ export default function App() {
     if (error) throw error;
     const rows = data ?? [];
     if (!rows.length) return [] as SpotlightContent[];
+    const currentUserId = await getOrCreatePassogramUserId();
     const ownerIds = [...new Set(rows.map(row => row.owner_id))];
     const { data: owners, error: ownersError } = await supabase.from("profiles")
       .select("id, username, full_name, avatar_url").in("id", ownerIds);
     if (ownersError) throw ownersError;
     const ownerMap = new Map((owners ?? []).map(owner => [owner.id, owner]));
     return (await Promise.all(rows.map(async row => {
-      const remainingSeconds = Math.max(1, Math.floor((new Date(row.expires_at).getTime() - Date.now()) / 1000));
-      let signedUrl: string;
+      let playbackUrl: string;
+      const isVideo = String(row.media_type).startsWith("video/");
       try {
-        signedUrl = await getSpotlightSignedUrl(row.media_path, remainingSeconds);
-      } catch {
+        if (isVideo) {
+          const { data: muxAsset, error: muxError } = await supabase.from("spotlight_mux_assets")
+            .select("status").eq("spotlight_id", row.id).maybeSingle();
+          if (muxError || muxAsset?.status !== "ready") {
+            if (row.owner_id === currentUserId && !String(row.media_path).startsWith("mux://")) {
+              const { error: migrationError } = await supabase.functions.invoke("mux-migrate-spotlight", {
+                body: { spotlightId: row.id }
+              });
+              if (migrationError) throw migrationError;
+            }
+            return null;
+          }
+          playbackUrl = await getMuxSpotlightPlaybackUrl(row.id);
+        } else {
+          const remainingSeconds = Math.max(1, Math.floor((new Date(row.expires_at).getTime() - Date.now()) / 1000));
+          playbackUrl = await getSpotlightSignedUrl(row.media_path, remainingSeconds);
+        }
+      } catch (error) {
+        console.warn("Passogram could not prepare a Spotlight playback link:", error);
         return null;
       }
       const owner = ownerMap.get(row.owner_id);
       return {
         id: row.id, mediaPath: row.media_path, ownerId: row.owner_id, owner: owner?.full_name || owner?.username || "Passogram member",
         handle: owner?.username ? `@${owner.username}` : row.owner_id,
-        image: signedUrl, caption: row.caption ?? "", mediaType: row.media_type,
+        image: playbackUrl, caption: row.caption ?? "", mediaType: row.media_type,
         trimStart: row.trim_start, trimEnd: row.trim_end, videoMuted: row.video_muted,
         filterStyle: row.filter_style, transformStyle: row.transform_style,
         textLayers: row.text_layers ?? [], stickers: row.stickers ?? [],
         drawingDataUrl: row.drawing_data_url, expiresAt: row.expires_at,
-        processingStatus: row.processing_status ?? "ready", playbackVariants: row.playback_variants ?? {},
+        processingStatus: row.processing_status ?? "ready", playbackVariants: {},
         ownerAvatar: owner?.avatar_url ?? null
       } satisfies SpotlightContent;
     }))).filter((item): item is NonNullable<typeof item> => item !== null);
@@ -1986,12 +2004,34 @@ export default function App() {
             .order("created_at", { ascending: false }).limit(1).maybeSingle();
           if (error) throw error;
           if (data) {
-            const remainingSeconds = Math.max(1, Math.floor((new Date(data.expires_at).getTime() - Date.now()) / 1000));
-            const { data: media, error: signedError } = await supabase.storage.from("spotlight-media").createSignedUrl(data.media_path, remainingSeconds);
-            if (signedError) throw signedError;
-            spotlight = { id: data.id, owner: myProfileName, handle: myProfileHandle, image: media.signedUrl, caption: data.caption, mediaType: data.media_type, trimStart: data.trim_start, trimEnd: data.trim_end, videoMuted: data.video_muted, filterStyle: data.filter_style, transformStyle: data.transform_style, textLayers: data.text_layers ?? [], stickers: data.stickers ?? [], drawingDataUrl: data.drawing_data_url, processingStatus: data.processing_status ?? "ready", playbackVariants: data.playback_variants ?? {}, expiresAt: data.expires_at, ownerAvatar: myProfileAvatarUrl };
+            const isVideo = String(data.media_type).startsWith("video/");
+            let playbackUrl = "";
+            let muxReady = false;
+            if (isVideo) {
+              const { data: muxAsset, error: muxError } = await supabase.from("spotlight_mux_assets")
+                .select("status").eq("spotlight_id", data.id).maybeSingle();
+              if (muxError) throw muxError;
+              muxReady = muxAsset?.status === "ready";
+              if (muxReady) {
+                playbackUrl = await getMuxSpotlightPlaybackUrl(data.id);
+              } else if (!String(data.media_path).startsWith("mux://")) {
+                const { error: migrationError } = await supabase.functions.invoke("mux-migrate-spotlight", {
+                  body: { spotlightId: data.id }
+                });
+                if (migrationError) throw migrationError;
+              }
+            } else {
+              const remainingSeconds = Math.max(1, Math.floor((new Date(data.expires_at).getTime() - Date.now()) / 1000));
+              playbackUrl = await getSpotlightSignedUrl(data.media_path, remainingSeconds);
+            }
+            spotlight = { id: data.id, mediaPath: data.media_path, ownerId: userId, owner: myProfileName, handle: myProfileHandle, image: playbackUrl, caption: data.caption, mediaType: data.media_type, trimStart: data.trim_start, trimEnd: data.trim_end, videoMuted: data.video_muted, filterStyle: data.filter_style, transformStyle: data.transform_style, textLayers: data.text_layers ?? [], stickers: data.stickers ?? [], drawingDataUrl: data.drawing_data_url, processingStatus: isVideo ? (muxReady ? "ready" : "processing") : "ready", playbackVariants: {}, expiresAt: data.expires_at, ownerAvatar: myProfileAvatarUrl };
             setMySpotlightContent(spotlight);
             setMySpotlightActive(true);
+            if (isVideo && !muxReady) {
+              setPendingSpotlight(spotlight);
+              setPendingSpotlightProgress(0);
+              return;
+            }
           } else {
             setMySpotlightActive(false);
           }
@@ -2005,7 +2045,7 @@ export default function App() {
       const source = moment ?? (post ? { id: post.id, owner: profile.handle, image: post.image, caption: post.caption, createdAt: "Today" } : null);
       if (source) spotlight = { id: source.id, owner: profile.name, handle: profile.handle, image: source.image, caption: source.caption };
     }
-    if (!spotlight) return;
+    if (!spotlight || (spotlight.mediaType?.startsWith("video/") && !spotlight.image)) return;
     const fallbackQueue = [spotlight];
     const fallbackIndex = 0;
     setSpotlightQueue(fallbackQueue);
