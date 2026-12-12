@@ -64,6 +64,7 @@ export function SpotlightViewer({ spotlight, onClose, onNext, onDeleted, queueIn
   const loopSeekPending = useRef(false);
   const playbackRecoveryTimer = useRef<number | null>(null);
   const playbackStartPending = useRef(false);
+  const playbackHasStarted = useRef(false);
   const [muted, setMuted] = useState(spotlight.videoMuted ?? false);
   const [videoTime, setVideoTime] = useState(spotlight.trimStart ?? 0);
   const [videoDuration, setVideoDuration] = useState(0);
@@ -102,7 +103,10 @@ export function SpotlightViewer({ spotlight, onClose, onNext, onDeleted, queueIn
           const { data: signed, error: signedError } = await supabase.storage
             .from("spotlight-media").createSignedUrl(hlsPath, remaining);
           if (signedError) throw signedError;
-          if (active && signed?.signedUrl) {
+          // Never replace the media source after playback has begun.
+          // Switching from the original MP4 to HLS mid-session can interrupt
+          // both audio and video and cause repeated buffering on mobile.
+          if (active && signed?.signedUrl && !playbackHasStarted.current) {
             setAdaptiveManifestUrl(signed.signedUrl);
             setVideoBuffering(true);
           }
@@ -516,7 +520,7 @@ export function SpotlightViewer({ spotlight, onClose, onNext, onDeleted, queueIn
             onSeeked={event => resumeAfterTrimSeek(event.currentTarget)}
             onEnded={event => restartSpotlightAfterEnded(event.currentTarget)}
             onPause={event => recoverUnexpectedSpotlightPause(event.currentTarget)}
-            onPlay={() => { setVideoBuffering(false); if (playbackRecoveryTimer.current !== null) { window.clearTimeout(playbackRecoveryTimer.current); playbackRecoveryTimer.current = null; } }}
+            onPlay={() => { playbackHasStarted.current = true; setVideoBuffering(false); if (playbackRecoveryTimer.current !== null) { window.clearTimeout(playbackRecoveryTimer.current); playbackRecoveryTimer.current = null; } }}
             onVolumeChange={event => setMuted(event.currentTarget.muted)}
             onClick={event => { if (event.currentTarget.paused) startVideoWhenFrameReady(event.currentTarget); }} />
           
