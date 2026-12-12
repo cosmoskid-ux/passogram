@@ -59,13 +59,15 @@ async function processJob(job) {
     await mkdir(path.join(output,"medium"),{recursive:true});
     await mkdir(path.join(output,"high"),{recursive:true});
     await run("ffmpeg",args,{maxBuffer:10*1024*1024});
-    const base = job.source_path.replace(/\.[^/.]+$/, "");
+    // Keep derived playback files outside the temporary /preparing upload area.
+    // Source uploads are staged there; adaptive assets need a stable, independent path.
+    const adaptiveBase = `${job.owner_id}/spotlights/${job.spotlight_id}/adaptive`;
     const files = await walk(output);
     const storagePaths = new Map();
     for (let i=0;i<files.length;i++) {
       const file=files[i];
       const relative=path.relative(output,file).split(path.sep).join("/");
-      const destination=`${base}/adaptive/${relative}`;
+      const destination=`${adaptiveBase}/${relative}`;
       storagePaths.set(relative,destination);
       const contentType=relative.endsWith(".m3u8")?"application/vnd.apple.mpegurl":"video/mp2t";
       const {error}=await supabase.storage.from("spotlight-media").upload(destination,await readFile(file),{
@@ -105,11 +107,25 @@ async function processJob(job) {
       if(error) throw error;
     }
     await supabase.from("spotlight_processing_jobs").update({progress:95,updated_at:new Date().toISOString()}).eq("id",job.id);
+    // Verify the master playlist and a media segment can actually be read
+    // back before marking this Spotlight ready for adaptive playback.
+    const {data:masterCheck,error:masterCheckError}=await supabase.storage
+      .from("spotlight-media").download(`${adaptiveBase}/master.m3u8`);
+    if(masterCheckError || !masterCheck) throw masterCheckError ?? new Error("Adaptive master playlist could not be read back.");
+    const masterText=await masterCheck.text();
+    if(!masterText.includes("https://") || !masterText.includes(".m3u8")) {
+      throw new Error("Adaptive master playlist did not contain valid signed variant links.");
+    }
+    const {data:segmentCheck,error:segmentCheckError}=await supabase.storage
+      .from("spotlight-media").download(`${adaptiveBase}/low/segment_000.ts`);
+    if(segmentCheckError || !segmentCheck || segmentCheck.size===0) {
+      throw segmentCheckError ?? new Error("Adaptive video segment could not be read back.");
+    }
     const variants={
-      hls_path:`${base}/adaptive/master.m3u8`,
-      low:`${base}/adaptive/low/index.m3u8`,
-      medium:`${base}/adaptive/medium/index.m3u8`,
-      high:`${base}/adaptive/high/index.m3u8`
+      hls_path:`${adaptiveBase}/master.m3u8`,
+      low:`${adaptiveBase}/low/index.m3u8`,
+      medium:`${adaptiveBase}/medium/index.m3u8`,
+      high:`${adaptiveBase}/high/index.m3u8`
     };
     const {error:spotlightError}=await supabase.from("spotlights")
       .update({processing_status:"ready",playback_variants:variants,processing_error:null})
