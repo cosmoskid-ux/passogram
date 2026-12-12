@@ -1376,9 +1376,9 @@ export default function App() {
               setPendingSpotlight(uploadedSpotlight);
               setPendingSpotlightProgress(0);
               setPendingSpotlightError("");
-            } else {
-              setActiveSpotlight(uploadedSpotlight);
             }
+            // Open the saved original immediately; Mux enhancement can finish in the background.
+            setActiveSpotlight(uploadedSpotlight);
             setViewedSpotlights(current => {
               const next = { ...current, "@you": false };
               localStorage.setItem("passogram-viewed-spotlights", JSON.stringify(next));
@@ -2385,19 +2385,7 @@ export default function App() {
       )}
 
 
-      {pendingSpotlight && (
-        <div role="status" aria-live="polite" style={{ position: "fixed", inset: 0, zIndex: 1200, background: "#05060b", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 20, color: "#fff" }}>
-          <div style={{ width: 184, height: 184, borderRadius: "50%", padding: 8, background: `conic-gradient(#39e58c ${pendingSpotlightProgress * 3.6}deg, rgba(255,255,255,.13) 0deg)`, boxShadow: "0 0 28px rgba(57,229,140,.22)", display: "grid", placeItems: "center" }}>
-            <div style={{ width: "100%", height: "100%", borderRadius: "50%", background: "#05060b", display: "grid", placeItems: "center" }}>
-              <strong style={{ fontSize: 30, fontVariantNumeric: "tabular-nums" }}>{pendingSpotlightProgress}%</strong>
-            </div>
-          </div>
-          <strong style={{ fontSize: 21 }}>Preparing your Spotlight</strong>
-          <span style={{ color: "#a5a7b2", fontSize: 15 }}>Getting it ready for smooth playback</span>
-          {pendingSpotlightError && <div style={{ maxWidth: 300, textAlign: "center", color: "#ff9a9a" }}>{pendingSpotlightError}<button type="button" onClick={() => { setPendingSpotlight(null); setActiveSpotlight(pendingSpotlight); }} style={{ display: "block", margin: "14px auto", padding: "10px 18px", borderRadius: 20 }}>Open original video</button></div>}
-        </div>
-      )}
-\n      {activeSpotlight && <Suspense fallback={<ScreenLoading />}><SpotlightViewer key={activeSpotlight.id} spotlight={activeSpotlight} onClose={closeSpotlight} onNext={advanceSpotlight} onDeleted={(id) => { const remaining = spotlightQueue.filter(item => item.id !== id); setSpotlightQueue(remaining); const ownerId = activeSpotlight?.ownerId; const nextMine = remaining.find(item => item.ownerId === ownerId); setMySpotlightContent(nextMine ?? null); setMySpotlightActive(Boolean(nextMine)); closeSpotlight(); }} queueIndex={spotlightQueueIndex} queueLength={spotlightQueue.length || 1} /></Suspense>}
+      {activeSpotlight && <Suspense fallback={<ScreenLoading />}><SpotlightViewer key={activeSpotlight.id} spotlight={activeSpotlight} onClose={closeSpotlight} onNext={advanceSpotlight} onDeleted={(id) => { const remaining = spotlightQueue.filter(item => item.id !== id); setSpotlightQueue(remaining); const ownerId = activeSpotlight?.ownerId; const nextMine = remaining.find(item => item.ownerId === ownerId); setMySpotlightContent(nextMine ?? null); setMySpotlightActive(Boolean(nextMine)); closeSpotlight(); }} queueIndex={spotlightQueueIndex} queueLength={spotlightQueue.length || 1} /></Suspense>}
 
       <nav className="dock" aria-label="Main navigation">
         {navigation.map(({ label, icon: Icon }) => (
