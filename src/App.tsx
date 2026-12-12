@@ -1272,7 +1272,7 @@ export default function App() {
             }
             const signedUrl = await getSpotlightSignedUrl(mediaPath, 24 * 60 * 60);
             const uploadedSpotlight: SpotlightContent = {
-              id: inserted.id, owner: myProfileName, handle: myProfileHandle, image: signedUrl,
+              id: inserted.id, mediaPath, ownerId: await getOrCreatePassogramUserId(), owner: myProfileName, handle: myProfileHandle, image: signedUrl,
               caption: detail.caption ?? "", mediaType: detail.media.type, trimStart: detail.trimStart,
               trimEnd: detail.trimEnd, videoMuted: detail.videoMuted, filterStyle: detail.filterStyle,
               transformStyle: detail.transformStyle, textLayers: detail.textLayers, stickers: detail.stickers,
@@ -1741,7 +1741,7 @@ export default function App() {
       }
       const owner = ownerMap.get(row.owner_id);
       return {
-        id: row.id, ownerId: row.owner_id, owner: owner?.full_name || owner?.username || "Passogram member",
+        id: row.id, mediaPath: row.media_path, ownerId: row.owner_id, owner: owner?.full_name || owner?.username || "Passogram member",
         handle: owner?.username ? `@${owner.username}` : row.owner_id,
         image: signedUrl, caption: row.caption ?? "", mediaType: row.media_type,
         trimStart: row.trim_start, trimEnd: row.trim_end, videoMuted: row.video_muted,
@@ -2252,7 +2252,7 @@ export default function App() {
         </div>
       )}
 
-      {activeSpotlight && <Suspense fallback={<ScreenLoading />}><SpotlightViewer key={activeSpotlight.id} spotlight={activeSpotlight} onClose={closeSpotlight} onNext={advanceSpotlight} queueIndex={spotlightQueueIndex} queueLength={spotlightQueue.length || 1} /></Suspense>}
+      {activeSpotlight && <Suspense fallback={<ScreenLoading />}><SpotlightViewer key={activeSpotlight.id} spotlight={activeSpotlight} onClose={closeSpotlight} onNext={advanceSpotlight} onDeleted={(id) => { setSpotlightQueue(items => items.filter(item => item.id !== id)); setMySpotlightContent(current => current?.id === id ? null : current); setMySpotlightActive(false); closeSpotlight(); }} queueIndex={spotlightQueueIndex} queueLength={spotlightQueue.length || 1} /></Suspense>}
 
       <nav className="dock" aria-label="Main navigation">
         {navigation.map(({ label, icon: Icon }) => (
