@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
-import { supabase } from "./lib/supabase";
+import { supabase, supabaseUrl, supabasePublishableKey } from "./lib/supabase";
 import { getProfileTheme } from "./profileThemes";
 import type { ChatPerson } from "./PrivateChat";
 import type { StudioEntry } from "./CreationStudio";
@@ -36,25 +36,47 @@ async function getSpotlightSignedUrl(mediaPath: string, expiresInSeconds: number
   return data.signedUrl;
 }
 
-async function createMuxSpotlightUpload(media: Blob): Promise<string | null> {
+async function uploadSpotlightToStorage(media: Blob, mediaPath: string, onProgress: (value: number) => void) {
+  const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+  if (sessionError) throw sessionError;
+  const token = sessionData.session?.access_token;
+  if (!token) throw new Error("Passogram session expired. Please try again.");
+  const encodedPath = mediaPath.split("/").map(encodeURIComponent).join("/");
+  await new Promise<void>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", supabaseUrl + "/storage/v1/object/spotlight-media/" + encodedPath);
+    xhr.setRequestHeader("apikey", supabasePublishableKey);
+    xhr.setRequestHeader("Authorization", "Bearer " + token);
+    xhr.setRequestHeader("Content-Type", media.type || "application/octet-stream");
+    xhr.setRequestHeader("Cache-Control", "max-age=86400");
+    xhr.setRequestHeader("x-upsert", "false");
+    xhr.upload.onprogress = event => { if (event.lengthComputable) onProgress(event.loaded / event.total); };
+    xhr.onload = () => xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error("Spotlight upload failed with status " + xhr.status));
+    xhr.onerror = () => reject(new Error("Spotlight upload connection was interrupted."));
+    xhr.onabort = () => reject(new Error("Spotlight upload was cancelled."));
+    xhr.send(media);
+  });
+  onProgress(1);
+}
+
+async function createMuxSpotlightUpload(media: Blob, onProgress: (value: number) => void = () => undefined): Promise<string | null> {
   try {
-    const { data, error } = await supabase.functions.invoke("mux-create-upload", {
-      body: { mimeType: media.type, size: media.size }
-    });
+    const { data, error } = await supabase.functions.invoke("mux-create-upload", { body: { mimeType: media.type, size: media.size } });
     if (error) throw error;
     if (!data?.uploadUrl || !data?.uploadId) throw new Error("Mux did not return an upload URL.");
-    const response = await fetch(data.uploadUrl, {
-      method: "PUT",
-      headers: { "Content-Type": media.type || "application/octet-stream" },
-      body: media
+    await new Promise<void>((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("PUT", data.uploadUrl);
+      xhr.setRequestHeader("Content-Type", media.type || "application/octet-stream");
+      xhr.upload.onprogress = event => { if (event.lengthComputable) onProgress(event.loaded / event.total); };
+      xhr.onload = () => xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error("Mux upload failed with status " + xhr.status));
+      xhr.onerror = () => reject(new Error("Mux upload connection was interrupted."));
+      xhr.onabort = () => reject(new Error("Mux upload was cancelled."));
+      xhr.send(media);
     });
-    if (!response.ok) {
-      await supabase.functions.invoke("mux-cancel-upload", { body: { uploadId: data.uploadId } }).catch(() => undefined);
-      throw new Error(`Mux upload failed with status ${response.status}.`);
-    }
+    onProgress(1);
     return String(data.uploadId);
   } catch (error) {
-    // Supabase Storage remains the fallback until Mux is configured and verified.
     console.warn("Passogram Mux upload is unavailable; keeping the existing Spotlight upload:", error);
     return null;
   }
@@ -1228,6 +1250,8 @@ export default function App() {
   const [mySpotlightContent, setMySpotlightContent] = useState<SpotlightContent | null>(null);
   const [activeSpotlight, setActiveSpotlight] = useState<SpotlightContent | null>(null);
   const [pendingSpotlight, setPendingSpotlight] = useState<SpotlightContent | null>(null);
+  const [spotlightUploadProgress, setSpotlightUploadProgress] = useState<number | null>(null);
+  const [spotlightUploadStage, setSpotlightUploadStage] = useState<"uploading" | "preparing" | null>(null);
   const [, setPendingSpotlightProgress] = useState(0);
   const [, setPendingSpotlightError] = useState("");
   const [activeSpotlightKey, setActiveSpotlightKey] = useState<string | null>(null);
@@ -1265,17 +1289,17 @@ export default function App() {
     const handleSpotlightMediaSelected = (event: Event) => {
       const detail = (event as CustomEvent<{ media: Blob; mediaName: string }>).detail;
       if (!detail?.media || !detail.media.type.startsWith("video/")) return;
+      setSpotlightUploadProgress(0);
+      setSpotlightUploadStage("uploading");
       const preparation = (async () => {
         const userId = await getOrCreatePassogramUserId();
         const safeName = (detail.mediaName || "spotlight-video").replace(/[^a-zA-Z0-9._-]/g, "-");
         const mediaPath = `${userId}/preparing/${crypto.randomUUID()}-${safeName}`;
-        const { error } = await supabase.storage.from("spotlight-media").upload(mediaPath, detail.media, {
-          contentType: detail.media.type || "application/octet-stream",
-          cacheControl: "3600",
-          upsert: false
-        });
-        if (error) throw error;
-        const muxUploadId = await createMuxSpotlightUpload(detail.media);
+        await uploadSpotlightToStorage(detail.media, mediaPath, value => setSpotlightUploadProgress(Math.round(value * 45)));
+        setSpotlightUploadStage("uploading");
+        const muxUploadId = await createMuxSpotlightUpload(detail.media, value => setSpotlightUploadProgress(45 + Math.round(value * 45)));
+        setSpotlightUploadProgress(92);
+        setSpotlightUploadStage("preparing");
         return { userId, mediaPath, muxUploadId };
       })();
       spotlightPreparationsRef.current.set(detail.media, preparation);
@@ -1325,13 +1349,11 @@ export default function App() {
               userId = await getOrCreatePassogramUserId();
               const safeName = (detail.mediaName || "spotlight-media").replace(/[^a-zA-Z0-9._-]/g, "-");
               mediaPath = `${userId}/${crypto.randomUUID()}-${safeName}`;
-              const { error: uploadError } = await supabase.storage.from("spotlight-media").upload(mediaPath, detail.media, {
-                contentType: detail.media.type || "application/octet-stream",
-                cacheControl: "86400",
-                upsert: false
-              });
-              if (uploadError) throw uploadError;
-              muxUploadId = await createMuxSpotlightUpload(detail.media);
+              await uploadSpotlightToStorage(detail.media, mediaPath, value => setSpotlightUploadProgress(Math.round(value * 45)));
+              setSpotlightUploadStage("uploading");
+              muxUploadId = await createMuxSpotlightUpload(detail.media, value => setSpotlightUploadProgress(45 + Math.round(value * 45)));
+              setSpotlightUploadProgress(92);
+              setSpotlightUploadStage("preparing");
             }
             const { data: inserted, error: insertError } = await supabase.from("spotlights").insert({
               owner_id: userId,
@@ -1373,6 +1395,8 @@ export default function App() {
             setActiveSpotlightKey("@you");
             setMySpotlightActive(true);
             if (detail.media.type.startsWith("video/")) {
+              setSpotlightUploadProgress(95);
+              setSpotlightUploadStage("preparing");
               setPendingSpotlight(uploadedSpotlight);
               setPendingSpotlightProgress(0);
               setPendingSpotlightError("");
@@ -1417,11 +1441,20 @@ export default function App() {
         if ((data.processing_status === "ready" && data.playback_variants?.hls_path) || muxAsset?.status === "ready") {
           if (active) {
             setPendingSpotlightProgress(100);
+            setSpotlightUploadProgress(100);
+            setSpotlightUploadStage(null);
             setActiveSpotlight({ ...pendingSpotlight, processingStatus: "ready", playbackVariants: data.playback_variants });
             setPendingSpotlight(null);
+            window.setTimeout(() => setSpotlightUploadProgress(null), 1200);
           }
         } else if (data.processing_status === "failed") {
-          if (active) setPendingSpotlightError(data.processing_error || "Spotlight preparation failed. Please try again.");
+          if (active) {
+            setPendingSpotlightError(data.processing_error || "Spotlight preparation failed. Please try again.");
+            setSpotlightUploadProgress(100);
+            setSpotlightUploadStage(null);
+            setPendingSpotlight(null);
+            window.setTimeout(() => setSpotlightUploadProgress(null), 1800);
+          }
         }
       } catch (error) {
         console.error("Passogram could not check Spotlight preparation:", error);
@@ -2212,6 +2245,7 @@ export default function App() {
                       <button className="profile-avatar-trigger" type="button" aria-label={`Open ${profile.name} profile`} onClick={() => openProfile(profile)}>
                         <Avatar profile={profile} large />
                       </button>
+                      {index === 0 && spotlightUploadProgress !== null && <span className="spotlight-upload-ring" style={{ "--upload-progress": spotlightUploadProgress + "%" } as React.CSSProperties} role="progressbar" aria-label={spotlightUploadStage === "uploading" ? "Uploading Spotlight" : "Preparing Spotlight"} aria-valuemin={0} aria-valuemax={100} aria-valuenow={spotlightUploadProgress} title={spotlightUploadStage === "uploading" ? "Uploading Spotlight: " + spotlightUploadProgress + "%" : "Preparing Spotlight for playback"}><span /></span>}
                       {profile.online && <span className="online-dot" aria-label="Online" />}
                       <button
                         className={isActive ? "spotlight-star is-active" : "spotlight-star is-inactive"}
