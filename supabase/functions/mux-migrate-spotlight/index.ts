@@ -40,6 +40,11 @@ const handler = withSupabase({ auth: "user" }, async (req, ctx) => {
   if (existing && !["errored", "cancelled", "timed_out"].includes(existing.status)) {
     return json({ status: "processing" });
   }
+  if (existing) {
+    const { error: staleDeleteError } = await ctx.supabaseAdmin
+      .from("spotlight_mux_uploads").delete().eq("id", existing.id);
+    if (staleDeleteError) return json({ error: "Could not clear the failed Mux migration record." }, 500);
+  }
 
   const tokenId = Deno.env.get("MUX_TOKEN_ID");
   const tokenSecret = Deno.env.get("MUX_TOKEN_SECRET");
@@ -100,7 +105,7 @@ const handler = withSupabase({ auth: "user" }, async (req, ctx) => {
 
   const { error: updateError } = await ctx.supabaseAdmin.from("spotlight_mux_uploads").update({
     mux_asset_id: assetId, status: "asset_created", updated_at: new Date().toISOString()
-  }).eq("id", pendingId);
+  }).eq("id", pendingId).neq("status", "ready");
   if (updateError) {
     console.error("Mux migration started but its asset reference could not be saved:", updateError.message);
     return json({ error: "Mux import started, but Passogram could not save its asset reference." }, 500);
