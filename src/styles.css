@@ -2283,3 +2283,12 @@ button { color: inherit; cursor: pointer; }
 .spotlight-processing-ring span { position:relative; z-index:1; font-size:1.15rem; font-weight:700; font-variant-numeric:tabular-nums; }
 .spotlight-processing-screen strong { font-size:.92rem; font-weight:650; }
 .spotlight-processing-screen small { color:rgba(244,242,250,.62); font-size:.72rem; }
+
+
+/* The signed-in user's profile is a permanent header item, independent of Moments or Spotlight. */
+.own-profile-item { visibility: visible; opacity: 1; }
+.own-profile-item .profile-frame.spotlight-inactive {
+  border-color: rgba(217,182,107,.72);
+  background: linear-gradient(150deg, rgba(139,114,232,.24), rgba(217,182,107,.08));
+}
+.avatar-photo { display:block; width:100%; height:100%; border-radius:inherit; object-fit:cover; }
