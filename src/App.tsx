@@ -59,27 +59,29 @@ async function uploadSpotlightToStorage(media: Blob, mediaPath: string, onProgre
   onProgress(1);
 }
 
-async function createMuxSpotlightUpload(media: Blob, onProgress: (value: number) => void = () => undefined): Promise<string | null> {
-  try {
-    const { data, error } = await supabase.functions.invoke("mux-create-upload", { body: { mimeType: media.type, size: media.size } });
-    if (error) throw error;
-    if (!data?.uploadUrl || !data?.uploadId) throw new Error("Mux did not return an upload URL.");
-    await new Promise<void>((resolve, reject) => {
-      const xhr = new XMLHttpRequest();
-      xhr.open("PUT", data.uploadUrl);
-      xhr.setRequestHeader("Content-Type", media.type || "application/octet-stream");
-      xhr.upload.onprogress = event => { if (event.lengthComputable) onProgress(event.loaded / event.total); };
-      xhr.onload = () => xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error("Mux upload failed with status " + xhr.status));
-      xhr.onerror = () => reject(new Error("Mux upload connection was interrupted."));
-      xhr.onabort = () => reject(new Error("Mux upload was cancelled."));
-      xhr.send(media);
-    });
-    onProgress(1);
-    return String(data.uploadId);
-  } catch (error) {
-    console.warn("Passogram Mux upload is unavailable; keeping the existing Spotlight upload:", error);
-    return null;
-  }
+async function createMuxSpotlightUpload(media: Blob, onProgress: (value: number) => void = () => undefined): Promise<string> {
+  const { data, error } = await supabase.functions.invoke("mux-create-upload", { body: { mimeType: media.type, size: media.size } });
+  if (error) throw error;
+  if (!data?.uploadUrl || !data?.uploadId) throw new Error("Mux did not return an upload URL.");
+  await new Promise<void>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("PUT", data.uploadUrl);
+    xhr.setRequestHeader("Content-Type", media.type || "application/octet-stream");
+    xhr.upload.onprogress = event => { if (event.lengthComputable) onProgress(event.loaded / event.total); };
+    xhr.onload = () => xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error("Mux upload failed with status " + xhr.status));
+    xhr.onerror = () => reject(new Error("Mux upload connection was interrupted."));
+    xhr.onabort = () => reject(new Error("Mux upload was cancelled."));
+    xhr.send(media);
+  });
+  onProgress(1);
+  return String(data.uploadId);
+}
+
+async function getMuxSpotlightPlaybackUrl(spotlightId: string): Promise<string> {
+  const { data, error } = await supabase.functions.invoke("mux-playback-token", { body: { spotlightId } });
+  if (error) throw error;
+  if (!data?.playbackUrl) throw new Error("Mux has not made this Spotlight ready for playback yet.");
+  return String(data.playbackUrl);
 }
 
 type Comment = { id: string; post_id: string; user_id: string; parent_id: string | null; content: string; created_at: string; };
@@ -1293,11 +1295,8 @@ export default function App() {
       setSpotlightUploadStage("uploading");
       const preparation = (async () => {
         const userId = await getOrCreatePassogramUserId();
-        const safeName = (detail.mediaName || "spotlight-video").replace(/[^a-zA-Z0-9._-]/g, "-");
-        const mediaPath = `${userId}/preparing/${crypto.randomUUID()}-${safeName}`;
-        await uploadSpotlightToStorage(detail.media, mediaPath, value => setSpotlightUploadProgress(Math.round(value * 45)));
-        setSpotlightUploadStage("uploading");
-        const muxUploadId = await createMuxSpotlightUpload(detail.media, value => setSpotlightUploadProgress(45 + Math.round(value * 45)));
+        const muxUploadId = await createMuxSpotlightUpload(detail.media, value => setSpotlightUploadProgress(Math.round(value * 90)));
+        const mediaPath = `mux://upload/${muxUploadId}`;
         setSpotlightUploadProgress(92);
         setSpotlightUploadStage("preparing");
         return { userId, mediaPath, muxUploadId };
@@ -1312,9 +1311,7 @@ export default function App() {
       setSpotlightUploadStage(null);
       const preparation = spotlightPreparationsRef.current.get(detail.media);
       spotlightPreparationsRef.current.delete(detail.media);
-      if (preparation) void preparation.then(async ({ mediaPath, muxUploadId }) => {
-        const { error } = await supabase.storage.from("spotlight-media").remove([mediaPath]);
-        if (error) console.warn("Passogram could not remove the fallback Spotlight upload:", error);
+      if (preparation) void preparation.then(async ({ muxUploadId }) => {
         if (muxUploadId) {
           const { error: muxCancelError } = await supabase.functions.invoke("mux-cancel-upload", {
             body: { uploadId: muxUploadId }
@@ -1344,22 +1341,26 @@ export default function App() {
             let userId: string;
             let mediaPath: string;
             let muxUploadId: string | null = null;
-            if (earlyPreparation) {
-              ({ userId, mediaPath, muxUploadId } = await earlyPreparation);
-              spotlightPreparationsRef.current.delete(detail.media);
+            const isVideo = detail.media.type.startsWith("video/");
+            if (isVideo) {
+              if (earlyPreparation) {
+                ({ userId, mediaPath, muxUploadId } = await earlyPreparation);
+                spotlightPreparationsRef.current.delete(detail.media);
+              } else {
+                userId = await getOrCreatePassogramUserId();
+                muxUploadId = await createMuxSpotlightUpload(detail.media, value => setSpotlightUploadProgress(Math.round(value * 90)));
+                mediaPath = `mux://upload/${muxUploadId}`;
+                setSpotlightUploadProgress(92);
+                setSpotlightUploadStage("preparing");
+              }
             } else {
               userId = await getOrCreatePassogramUserId();
-              const safeName = (detail.mediaName || "spotlight-media").replace(/[^a-zA-Z0-9._-]/g, "-");
-              mediaPath = `${userId}/${crypto.randomUUID()}-${safeName}`;
-              await uploadSpotlightToStorage(detail.media, mediaPath, value => setSpotlightUploadProgress(Math.round(value * 45)));
-              setSpotlightUploadStage("uploading");
-              muxUploadId = await createMuxSpotlightUpload(detail.media, value => setSpotlightUploadProgress(45 + Math.round(value * 45)));
-              setSpotlightUploadProgress(92);
-              setSpotlightUploadStage("preparing");
+              mediaPath = `${userId}/${crypto.randomUUID()}-${(detail.mediaName || "spotlight-photo").replace(/[^a-zA-Z0-9._-]/g, "-")}`;
+              await uploadSpotlightToStorage(detail.media, mediaPath, value => setSpotlightUploadProgress(Math.round(value * 90)));
             }
             const { data: inserted, error: insertError } = await supabase.from("spotlights").insert({
               owner_id: userId,
-              media_path: mediaPath,
+              media_path: mediaPath!,
               media_type: detail.media.type,
               caption: detail.caption ?? "",
               trim_start: detail.trimStart ?? null,
@@ -1370,41 +1371,44 @@ export default function App() {
               text_layers: detail.textLayers ?? [],
               stickers: detail.stickers ?? [],
               drawing_data_url: detail.drawingDataUrl ?? null,
-              processing_requested: detail.media.type.startsWith("video/")
+              processing_requested: false
             }).select("id, expires_at").single();
             if (insertError) {
-              await supabase.storage.from("spotlight-media").remove([mediaPath]);
-              if (muxUploadId) await supabase.functions.invoke("mux-cancel-upload", {
-                body: { uploadId: muxUploadId }
-              }).catch(() => undefined);
+              if (isVideo && muxUploadId) await supabase.functions.invoke("mux-cancel-upload", { body: { uploadId: muxUploadId } }).catch(() => undefined);
+              if (!isVideo) await supabase.storage.from("spotlight-media").remove([mediaPath!]);
               throw insertError;
             }
-            if (muxUploadId) {
+            if (isVideo) {
+              if (!muxUploadId) throw new Error("Mux upload reference is missing.");
               const { error: muxLinkError } = await supabase.functions.invoke("mux-link-spotlight", {
                 body: { spotlightId: inserted.id, uploadId: muxUploadId }
               });
-              if (muxLinkError) console.warn("Spotlight saved with the existing fallback; Mux linking will need retry:", muxLinkError);
+              if (muxLinkError) {
+                await supabase.from("spotlights").delete().eq("id", inserted.id).eq("owner_id", userId);
+                await supabase.functions.invoke("mux-cancel-upload", { body: { uploadId: muxUploadId } }).catch(() => undefined);
+                throw muxLinkError;
+              }
             }
-            const signedUrl = await getSpotlightSignedUrl(mediaPath, 24 * 60 * 60);
+            const playbackUrl = isVideo ? "" : await getSpotlightSignedUrl(mediaPath!, 24 * 60 * 60);
             const uploadedSpotlight: SpotlightContent = {
-              id: inserted.id, mediaPath, ownerId: await getOrCreatePassogramUserId(), owner: myProfileName, handle: myProfileHandle, image: signedUrl,
+              id: inserted.id, mediaPath: mediaPath!, ownerId: userId, owner: myProfileName, handle: myProfileHandle, image: playbackUrl,
               caption: detail.caption ?? "", mediaType: detail.media.type, trimStart: detail.trimStart,
               trimEnd: detail.trimEnd, videoMuted: detail.videoMuted, filterStyle: detail.filterStyle,
               transformStyle: detail.transformStyle, textLayers: detail.textLayers, stickers: detail.stickers,
-              drawingDataUrl: detail.drawingDataUrl, processingStatus: detail.media.type.startsWith("video/") ? "processing" : "ready", playbackVariants: {}, expiresAt: inserted.expires_at, ownerAvatar: myProfileAvatarUrl
+              drawingDataUrl: detail.drawingDataUrl, processingStatus: isVideo ? "processing" : "ready", playbackVariants: {}, expiresAt: inserted.expires_at, ownerAvatar: myProfileAvatarUrl
             };
             setMySpotlightContent(uploadedSpotlight);
             setActiveSpotlightKey("@you");
             setMySpotlightActive(true);
-            if (detail.media.type.startsWith("video/")) {
+            if (isVideo) {
               setSpotlightUploadProgress(95);
               setSpotlightUploadStage("preparing");
               setPendingSpotlight(uploadedSpotlight);
               setPendingSpotlightProgress(0);
               setPendingSpotlightError("");
+            } else {
+              setActiveSpotlight(uploadedSpotlight);
             }
-            // Open the saved original immediately; Mux enhancement can finish in the background.
-            setActiveSpotlight(uploadedSpotlight);
             setViewedSpotlights(current => {
               const next = { ...current, "@you": false };
               localStorage.setItem("passogram-viewed-spotlights", JSON.stringify(next));
@@ -1435,17 +1439,18 @@ export default function App() {
           .eq("id", pendingSpotlight.id).maybeSingle();
         if (error) throw error;
         if (!active || !data) return;
-        const { data: job } = await supabase.from("spotlight_processing_jobs")
-          .select("progress").eq("spotlight_id", pendingSpotlight.id).maybeSingle();
-        if (active && job) setPendingSpotlightProgress(Math.max(0, Math.min(100, job.progress ?? 0)));
-        const { data: muxAsset } = await supabase.from("spotlight_mux_assets")
+        const { data: muxAsset, error: muxAssetError } = await supabase.from("spotlight_mux_assets")
           .select("status").eq("spotlight_id", pendingSpotlight.id).maybeSingle();
-        if ((data.processing_status === "ready" && data.playback_variants?.hls_path) || muxAsset?.status === "ready") {
+        if (muxAssetError) throw muxAssetError;
+        if (muxAsset?.status === "ready") {
+          const playbackUrl = await getMuxSpotlightPlaybackUrl(pendingSpotlight.id);
           if (active) {
             setPendingSpotlightProgress(100);
             setSpotlightUploadProgress(100);
             setSpotlightUploadStage(null);
-            setActiveSpotlight({ ...pendingSpotlight, processingStatus: "ready", playbackVariants: data.playback_variants });
+            const readySpotlight = { ...pendingSpotlight, image: playbackUrl, processingStatus: "ready" as const };
+            setMySpotlightContent(readySpotlight);
+            setActiveSpotlight(readySpotlight);
             setPendingSpotlight(null);
             window.setTimeout(() => setSpotlightUploadProgress(null), 1200);
           }
@@ -1486,18 +1491,37 @@ export default function App() {
           setMySpotlightContent(null);
           return;
         }
-        const remainingSeconds = Math.max(1, Math.floor((new Date(data.expires_at).getTime() - Date.now()) / 1000));
-        const signedUrl = await getSpotlightSignedUrl(data.media_path, remainingSeconds);
-        setMySpotlightContent({
-          id: data.id, mediaPath: data.media_path, ownerId: userId, owner: myProfileName, handle: myProfileHandle, image: signedUrl,
+        const isVideo = String(data.media_type).startsWith("video/");
+        let playbackUrl = "";
+        let muxReady = false;
+        if (isVideo) {
+          const { data: muxAsset, error: muxAssetError } = await supabase.from("spotlight_mux_assets")
+            .select("status").eq("spotlight_id", data.id).maybeSingle();
+          if (muxAssetError) throw muxAssetError;
+          muxReady = muxAsset?.status === "ready";
+          if (muxReady) playbackUrl = await getMuxSpotlightPlaybackUrl(data.id);
+        } else {
+          const remainingSeconds = Math.max(1, Math.floor((new Date(data.expires_at).getTime() - Date.now()) / 1000));
+          playbackUrl = await getSpotlightSignedUrl(data.media_path, remainingSeconds);
+        }
+        const restored: SpotlightContent = {
+          id: data.id, mediaPath: data.media_path, ownerId: userId, owner: myProfileName, handle: myProfileHandle, image: playbackUrl,
           caption: data.caption, mediaType: data.media_type, trimStart: data.trim_start,
           trimEnd: data.trim_end, videoMuted: data.video_muted, filterStyle: data.filter_style,
           transformStyle: data.transform_style, textLayers: data.text_layers ?? [],
           stickers: data.stickers ?? [], drawingDataUrl: data.drawing_data_url,
-          processingStatus: data.processing_status ?? "ready", playbackVariants: data.playback_variants ?? {},
-          expiresAt: data.expires_at, ownerAvatar: myProfileAvatarUrl
-        });
+          processingStatus: isVideo ? (muxReady ? "ready" : data.processing_status ?? "processing") : "ready",
+          playbackVariants: {}, expiresAt: data.expires_at, ownerAvatar: myProfileAvatarUrl
+        };
+        setMySpotlightContent(restored);
         setMySpotlightActive(true);
+        if (isVideo && !muxReady) {
+          setPendingSpotlight(restored);
+          setPendingSpotlightProgress(0);
+          setPendingSpotlightError("");
+        } else {
+          setPendingSpotlight(null);
+        }
       } catch (error) {
         console.error("Passogram could not restore Spotlight:", error);
       }
