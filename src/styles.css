@@ -41,16 +41,16 @@ body { margin: 0; min-width: 320px; min-height: 100vh; background-color: var(--p
 .app-shell { background: transparent; }
 button, a, input { font: inherit; }
 button { color: inherit; cursor: pointer; }
-.app-shell { width: min(100%, 760px); min-height: 100vh; margin: 0 auto; padding: 20px 0 112px; }
-.topbar { display: flex; align-items: center; justify-content: space-between; padding: 0 18px 17px; }
-.wordmark { color: var(--gold); text-decoration: none; font-size: 1.42rem; font-weight: 850; letter-spacing: -.055em; }
-.top-actions { display: flex; align-items: center; gap: 9px; }
+.app-shell { width: min(100%, 760px); min-height: 100vh; margin: 0 auto; padding: 12px 0 112px; }
+.topbar { position: relative; display: flex; min-height: 38px; align-items: center; justify-content: center; padding: 0 18px 4px; }
+.wordmark { position: absolute; left: 50%; color: var(--gold); text-decoration: none; font-size: 1.42rem; font-weight: 850; letter-spacing: -.055em; transform: translateX(-50%); }
+.top-actions { position: absolute; right: 18px; display: flex; align-items: center; gap: 9px; }
 .icon-button, .subtle-button { display: grid; width: 38px; height: 38px; place-items: center; border: 0; border-radius: 50%; color: #d9dced; background: transparent; }
 .icon-button-selected { color: var(--gold); background: rgba(217,182,107,.1); }
 .search-input { width: min(48vw, 260px); padding: 10px 13px; border: 1px solid var(--line); border-radius: 13px; outline: none; color: var(--pearl); background: #111832; font-size: .85rem; }
 .search-input:focus { border-color: rgba(217,182,107,.55); }
 
-.profiles-section { padding: 13px 0 0; border-bottom: 0; }
+.profiles-section { padding: 0; border-bottom: 0; }
 .section-kicker { padding: 0 18px; color: var(--gold); font-size: .64rem; font-weight: 800; letter-spacing: .16em; }
 .spotlight-upload-ring {
   --upload-progress: 0%;
@@ -81,12 +81,12 @@ button { color: inherit; cursor: pointer; }
   background: #d8b45f;
   box-shadow: 0 0 7px rgba(216,180,95,.7);
 }
-.profile-strip { display: flex; gap: 20px; overflow-x: auto; padding: 15px 18px 3px; scrollbar-width: none; }
+.profile-strip { display: flex; gap: 14px; overflow-x: auto; padding: 2px 18px 7px; scrollbar-width: none; }
 .profile-strip::-webkit-scrollbar { display: none; }
-.profile-item { display: flex; min-width: 102px; flex-direction: column; align-items: center; gap: 7px; padding: 0; border: 0; background: transparent; }
-.profile-frame { position: relative; display: block; width: 96px; height: 128px; padding: 3px; border: 1px solid rgba(217,182,107,.72); border-radius: 48% / 38%; background: linear-gradient(150deg, rgba(139,114,232,.24), rgba(217,182,107,.08)); }
+.profile-item { display: flex; min-width: 62px; flex-direction: column; align-items: center; gap: 5px; padding: 0; border: 0; background: transparent; }
+.profile-frame { position: relative; display: block; width: 58px; height: 58px; padding: 2px; border: 1px solid rgba(217,182,107,.72); border-radius: 50%; background: linear-gradient(150deg, rgba(139,114,232,.24), rgba(217,182,107,.08)); }
 .avatar { display: grid; flex: 0 0 auto; width: 37px; height: 37px; place-items: center; border: 1px solid rgba(255,255,255,.2); border-radius: 50%; color: white; font-size: .82rem; font-weight: 800; }
-.avatar-large { width: 100%; height: 100%; border: 0; border-radius: 48% / 38%; font-size: 1.1rem; }
+.avatar-large { width: 100%; height: 100%; border: 0; border-radius: 50%; font-size: 1rem; }
 .avatar-violet { background: linear-gradient(145deg,#7862bd,#2d315f); }
 .avatar-rose { background: linear-gradient(145deg,#c47b91,#633b63); }
 .avatar-blue { background: linear-gradient(145deg,#548bb0,#283c70); }
@@ -96,7 +96,7 @@ button { color: inherit; cursor: pointer; }
 .online-dot { position: absolute; right: 1px; bottom: 5px; width: 11px; height: 11px; border: 2px solid var(--night); border-radius: 50%; background: #4fca83; }
 .spotlight-star { position: absolute; left: -8px; bottom: 1px; display: grid; width: 32px; height: 32px; place-items: center; border: 0; border-radius: 0; color: #ffd700; background: transparent; font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; font-size: 1.55rem; line-height: 1; filter: drop-shadow(0 0 3px rgba(255,215,0,.75)) drop-shadow(0 0 8px rgba(255,190,35,.55)); }
 .add-profile-mark { position: absolute; right: -4px; bottom: 4px; display: grid; width: 19px; height: 19px; place-items: center; border: 2px solid var(--night); border-radius: 50%; color: #171326; background: var(--gold); }
-.profile-name { max-width: 104px; overflow: hidden; color: #d8dced; font-size: .72rem; text-overflow: ellipsis; white-space: nowrap; }
+.profile-name { max-width: 76px; overflow: hidden; color: #f0eff8; font-size: .68rem; font-weight: 800; text-overflow: ellipsis; white-space: nowrap; }
 
 .feed-section { padding-top: 0; }
 .feed-heading { display: flex; align-items: center; justify-content: space-between; padding: 0 10px 13px 0; }
@@ -126,8 +126,8 @@ button { color: inherit; cursor: pointer; }
 .dock-item.active svg { color: #c6b5ff; }
 @media (min-width: 700px) {
   .app-shell { padding-top: 28px; }
-  .profiles-section { padding-top: 18px; }
-  .profile-strip { gap: 24px; }
+  .profiles-section { padding-top: 0; }
+  .profile-strip { gap: 18px; }
   .post-media { aspect-ratio: 16 / 11; }
 }
 @media (prefers-reduced-motion: reduce) {
