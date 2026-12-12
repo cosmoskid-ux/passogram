@@ -63,7 +63,14 @@ const handler = withSupabase({ auth: "user" }, async (req, ctx) => {
     mux_upload_id: muxUploadReference,
     status: "waiting"
   });
-  if (insertError) return json({ error: "Could not reserve the Mux migration record." }, 500);
+  if (insertError) {
+    const { data: racedRecord } = await ctx.supabaseAdmin.from("spotlight_mux_uploads")
+      .select("id, status").eq("spotlight_id", spotlightId).maybeSingle();
+    if (racedRecord && !["errored", "cancelled", "timed_out"].includes(racedRecord.status)) {
+      return json({ status: "processing" }, 202);
+    }
+    return json({ error: "Could not reserve the Mux migration record." }, 500);
+  }
 
   let muxResponse: Response;
   try {
