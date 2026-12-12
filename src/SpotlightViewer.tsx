@@ -530,7 +530,7 @@ export function SpotlightViewer({ spotlight, onClose, onNext, onDeleted, queueIn
     <section className="spotlight-viewer" role="dialog" aria-modal="true" aria-label={`${spotlight.owner}'s Spotlight`}>
       {spotlight.mediaType?.startsWith("video/") ? (
         <>
-          <video ref={videoRef} className="spotlight-media" src={adaptiveManifestUrl && !adaptivePlaybackFailed ? undefined : (processingState === "checking" || processingState === "processing" ? undefined : spotlight.image)} style={{ filter: spotlight.filterStyle, transform: spotlight.transformStyle, transformOrigin: "center" }} muted={muted} playsInline
+          <video ref={videoRef} className="spotlight-media" src={adaptiveManifestUrl && !adaptivePlaybackFailed ? undefined : spotlight.image} style={{ filter: spotlight.filterStyle, transform: spotlight.transformStyle, transformOrigin: "center" }} muted={muted} playsInline
             preload="metadata"
             onLoadedMetadata={event => { const video = event.currentTarget; if (Number.isFinite(video.duration)) setVideoDuration(video.duration); if (trimStart > 0 && trimStart < video.duration) { loopSeekPending.current = true; video.currentTime = trimStart; } setVideoTime(video.currentTime); }}
             onLoadedData={event => startVideoWhenFrameReady(event.currentTarget)}
