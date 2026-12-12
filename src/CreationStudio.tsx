@@ -421,6 +421,11 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
     const url = URL.createObjectURL(selectedMedia);
     setMedia(selectedMedia);
     setMediaName(file.name);
+    if (isVideo && destination === "Spotlight") {
+      window.dispatchEvent(new CustomEvent("passogram:spotlight-media-selected", {
+        detail: { media: selectedMedia, mediaName: file.name }
+      }));
+    }
     setMediaUrl(url);
     setMediaKind(isVideo ? "video" : "image");
     setVideoMuted(false);
@@ -806,6 +811,9 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
 
   function closeStudio() {
     if (stage === "editor" && media && (destination === "Post" || destination === "Reel")) void saveDraft();
+    if (media && mediaKind === "video" && destination === "Spotlight") {
+      window.dispatchEvent(new CustomEvent("passogram:spotlight-media-cancelled", { detail: { media } }));
+    }
     onClose();
   }
 
