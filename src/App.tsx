@@ -1322,7 +1322,7 @@ export default function App() {
         const remainingSeconds = Math.max(1, Math.floor((new Date(data.expires_at).getTime() - Date.now()) / 1000));
         const signedUrl = await getSpotlightSignedUrl(data.media_path, remainingSeconds);
         setMySpotlightContent({
-          id: data.id, owner: myProfileName, handle: myProfileHandle, image: signedUrl,
+          id: data.id, mediaPath: data.media_path, ownerId: userId, owner: myProfileName, handle: myProfileHandle, image: signedUrl,
           caption: data.caption, mediaType: data.media_type, trimStart: data.trim_start,
           trimEnd: data.trim_end, videoMuted: data.video_muted, filterStyle: data.filter_style,
           transformStyle: data.transform_style, textLayers: data.text_layers ?? [],
@@ -2252,7 +2252,7 @@ export default function App() {
         </div>
       )}
 
-      {activeSpotlight && <Suspense fallback={<ScreenLoading />}><SpotlightViewer key={activeSpotlight.id} spotlight={activeSpotlight} onClose={closeSpotlight} onNext={advanceSpotlight} onDeleted={(id) => { setSpotlightQueue(items => items.filter(item => item.id !== id)); setMySpotlightContent(current => current?.id === id ? null : current); setMySpotlightActive(false); closeSpotlight(); }} queueIndex={spotlightQueueIndex} queueLength={spotlightQueue.length || 1} /></Suspense>}
+      {activeSpotlight && <Suspense fallback={<ScreenLoading />}><SpotlightViewer key={activeSpotlight.id} spotlight={activeSpotlight} onClose={closeSpotlight} onNext={advanceSpotlight} onDeleted={(id) => { const remaining = spotlightQueue.filter(item => item.id !== id); setSpotlightQueue(remaining); const ownerId = activeSpotlight?.ownerId; const nextMine = remaining.find(item => item.ownerId === ownerId); setMySpotlightContent(nextMine ?? null); setMySpotlightActive(Boolean(nextMine)); closeSpotlight(); }} queueIndex={spotlightQueueIndex} queueLength={spotlightQueue.length || 1} /></Suspense>}
 
       <nav className="dock" aria-label="Main navigation">
         {navigation.map(({ label, icon: Icon }) => (
