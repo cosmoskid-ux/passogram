@@ -372,16 +372,18 @@ export function SpotlightViewer({ spotlight, onClose, onNext, onDeleted, queueIn
     setDeleteBusy(true);
     setDeleteError("");
     try {
-      const { error } = await supabase.from("spotlights").delete().eq("id", spotlight.id).eq("owner_id", userId);
-      if (error) throw error;
+      const paths = spotlight.mediaPath ? [spotlight.mediaPath] : [];
       if (spotlight.mediaPath) {
         const base = spotlight.mediaPath.replace(/\\.[^/.]+$/, "");
-        const paths = [spotlight.mediaPath];
         for (const folder of ["adaptive", "adaptive/low", "adaptive/medium", "adaptive/high"]) {
           const { data, error: listError } = await supabase.storage.from("spotlight-media").list(base + "/" + folder, { limit: 1000 });
           if (listError) throw listError;
           for (const item of data ?? []) if (item.id) paths.push(base + "/" + folder + "/" + item.name);
         }
+      }
+      const { error } = await supabase.from("spotlights").delete().eq("id", spotlight.id).eq("owner_id", userId);
+      if (error) throw error;
+      if (paths.length) {
         const { error: storageError } = await supabase.storage.from("spotlight-media").remove(paths);
         if (storageError) console.warn("Spotlight deleted, but media cleanup needs retry:", storageError);
       }
