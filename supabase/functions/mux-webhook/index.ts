@@ -61,11 +61,17 @@ Deno.serve(async (req) => {
       return Response.json({ error: "Could not update upload state." }, { status: 500 });
     }
   } else if (event.type === "video.upload.errored" && data.id) {
-    await db.from("spotlight_mux_uploads").update({
-      status: "errored",
-      error_message: data.error?.message ?? "Mux upload failed.",
-      updated_at: new Date().toISOString()
-    }).eq("mux_upload_id", data.id);
+    const message = data.error?.message ?? "Mux upload failed.";
+    const { data: upload } = await db.from("spotlight_mux_uploads")
+      .update({ status: "errored", error_message: message, updated_at: new Date().toISOString() })
+      .eq("mux_upload_id", data.id)
+      .select("spotlight_id, owner_id")
+      .maybeSingle();
+    if (upload?.spotlight_id) {
+      await db.from("spotlights").update({
+        processing_status: "failed", processing_error: message
+      }).eq("id", upload.spotlight_id).eq("owner_id", upload.owner_id);
+    }
   } else if (event.type === "video.asset.ready" && data.id) {
     const playbackId = Array.isArray(data.playback_ids)
       ? data.playback_ids.find((item: any) => item.policy === "signed")?.id
