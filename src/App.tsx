@@ -1308,6 +1308,8 @@ export default function App() {
     const handleSpotlightMediaCancelled = (event: Event) => {
       const detail = (event as CustomEvent<{ media: Blob }>).detail;
       if (!detail?.media) return;
+      setSpotlightUploadProgress(null);
+      setSpotlightUploadStage(null);
       const preparation = spotlightPreparationsRef.current.get(detail.media);
       spotlightPreparationsRef.current.delete(detail.media);
       if (preparation) void preparation.then(async ({ mediaPath, muxUploadId }) => {
