@@ -1,8 +1,8 @@
 import { createClient } from "@supabase/supabase-js";
 
 // Preview must use its own Supabase project. Production remains isolated.
-const supabaseUrl = "https://pghvjyxjamcybnsokfmj.supabase.co";
-const supabasePublishableKey = "sb_publishable_0Inhuii6EtHS0QSqUIpHHw_ok-dG7FU";
+export const supabaseUrl = "https://pghvjyxjamcybnsokfmj.supabase.co";
+export const supabasePublishableKey = "sb_publishable_0Inhuii6EtHS0QSqUIpHHw_ok-dG7FU";
 
 export const supabase = createClient(supabaseUrl, supabasePublishableKey, {
   auth: {
