@@ -1235,6 +1235,43 @@ export default function App() {
   const [myProfileThemeId, setMyProfileThemeId] = useState("midnight");
   const [profileEditOpen, setProfileEditOpen] = useState(false);
   const [profileContentTab, setProfileContentTab] = useState<"Post" | "Reels" | "Saved" | "Repost">("Post");
+  const spotlightPreparationsRef = useRef(new WeakMap<Blob, Promise<{ userId: string; mediaPath: string }>>());
+
+  useEffect(() => {
+    const handleSpotlightMediaSelected = (event: Event) => {
+      const detail = (event as CustomEvent<{ media: Blob; mediaName: string }>).detail;
+      if (!detail?.media || !detail.media.type.startsWith("video/")) return;
+      const preparation = (async () => {
+        const userId = await getOrCreatePassogramUserId();
+        const safeName = (detail.mediaName || "spotlight-video").replace(/[^a-zA-Z0-9._-]/g, "-");
+        const mediaPath = `${userId}/preparing/${crypto.randomUUID()}-${safeName}`;
+        const { error } = await supabase.storage.from("spotlight-media").upload(mediaPath, detail.media, {
+          contentType: detail.media.type || "application/octet-stream",
+          cacheControl: "3600",
+          upsert: false
+        });
+        if (error) throw error;
+        return { userId, mediaPath };
+      })();
+      spotlightPreparationsRef.current.set(detail.media, preparation);
+      void preparation.catch(error => console.error("Passogram early Spotlight upload failed:", error));
+    };
+    const handleSpotlightMediaCancelled = (event: Event) => {
+      const detail = (event as CustomEvent<{ media: Blob }>).detail;
+      if (!detail?.media) return;
+      const preparation = spotlightPreparationsRef.current.get(detail.media);
+      spotlightPreparationsRef.current.delete(detail.media);
+      if (preparation) void preparation.then(({ mediaPath }) =>
+        supabase.storage.from("spotlight-media").remove([mediaPath])
+      ).catch(error => console.warn("Passogram could not clean up a cancelled Spotlight upload:", error));
+    };
+    window.addEventListener("passogram:spotlight-media-selected", handleSpotlightMediaSelected);
+    window.addEventListener("passogram:spotlight-media-cancelled", handleSpotlightMediaCancelled);
+    return () => {
+      window.removeEventListener("passogram:spotlight-media-selected", handleSpotlightMediaSelected);
+      window.removeEventListener("passogram:spotlight-media-cancelled", handleSpotlightMediaCancelled);
+    };
+  }, []);
 
   useEffect(() => {
     const handleCreationPublished = (event: Event) => {
@@ -1245,15 +1282,23 @@ export default function App() {
       if (detail.type === "Spotlight") {
         void (async () => {
           try {
-            const userId = await getOrCreatePassogramUserId();
-            const safeName = (detail.mediaName || "spotlight-media").replace(/[^a-zA-Z0-9._-]/g, "-");
-            const mediaPath = `${userId}/${crypto.randomUUID()}-${safeName}`;
-            const { error: uploadError } = await supabase.storage.from("spotlight-media").upload(mediaPath, detail.media, {
-              contentType: detail.media.type || "application/octet-stream",
-              cacheControl: "86400",
-              upsert: false
-            });
-            if (uploadError) throw uploadError;
+            const earlyPreparation = spotlightPreparationsRef.current.get(detail.media);
+            let userId: string;
+            let mediaPath: string;
+            if (earlyPreparation) {
+              ({ userId, mediaPath } = await earlyPreparation);
+              spotlightPreparationsRef.current.delete(detail.media);
+            } else {
+              userId = await getOrCreatePassogramUserId();
+              const safeName = (detail.mediaName || "spotlight-media").replace(/[^a-zA-Z0-9._-]/g, "-");
+              mediaPath = `${userId}/${crypto.randomUUID()}-${safeName}`;
+              const { error: uploadError } = await supabase.storage.from("spotlight-media").upload(mediaPath, detail.media, {
+                contentType: detail.media.type || "application/octet-stream",
+                cacheControl: "86400",
+                upsert: false
+              });
+              if (uploadError) throw uploadError;
+            }
             const { data: inserted, error: insertError } = await supabase.from("spotlights").insert({
               owner_id: userId,
               media_path: mediaPath,
