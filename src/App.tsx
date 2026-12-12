@@ -48,7 +48,10 @@ async function createMuxSpotlightUpload(media: Blob): Promise<string | null> {
       headers: { "Content-Type": media.type || "application/octet-stream" },
       body: media
     });
-    if (!response.ok) throw new Error(`Mux upload failed with status ${response.status}.`);
+    if (!response.ok) {
+      await supabase.functions.invoke("mux-cancel-upload", { body: { uploadId: data.uploadId } }).catch(() => undefined);
+      throw new Error(`Mux upload failed with status ${response.status}.`);
+    }
     return String(data.uploadId);
   } catch (error) {
     // Supabase Storage remains the fallback until Mux is configured and verified.
@@ -1283,9 +1286,16 @@ export default function App() {
       if (!detail?.media) return;
       const preparation = spotlightPreparationsRef.current.get(detail.media);
       spotlightPreparationsRef.current.delete(detail.media);
-      if (preparation) void preparation.then(({ mediaPath }) =>
-        supabase.storage.from("spotlight-media").remove([mediaPath])
-      ).catch(error => console.warn("Passogram could not clean up a cancelled Spotlight upload:", error));
+      if (preparation) void preparation.then(async ({ mediaPath, muxUploadId }) => {
+        const { error } = await supabase.storage.from("spotlight-media").remove([mediaPath]);
+        if (error) console.warn("Passogram could not remove the fallback Spotlight upload:", error);
+        if (muxUploadId) {
+          const { error: muxCancelError } = await supabase.functions.invoke("mux-cancel-upload", {
+            body: { uploadId: muxUploadId }
+          });
+          if (muxCancelError) console.warn("Passogram could not cancel the pending Mux upload:", muxCancelError);
+        }
+      }).catch(error => console.warn("Passogram could not clean up a cancelled Spotlight upload:", error));
     };
     window.addEventListener("passogram:spotlight-media-selected", handleSpotlightMediaSelected);
     window.addEventListener("passogram:spotlight-media-cancelled", handleSpotlightMediaCancelled);
@@ -1340,6 +1350,9 @@ export default function App() {
             }).select("id, expires_at").single();
             if (insertError) {
               await supabase.storage.from("spotlight-media").remove([mediaPath]);
+              if (muxUploadId) await supabase.functions.invoke("mux-cancel-upload", {
+                body: { uploadId: muxUploadId }
+              }).catch(() => undefined);
               throw insertError;
             }
             if (muxUploadId) {
