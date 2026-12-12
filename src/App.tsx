@@ -2307,29 +2307,31 @@ export default function App() {
       ) : (
         <>
           <section className="profiles-section" aria-label="Profiles">
-            <div className="section-kicker">YOUR PEOPLE</div>
             <div className="profile-strip">
               {profiles.map((profile, index) => {
+                const shownProfile = index === 0
+                  ? { ...profile, name: myProfileName, handle: myProfileHandle, initials: myProfileName.trim().charAt(0).toUpperCase() || "Y" }
+                  : profile;
                 const isActive = index === 0 ? mySpotlightActive : Boolean(profile.spotlight);
                 const isViewed = Boolean(viewedSpotlights[index === 0 ? "@you" : profile.handle]);
                 return (
-                  <div className="profile-item" key={profile.name}>
+                  <div className="profile-item" key={profile.handle}>
                     <span className={`profile-frame ${isActive ? (isViewed ? "spotlight-viewed" : "spotlight-unviewed") : "spotlight-inactive"}`}>
-                      <button className="profile-avatar-trigger" type="button" aria-label={`Open ${profile.name} profile`} onClick={() => openProfile(profile)}>
-                        <Avatar profile={profile} large />
+                      <button className="profile-avatar-trigger" type="button" aria-label={`Open ${shownProfile.name} profile`} onClick={() => openProfile(shownProfile)}>
+                        <Avatar profile={shownProfile} large />
                       </button>
                       {index === 0 && spotlightUploadProgress !== null && <span className="spotlight-upload-ring" style={{ "--upload-progress": spotlightUploadProgress + "%" } as React.CSSProperties} role="progressbar" aria-label={spotlightUploadStage === "uploading" ? "Uploading Spotlight" : "Preparing Spotlight"} aria-valuemin={0} aria-valuemax={100} aria-valuenow={spotlightUploadProgress} title={spotlightUploadStage === "uploading" ? "Uploading Spotlight: " + spotlightUploadProgress + "%" : "Preparing Spotlight for playback"}><span /></span>}
                       {profile.online && <span className="online-dot" aria-label="Online" />}
                       <button
                         className={isActive ? "spotlight-star is-active" : "spotlight-star is-inactive"}
                         type="button"
-                        aria-label={isActive ? `Open ${profile.name}'s Spotlight` : `${profile.name} has no active Spotlight`}
+                        aria-label={isActive ? `Open ${shownProfile.name}'s Spotlight` : `${shownProfile.name} has no active Spotlight`}
                         disabled={!isActive}
                         onClick={() => openSpotlightFor(profile, index)}
                       >★</button>
                       {index === 0 && <span className="add-profile-mark"><Plus size={13} /></span>}
                     </span>
-                    {index !== 0 && <span className="profile-name">{profile.name}</span>}
+                    <span className="profile-name">{shownProfile.name}</span>
                   </div>
                 );
               })}
