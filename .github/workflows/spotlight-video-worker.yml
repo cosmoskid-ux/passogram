@@ -1,5 +1,8 @@
 name: Prepare Spotlight adaptive video
 on:
+  push:
+    branches:
+      - feature/editor-foundation
   workflow_dispatch:
 concurrency:
   group: spotlight-video-worker
