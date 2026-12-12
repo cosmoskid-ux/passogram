@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import Hls from "hls.js";
-import { X, Heart, MessageCircle, Eye, Sparkles, Send, Star, Volume2, VolumeX } from "lucide-react";
+import { X, Heart, MessageCircle, Eye, Sparkles, Send, Star, Volume2, VolumeX, MoreVertical } from "lucide-react";
 import { supabase } from "./lib/supabase";
 
 export type SpotlightContent = {
   id: string;
+  mediaPath?: string;
   expiresAt?: string;
   owner: string;
   ownerId?: string;
@@ -39,7 +40,7 @@ type SpotlightComment = {
   liked_by_me: boolean;
 };
 
-export function SpotlightViewer({ spotlight, onClose, onNext, queueIndex = 0, queueLength = 1 }: { spotlight: SpotlightContent; onClose: () => void; onNext: () => void; queueIndex?: number; queueLength?: number }) {
+export function SpotlightViewer({ spotlight, onClose, onNext, onDeleted, queueIndex = 0, queueLength = 1 }: { spotlight: SpotlightContent; onClose: () => void; onNext: () => void; onDeleted: (id: string) => void; queueIndex?: number; queueLength?: number }) {
   const [userId, setUserId] = useState<string | null>(null);
   const userIdRef = useRef<string | null>(null);
   const [liked, setLiked] = useState(false);
@@ -56,6 +57,9 @@ export function SpotlightViewer({ spotlight, onClose, onNext, queueIndex = 0, qu
   const [likeBusy, setLikeBusy] = useState(false);
   const [reactionsOpen, setReactionsOpen] = useState(false);
   const [viewsOpen, setViewsOpen] = useState(false);
+  const [ownerMenuOpen, setOwnerMenuOpen] = useState(false);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
   const videoRef = useRef<HTMLVideoElement>(null);
   const loopSeekPending = useRef(false);
   const playbackRecoveryTimer = useRef<number | null>(null);
@@ -362,6 +366,34 @@ export function SpotlightViewer({ spotlight, onClose, onNext, queueIndex = 0, qu
     }
   }
 
+  async function deleteSpotlight() {
+    if (!userId || spotlight.ownerId !== userId || deleteBusy) return;
+    if (!window.confirm("Are you sure you want to delete this Spotlight? This cannot be undone.")) return;
+    setDeleteBusy(true);
+    setDeleteError("");
+    try {
+      const { error } = await supabase.from("spotlights").delete().eq("id", spotlight.id).eq("owner_id", userId);
+      if (error) throw error;
+      if (spotlight.mediaPath) {
+        const base = spotlight.mediaPath.replace(/\\.[^/.]+$/, "");
+        const paths = [spotlight.mediaPath];
+        for (const folder of ["adaptive", "adaptive/low", "adaptive/medium", "adaptive/high"]) {
+          const { data, error: listError } = await supabase.storage.from("spotlight-media").list(base + "/" + folder, { limit: 1000 });
+          if (listError) throw listError;
+          for (const item of data ?? []) if (item.id) paths.push(base + "/" + folder + "/" + item.name);
+        }
+        const { error: storageError } = await supabase.storage.from("spotlight-media").remove(paths);
+        if (storageError) console.warn("Spotlight deleted, but media cleanup needs retry:", storageError);
+      }
+      onDeleted(spotlight.id);
+    } catch (error) {
+      console.error("Passogram could not delete Spotlight:", error);
+      setDeleteError("Spotlight could not be deleted. Please try again.");
+    } finally {
+      setDeleteBusy(false);
+    }
+  }
+
   async function toggleLike() {
     if (!userId || likeBusy) return;
     setLikeBusy(true);
@@ -494,6 +526,21 @@ export function SpotlightViewer({ spotlight, onClose, onNext, queueIndex = 0, qu
         {floatingHearts.map(key => <span key={key} className="spotlight-floating-heart">♥</span>)}
       </div>
 
+      {spotlight.ownerId && userId === spotlight.ownerId && (
+        <div style={{ position: "absolute", left: 14, bottom: "max(92px, calc(env(safe-area-inset-bottom) + 82px))", zIndex: 45 }}>
+          <button type="button" onClick={() => setOwnerMenuOpen(value => !value)} aria-label="Spotlight options"
+            style={{ width: 42, height: 42, borderRadius: "50%", border: "1px solid rgba(255,255,255,.28)", background: "rgba(10,12,22,.58)", color: "#fff", display: "grid", placeItems: "center", backdropFilter: "blur(12px)" }}>
+            <MoreVertical size={21}/>
+          </button>
+          {ownerMenuOpen && <div style={{ position: "absolute", bottom: 50, left: 0, minWidth: 174, padding: 7, borderRadius: 14, background: "rgba(17,19,31,.96)", border: "1px solid rgba(255,255,255,.14)", boxShadow: "0 12px 36px rgba(0,0,0,.35)" }}>
+            <button type="button" onClick={() => void deleteSpotlight()} disabled={deleteBusy}
+              style={{ width: "100%", border: 0, borderRadius: 9, padding: "12px 13px", background: "transparent", color: "#ff7777", textAlign: "left", font: "inherit", fontWeight: 650 }}>
+              {deleteBusy ? "Deleting…" : "Delete Spotlight"}
+            </button>
+            {deleteError && <small role="alert" style={{ display: "block", color: "#ffaaaa", padding: "4px 10px 8px" }}>{deleteError}</small>}
+          </div>}
+        </div>
+      )}
       <div className="spotlight-bottom-row">
         <button className="spotlight-side-action" type="button" onClick={() => { setCommentsOpen(true); void loadComments(true); }} aria-label="Comments">
           <MessageCircle size={22}/><small>Comments</small>
