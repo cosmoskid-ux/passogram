@@ -72,6 +72,7 @@ export function SpotlightViewer({ spotlight, onClose, onNext, onDeleted, queueIn
   const [processingState, setProcessingState] = useState(spotlight.processingStatus ?? "ready");
   const [, setProcessingProgress] = useState(0);
   const [adaptiveManifestUrl, setAdaptiveManifestUrl] = useState<string | null>(null);
+  const [adaptivePlaybackFailed, setAdaptivePlaybackFailed] = useState(false);
   const advancedRef = useRef(false);
   const onNextRef = useRef(onNext);
   onNextRef.current = onNext;
@@ -118,7 +119,7 @@ export function SpotlightViewer({ spotlight, onClose, onNext, onDeleted, queueIn
 
   useEffect(() => {
     const video = videoRef.current;
-    if (!video || !adaptiveManifestUrl) return;
+    if (!video || !adaptiveManifestUrl || adaptivePlaybackFailed) return;
     let hls: Hls | null = null;
     if (Hls.isSupported()) {
       hls = new Hls({ enableWorker: true, lowLatencyMode: false, backBufferLength: 30, maxBufferLength: 20 });
@@ -129,14 +130,19 @@ export function SpotlightViewer({ spotlight, onClose, onNext, onDeleted, queueIn
       });
       hls.on(Hls.Events.ERROR, (_event, data) => {
         if (!data.fatal) return;
-        if (data.type === Hls.ErrorTypes.NETWORK_ERROR) hls?.startLoad();
-        else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) hls?.recoverMediaError();
-        else setVideoBuffering(true);
+        // The original MP4 is the guaranteed backup. Do not leave the viewer
+        // attached to a failed adaptive stream or trapped in endless retries.
+        setVideoBuffering(false);
+        setAdaptivePlaybackFailed(true);
       });
     } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
       video.src = adaptiveManifestUrl;
       video.load();
       video.play().catch(() => setSoundNeedsTap(true));
+      video.addEventListener("error", () => {
+        setVideoBuffering(false);
+        setAdaptivePlaybackFailed(true);
+      }, { once: true });
     }
     return () => {
       if (hls) hls.destroy();
@@ -146,7 +152,7 @@ export function SpotlightViewer({ spotlight, onClose, onNext, onDeleted, queueIn
         video.load();
       }
     };
-  }, [adaptiveManifestUrl, spotlight.id]);
+  }, [adaptiveManifestUrl, adaptivePlaybackFailed, spotlight.id]);
 
   const visibleTextLayers = (spotlight.textLayers ?? []).filter(layer => !spotlight.mediaType?.startsWith("video/") || (videoTime >= (layer.start ?? 0) && videoTime <= (layer.end ?? Number.POSITIVE_INFINITY)));
   const overlayTextStyle = (layer: NonNullable<SpotlightContent["textLayers"]>[number]): CSSProperties => ({
@@ -466,10 +472,16 @@ export function SpotlightViewer({ spotlight, onClose, onNext, onDeleted, queueIn
     <section className="spotlight-viewer" role="dialog" aria-modal="true" aria-label={`${spotlight.owner}'s Spotlight`}>
       {spotlight.mediaType?.startsWith("video/") ? (
         <>
-          <video ref={videoRef} className="spotlight-media" src={adaptiveManifestUrl ? undefined : spotlight.image} style={{ filter: spotlight.filterStyle, transform: spotlight.transformStyle, transformOrigin: "center" }} autoPlay muted={muted} playsInline
+          <video ref={videoRef} className="spotlight-media" src={adaptiveManifestUrl && !adaptivePlaybackFailed ? undefined : spotlight.image} style={{ filter: spotlight.filterStyle, transform: spotlight.transformStyle, transformOrigin: "center" }} autoPlay muted={muted} playsInline
             preload="metadata"
             onLoadedMetadata={event => { const video = event.currentTarget; if (Number.isFinite(video.duration)) setVideoDuration(video.duration); if (trimStart > 0 && trimStart < video.duration) video.currentTime = trimStart; setVideoTime(video.currentTime); if (video.paused) void video.play().catch(() => setSoundNeedsTap(true)); }}
             onCanPlay={event => { const video = event.currentTarget; if (video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) setVideoBuffering(false); if (video.paused && !video.ended && !loopSeekPending.current && video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) void video.play().catch(() => setSoundNeedsTap(true)); }}
+            onError={() => {
+              if (adaptiveManifestUrl && !adaptivePlaybackFailed) {
+                setVideoBuffering(false);
+                setAdaptivePlaybackFailed(true);
+              }
+            }}
             onWaiting={() => setVideoBuffering(true)}
             onStalled={() => setVideoBuffering(true)}
             onPlaying={() => setVideoBuffering(false)}
@@ -481,7 +493,7 @@ export function SpotlightViewer({ spotlight, onClose, onNext, onDeleted, queueIn
             onVolumeChange={event => setMuted(event.currentTarget.muted)}
             onClick={event => { if (event.currentTarget.paused) void event.currentTarget.play().catch(() => setSoundNeedsTap(true)); }} />
           
-          {processingState === "failed" && <div className="spotlight-buffering" role="status" aria-live="polite"><span className="spotlight-buffering-spinner" />Using original video quality</div>}
+          {(processingState === "failed" || adaptivePlaybackFailed) && <div className="spotlight-buffering" role="status" aria-live="polite">Using original video quality</div>}
           {videoBuffering && processingState !== "processing" && <div className="spotlight-buffering" role="status" aria-live="polite"><span className="spotlight-buffering-spinner" />Buffering…</div>}
           <button type="button" className="spotlight-sound-toggle" onClick={enableOrToggleSound} aria-label={muted ? "Enable Spotlight sound" : "Mute Spotlight sound"}><span>{muted ? <VolumeX size={19}/> : <Volume2 size={19}/>}</span>{soundNeedsTap && <small>Tap for sound</small>}</button>
         </>
