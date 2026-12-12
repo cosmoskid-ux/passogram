@@ -1,0 +1,4 @@
+project_id = "pghvjyxjamcybnsokfmj"
+
+[functions.mux-webhook]
+verify_jwt = false
