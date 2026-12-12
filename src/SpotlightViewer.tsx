@@ -75,6 +75,7 @@ export function SpotlightViewer({ spotlight, onClose, onNext, onDeleted, queueIn
   const [processingState, setProcessingState] = useState("checking");
   const [, setProcessingProgress] = useState(0);
   const [adaptiveManifestUrl, setAdaptiveManifestUrl] = useState<string | null>(null);
+  const [playbackSourceSelected, setPlaybackSourceSelected] = useState(false);
   const [adaptivePlaybackFailed, setAdaptivePlaybackFailed] = useState(false);
   const advancedRef = useRef(false);
   const onNextRef = useRef(onNext);
@@ -118,6 +119,7 @@ export function SpotlightViewer({ spotlight, onClose, onNext, onDeleted, queueIn
             if (muxPlaybackError) console.warn("Passogram Mux playback is unavailable; using the existing video fallback:", muxPlaybackError);
           } else if (active) {
             setAdaptiveManifestUrl(muxPlayback.playbackUrl);
+            setPlaybackSourceSelected(true);
             setVideoBuffering(true);
             return;
           }
@@ -138,13 +140,21 @@ export function SpotlightViewer({ spotlight, onClose, onNext, onDeleted, queueIn
           }
           if (active && signed?.signedUrl && !startedDuringSigning) {
             setAdaptiveManifestUrl(signed.signedUrl);
+            setPlaybackSourceSelected(true);
             setVideoBuffering(true);
           } else {
             adaptiveUrlRequested.current = false;
           }
         }
+        // Do not start the original MP4 while its adaptive version is still
+        // being prepared. Once processing is complete (or Mux is ready),
+        // select HLS above or deliberately fall back to the original file.
+        if (status !== "processing" || muxAsset?.status === "ready") {
+          if (active) setPlaybackSourceSelected(true);
+        }
       } catch (error) {
         console.error("Passogram could not check Spotlight processing:", error);
+        if (active) setPlaybackSourceSelected(true);
       }
     };
     void refreshProcessing();
@@ -170,8 +180,9 @@ export function SpotlightViewer({ spotlight, onClose, onNext, onDeleted, queueIn
         testBandwidth: false,
         startFragPrefetch: true,
         backBufferLength: 20,
-        maxBufferLength: 10,
-        maxMaxBufferLength: 20
+        maxBufferLength: 30,
+        maxMaxBufferLength: 60,
+        maxBufferHole: 0.5
       });
       hls.attachMedia(video);
       hls.on(Hls.Events.MEDIA_ATTACHED, () => hls?.loadSource(adaptiveManifestUrl));
@@ -367,6 +378,8 @@ export function SpotlightViewer({ spotlight, onClose, onNext, onDeleted, queueIn
   }, [spotlight.expiresAt, onClose]);
 
   function startVideoWhenFrameReady(video: HTMLVideoElement) {
+    // Wait until the viewer has selected HLS or the safe MP4 fallback.
+    if (!playbackSourceSelected) return;
     // HAVE_CURRENT_DATA means the first frame is available to present.
     // Do not start audio while the video is still waiting for that frame.
     if (!video.isConnected || video.ended || video.seeking || loopSeekPending.current) return;
@@ -537,7 +550,7 @@ export function SpotlightViewer({ spotlight, onClose, onNext, onDeleted, queueIn
     <section className="spotlight-viewer" role="dialog" aria-modal="true" aria-label={`${spotlight.owner}'s Spotlight`}>
       {spotlight.mediaType?.startsWith("video/") ? (
         <>
-          <video ref={videoRef} className="spotlight-media" src={adaptiveManifestUrl && !adaptivePlaybackFailed ? undefined : spotlight.image} style={{ filter: spotlight.filterStyle, transform: spotlight.transformStyle, transformOrigin: "center" }} muted={muted} playsInline
+          <video ref={videoRef} className="spotlight-media" src={playbackSourceSelected && (!adaptiveManifestUrl || adaptivePlaybackFailed) ? spotlight.image : undefined} style={{ filter: spotlight.filterStyle, transform: spotlight.transformStyle, transformOrigin: "center" }} muted={muted} playsInline
             preload="auto"
             onLoadedMetadata={event => { const video = event.currentTarget; if (Number.isFinite(video.duration)) setVideoDuration(video.duration); if (trimStart > 0 && trimStart < video.duration) { loopSeekPending.current = true; video.currentTime = trimStart; } setVideoTime(video.currentTime); }}
             onLoadedData={event => startVideoWhenFrameReady(event.currentTarget)}
@@ -560,6 +573,7 @@ export function SpotlightViewer({ spotlight, onClose, onNext, onDeleted, queueIn
             onClick={event => { if (event.currentTarget.paused) startVideoWhenFrameReady(event.currentTarget); }} />
           
           {(processingState === "failed" || adaptivePlaybackFailed) && <div className="spotlight-buffering" role="status" aria-live="polite">Using original video quality</div>}
+          {!playbackSourceSelected && processingState === "processing" && <div className="spotlight-buffering" role="status" aria-live="polite"><span className="spotlight-buffering-spinner" />Preparing video…</div>}
           {videoBuffering && processingState !== "processing" && <div className="spotlight-buffering" role="status" aria-live="polite"><span className="spotlight-buffering-spinner" />Buffering…</div>}
           <button type="button" className="spotlight-sound-toggle" onClick={enableOrToggleSound} aria-label={muted ? "Enable Spotlight sound" : "Mute Spotlight sound"}><span>{muted ? <VolumeX size={19}/> : <Volume2 size={19}/>}</span>{soundNeedsTap && <small>Tap for sound</small>}</button>
         </>
