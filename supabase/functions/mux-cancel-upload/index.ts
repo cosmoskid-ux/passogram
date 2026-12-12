@@ -13,7 +13,7 @@ const json = (body: unknown, status = 200) =>
 const handler = withSupabase({ auth: "user" }, async (req, ctx) => {
   if (req.method !== "POST") return json({ error: "Method not allowed." }, 405);
   if (req.headers.get("origin") !== ALLOWED_ORIGIN) return json({ error: "Origin not allowed." }, 403);
-  const userId = String(ctx.userClaims?.sub ?? "");
+  const userId = String(ctx.userClaims?.id ?? "");
   if (!userId) return json({ error: "Sign in first." }, 401);
 
   let body: { uploadId?: string };
