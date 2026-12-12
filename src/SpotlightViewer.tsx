@@ -123,7 +123,20 @@ export function SpotlightViewer({ spotlight, onClose, onNext, onDeleted, queueIn
     if (!video || !adaptiveManifestUrl || adaptivePlaybackFailed) return;
     let hls: Hls | null = null;
     if (Hls.isSupported()) {
-      hls = new Hls({ enableWorker: true, lowLatencyMode: false, backBufferLength: 30, maxBufferLength: 20 });
+      hls = new Hls({
+        enableWorker: true,
+        lowLatencyMode: false,
+        // Start with the smallest rendition so the first frame arrives sooner,
+        // then let HLS.js raise quality as bandwidth is measured.
+        startLevel: 0,
+        capLevelToPlayerSize: true,
+        abrEwmaDefaultEstimate: 500000,
+        testBandwidth: false,
+        startFragPrefetch: true,
+        backBufferLength: 20,
+        maxBufferLength: 10,
+        maxMaxBufferLength: 20
+      });
       hls.attachMedia(video);
       hls.on(Hls.Events.MEDIA_ATTACHED, () => hls?.loadSource(adaptiveManifestUrl));
       // Wait for the browser to decode the first video frame before starting
