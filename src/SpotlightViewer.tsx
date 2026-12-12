@@ -70,7 +70,7 @@ export function SpotlightViewer({ spotlight, onClose, onNext, onDeleted, queueIn
   const [soundNeedsTap, setSoundNeedsTap] = useState(false);
   const [videoBuffering, setVideoBuffering] = useState(false);
   const [processingState, setProcessingState] = useState(spotlight.processingStatus ?? "ready");
-  const [processingProgress, setProcessingProgress] = useState(0);
+  const [, setProcessingProgress] = useState(0);
   const [adaptiveManifestUrl, setAdaptiveManifestUrl] = useState<string | null>(null);
   const advancedRef = useRef(false);
   const onNextRef = useRef(onNext);
