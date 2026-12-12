@@ -98,6 +98,26 @@ export function SpotlightViewer({ spotlight, onClose, onNext, onDeleted, queueIn
             .select("progress").eq("spotlight_id", spotlight.id).maybeSingle();
           if (active && job) setProcessingProgress(job.progress ?? 0);
         }
+
+        // Prefer a ready, signed Mux stream. The existing Supabase HLS/MP4
+        // path remains the fallback if Mux is unavailable or playback signing fails.
+        const { data: muxAsset } = await supabase.from("spotlight_mux_assets")
+          .select("status").eq("spotlight_id", spotlight.id).maybeSingle();
+        if (active && muxAsset?.status === "ready" && !adaptiveUrlRequested.current) {
+          adaptiveUrlRequested.current = true;
+          const { data: muxPlayback, error: muxPlaybackError } = await supabase.functions.invoke("mux-playback-token", {
+            body: { spotlightId: spotlight.id }
+          });
+          if (muxPlaybackError || !muxPlayback?.playbackUrl) {
+            adaptiveUrlRequested.current = false;
+            console.warn("Passogram Mux playback is unavailable; using the existing video fallback:", muxPlaybackError);
+          } else if (active) {
+            setAdaptiveManifestUrl(muxPlayback.playbackUrl);
+            setVideoBuffering(true);
+            return;
+          }
+        }
+
         const hlsPath = data.playback_variants?.hls_path;
         if (status === "ready" && hlsPath && !adaptiveUrlRequested.current) {
           // Sign and attach the adaptive stream only once. Re-signing on every
