@@ -1582,7 +1582,55 @@ export default function App() {
           .eq("id", userId)
           .maybeSingle();
         if (error) throw error;
-        if (active && data) applyCloudProfile(data);
+        if (active && data) {
+          const isFallbackProfile =
+            data.username === `member_${userId.replace(/-/g, "").slice(0, 8)}` &&
+            data.full_name === "Passogram Member";
+
+          // Earlier Passogram previews kept profile edits only in this device's
+          // local storage. If the cloud still has the generated fallback, safely
+          // migrate those custom details instead of replacing them with defaults.
+          if (isFallbackProfile) {
+            try {
+              const saved = localStorage.getItem("passogram-my-profile");
+              const localProfile = saved ? JSON.parse(saved) as {
+                name?: string; handle?: string; bio?: string;
+                avatarUrl?: string | null; themeId?: string;
+              } : null;
+              const localName = localProfile?.name?.trim() ?? "";
+              const localUsername = localProfile?.handle?.trim().replace(/^@/, "").toLowerCase() ?? "";
+              const hasCustomLocalProfile =
+                Boolean(localName && localName !== "Your Name" && localName !== "Passogram Member") ||
+                Boolean(localUsername && localUsername !== "yourusername" && localUsername !== data.username);
+
+              if (hasCustomLocalProfile && /^[a-z0-9._]{3,25}$/.test(localUsername) && localName) {
+                const { data: migrated, error: migrationError } = await supabase
+                  .from("profiles")
+                  .upsert({
+                    id: userId,
+                    username: localUsername,
+                    full_name: localName,
+                    bio: localProfile?.bio ?? "",
+                    avatar_url: localProfile?.avatarUrl ?? null,
+                    profile_theme_id: localProfile?.themeId ?? "midnight",
+                    updated_at: new Date().toISOString()
+                  }, { onConflict: "id" })
+                  .select("full_name, username, bio, avatar_url, profile_theme_id")
+                  .single();
+
+                if (migrationError) throw migrationError;
+                if (active && migrated) applyCloudProfile(migrated);
+              } else {
+                applyCloudProfile(data);
+              }
+            } catch (migrationError) {
+              console.warn("Passogram could not migrate this device's saved profile:", migrationError);
+              if (active) applyCloudProfile(data);
+            }
+          } else {
+            applyCloudProfile(data);
+          }
+        }
 
         if (active && !profileChannel) {
           profileChannel = supabase
