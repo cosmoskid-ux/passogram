@@ -566,7 +566,7 @@ export function SpotlightViewer({ spotlight, onClose, onNext, onDeleted, queueIn
           <textarea ref={replyInputRef} value={draft} rows={1} onFocus={() => setTyping(true)} onBlur={() => { if (!draft.trim()) setTyping(false); }} onChange={event => { setDraft(event.target.value); event.currentTarget.style.height = "auto"; event.currentTarget.style.height = Math.min(event.currentTarget.scrollHeight, 120) + "px"; }} placeholder="Reply to Spotlight..." aria-label="Reply to Spotlight" maxLength={2000}/>
           <button className="spotlight-send" type="submit" disabled={!draft.trim() || commentSending} aria-label="Send reply"><Send size={20}/></button>
         </form>
-        <button className="spotlight-side-action spotlight-reaction-bottom" type="button" onClick={() => setReactionsOpen(value => !value)} aria-label="Open reactions"><Sparkles size={22}/><small>Reactions</small></button>
+        <button className="spotlight-side-action spotlight-reaction-bottom" type="button" onClick={() => setReactionsOpen(value => !value)} aria-label="Open reactions">{selectedReaction ? <span className="spotlight-selected-reaction">{selectedReaction}</span> : <Sparkles size={22}/>}<small>Reactions</small></button>
       </div>
       {reactionsOpen && <div className="spotlight-reaction-tray spotlight-reaction-tray-bottom" aria-label="Choose a reaction">{["❤️","👏","🔥","✨","😍"].map(reaction => <button key={reaction} type="button" className={selectedReaction === reaction ? "is-selected" : ""} onClick={() => { setSelectedReaction(reaction); setReactionsOpen(false); }} aria-label={"React " + reaction}>{reaction}</button>)}</div>}
       {commentsOpen && (
