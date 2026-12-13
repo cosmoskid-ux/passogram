@@ -71,6 +71,7 @@ export function SpotlightViewer({ spotlight, onClose, onNext, onDeleted, queueIn
   const commentsOpenRef = useRef(false);
   const photoElapsedRef = useRef(0);
   const panelTouchStart = useRef(0);
+  const viewerTouchStart = useRef<{ x: number; y: number } | null>(null);
   const engagementChannelRef = useRef<any>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const loopSeekPending = useRef(false);
@@ -530,7 +531,7 @@ export function SpotlightViewer({ spotlight, onClose, onNext, onDeleted, queueIn
   }
 
   return (
-    <section className="spotlight-viewer" role="dialog" aria-modal="true" onTouchStart={event => {}} aria-label={`${spotlight.owner}'s Spotlight`}>
+    <section className="spotlight-viewer" role="dialog" aria-modal="true" onTouchStart={event => { const touch = event.touches[0]; viewerTouchStart.current = { x: touch.clientX, y: touch.clientY }; }} onTouchEnd={event => { const start = viewerTouchStart.current; const touch = event.changedTouches[0]; viewerTouchStart.current = null; if (!start || commentsOpenRef.current) return; const dx = touch.clientX - start.x; const dy = touch.clientY - start.y; if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.2) { if (dx < 0) onPrevious(); else onNextRef.current(); } }} aria-label={`${spotlight.owner}'s Spotlight`}>
       {spotlight.mediaType?.startsWith("video/") ? (
         <>
           <video ref={videoRef} className="spotlight-media" style={{ filter: spotlight.filterStyle, transform: spotlight.transformStyle, transformOrigin: "center" }} muted={muted} playsInline
