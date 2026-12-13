@@ -260,7 +260,7 @@ function ReelsScreen({ reels, creatorProfiles, onStartSpotlight }: { reels: Shar
   const currentReel = reels[0] ?? null;
   const activeReelId = currentReel?.id ?? "demo-reel-001";
   const reelSource = currentReel?.mediaUrl ?? "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4";
-  const reelCaption = currentReel?.caption || "A little colour, a little calm. Welcome to your For You feed. ✨";
+  const reelCaption = currentReel?.caption || "";
   const reelCreator = currentReel ? creatorProfiles[currentReel.owner_id] : null;
   const reelUsername = reelCreator?.username ? "@" + reelCreator.username : "@passogram";
   const reelDisplayName = reelCreator?.full_name || "Passogram";
@@ -638,7 +638,7 @@ function ReelsScreen({ reels, creatorProfiles, onStartSpotlight }: { reels: Shar
           <span className="reel-creator-identity"><strong>{reelUsername}</strong><small>{reelDisplayName}</small></span>
           <span className="reel-follow-label">• For You</span>
         </div>
-        <p className="reel-caption">{reelCaption}</p>
+        {reelCaption && <p className="reel-caption">{reelCaption}</p>}
         <div className="reel-audio"><span className="reel-disc">♫</span><span>{currentReel?.selected_track || "Original audio · Passogram"}</span></div>
       </div>
       <div className="reel-actions" aria-label="Reel actions">
