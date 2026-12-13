@@ -2692,3 +2692,86 @@ button:focus:not(:focus-visible) {
 .profile-repost-creator strong { color:#f2f0fa; font-size:10px; font-weight:650; }
 .profile-repost-creator small { margin-top:2px; color:#9ca4bb; font-size:9px; }
 @media (max-width:380px) { .profile-repost-grid { gap:7px 4px; } .profile-repost-creator { gap:4px; } .profile-repost-creator .avatar { width:20px; height:20px; flex-basis:20px; } .profile-repost-creator strong { font-size:9px; } .profile-repost-creator small { font-size:8px; } }
+
+
+/* Saved/Reposted polish: compact, edge-to-edge Instagram-style collection grids. */
+.profile-collection-sections {
+  gap: 14px;
+  padding: 2px 0 24px;
+}
+.profile-collection-grid,
+.profile-repost-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px !important;
+  width: 100%;
+}
+.profile-collection-thumb,
+.profile-repost-media {
+  aspect-ratio: 1 / 1;
+  border-radius: 0;
+}
+.profile-repost-grid {
+  align-items: stretch;
+}
+.profile-repost-tile {
+  position: relative;
+  aspect-ratio: 1 / 1;
+  border-radius: 0;
+}
+.profile-repost-media {
+  width: 100%;
+  height: 100%;
+}
+.profile-repost-media > img,
+.profile-repost-media > video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.profile-repost-media > svg {
+  right: 6px;
+  top: 6px;
+  width: 16px;
+  height: 16px;
+}
+.profile-repost-mark {
+  left: 6px;
+  top: 6px;
+  width: 21px;
+  height: 21px;
+  color: #eadfff;
+  background: rgba(91, 66, 145, .72);
+}
+.profile-repost-creator {
+  position: absolute;
+  z-index: 2;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  gap: 5px;
+  padding: 17px 5px 5px;
+  background: linear-gradient(180deg, transparent 0%, rgba(5, 7, 17, .82) 100%);
+}
+.profile-repost-creator .avatar {
+  flex: 0 0 21px;
+  width: 21px;
+  height: 21px;
+  font-size: 9px;
+  border: 1px solid rgba(255,255,255,.5);
+}
+.profile-repost-creator strong {
+  color: #fff;
+  font-size: 9px;
+  text-shadow: 0 1px 4px rgba(0,0,0,.65);
+}
+.profile-repost-creator small {
+  display: none;
+}
+@media (max-width: 380px) {
+  .profile-collection-grid,
+  .profile-repost-grid { gap: 2px !important; }
+  .profile-repost-creator { gap: 4px; padding: 15px 4px 4px; }
+  .profile-repost-creator .avatar { width: 19px; height: 19px; flex-basis: 19px; }
+  .profile-repost-creator strong { font-size: 8px; }
+}
