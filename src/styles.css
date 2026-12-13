@@ -2669,3 +2669,26 @@ button:focus:not(:focus-visible) {
   color: #fff;
   filter: drop-shadow(0 1px 4px rgba(0,0,0,.7));
 }
+
+
+/* Saved and Reposted profile collections */
+.profile-collection-switch { display:flex; align-items:center; justify-content:center; gap:34px; margin:8px auto 15px; padding:7px 0 10px; border-bottom:1px solid rgba(255,255,255,.07); }
+.profile-collection-switch button { display:grid; place-items:center; width:42px; height:36px; padding:0; border:0; border-bottom:2px solid transparent; color:rgba(222,226,241,.52); background:transparent; cursor:pointer; transition:color .18s ease,border-color .18s ease; }
+.profile-collection-switch button.is-active { color:#c5a7ff; border-bottom-color:#9870e8; }
+.profile-collection-grid { gap:3px !important; }
+.profile-collection-thumb { position:relative; min-width:0; aspect-ratio:1 / 1.18; overflow:hidden; background:#101426; }
+.profile-collection-thumb > img,.profile-collection-thumb > video { display:block; width:100%; height:100%; object-fit:cover; }
+.profile-collection-bookmark { position:absolute; right:7px; top:7px; display:grid; place-items:center; width:23px; height:23px; border-radius:50%; color:#fff; background:rgba(8,10,20,.68); backdrop-filter:blur(8px); }
+.profile-repost-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px 5px; }
+.profile-repost-tile { min-width:0; overflow:hidden; }
+.profile-repost-media { position:relative; aspect-ratio:1 / 1.18; overflow:hidden; background:#101426; }
+.profile-repost-media > img,.profile-repost-media > video { display:block; width:100%; height:100%; object-fit:cover; }
+.profile-repost-media > svg { position:absolute; right:7px; top:7px; color:white; filter:drop-shadow(0 1px 4px rgba(0,0,0,.8)); }
+.profile-repost-mark { position:absolute; left:7px; top:7px; display:grid; place-items:center; width:23px; height:23px; border-radius:50%; color:#e1c9ff; background:rgba(92,62,150,.86); backdrop-filter:blur(8px); }
+.profile-repost-creator { display:flex; align-items:center; gap:6px; min-width:0; padding:6px 2px 2px; }
+.profile-repost-creator .avatar { flex:0 0 23px; width:23px; height:23px; font-size:10px; }
+.profile-repost-creator > span:last-child { display:flex; flex-direction:column; min-width:0; line-height:1.2; }
+.profile-repost-creator strong,.profile-repost-creator small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.profile-repost-creator strong { color:#f2f0fa; font-size:10px; font-weight:650; }
+.profile-repost-creator small { margin-top:2px; color:#9ca4bb; font-size:9px; }
+@media (max-width:380px) { .profile-repost-grid { gap:7px 4px; } .profile-repost-creator { gap:4px; } .profile-repost-creator .avatar { width:20px; height:20px; flex-basis:20px; } .profile-repost-creator strong { font-size:9px; } .profile-repost-creator small { font-size:8px; } }
