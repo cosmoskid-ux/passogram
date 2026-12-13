@@ -158,13 +158,20 @@ export function SpotlightViewer({ spotlight, onClose, onNext, onDeleted, queueIn
     let active = true;
     async function loadCreatorProfile() {
       if (!spotlight.ownerId) return;
-      const { data, error } = await supabase.from("profiles").select("username, full_name, avatar_url").eq("id", spotlight.ownerId).maybeSingle();
-      if (error) { console.warn("Passogram could not load Spotlight creator profile:", error); return; }
+      const { data, error } = await supabase.from("profiles")
+        .select("username, full_name, avatar_url")
+        .eq("id", spotlight.ownerId)
+        .maybeSingle();
+      if (error) {
+        console.warn("Passogram could not load Spotlight creator profile:", error);
+        return;
+      }
       if (active && data) setCreatorProfile(data);
     }
-    void loadCreatorProfile();
     async function initialise() {
       try {
+        // Establish the Supabase session before querying profiles. The previous
+        // version started this request before anonymous/session auth completed.
         const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
         if (sessionError) throw sessionError;
         let id = sessionData.session?.user.id;
@@ -174,6 +181,8 @@ export function SpotlightViewer({ spotlight, onClose, onNext, onDeleted, queueIn
           id = data.user?.id;
         }
         if (!id) throw new Error("No Passogram user session.");
+        if (!active) return;
+        await loadCreatorProfile();
         if (!active) return;
         setUserId(id);
         userIdRef.current = id;
