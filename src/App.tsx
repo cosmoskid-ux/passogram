@@ -867,7 +867,7 @@ function ReelsScreen({ reels, creatorProfiles, onStartSpotlight, selectedReelId,
 }
 
 
-function MessagesScreen({ onOpenProfile }: { onOpenProfile: (person: ChatPerson) => void }) {
+function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileAvatarUrl }: { onOpenProfile: (person: ChatPerson) => void; ownProfileName: string; ownProfileAvatarUrl: string | null }) {
   const [query, setQuery] = useState("");
   const [activeChat, setActiveChat] = useState<{ person: ChatPerson; preview?: string; hasHistory: boolean } | null>(null);
   const [groupsOpen, setGroupsOpen] = useState(false);
@@ -2794,7 +2794,7 @@ export default function App() {
       ) : activeTab === "Reels" ? (
         <ReelsScreen reels={remoteMedia.filter(item => item.content_type === "Reel" && item.media_mime_type.startsWith("video/"))} creatorProfiles={reelCreatorProfiles} onStartSpotlight={(url, name, caption) => void startSpotlightFromSource(url, name, caption)} />
       ) : activeTab === "Messages" ? (
-        <MessagesScreen onOpenProfile={person => openProfile(profiles.find(profile => profile.handle === person.handle) ?? profiles[0])} />
+        <MessagesScreen ownProfileName={myProfileName} ownProfileAvatarUrl={myProfileAvatarUrl} onOpenProfile={person => openProfile(profiles.find(profile => profile.handle === person.handle) ?? profiles[0])} />
       ) : selectedProfile ? (
         <>
         <section className="screen-section profile-page" aria-label={`${selectedProfile.name} profile`}>
