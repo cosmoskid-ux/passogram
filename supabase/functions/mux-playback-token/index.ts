@@ -115,39 +115,58 @@ const handler = withSupabase({ auth: "user" }, async (req, ctx) => {
   const userId = String(ctx.userClaims?.id ?? "");
   if (!userId) return json({ error: "Sign in first." }, 401);
 
-  let body: { spotlightId?: string };
+  let body: { spotlightId?: string; mediaItemId?: string };
   try { body = await req.json(); } catch { return json({ error: "Invalid request body." }, 400); }
+
+  let playbackId = "";
+  let expiresAt = Math.floor(Date.now() / 1000) + 60 * 60;
+  const mediaItemId = String(body.mediaItemId ?? "");
   const spotlightId = String(body.spotlightId ?? "");
-  if (!/^[0-9a-f-]{36}$/i.test(spotlightId)) return json({ error: "Invalid Spotlight reference." }, 400);
 
-  const { data: spotlight, error: spotlightError } = await ctx.supabase
-    .from("spotlights").select("id, expires_at")
-    .eq("id", spotlightId).maybeSingle();
-  if (spotlightError || !spotlight) return json({ error: "Spotlight is unavailable or has expired." }, 404);
+  if (mediaItemId) {
+    if (!/^[0-9a-f-]{36}$/i.test(mediaItemId)) return json({ error: "Invalid Reel reference." }, 400);
+    const { data: media, error: mediaError } = await ctx.supabase
+      .from("media_items").select("id, mux_playback_id, processing_status, media_mime_type")
+      .eq("id", mediaItemId).maybeSingle();
+    if (mediaError || !media) return json({ error: "Reel is unavailable." }, 404);
+    if (media.content_type !== "Reel" || !String(media.media_mime_type).startsWith("video/")) {
+      return json({ error: "This media item is not a video Reel." }, 415);
+    }
+    if (media.processing_status !== "ready" || !media.mux_playback_id) {
+      return json({ error: "Mux video is still processing." }, 409);
+    }
+    playbackId = media.mux_playback_id;
+  } else {
+    if (!/^[0-9a-f-]{36}$/i.test(spotlightId)) return json({ error: "Invalid Spotlight reference." }, 400);
+    const { data: spotlight, error: spotlightError } = await ctx.supabase
+      .from("spotlights").select("id, expires_at")
+      .eq("id", spotlightId).maybeSingle();
+    if (spotlightError || !spotlight) return json({ error: "Spotlight is unavailable or has expired." }, 404);
 
-  const { data: asset, error: assetError } = await ctx.supabase
-    .from("spotlight_mux_assets").select("mux_playback_id, status")
-    .eq("spotlight_id", spotlightId).maybeSingle();
-  if (assetError || !asset || asset.status !== "ready") return json({ error: "Mux video is still processing." }, 409);
+    const { data: asset, error: assetError } = await ctx.supabase
+      .from("spotlight_mux_assets").select("mux_playback_id, status")
+      .eq("spotlight_id", spotlightId).maybeSingle();
+    if (assetError || !asset || asset.status !== "ready") return json({ error: "Mux video is still processing." }, 409);
+    playbackId = asset.mux_playback_id;
+    const remainingExpiry = Math.floor(new Date(spotlight.expires_at).getTime() / 1000);
+    expiresAt = Math.min(remainingExpiry, expiresAt);
+    if (expiresAt <= Math.floor(Date.now() / 1000)) return json({ error: "Spotlight has expired." }, 410);
+  }
 
   const keyId = Deno.env.get("MUX_SIGNING_KEY_ID");
   const privateKeyValue = Deno.env.get("MUX_SIGNING_PRIVATE_KEY");
   if (!keyId || !privateKeyValue) return json({ error: "Mux playback signing is not configured on Preview yet." }, 503);
-
-  const remainingExpiry = Math.floor(new Date(spotlight.expires_at).getTime() / 1000);
-  const expiresAt = Math.min(remainingExpiry, Math.floor(Date.now() / 1000) + 60 * 60);
-  if (expiresAt <= Math.floor(Date.now() / 1000)) return json({ error: "Spotlight has expired." }, 410);
 
   try {
     const pem = decodeSigningKey(privateKeyValue);
     const signingKey = await importPKCS8(pem, "RS256");
     const token = await new SignJWT({ aud: "v", kid: keyId })
       .setProtectedHeader({ alg: "RS256" })
-      .setSubject(asset.mux_playback_id)
+      .setSubject(playbackId)
       .setExpirationTime(expiresAt)
       .sign(signingKey);
     return json({
-      playbackUrl: `https://stream.mux.com/${encodeURIComponent(asset.mux_playback_id)}.m3u8?token=${encodeURIComponent(token)}`,
+      playbackUrl: `https://stream.mux.com/${encodeURIComponent(playbackId)}.m3u8?token=${encodeURIComponent(token)}`,
       expiresAt
     });
   } catch (error) {
