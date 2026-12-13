@@ -2134,6 +2134,49 @@ export default function App() {
   });
 
   const activeAppearanceTheme = UNIVERSAL_THEMES.find(item => item.id === appearance.themeId) ?? UNIVERSAL_THEMES[0];
+  const navigationDepthRef = useRef(0);
+  const restoringNavigationRef = useRef(false);
+  const navigationInitializedRef = useRef(false);
+
+  useEffect(() => {
+    const initialRoute = {
+      activeTab, selectedProfile, searchOpen, settingsOpen,
+      activeCollectionReel, profileEditOpen
+    };
+    window.history.replaceState({ ...(window.history.state ?? {}), passogramRoute: initialRoute }, "", window.location.href);
+    const handleDeviceBack = (event: PopStateEvent) => {
+      const route = event.state?.passogramRoute;
+      navigationDepthRef.current = Math.max(0, navigationDepthRef.current - 1);
+      if (!route) return;
+      restoringNavigationRef.current = true;
+      setActiveTab(route.activeTab ?? "Home");
+      setSelectedProfile(route.selectedProfile ?? null);
+      setSearchOpen(Boolean(route.searchOpen));
+      setSettingsOpen(Boolean(route.settingsOpen));
+      setActiveCollectionReel(route.activeCollectionReel ?? null);
+      setProfileEditOpen(Boolean(route.profileEditOpen));
+    };
+    window.addEventListener("popstate", handleDeviceBack);
+    return () => window.removeEventListener("popstate", handleDeviceBack);
+  }, []);
+
+  useEffect(() => {
+    if (!navigationInitializedRef.current) {
+      navigationInitializedRef.current = true;
+      return;
+    }
+    const route = {
+      activeTab, selectedProfile, searchOpen, settingsOpen,
+      activeCollectionReel, profileEditOpen
+    };
+    if (restoringNavigationRef.current) {
+      restoringNavigationRef.current = false;
+      window.history.replaceState({ ...(window.history.state ?? {}), passogramRoute: route }, "", window.location.href);
+      return;
+    }
+    window.history.pushState({ ...(window.history.state ?? {}), passogramRoute: route }, "", window.location.href);
+    navigationDepthRef.current += 1;
+  }, [activeTab, selectedProfile, searchOpen, settingsOpen, activeCollectionReel, profileEditOpen]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -2407,6 +2450,11 @@ export default function App() {
     setActiveTab("Home");
   }
 
+  function goBack() {
+    if (navigationDepthRef.current > 0) window.history.back();
+    else goHome();
+  }
+
   async function loadActiveSpotlightQueue() {
     const now = new Date().toISOString();
     const { data, error } = await supabase.from("spotlights")
@@ -2640,13 +2688,13 @@ export default function App() {
       <header className="topbar">
         <a className="wordmark" href="/passogram/" onClick={event => { event.preventDefault(); goHome(); }} aria-label="Passogram home">Passogram</a>
         <div className="top-actions">
-          <button className={`icon-button search-icon-button ${searchOpen ? "icon-button-selected" : ""}`} type="button" aria-label={searchOpen ? "Close search" : "Search"} onClick={() => { setSearchOpen(value => !value); setSelectedProfile(null); setActiveTab("Home"); if (searchOpen) setSearchQuery(""); else setSearchCategory("Accounts"); }}><Search size={21} /></button>
+          <button className={`icon-button search-icon-button ${searchOpen ? "icon-button-selected" : ""}`} type="button" aria-label={searchOpen ? "Close search" : "Search"} onClick={() => { if (searchOpen) { goBack(); setSearchQuery(""); } else { setSelectedProfile(null); setActiveTab("Home"); setSearchOpen(true); setSearchCategory("Accounts"); } }}><Search size={21} /></button>
         </div>
       </header>
 
       {settingsOpen ? (
         <section className="screen-section appearance-settings" aria-label="Universal appearance settings">
-          <button className="back-button" type="button" onClick={() => setSettingsOpen(false)}><ArrowLeft size={19}/> Back to My Page</button>
+          <button className="back-button" type="button" onClick={goBack}><ArrowLeft size={19}/> Back to My Page</button>
           <div className="screen-heading"><div><div className="section-kicker">YOUR PASSOGRAM</div><h1>Appearance</h1></div></div>
           <p className="appearance-intro">Every new member starts with Midnight Elegance. Choose how Passogram looks on your device; your changes are personal to you.</p>
           <h2 className="appearance-section-title">Choose a theme</h2>
@@ -2737,7 +2785,7 @@ export default function App() {
           </div>
         </section>
       ) : activeCollectionReel ? (
-        <ReelsScreen reels={remoteMedia.filter(item => item.content_type === "Reel" && item.media_mime_type.startsWith("video/"))} creatorProfiles={reelCreatorProfiles} selectedReelId={activeCollectionReel.id} onClose={() => setActiveCollectionReel(null)} onStartSpotlight={(url, name, caption) => void startSpotlightFromSource(url, name, caption)} />
+        <ReelsScreen reels={remoteMedia.filter(item => item.content_type === "Reel" && item.media_mime_type.startsWith("video/"))} creatorProfiles={reelCreatorProfiles} selectedReelId={activeCollectionReel.id} onClose={goBack} onStartSpotlight={(url, name, caption) => void startSpotlightFromSource(url, name, caption)} />
       ) : activeTab === "Reels" ? (
         <ReelsScreen reels={remoteMedia.filter(item => item.content_type === "Reel" && item.media_mime_type.startsWith("video/"))} creatorProfiles={reelCreatorProfiles} onStartSpotlight={(url, name, caption) => void startSpotlightFromSource(url, name, caption)} />
       ) : activeTab === "Messages" ? (
@@ -2745,7 +2793,7 @@ export default function App() {
       ) : selectedProfile ? (
         <>
         <section className="screen-section profile-page" aria-label={`${selectedProfile.name} profile`}>
-          <button className="back-button" type="button" onClick={goHome}><ArrowLeft size={19} /> Back to Home</button>
+          <button className="back-button" type="button" onClick={goBack}><ArrowLeft size={19} /> Back</button>
           {selectedProfile.name === "Your profile" ? (
             profileEditOpen ? (
               <Suspense fallback={<ScreenLoading />}><ProfileEditor
