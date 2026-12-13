@@ -84,9 +84,75 @@ async function getMuxSpotlightPlaybackUrl(spotlightId: string): Promise<string> 
   return String(data.playbackUrl);
 }
 
+async function uploadSharedMedia(detail: {
+  type: "Moments" | "Post" | "Reel"; media: Blob; mediaName: string; caption: string;
+  location?: string; taggedPeople?: string; audience?: string; selectedTrack?: string | null;
+  trimStart?: number; trimEnd?: number; videoMuted?: boolean; filterStyle?: string;
+  transformStyle?: string; textLayers?: NonNullable<SpotlightContent["textLayers"]>;
+  stickers?: string[]; drawingDataUrl?: string;
+}): Promise<SharedMediaItem> {
+  const ownerId = await getOrCreatePassogramUserId();
+  const mediaId = crypto.randomUUID();
+  const safeName = (detail.mediaName || "passogram-media").replace(/[^a-zA-Z0-9._-]/g, "-").slice(-100);
+  const mediaPath = `${ownerId}/${mediaId}-${safeName}`;
+  const { error: uploadError } = await supabase.storage.from("passogram-media").upload(mediaPath, detail.media, {
+    contentType: detail.media.type || "application/octet-stream",
+    cacheControl: "31536000",
+    upsert: false
+  });
+  if (uploadError) throw uploadError;
+  const { data: row, error: insertError } = await supabase.from("media_items").insert({
+    id: mediaId,
+    owner_id: ownerId,
+    content_type: detail.type,
+    media_path: mediaPath,
+    media_mime_type: detail.media.type || "application/octet-stream",
+    media_name: safeName,
+    caption: detail.caption ?? "",
+    location: detail.location || null,
+    tagged_people: detail.taggedPeople || null,
+    audience: detail.audience || "Everyone",
+    selected_track: detail.selectedTrack || null,
+    trim_start: detail.trimStart ?? null,
+    trim_end: detail.trimEnd ?? null,
+    video_muted: detail.videoMuted ?? false,
+    filter_style: detail.filterStyle || null,
+    transform_style: detail.transformStyle || null,
+    text_layers: detail.textLayers ?? [],
+    stickers: detail.stickers ?? [],
+    drawing_data_url: detail.drawingDataUrl || null
+  }).select("*").single();
+  if (insertError || !row) {
+    await supabase.storage.from("passogram-media").remove([mediaPath]);
+    throw insertError ?? new Error("Passogram could not save the media details.");
+  }
+  const { data: signed, error: signedError } = await supabase.storage.from("passogram-media").createSignedUrl(mediaPath, 60 * 60);
+  if (signedError || !signed?.signedUrl) {
+    await supabase.from("media_items").delete().eq("id", mediaId).eq("owner_id", ownerId);
+    await supabase.storage.from("passogram-media").remove([mediaPath]);
+    throw signedError ?? new Error("Passogram could not prepare this media for playback.");
+  }
+  return { ...row, mediaUrl: signed.signedUrl } as SharedMediaItem;
+}
+
+async function createSharedMediaUrl(mediaPath: string) {
+  const { data, error } = await supabase.storage.from("passogram-media").createSignedUrl(mediaPath, 60 * 60);
+  if (error || !data?.signedUrl) throw error ?? new Error("Could not prepare media for playback.");
+  return data.signedUrl;
+}
+
 type Comment = { id: string; post_id: string; user_id: string; parent_id: string | null; content: string; created_at: string; };
 type ThoughtEngagementMember = { user_id: string; username: string; avatar_url: string | null; created_at: string; viewed_at?: string; };
 type ProfileMoment = { id: string; owner: string; image: string; caption: string; createdAt: string; };
+type SharedMediaItem = {
+  id: string; owner_id: string; content_type: "Moments" | "Post" | "Reel"; media_path: string;
+  media_mime_type: string; media_name: string; caption: string; location: string | null;
+  tagged_people: string | null; audience: "Everyone" | "Followers" | "Only me";
+  selected_track: string | null; trim_start: number | null; trim_end: number | null;
+  video_muted: boolean; filter_style: string | null; transform_style: string | null;
+  text_layers: NonNullable<SpotlightContent["textLayers"]>; stickers: string[];
+  drawing_data_url: string | null; created_at: string; mediaUrl: string;
+};
 type MusicTrack = { id: string; title: string; artist: string; duration: number; category: "Popular" | "Suggested"; keywords: string; artwork: string; };
 
 type Profile = {
@@ -191,7 +257,11 @@ async function getOrCreatePassogramUserId() {
   return userId;
 }
 
-function ReelsScreen({ onStartSpotlight }: { onStartSpotlight: (sourceUrl: string, sourceName: string, caption: string) => void }) {
+function ReelsScreen({ reels, onStartSpotlight }: { reels: SharedMediaItem[]; onStartSpotlight: (sourceUrl: string, sourceName: string, caption: string) => void }) {
+  const currentReel = reels[0] ?? null;
+  const activeReelId = currentReel?.id ?? activeReelId;
+  const reelSource = currentReel?.mediaUrl ?? "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4";
+  const reelCaption = currentReel?.caption || "A little colour, a little calm. Welcome to your For You feed. ✨";
   const [playing, setPlaying] = useState(true);
   const [heartBurst, setHeartBurst] = useState<{ x: number; y: number; key: number } | null>(null);
   const [liked, setLiked] = useState(false);
@@ -230,7 +300,7 @@ function ReelsScreen({ onStartSpotlight }: { onStartSpotlight: (sourceUrl: strin
 
   useEffect(() => () => {
     if (videoTapTimer.current) clearTimeout(videoTapTimer.current);
-  }, []);
+  }, [activeReelId]);
 
   useEffect(() => {
     let active = true;
@@ -240,7 +310,7 @@ function ReelsScreen({ onStartSpotlight }: { onStartSpotlight: (sourceUrl: strin
         const { data, error } = await supabase
           .from("reel_likes")
           .select("user_id")
-          .eq("reel_id", ACTIVE_REEL_ID);
+           .eq("reel_id", activeReelId);
         if (error) throw error;
         if (active) {
           const rows = data ?? [];
@@ -254,7 +324,7 @@ function ReelsScreen({ onStartSpotlight }: { onStartSpotlight: (sourceUrl: strin
     }
     void loadReelLikes();
     return () => { active = false; };
-  }, []);
+  }, [activeReelId]);
 
   useEffect(() => {
     let active = true;
@@ -264,7 +334,7 @@ function ReelsScreen({ onStartSpotlight }: { onStartSpotlight: (sourceUrl: strin
         const { data, error } = await supabase
           .from("reel_reposts")
           .select("user_id")
-          .eq("reel_id", ACTIVE_REEL_ID);
+          .eq("reel_id", activeReelId);
         if (error) throw error;
         if (active) {
           const rows = data ?? [];
@@ -278,7 +348,7 @@ function ReelsScreen({ onStartSpotlight }: { onStartSpotlight: (sourceUrl: strin
     }
     void loadReelReposts();
     return () => { active = false; };
-  }, []);
+  }, [activeReelId]);
 
   useEffect(() => {
     let active = true;
@@ -288,7 +358,7 @@ function ReelsScreen({ onStartSpotlight }: { onStartSpotlight: (sourceUrl: strin
         const { data, error } = await supabase
           .from("reel_saves")
           .select("reel_id")
-          .eq("reel_id", ACTIVE_REEL_ID)
+          .eq("reel_id", activeReelId)
           .eq("user_id", userId)
           .maybeSingle();
         if (error) throw error;
@@ -302,7 +372,7 @@ function ReelsScreen({ onStartSpotlight }: { onStartSpotlight: (sourceUrl: strin
     }
     void loadReelSave();
     return () => { active = false; };
-  }, []);
+  }, [activeReelId]);
 
   async function publishReelSpotlight() {
     if (spotlightBusy || spotlightId) return;
@@ -312,7 +382,7 @@ function ReelsScreen({ onStartSpotlight }: { onStartSpotlight: (sourceUrl: strin
       const userId = await getOrCreatePassogramUserId();
       const { data, error } = await supabase
         .from("reel_spotlights")
-        .insert({ reel_id: ACTIVE_REEL_ID, user_id: userId })
+        .insert({ reel_id: activeReelId, user_id: userId })
         .select("id, expires_at")
         .single();
       if (error) throw error;
@@ -356,14 +426,14 @@ function ReelsScreen({ onStartSpotlight }: { onStartSpotlight: (sourceUrl: strin
         const { error } = await supabase
           .from("reel_saves")
           .delete()
-          .eq("reel_id", ACTIVE_REEL_ID)
+          .eq("reel_id", activeReelId)
           .eq("user_id", userId);
         if (error) throw error;
         setSaved(false);
       } else {
         const { error } = await supabase
           .from("reel_saves")
-          .insert({ reel_id: ACTIVE_REEL_ID, user_id: userId });
+          .insert({ reel_id: activeReelId, user_id: userId });
         if (error) throw error;
         setSaved(true);
       }
@@ -385,7 +455,7 @@ function ReelsScreen({ onStartSpotlight }: { onStartSpotlight: (sourceUrl: strin
         const { error } = await supabase
           .from("reel_reposts")
           .delete()
-          .eq("reel_id", ACTIVE_REEL_ID)
+          .eq("reel_id", activeReelId)
           .eq("user_id", userId);
         if (error) throw error;
         setReposted(false);
@@ -393,7 +463,7 @@ function ReelsScreen({ onStartSpotlight }: { onStartSpotlight: (sourceUrl: strin
       } else {
         const { error } = await supabase
           .from("reel_reposts")
-          .insert({ reel_id: ACTIVE_REEL_ID, user_id: userId });
+          .insert({ reel_id: activeReelId, user_id: userId });
         if (error) throw error;
         setReposted(true);
         setRepostCount(count => count + 1);
@@ -416,7 +486,7 @@ function ReelsScreen({ onStartSpotlight }: { onStartSpotlight: (sourceUrl: strin
         const { error } = await supabase
           .from("reel_likes")
           .delete()
-          .eq("reel_id", ACTIVE_REEL_ID)
+          .eq("reel_id", activeReelId)
           .eq("user_id", userId);
         if (error) throw error;
         setLiked(false);
@@ -424,7 +494,7 @@ function ReelsScreen({ onStartSpotlight }: { onStartSpotlight: (sourceUrl: strin
       } else {
         const { error } = await supabase
           .from("reel_likes")
-          .insert({ reel_id: ACTIVE_REEL_ID, user_id: userId });
+          .insert({ reel_id: activeReelId, user_id: userId });
         if (error) throw error;
         setLiked(true);
         setLikeCount(count => count + 1);
@@ -447,7 +517,7 @@ function ReelsScreen({ onStartSpotlight }: { onStartSpotlight: (sourceUrl: strin
       const { data, error } = await supabase
         .from("comments")
         .select("id, post_id, user_id, parent_id, content, created_at")
-        .eq("post_id", ACTIVE_REEL_ID)
+        .eq("post_id", activeReelId)
         .order("created_at", { ascending: true });
       if (error) throw error;
       setReelComments((data ?? []) as Comment[]);
@@ -470,7 +540,7 @@ function ReelsScreen({ onStartSpotlight }: { onStartSpotlight: (sourceUrl: strin
       setCommentUserId(userId);
       const { data, error } = await supabase
         .from("comments")
-        .insert({ post_id: ACTIVE_REEL_ID, user_id: userId, content })
+        .insert({ post_id: activeReelId, user_id: userId, content })
         .select("id, post_id, user_id, parent_id, content, created_at")
         .single();
       if (error) throw error;
@@ -534,7 +604,7 @@ function ReelsScreen({ onStartSpotlight }: { onStartSpotlight: (sourceUrl: strin
       <video
         ref={node => { videoRef.current = node; }}
         className="reel-video"
-        src="https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4"
+        src={reelSource}
         autoPlay
         muted={muted}
         loop
@@ -544,7 +614,7 @@ function ReelsScreen({ onStartSpotlight }: { onStartSpotlight: (sourceUrl: strin
         onTimeUpdate={event => setProgress(event.currentTarget.currentTime)}
         onLoadedMetadata={event => setDuration(event.currentTarget.duration || 0)}
         onClick={handleReelVideoTap}
-        aria-label="Sample Reel video. Tap to pause or resume; double-tap to like."
+        aria-label="Reel video. Tap to pause or resume; double-tap to like."
       />
       {heartBurst && <div key={heartBurst.key} className="reel-heart-burst" style={{ left: heartBurst.x, top: heartBurst.y }} aria-hidden="true"><span className="reel-galaxy-heart">♥</span><i>✦</i><b>✧</b></div>}
       {!playing && <button className="reel-play-indicator" type="button" onClick={togglePlayback} aria-label="Resume Reel">▶</button>}
@@ -556,11 +626,11 @@ function ReelsScreen({ onStartSpotlight }: { onStartSpotlight: (sourceUrl: strin
       <div className="reel-details">
         <div className="reel-creator">
           <Avatar profile={{ initials: "P", tone: "violet" }} />
-          <strong>@passogram</strong>
+          <strong>{currentReel ? "@member" : "@passogram"}</strong>
           <span className="reel-follow-label">• For You</span>
         </div>
-        <p className="reel-caption">A little colour, a little calm. Welcome to your For You feed. ✨</p>
-        <div className="reel-audio"><span className="reel-disc">♫</span><span>Original audio · Passogram</span></div>
+        <p className="reel-caption">{reelCaption}</p>
+        <div className="reel-audio"><span className="reel-disc">♫</span><span>{currentReel?.selected_track || "Original audio · Passogram"}</span></div>
       </div>
       <div className="reel-actions" aria-label="Reel actions">
         <button type="button" className={liked ? "reel-action is-liked" : "reel-action"} onClick={() => void toggleReelLike()} disabled={likeBusy} aria-pressed={liked} aria-label={liked ? "Unlike Reel" : "Like Reel"}><Heart fill={liked ? "currentColor" : "none"} /><small>{likeCount > 0 ? likeCount : "Like"}</small></button>
@@ -568,7 +638,7 @@ function ReelsScreen({ onStartSpotlight }: { onStartSpotlight: (sourceUrl: strin
         <button type="button" className={reposted ? "reel-action is-active" : "reel-action"} onClick={() => void toggleReelRepost()} disabled={repostBusy} aria-pressed={reposted} aria-label={reposted ? "Undo repost" : "Repost Reel"}><Repeat2 /><small>{repostCount > 0 ? repostCount : "Repost"}</small></button>
         <button type="button" className="reel-action" onClick={shareReel} aria-label="Share Reel"><Send /><small>Share</small></button>
         <button type="button" className={saved ? "reel-action is-active" : "reel-action"} onClick={() => void toggleReelSave()} disabled={saveBusy} aria-pressed={saved} aria-label={saved ? "Remove Reel from Saved" : "Save Reel"}><Bookmark fill={saved ? "currentColor" : "none"} /><small>{saved ? "Saved" : "Save"}</small></button>
-        <button type="button" className="reel-action spotlight-orb" onClick={() => onStartSpotlight("https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4", "passogram-reel.mp4", "A little colour, a little calm. Welcome to your For You feed. ✨")} aria-label="Add Reel as Spotlight"><span><Star fill="currentColor" /></span><small>Spotlight</small></button>
+        <button type="button" className="reel-action spotlight-orb" onClick={() => onStartSpotlight(reelSource, currentReel?.media_name || "passogram-reel.mp4", reelCaption)} aria-label="Add Reel as Spotlight"><span><Star fill="currentColor" /></span><small>Spotlight</small></button>
         <button type="button" className="reel-action reel-sound" onClick={() => setMuted(value => !value)} aria-label={muted ? "Unmute Reel" : "Mute Reel"}><Volume2 /><small>{muted ? "Sound off" : "Sound on"}</small></button>
         {(likeError || repostError || saveError) && <small className="reel-feedback" role="status">{likeError || repostError || saveError}</small>}
       </div>
@@ -1238,6 +1308,7 @@ export default function App() {
   const [studioInitialCaption, setStudioInitialCaption] = useState("");
   const spotlightReturnScrollRef = useRef<number | null>(null);
   const [myMoments, setMyMoments] = useState<ProfileMoment[]>([]);
+  const [remoteMedia, setRemoteMedia] = useState<SharedMediaItem[]>([]);
   const [mySpotlightActive, setMySpotlightActive] = useState(false);
   const [mySpotlightContent, setMySpotlightContent] = useState<SpotlightContent | null>(null);
   const [activeSpotlight, setActiveSpotlight] = useState<SpotlightContent | null>(null);
@@ -1255,6 +1326,36 @@ export default function App() {
     catch { return {}; }
   });
   const [myCreations, setMyCreations] = useState<Array<{ id: string; type: "Post" | "Reel"; image: string; caption: string; mediaType: string }>>([]);
+
+  useEffect(() => {
+    let active = true;
+    async function loadSharedMedia() {
+      try {
+        const userId = await getOrCreatePassogramUserId();
+        const { data, error } = await supabase.from("media_items").select("*").order("created_at", { ascending: false }).limit(100);
+        if (error) throw error;
+        const rows = (data ?? []) as Omit<SharedMediaItem, "mediaUrl">[];
+        const hydrated = await Promise.all(rows.map(async row => {
+          try { return { ...row, mediaUrl: await createSharedMediaUrl(row.media_path) } as SharedMediaItem; }
+          catch (error) { console.warn("Passogram media is not currently playable:", row.id, error); return null; }
+        }));
+        if (!active) return;
+        const ready = hydrated.filter((item): item is SharedMediaItem => Boolean(item));
+        setRemoteMedia(ready);
+        const mine = ready.filter(item => item.owner_id === userId);
+        setMyMoments(mine.filter(item => item.content_type === "Moments").map(item => ({
+          id: item.id, owner: "@you", image: item.mediaUrl, caption: item.caption, createdAt: new Date(item.created_at).toLocaleDateString()
+        })));
+        setMyCreations(mine.filter(item => item.content_type === "Post" || item.content_type === "Reel").map(item => ({
+          id: item.id, type: item.content_type as "Post" | "Reel", image: item.mediaUrl, caption: item.caption, mediaType: item.media_mime_type
+        })));
+      } catch (error) {
+        console.error("Passogram could not load shared media:", error);
+      }
+    }
+    void loadSharedMedia();
+    return () => { active = false; };
+  }, []);
   const [activeCommentPost, setActiveCommentPost] = useState<(typeof posts)[number] | null>(null);
   const [comments, setComments] = useState<Comment[]>([]);
   const [commentsLoading, setCommentsLoading] = useState(false);
@@ -1324,8 +1425,6 @@ export default function App() {
     const handleCreationPublished = (event: Event) => {
       const detail = (event as CustomEvent<{ type: "Spotlight" | "Moments" | "Post" | "Reel"; media: Blob; mediaName: string; caption: string; trimStart?: number; trimEnd?: number; videoMuted?: boolean; filterStyle?: string; transformStyle?: string; textLayers?: NonNullable<SpotlightContent["textLayers"]>; stickers?: string[]; drawingDataUrl?: string }>).detail;
       if (!detail?.media) return;
-      const localImage = URL.createObjectURL(detail.media);
-      const localId = `local-${detail.type.toLowerCase()}-${Date.now()}`;
       if (detail.type === "Spotlight") {
         void (async () => {
           try {
@@ -1412,8 +1511,22 @@ export default function App() {
           }
         })();
       }
-      if (detail.type === "Moments") setMyMoments(current => [{ id: localId, owner: "@you", image: localImage, caption: detail.caption, createdAt: "Just now" }, ...current]);
-      if (detail.type === "Post" || detail.type === "Reel") setMyCreations(current => [{ id: localId, type: detail.type as "Post" | "Reel", image: localImage, caption: detail.caption, mediaType: detail.media.type }, ...current]);
+      if (detail.type === "Moments" || detail.type === "Post" || detail.type === "Reel") {
+        void (async () => {
+          try {
+            const shared = await uploadSharedMedia(detail);
+            setRemoteMedia(current => [shared, ...current.filter(item => item.id !== shared.id)]);
+            if (detail.type === "Moments") {
+              setMyMoments(current => [{ id: shared.id, owner: "@you", image: shared.mediaUrl, caption: shared.caption, createdAt: "Just now" }, ...current]);
+            } else {
+              setMyCreations(current => [{ id: shared.id, type: detail.type as "Post" | "Reel", image: shared.mediaUrl, caption: shared.caption, mediaType: shared.media_mime_type }, ...current]);
+            }
+          } catch (error) {
+            console.error("Passogram could not publish shared media:", error);
+            window.alert("Your media couldn't sync to Passogram. Please check your connection and try publishing again.");
+          }
+        })();
+      }
     };
     window.addEventListener("passogram:creation-published", handleCreationPublished);
     return () => window.removeEventListener("passogram:creation-published", handleCreationPublished);
@@ -2309,7 +2422,7 @@ export default function App() {
           </div>
         </section>
       ) : activeTab === "Reels" ? (
-        <ReelsScreen onStartSpotlight={(url, name, caption) => void startSpotlightFromSource(url, name, caption)} />
+        <ReelsScreen reels={remoteMedia.filter(item => item.content_type === "Reel" && item.media_mime_type.startsWith("video/"))} onStartSpotlight={(url, name, caption) => void startSpotlightFromSource(url, name, caption)} />
       ) : activeTab === "Messages" ? (
         <MessagesScreen onOpenProfile={person => openProfile(profiles.find(profile => profile.handle === person.handle) ?? profiles[0])} />
       ) : selectedProfile ? (
@@ -2461,7 +2574,12 @@ export default function App() {
 
           <section className="feed-section" aria-label="Your feed">
             <div className="posts-list">
-              {posts.map(post => (
+              {[...remoteMedia.filter(item => item.content_type === "Post").map(item => ({
+                id: item.id, name: item.owner_id === currentUserIdForFeed ? myProfileName : "Passogram Member",
+                handle: item.owner_id === currentUserIdForFeed ? myProfileHandle : "@member", initials: "P", tone: "violet",
+                location: item.location || "", image: item.mediaUrl, alt: item.caption || "Passogram post",
+                caption: item.caption, track: item.selected_track || ""
+              })), ...posts].map(post => (
                 <article className="post-card" id={post.id} key={post.id}>
                   <button className="post-author post-author-button" type="button" onClick={() => openProfile(profiles.find(profile => profile.name === post.name) ?? profiles[0])}>
                     <Avatar profile={post} />
