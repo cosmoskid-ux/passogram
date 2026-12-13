@@ -293,32 +293,6 @@ function ReelsScreen({ onStartSpotlight }: { onStartSpotlight: (sourceUrl: strin
     return () => { active = false; };
   }, []);
 
-  async function openReelSpotlight() {
-    setSpotlightOpen(true);
-    setSpotlightBusy(true);
-    setSpotlightError("");
-    try {
-      const userId = await getOrCreatePassogramUserId();
-      const { data, error } = await supabase
-        .from("reel_spotlights")
-        .select("id, expires_at")
-        .eq("reel_id", ACTIVE_REEL_ID)
-        .eq("user_id", userId)
-        .gt("expires_at", new Date().toISOString())
-        .order("created_at", { ascending: false })
-        .limit(1)
-        .maybeSingle();
-      if (error) throw error;
-      setSpotlightId(data?.id ?? null);
-      setSpotlightExpiresAt(data?.expires_at ?? null);
-    } catch (error) {
-      console.error("Passogram could not load Spotlight status:", error);
-      setSpotlightError("Spotlight status couldn't load. Please try again.");
-    } finally {
-      setSpotlightBusy(false);
-    }
-  }
-
   async function publishReelSpotlight() {
     if (spotlightBusy || spotlightId) return;
     setSpotlightBusy(true);
@@ -1828,34 +1802,6 @@ export default function App() {
     } catch (error) {
       console.error("Passogram could not save this comment:", error);
       setCommentError("Your comment couldn't be posted. Please try again.");
-    }
-  }
-
-  async function openPostSpotlight(post: (typeof posts)[number]) {
-    setSpotlightPost(post);
-    setPostSpotlightBusy(true);
-    setPostSpotlightError("");
-    setPostSpotlightId(null);
-    setPostSpotlightExpiry(null);
-    try {
-      const userId = await getOrCreatePassogramUserId();
-      const { data, error } = await supabase
-        .from("post_spotlights")
-        .select("id, expires_at")
-        .eq("post_id", post.id)
-        .eq("user_id", userId)
-        .gt("expires_at", new Date().toISOString())
-        .order("created_at", { ascending: false })
-        .limit(1)
-        .maybeSingle();
-      if (error) throw error;
-      setPostSpotlightId(data?.id ?? null);
-      setPostSpotlightExpiry(data?.expires_at ?? null);
-    } catch (error) {
-      console.error("Passogram could not load post Spotlight status:", error);
-      setPostSpotlightError("Spotlight status couldn't load. Please try again.");
-    } finally {
-      setPostSpotlightBusy(false);
     }
   }
 
