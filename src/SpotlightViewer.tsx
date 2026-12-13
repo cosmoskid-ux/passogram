@@ -182,6 +182,19 @@ export function SpotlightViewer({ spotlight, onClose, onNext, onDeleted, queueIn
         }
         if (!id) throw new Error("No Passogram user session.");
         if (!active) return;
+        // Repair a missing profile for the current creator without overwriting
+        // an existing username, name, or avatar.
+        if (spotlight.ownerId === id) {
+          const { error: profileError } = await supabase.from("profiles").upsert(
+            {
+              id,
+              username: `member_${id.replace(/-/g, "").slice(0, 8)}`,
+              full_name: "Passogram Member"
+            },
+            { onConflict: "id", ignoreDuplicates: true }
+          );
+          if (profileError) throw profileError;
+        }
         await loadCreatorProfile();
         if (!active) return;
         setUserId(id);
