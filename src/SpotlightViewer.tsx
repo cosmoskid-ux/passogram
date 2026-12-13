@@ -40,7 +40,7 @@ type SpotlightComment = {
   liked_by_me: boolean;
 };
 
-export function SpotlightViewer({ spotlight, onClose, onNext, onDeleted, queueIndex = 0, queueLength = 1 }: { spotlight: SpotlightContent; onClose: () => void; onNext: () => void; onDeleted: (id: string) => void; queueIndex?: number; queueLength?: number }) {
+export function SpotlightViewer({ spotlight, onClose, onNext, onPrevious, onDeleted, queueIndex = 0, queueLength = 1 }: { spotlight: SpotlightContent; onClose: () => void; onNext: () => void; onPrevious: () => void; onDeleted: (id: string) => void; queueIndex?: number; queueLength?: number }) {
   const [userId, setUserId] = useState<string | null>(null);
   const userIdRef = useRef<string | null>(null);
   const [liked, setLiked] = useState(false);
@@ -366,24 +366,6 @@ export function SpotlightViewer({ spotlight, onClose, onNext, onDeleted, queueIn
     if (advancedRef.current) return;
     advancedRef.current = true;
     onNextRef.current();
-  }
-  function recoverUnexpectedSpotlightPause(video: HTMLVideoElement) {
-    // There is no pause control in the Spotlight viewer. Recover only genuine
-    // in-viewer pauses; do not fight trim seeks, ended clips, or background tabs.
-    if (playbackRecoveryTimer.current !== null) {
-      window.clearTimeout(playbackRecoveryTimer.current);
-      playbackRecoveryTimer.current = null;
-    }
-    if (video.ended || video.seeking || loopSeekPending.current || document.visibilityState !== "visible") return;
-    if (video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA) {
-      setVideoBuffering(true);
-      return;
-    }
-    playbackRecoveryTimer.current = window.setTimeout(() => {
-      playbackRecoveryTimer.current = null;
-      if (!video.isConnected || video.ended || video.seeking || loopSeekPending.current || document.visibilityState !== "visible") return;
-      if (video.paused && !pausedRef.current && !commentsOpenRef.current) void video.play().catch(() => setSoundNeedsTap(true));
-    }, 140);
   }
   function enableOrToggleSound() {
     const video = videoRef.current;
