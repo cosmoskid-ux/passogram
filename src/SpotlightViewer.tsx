@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { X, Heart, MessageCircle, Sparkles, Send, Volume2, VolumeX, MoreVertical, Download, Share2 } from "lucide-react";
+import { X, Heart, MessageCircle, Sparkles, Send, Volume2, VolumeX, MoreVertical, Download, Share2, Play } from "lucide-react";
 import { supabase } from "./lib/supabase";
 import Hls from "hls.js";
 
@@ -50,6 +50,10 @@ export function SpotlightViewer({ spotlight, onClose, onNext, onDeleted, queueIn
   const [comments, setComments] = useState<SpotlightComment[]>([]);
   const [floatingComments, setFloatingComments] = useState<SpotlightComment[]>([]);
   const [floatingHearts, setFloatingHearts] = useState<number[]>([]);
+  const [floatingReactions, setFloatingReactions] = useState<Array<{ id: number; emoji: string }>>([]);
+  const [isPaused, setIsPaused] = useState(false);
+  const [commentsExpanded, setCommentsExpanded] = useState(false);
+  const [replyingTo, setReplyingTo] = useState<SpotlightComment | null>(null);
   const [commentsOpen, setCommentsOpen] = useState(false);
   const [commentsLoading, setCommentsLoading] = useState(false);
   const [commentSending, setCommentSending] = useState(false);
@@ -63,6 +67,11 @@ export function SpotlightViewer({ spotlight, onClose, onNext, onDeleted, queueIn
   const [menuNotice, setMenuNotice] = useState("");
   const [selectedReaction, setSelectedReaction] = useState<string | null>(null);
   const replyInputRef = useRef<HTMLTextAreaElement>(null);
+  const pausedRef = useRef(false);
+  const commentsOpenRef = useRef(false);
+  const photoElapsedRef = useRef(0);
+  const panelTouchStart = useRef(0);
+  const engagementChannelRef = useRef<any>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const loopSeekPending = useRef(false);
   const playbackRecoveryTimer = useRef<number | null>(null);
@@ -223,21 +232,27 @@ export function SpotlightViewer({ spotlight, onClose, onNext, onDeleted, queueIn
         if (payload.eventType === "INSERT" && payload.new.user_id !== userIdRef.current) {
           const key = Date.now() + Math.random();
           setFloatingHearts(current => [...current, key]);
+          addFloatingReaction("❤️");
           window.setTimeout(() => setFloatingHearts(current => current.filter(item => item !== key)), 1900);
         }
         void supabase.from("spotlight_likes").select("user_id", { count: "exact", head: true }).eq("spotlight_id", spotlight.id)
           .then(({ count }) => setLikeCount(count ?? 0));
       })
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "spotlight_comments", filter: `spotlight_id=eq.${spotlight.id}` }, payload => {
-        if (payload.new.user_id !== userId) void fetchComment(payload.new.id);
+        if (payload.new.user_id !== userIdRef.current) void fetchComment(payload.new.id);
+      })
+      .on("broadcast", { event: "reaction" }, ({ payload }) => {
+        if (payload?.userId !== userIdRef.current && typeof payload?.emoji === "string") addFloatingReaction(payload.emoji);
       })
       .subscribe();
+    engagementChannelRef.current = channel;
     return () => {
       active = false;
       if (playbackRecoveryTimer.current !== null) {
         window.clearTimeout(playbackRecoveryTimer.current);
         playbackRecoveryTimer.current = null;
       }
+      engagementChannelRef.current = null;
       void supabase.removeChannel(channel);
     };
   }, [spotlight.id]);
@@ -296,14 +311,11 @@ export function SpotlightViewer({ spotlight, onClose, onNext, onDeleted, queueIn
 
   useEffect(() => {
     if (spotlight.mediaType?.startsWith("video/")) return;
-    const startedAt = Date.now();
     const interval = window.setInterval(() => {
-      const elapsed = Math.min(5000, Date.now() - startedAt);
-      setPhotoProgress(elapsed / 5000);
-      if (elapsed >= 5000) {
-        window.clearInterval(interval);
-        onNextRef.current();
-      }
+      if (pausedRef.current || commentsOpenRef.current) return;
+      photoElapsedRef.current = Math.min(5000, photoElapsedRef.current + 50);
+      setPhotoProgress(photoElapsedRef.current / 5000);
+      if (photoElapsedRef.current >= 5000) { window.clearInterval(interval); onNextRef.current(); }
     }, 50);
     return () => window.clearInterval(interval);
   }, [spotlight.id, spotlight.mediaType]);
@@ -319,6 +331,17 @@ export function SpotlightViewer({ spotlight, onClose, onNext, onDeleted, queueIn
     return () => window.clearTimeout(expiryTimer);
   }, [spotlight.expiresAt, onClose]);
 
+  function setPlaybackPaused(nextPaused: boolean) {
+    pausedRef.current = nextPaused; setIsPaused(nextPaused);
+    const video = videoRef.current;
+    if (video) { if (nextPaused) video.pause(); else void video.play().catch(() => setSoundNeedsTap(true)); }
+  }
+  function openComments() { commentsOpenRef.current = true; setCommentsOpen(true); setCommentsExpanded(false); setPlaybackPaused(true); void loadComments(true); }
+  function closeComments() { commentsOpenRef.current = false; setCommentsOpen(false); setCommentsExpanded(false); setReplyingTo(null); setPlaybackPaused(false); }
+  function addFloatingReaction(emoji: string) {
+    const id = Date.now() + Math.random(); setFloatingReactions(current => [...current, { id, emoji }].slice(-12));
+    window.setTimeout(() => setFloatingReactions(current => current.filter(item => item.id !== id)), 2200);
+  }
   function keepVideoInsideTrim(video: HTMLVideoElement) {
     setVideoTime(video.currentTime);
     if (Number.isFinite(video.duration) && video.duration > 0) setVideoDuration(video.duration);
@@ -334,7 +357,7 @@ export function SpotlightViewer({ spotlight, onClose, onNext, onDeleted, queueIn
     if (!loopSeekPending.current) return;
     loopSeekPending.current = false;
     setVideoTime(video.currentTime);
-    if (video.paused) void video.play().catch(() => setSoundNeedsTap(true));
+    if (video.paused && !pausedRef.current && !commentsOpenRef.current) void video.play().catch(() => setSoundNeedsTap(true));
   }
   function restartSpotlightAfterEnded(_video: HTMLVideoElement) {
     // Advance the queue when the clip reaches its natural end.
@@ -491,11 +514,11 @@ export function SpotlightViewer({ spotlight, onClose, onNext, onDeleted, queueIn
     setCommentError("");
     try {
       const { data, error } = await supabase.from("spotlight_comments")
-        .insert({ spotlight_id: spotlight.id, user_id: userId, content: message })
+        .insert({ spotlight_id: spotlight.id, user_id: userId, content: message, parent_id: replyingTo?.id ?? null })
         .select("id").single();
       if (error) throw error;
       setDraft("");
-      setTyping(false);
+      setTyping(false); setReplyingTo(null);
       if (replyInputRef.current) replyInputRef.current.style.height = "auto";
       if (data?.id) await fetchComment(data.id);
     } catch (error) {
@@ -507,24 +530,24 @@ export function SpotlightViewer({ spotlight, onClose, onNext, onDeleted, queueIn
   }
 
   return (
-    <section className="spotlight-viewer" role="dialog" aria-modal="true" aria-label={`${spotlight.owner}'s Spotlight`}>
+    <section className="spotlight-viewer" role="dialog" aria-modal="true" onTouchStart={event => {}} aria-label={`${spotlight.owner}'s Spotlight`}>
       {spotlight.mediaType?.startsWith("video/") ? (
         <>
           <video ref={videoRef} className="spotlight-media" style={{ filter: spotlight.filterStyle, transform: spotlight.transformStyle, transformOrigin: "center" }} muted={muted} playsInline
             autoPlay
             preload="metadata"
             onLoadedMetadata={event => { const video = event.currentTarget; if (Number.isFinite(video.duration)) setVideoDuration(video.duration); if (trimStart > 0 && trimStart < video.duration) video.currentTime = trimStart; setVideoTime(video.currentTime); if (video.paused) void video.play().catch(() => setSoundNeedsTap(true)); }}
-            onCanPlay={event => { const video = event.currentTarget; if (video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) setVideoBuffering(false); if (video.paused && !video.ended && !loopSeekPending.current && video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) void video.play().catch(() => setSoundNeedsTap(true)); }}
+            onCanPlay={event => { const video = event.currentTarget; if (video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) setVideoBuffering(false); if (video.paused && !pausedRef.current && !commentsOpenRef.current && !video.ended && !loopSeekPending.current && video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) void video.play().catch(() => setSoundNeedsTap(true)); }}
             onWaiting={() => setVideoBuffering(true)}
             onStalled={() => setVideoBuffering(true)}
             onPlaying={() => setVideoBuffering(false)}
             onTimeUpdate={event => keepVideoInsideTrim(event.currentTarget)}
             onSeeked={event => resumeAfterTrimSeek(event.currentTarget)}
             onEnded={event => restartSpotlightAfterEnded(event.currentTarget)}
-            onPause={event => recoverUnexpectedSpotlightPause(event.currentTarget)}
+            onPause={() => { if (!pausedRef.current && !commentsOpenRef.current) setIsPaused(true); }}
             onPlay={() => { setVideoBuffering(false); if (playbackRecoveryTimer.current !== null) { window.clearTimeout(playbackRecoveryTimer.current); playbackRecoveryTimer.current = null; } }}
             onVolumeChange={event => setMuted(event.currentTarget.muted)}
-            onClick={event => { if (event.currentTarget.paused) void event.currentTarget.play().catch(() => setSoundNeedsTap(true)); }} />
+            onClick={() => setPlaybackPaused(!pausedRef.current)} />
           
           {videoBuffering && <div className="spotlight-buffering" role="status" aria-live="polite"><span className="spotlight-buffering-spinner" />Buffering…</div>}
           <button type="button" className="spotlight-sound-toggle" onClick={enableOrToggleSound} aria-label={muted ? "Enable Spotlight sound" : "Mute Spotlight sound"}><span>{muted ? <VolumeX size={19}/> : <Volume2 size={19}/>}</span>{soundNeedsTap && <small>Tap for sound</small>}</button>
@@ -532,6 +555,7 @@ export function SpotlightViewer({ spotlight, onClose, onNext, onDeleted, queueIn
       ) : (
         <img className="spotlight-media" src={spotlight.image} style={{ filter: spotlight.filterStyle, transform: spotlight.transformStyle, transformOrigin: "center" }} alt={spotlight.caption || `${spotlight.owner}'s Spotlight`} />
       )}
+      <button type="button" className="spotlight-playback-toggle" onClick={() => setPlaybackPaused(!pausedRef.current)} aria-label={isPaused ? "Play Spotlight" : "Pause Spotlight"}>{isPaused && <Play size={34} fill="currentColor" />}</button>
       <div className="spotlight-edit-overlay" aria-hidden="true">
         {visibleTextLayers.map(layer => <span key={layer.id} className="spotlight-text-layer" style={overlayTextStyle(layer)}>{layer.text}</span>)}
         {(spotlight.stickers ?? []).map((sticker,index) => <span key={index} className="spotlight-sticker-layer" style={{left:`${22+(index%4)*18}%`,top:`${28+Math.floor(index/4)*15}%`}}>{sticker}</span>)}
@@ -578,9 +602,12 @@ export function SpotlightViewer({ spotlight, onClose, onNext, onDeleted, queueIn
       <div className="spotlight-floating-hearts" aria-hidden="true">
         {floatingHearts.map(key => <span key={key} className="spotlight-floating-heart">♥</span>)}
       </div>
+      <div className="spotlight-floating-reactions" aria-live="off">
+        {floatingReactions.map(item => <span key={item.id} className="spotlight-floating-reaction">{item.emoji}</span>)}
+      </div>
 
       <div className="spotlight-bottom-row">
-        <button className="spotlight-side-action" type="button" onClick={() => { setCommentsOpen(true); void loadComments(true); }} aria-label="Comments">
+        <button className="spotlight-side-action" type="button" onClick={openComments} aria-label="Comments">
           <MessageCircle size={22}/><small>Comments</small>
         </button>
         <form className={typing || draft ? "spotlight-reply-dock is-typing" : "spotlight-reply-dock"} onSubmit={sendReply}>
@@ -590,22 +617,37 @@ export function SpotlightViewer({ spotlight, onClose, onNext, onDeleted, queueIn
         </form>
         <button className="spotlight-side-action spotlight-reaction-bottom" type="button" onClick={() => setReactionsOpen(value => !value)} aria-label="Open reactions">{selectedReaction ? <span className="spotlight-selected-reaction">{selectedReaction}</span> : <Sparkles size={22}/>}<small>Reactions</small></button>
       </div>
-      {reactionsOpen && <div className="spotlight-reaction-tray spotlight-reaction-tray-bottom" aria-label="Choose a reaction">{["❤️","👏","🔥","✨","😍"].map(reaction => <button key={reaction} type="button" className={selectedReaction === reaction ? "is-selected" : ""} onClick={() => { setSelectedReaction(reaction); setReactionsOpen(false); }} aria-label={"React " + reaction}>{reaction}</button>)}</div>}
+      {reactionsOpen && <div className="spotlight-reaction-tray spotlight-reaction-tray-bottom" aria-label="Choose a reaction">{["❤️","👏","🔥","✨","😍"].map(reaction => <button key={reaction} type="button" className={selectedReaction === reaction ? "is-selected" : ""} onClick={() => { setSelectedReaction(reaction); setReactionsOpen(false); addFloatingReaction(reaction); void engagementChannelRef.current?.send({ type: "broadcast", event: "reaction", payload: { emoji: reaction, userId } }); }} aria-label={"React " + reaction}>{reaction}</button>)}</div>}
       {commentsOpen && (
-        <div className="spotlight-comments-panel">
-          <div className="spotlight-panel-heading"><strong>Comments</strong><button type="button" onClick={() => setCommentsOpen(false)} aria-label="Close comments"><X size={19}/></button></div>
+        <div className={"spotlight-comments-panel " + (commentsExpanded ? "is-expanded" : "")}
+          onTouchStart={event => { panelTouchStart.current = event.touches[0]?.clientY ?? 0; }}
+          onTouchEnd={event => { const delta = (event.changedTouches[0]?.clientY ?? panelTouchStart.current) - panelTouchStart.current; if (delta < -45) setCommentsExpanded(true); if (delta > 55) { if (commentsExpanded) setCommentsExpanded(false); else closeComments(); } }}>
+          <div className="spotlight-panel-drag-handle" onClick={() => setCommentsExpanded(value => !value)}><span/></div>
+          <div className="spotlight-panel-heading"><strong>Comments <small>{comments.length}</small></strong><button type="button" onClick={closeComments} aria-label="Close comments"><X size={19}/></button></div>
           <div className="spotlight-comments-list">
-            {commentsLoading ? <p className="spotlight-comments-empty">Loading comments…</p> : comments.length ? comments.map(comment => (
-              <article className="spotlight-full-comment" key={comment.id}>
-                {comment.avatar_url ? <img src={comment.avatar_url} alt=""/> : <span className="spotlight-comment-avatar">{comment.username.slice(0,1).toUpperCase()}</span>}
-                <div className="spotlight-full-comment-body"><strong>{comment.username}</strong><p>{comment.content}</p><time>{new Date(comment.created_at).toLocaleString()}</time></div>
-                <button className={comment.liked_by_me ? "spotlight-comment-like is-liked" : "spotlight-comment-like"} type="button" onClick={() => void toggleCommentLike(comment.id)} aria-label={comment.liked_by_me ? "Unlike comment" : "Like comment"}><Heart size={15} fill={comment.liked_by_me ? "currentColor" : "none"}/>{comment.likes_count > 0 && <small>{comment.likes_count}</small>}</button>
-              </article>
+            {commentsLoading ? <p className="spotlight-comments-empty">Loading comments…</p> : comments.length ? comments.filter(comment => !comment.parent_id).map(comment => (
+              <div className="spotlight-comment-thread" key={comment.id}>
+                <article className="spotlight-full-comment">
+                  {comment.avatar_url ? <img src={comment.avatar_url} alt=""/> : <span className="spotlight-comment-avatar">{comment.username.slice(0,1).toUpperCase()}</span>}
+                  <div className="spotlight-full-comment-body"><strong>{comment.username}</strong><p>{comment.content}</p><time>{new Date(comment.created_at).toLocaleString()}</time><button className="spotlight-reply-action" type="button" onClick={() => { setReplyingTo(comment); replyInputRef.current?.focus(); }}>Reply</button></div>
+                  <button className={comment.liked_by_me ? "spotlight-comment-like is-liked" : "spotlight-comment-like"} type="button" onClick={() => void toggleCommentLike(comment.id)} aria-label="Like comment"><Heart size={15} fill={comment.liked_by_me ? "currentColor" : "none"}/>{comment.likes_count > 0 && <small>{comment.likes_count}</small>}</button>
+                </article>
+                {comments.filter(reply => reply.parent_id === comment.id).map(reply => <article className="spotlight-full-comment spotlight-comment-reply" key={reply.id}>
+                  {reply.avatar_url ? <img src={reply.avatar_url} alt=""/> : <span className="spotlight-comment-avatar">{reply.username.slice(0,1).toUpperCase()}</span>}
+                  <div className="spotlight-full-comment-body"><strong>{reply.username}</strong><p>{reply.content}</p><time>{new Date(reply.created_at).toLocaleString()}</time></div>
+                  <button className={reply.liked_by_me ? "spotlight-comment-like is-liked" : "spotlight-comment-like"} type="button" onClick={() => void toggleCommentLike(reply.id)} aria-label="Like reply"><Heart size={15} fill={reply.liked_by_me ? "currentColor" : "none"}/>{reply.likes_count > 0 && <small>{reply.likes_count}</small>}</button>
+                </article>)}
+              </div>
             )) : <p className="spotlight-comments-empty">No comments yet. Start the conversation.</p>}
           </div>
           {commentError && <p className="spotlight-comment-error">{commentError}</p>}
+          <form className="spotlight-comment-composer" onSubmit={sendReply}>
+            {replyingTo && <div className="spotlight-replying-to">Replying to {replyingTo.username}<button type="button" onClick={() => setReplyingTo(null)} aria-label="Cancel reply"><X size={14}/></button></div>}
+            <textarea ref={replyInputRef} value={draft} rows={1} onChange={event => setDraft(event.target.value)} placeholder={replyingTo ? "Write a reply…" : "Add a comment…"} aria-label="Add a comment" maxLength={2000}/>
+            <button type="submit" disabled={!draft.trim() || commentSending} aria-label="Send comment"><Send size={19}/></button>
+          </form>
         </div>
-      )}
+      )}}
     </section>
   );
 }
