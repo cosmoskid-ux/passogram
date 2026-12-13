@@ -177,6 +177,17 @@ async function getOrCreatePassogramUserId() {
     userId = data.user?.id;
   }
   if (!userId) throw new Error("Passogram could not establish a user session.");
+  // Every authenticated Passogram member gets a profile row, even before
+  // opening Edit Profile. ignoreDuplicates protects any chosen username.
+  const { error: profileError } = await supabase.from("profiles").upsert(
+    {
+      id: userId,
+      username: `member_${userId.replace(/-/g, "").slice(0, 8)}`,
+      full_name: "Passogram Member"
+    },
+    { onConflict: "id", ignoreDuplicates: true }
+  );
+  if (profileError) throw profileError;
   return userId;
 }
 
