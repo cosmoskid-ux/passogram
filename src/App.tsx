@@ -2803,8 +2803,8 @@ export default function App() {
                     <button key={tab} type="button" role="tab" aria-selected={profileContentTab === tab}
                       className={profileContentTab === tab ? "profile-content-tab active" : "profile-content-tab"}
                       onClick={() => setProfileContentTab(tab)}>
-                      {tab === "Post" ? <ImagePlus size={19}/> : tab === "Reels" ? <Clapperboard size={19}/> : tab === "Saved" ? <Bookmark size={19}/> : <Repeat2 size={19}/>}
-                      <span>{tab}</span>
+                      {tab === "Post" ? <ImagePlus size={19}/> : tab === "Reels" ? <Clapperboard size={19}/> : tab === "Saved" ? <Bookmark size={19}/> : <Repeat2 size={19}/ >}
+                      <span>{tab === "Repost" ? "Reposted" : tab}</span>
                     </button>
                   ))}
                 </div>
