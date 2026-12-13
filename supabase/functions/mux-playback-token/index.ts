@@ -126,7 +126,7 @@ const handler = withSupabase({ auth: "user" }, async (req, ctx) => {
   if (mediaItemId) {
     if (!/^[0-9a-f-]{36}$/i.test(mediaItemId)) return json({ error: "Invalid Reel reference." }, 400);
     const { data: media, error: mediaError } = await ctx.supabase
-      .from("media_items").select("id, mux_playback_id, processing_status, media_mime_type")
+      .from("media_items").select("id, content_type, mux_playback_id, processing_status, media_mime_type")
       .eq("id", mediaItemId).maybeSingle();
     if (mediaError || !media) return json({ error: "Reel is unavailable." }, 404);
     if (media.content_type !== "Reel" || !String(media.media_mime_type).startsWith("video/")) {
