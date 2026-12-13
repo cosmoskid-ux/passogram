@@ -41,8 +41,30 @@ const handler = withSupabase({ auth: "user" }, async (req, ctx) => {
   if (expiresAt <= Math.floor(Date.now() / 1000)) return json({ error: "Spotlight has expired." }, 410);
 
   try {
-    const pemBytes = Uint8Array.from(atob(privateKeyBase64), char => char.charCodeAt(0));
-    const pem = new TextDecoder().decode(pemBytes);
+    // Accept the private key in the common Mux/Supabase formats:
+    // raw PEM, base64-encoded PEM, or base64-encoded PKCS#8 DER.
+    const storedKey = privateKeyBase64.trim();
+    let pem: string;
+    if (storedKey.includes("-----BEGIN")) {
+      pem = storedKey;
+    } else {
+      let decoded = "";
+      try {
+        decoded = atob(storedKey.replace(/\\s/g, ""));
+      } catch {
+        throw new Error("MUX_SIGNING_PRIVATE_KEY must be a PEM key or base64-encoded PKCS#8 key.");
+      }
+      if (decoded.includes("-----BEGIN")) {
+        pem = decoded;
+      } else {
+        const body = /^[A-Za-z0-9+/]+={0,2}$/.test(decoded.trim()) ? decoded.trim() : storedKey.replace(/\\s/g, "");
+        const wrapped = body.match(/.{1,64}/g)?.join("\\n") ?? body;
+        pem = "-----BEGIN PRIVATE KEY-----\\n" + wrapped + "\\n-----END PRIVATE KEY-----";
+      }
+    }
+    if (pem.includes("-----BEGIN RSA PRIVATE KEY-----")) {
+      throw new Error("Mux signing key is PKCS#1; a PKCS#8 PRIVATE KEY is required.");
+    }
     const signingKey = await importPKCS8(pem, "RS256");
     const token = await new SignJWT({ aud: "v", kid: keyId })
       .setProtectedHeader({ alg: "RS256" })
