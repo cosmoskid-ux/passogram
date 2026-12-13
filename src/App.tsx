@@ -1829,7 +1829,7 @@ export default function App() {
       const { data, error } = await supabase
         .from("post_likes")
         .select("post_id, user_id")
-        .in("post_id", posts.map(post => post.id));
+        .in("post_id", [...posts.map(post => post.id), ...remoteMedia.filter(item => item.content_type === "Post").map(item => item.id)]);
       if (error) throw error;
 
       if (active) {
@@ -1846,7 +1846,7 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [remoteMedia]);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchCategory, setSearchCategory] = useState<"Accounts" | "Reels" | "Posts" | "Verified users">("Accounts");
