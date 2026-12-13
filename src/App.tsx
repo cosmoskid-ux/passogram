@@ -97,6 +97,28 @@ async function getSharedMediaPlaybackUrl(row: Pick<SharedMediaItem, "id" | "medi
   return createSharedMediaUrl(row.media_path);
 }
 
+async function migrateLegacyReelToMux(row: Pick<SharedMediaItem, "id" | "media_path">): Promise<string> {
+  if (row.media_path.startsWith("mux://asset/")) return getMuxMediaItemPlaybackUrl(row.id);
+  const { error: migrationError } = await supabase.functions.invoke("mux-migrate-reel", {
+    body: { mediaItemId: row.id }
+  });
+  if (migrationError) throw migrationError;
+  for (let attempt = 0; attempt < 55; attempt++) {
+    const { data, error } = await supabase.from("media_items")
+      .select("processing_status, processing_error, mux_playback_id")
+      .eq("id", row.id).maybeSingle();
+    if (error) throw error;
+    if (data?.processing_status === "ready" && data.mux_playback_id) {
+      return getMuxMediaItemPlaybackUrl(row.id);
+    }
+    if (data?.processing_status === "failed") {
+      throw new Error(data.processing_error || "Mux could not process this Reel.");
+    }
+    await new Promise(resolve => window.setTimeout(resolve, 1500));
+  }
+  throw new Error("This Reel is still being prepared for smooth playback. Please try again shortly.");
+}
+
 async function uploadSharedMedia(detail: {
   type: "Moments" | "Post" | "Reel"; media: Blob; mediaName: string; caption: string;
   location?: string; taggedPeople?: string; audience?: string; selectedTrack?: string | null;
@@ -1483,9 +1505,12 @@ export default function App() {
           .limit(100);
         if (error) throw error;
         const rows = (data ?? []) as Omit<SharedMediaItem, "mediaUrl">[];
-        const hydrated = await Promise.all(rows.map(async row => {
+        const hydrated = await Promise.all(rows.map(async (row, index) => {
           try {
-            return { ...row, mediaUrl: await getSharedMediaPlaybackUrl(row) } as SharedMediaItem;
+            const mediaUrl = index === 0 && row.media_mime_type.startsWith("video/")
+              ? await migrateLegacyReelToMux(row)
+              : await getSharedMediaPlaybackUrl(row);
+            return { ...row, mediaUrl } as SharedMediaItem;
           } catch (error) {
             console.warn("Passogram Reel is not currently playable:", row.id, error);
             return null;
