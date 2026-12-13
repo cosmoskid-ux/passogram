@@ -365,6 +365,38 @@ function ReelsScreen({ reels, creatorProfiles, onStartSpotlight }: { reels: Shar
     if (videoRef.current) videoRef.current.playbackRate = Number(speed);
   }, [speed, videoRef]);
 
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || !reelSource) return;
+    let hls: Hls | null = null;
+    const isHls = reelSource.includes(".m3u8") || reelSource.includes("stream.mux.com");
+    if (isHls && Hls.isSupported()) {
+      hls = new Hls({
+        enableWorker: true,
+        lowLatencyMode: false,
+        backBufferLength: 30,
+        maxBufferLength: 20,
+        maxMaxBufferLength: 40
+      });
+      hls.attachMedia(video);
+      hls.on(Hls.Events.MEDIA_ATTACHED, () => hls?.loadSource(reelSource));
+      hls.on(Hls.Events.ERROR, (_event, data) => {
+        if (!data.fatal || !hls) return;
+        if (data.type === Hls.ErrorTypes.NETWORK_ERROR) hls.startLoad();
+        else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) hls.recoverMediaError();
+        else { hls.destroy(); hls = null; setBuffering(false); }
+      });
+    } else {
+      video.src = reelSource;
+    }
+    return () => {
+      if (hls) hls.destroy();
+      video.pause();
+      video.removeAttribute("src");
+      video.load();
+    };
+  }, [reelSource, activeReelId]);
+
   useEffect(() => () => {
     if (videoTapTimer.current) clearTimeout(videoTapTimer.current);
   }, [activeReelId]);
@@ -671,7 +703,6 @@ function ReelsScreen({ reels, creatorProfiles, onStartSpotlight }: { reels: Shar
       <video
         ref={node => { videoRef.current = node; }}
         className="reel-video"
-        src={reelSource}
         autoPlay
         preload="auto"
         muted={muted}
@@ -1410,7 +1441,7 @@ export default function App() {
         if (error) throw error;
         const rows = (data ?? []) as Omit<SharedMediaItem, "mediaUrl">[];
         const hydrated = await Promise.all(rows.map(async row => {
-          try { return { ...row, mediaUrl: await createSharedMediaUrl(row.media_path) } as SharedMediaItem; }
+          try { return { ...row, mediaUrl: await getSharedMediaPlaybackUrl(row) } as SharedMediaItem; }
           catch (error) { console.warn("Passogram media is not currently playable:", row.id, error); return null; }
         }));
         if (!active) return;
@@ -1470,7 +1501,7 @@ export default function App() {
         const rows = (data ?? []) as Omit<SharedMediaItem, "mediaUrl">[];
         const hydrated = await Promise.all(rows.map(async row => {
           try {
-            return { ...row, mediaUrl: await createSharedMediaUrl(row.media_path) } as SharedMediaItem;
+            return { ...row, mediaUrl: await getSharedMediaPlaybackUrl(row) } as SharedMediaItem;
           } catch (error) {
             console.warn("Passogram Reel is not currently playable:", row.id, error);
             return null;
@@ -1524,7 +1555,8 @@ export default function App() {
       setSpotlightUploadStage("uploading");
       const preparation = (async () => {
         const userId = await getOrCreatePassogramUserId();
-        const muxUploadId = await createMuxSpotlightUpload(detail.media, value => setSpotlightUploadProgress(Math.round(value * 90)));
+        const muxUpload = await createMuxSpotlightUpload(detail.media, value => setSpotlightUploadProgress(Math.round(value * 90)));
+        const muxUploadId = muxUpload.uploadId;
         const mediaPath = `mux://upload/${muxUploadId}`;
         setSpotlightUploadProgress(92);
         setSpotlightUploadStage("preparing");
@@ -1575,7 +1607,8 @@ export default function App() {
                 spotlightPreparationsRef.current.delete(detail.media);
               } else {
                 userId = await getOrCreatePassogramUserId();
-                muxUploadId = await createMuxSpotlightUpload(detail.media, value => setSpotlightUploadProgress(Math.round(value * 90)));
+                const muxUpload = await createMuxSpotlightUpload(detail.media, value => setSpotlightUploadProgress(Math.round(value * 90)));
+                muxUploadId = muxUpload.uploadId;
                 mediaPath = `mux://upload/${muxUploadId}`;
                 setSpotlightUploadProgress(92);
                 setSpotlightUploadStage("preparing");
