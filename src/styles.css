@@ -2518,3 +2518,66 @@ button:focus:not(:focus-visible) {
   from { opacity: .45; transform: scale(.55); }
   to { opacity: 1; transform: scale(1); }
 }
+
+
+/* Final Spotlight interaction pass: tap-to-pause, livestream reactions, and expandable comments. */
+.spotlight-playback-toggle {
+  position:absolute; z-index:3; top:23%; bottom:23%; left:25%; width:50%;
+  display:grid; place-items:center; border:0; border-radius:0; color:#fff;
+  background:transparent; opacity:0; pointer-events:auto;
+}
+.spotlight-playback-toggle.is-paused {
+  top:0; right:0; bottom:0; left:0; width:100%; opacity:1;
+  background:rgba(3,5,12,.16);
+}
+.spotlight-playback-toggle.is-paused svg {
+  width:64px; height:64px; padding:16px; border:1px solid rgba(255,255,255,.24);
+  border-radius:50%; background:rgba(8,10,18,.55); backdrop-filter:blur(12px);
+}
+.spotlight-floating-hearts { display:none; }
+.spotlight-floating-reactions {
+  position:absolute; z-index:8; top:72px; left:62px; display:flex;
+  flex-direction:column-reverse; align-items:center; gap:3px; pointer-events:none;
+}
+.spotlight-floating-reaction {
+  display:block; color:#fff; font-size:27px; line-height:1;
+  filter:drop-shadow(0 2px 8px rgba(0,0,0,.65));
+  animation:spotlight-live-reaction-rise 2.2s cubic-bezier(.18,.68,.25,1) both;
+}
+@keyframes spotlight-live-reaction-rise {
+  0% { opacity:0; transform:translate3d(0,22px,0) scale(.62); }
+  16% { opacity:1; transform:translate3d(0,0,0) scale(1); }
+  100% { opacity:0; transform:translate3d(10px,-112px,0) scale(1.22); }
+}
+.spotlight-comments-panel {
+  position:absolute; z-index:20; right:0; bottom:0; left:0;
+  display:flex; height:50%; max-height:50%; flex-direction:column;
+  padding:8px 15px max(10px,env(safe-area-inset-bottom));
+  overflow:hidden; border:1px solid rgba(210,212,225,.17); border-bottom:0;
+  border-radius:22px 22px 0 0; color:#f7fbfd;
+  background:rgba(10,12,22,.97); backdrop-filter:blur(24px);
+  box-shadow:0 -12px 40px rgba(0,0,0,.35);
+  transition:height .24s ease,max-height .24s ease;
+}
+.spotlight-comments-panel.is-expanded { height:100%; max-height:100%; border-radius:20px 20px 0 0; }
+.spotlight-panel-drag-handle { display:grid; flex:0 0 17px; place-items:start center; cursor:grab; }
+.spotlight-panel-drag-handle span { display:block; width:42px; height:4px; border-radius:9px; background:rgba(235,237,247,.42); }
+.spotlight-panel-heading { flex:0 0 auto; padding:2px 0 10px; }
+.spotlight-panel-heading strong { display:flex; align-items:center; gap:7px; }
+.spotlight-panel-heading strong small { color:#aaaec0; font-size:.68rem; font-weight:500; }
+.spotlight-comments-list { flex:1 1 auto; min-height:0; max-height:none; overflow-y:auto; overscroll-behavior:contain; padding:7px 0 12px; }
+.spotlight-comments-empty { max-height:none; overflow:visible; }
+.spotlight-comment-thread { display:grid; gap:3px; }
+.spotlight-comment-reply { margin-left:38px; padding-top:2px; }
+.spotlight-reply-action { margin:2px 0 0; padding:2px 0; border:0; color:#b9a3f4; background:transparent; font:inherit; font-size:.65rem; }
+.spotlight-comment-composer { display:flex; flex:0 0 auto; align-items:flex-end; gap:8px; padding:9px 10px; border:1px solid rgba(210,212,225,.18); border-radius:18px; background:rgba(255,255,255,.055); }
+.spotlight-comment-composer textarea { flex:1; min-width:0; min-height:34px; max-height:90px; resize:none; border:0; outline:0; color:#fff; background:transparent; font:inherit; font-size:.78rem; }
+.spotlight-comment-composer textarea::placeholder { color:#aeb2c2; }
+.spotlight-comment-composer > button { display:grid; width:34px; height:34px; flex:0 0 34px; place-items:center; border:0; border-radius:50%; color:#e5d5ff; background:rgba(132,98,210,.25); }
+.spotlight-comment-composer > button:disabled { opacity:.4; }
+.spotlight-replying-to { position:absolute; right:16px; bottom:calc(100% - 10px); display:flex; align-items:center; gap:8px; padding:5px 9px; border-radius:12px; color:#e5d5ff; background:#242039; font-size:.65rem; }
+.spotlight-replying-to button { display:grid; place-items:center; border:0; color:inherit; background:transparent; }
+.spotlight-comment-error { flex:0 0 auto; }
+@media (max-width:370px) {
+  .spotlight-comments-panel { padding-right:11px; padding-left:11px; }
+}
