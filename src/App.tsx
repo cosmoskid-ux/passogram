@@ -180,7 +180,7 @@ async function getOrCreatePassogramUserId() {
   return userId;
 }
 
-function ReelsScreen() {
+function ReelsScreen({ onStartSpotlight }: { onStartSpotlight: (sourceUrl: string, sourceName: string, caption: string) => void }) {
   const [playing, setPlaying] = useState(true);
   const [heartBurst, setHeartBurst] = useState<{ x: number; y: number; key: number } | null>(null);
   const [liked, setLiked] = useState(false);
@@ -583,7 +583,7 @@ function ReelsScreen() {
         <button type="button" className={reposted ? "reel-action is-active" : "reel-action"} onClick={() => void toggleReelRepost()} disabled={repostBusy} aria-pressed={reposted} aria-label={reposted ? "Undo repost" : "Repost Reel"}><Repeat2 /><small>{repostCount > 0 ? repostCount : "Repost"}</small></button>
         <button type="button" className="reel-action" onClick={shareReel} aria-label="Share Reel"><Send /><small>Share</small></button>
         <button type="button" className={saved ? "reel-action is-active" : "reel-action"} onClick={() => void toggleReelSave()} disabled={saveBusy} aria-pressed={saved} aria-label={saved ? "Remove Reel from Saved" : "Save Reel"}><Bookmark fill={saved ? "currentColor" : "none"} /><small>{saved ? "Saved" : "Save"}</small></button>
-        <button type="button" className="reel-action spotlight-orb" onClick={() => void openReelSpotlight()} aria-label="Add Reel as Spotlight"><span><Star fill="currentColor" /></span><small>Spotlight</small></button>
+        <button type="button" className="reel-action spotlight-orb" onClick={() => onStartSpotlight("https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4", "passogram-reel.mp4", "A little colour, a little calm. Welcome to your For You feed. ✨")} aria-label="Add Reel as Spotlight"><span><Star fill="currentColor" /></span><small>Spotlight</small></button>
         <button type="button" className="reel-action reel-sound" onClick={() => setMuted(value => !value)} aria-label={muted ? "Unmute Reel" : "Mute Reel"}><Volume2 /><small>{muted ? "Sound off" : "Sound on"}</small></button>
         {(likeError || repostError || saveError) && <small className="reel-feedback" role="status">{likeError || repostError || saveError}</small>}
       </div>
@@ -1248,6 +1248,9 @@ export default function App() {
   const [activeTab, setActiveTab] = useState("Home");
   const [createOpen, setCreateOpen] = useState(false);
   const [studioType, setStudioType] = useState<StudioEntry | null>(null);
+  const [studioInitialMedia, setStudioInitialMedia] = useState<Blob | null>(null);
+  const [studioInitialMediaName, setStudioInitialMediaName] = useState("");
+  const spotlightReturnScrollRef = useRef<number | null>(null);
   const [myMoments, setMyMoments] = useState<ProfileMoment[]>([]);
   const [mySpotlightActive, setMySpotlightActive] = useState(false);
   const [mySpotlightContent, setMySpotlightContent] = useState<SpotlightContent | null>(null);
@@ -2139,9 +2142,38 @@ export default function App() {
       });
     }
     setActiveSpotlightKey(null);
+    if (spotlightReturnScrollRef.current !== null) {
+      const returnY = spotlightReturnScrollRef.current;
+      spotlightReturnScrollRef.current = null;
+      window.requestAnimationFrame(() => window.scrollTo({ top: returnY, behavior: "instant" as ScrollBehavior }));
+    }
   }
 
-  if (studioType) return <Suspense fallback={<ScreenLoading />}><CreationStudio initialType={studioType} onClose={() => setStudioType(null)} /></Suspense>;
+  async function startSpotlightFromSource(sourceUrl: string, sourceName: string, caption: string) {
+    try {
+      const response = await fetch(sourceUrl);
+      if (!response.ok) throw new Error("Media request failed (" + response.status + ").");
+      const sourceBlob = await response.blob();
+      if (!sourceBlob.type.startsWith("image/") && !sourceBlob.type.startsWith("video/")) throw new Error("Unsupported Spotlight source media.");
+      spotlightReturnScrollRef.current = window.scrollY;
+      setStudioInitialMedia(sourceBlob);
+      setStudioInitialMediaName(sourceName);
+      setStudioType("Spotlight");
+    } catch (error) {
+      console.error("Passogram could not open this content in Spotlight Studio:", error);
+      window.alert("This content could not be loaded into Spotlight Studio. Please try again.");
+    }
+  }
+
+  if (studioType) return <Suspense fallback={<ScreenLoading />}><CreationStudio initialType={studioType} initialMedia={studioInitialMedia} initialMediaName={studioInitialMediaName} onClose={() => {
+    setStudioType(null);
+    setStudioInitialMedia(null);
+    setStudioInitialMediaName("");
+    if (spotlightReturnScrollRef.current !== null) {
+      const returnY = spotlightReturnScrollRef.current;
+      window.requestAnimationFrame(() => window.scrollTo({ top: returnY, behavior: "instant" as ScrollBehavior }));
+    }
+  }} /></Suspense>;
 
   return (
     <main className="app-shell">
@@ -2252,7 +2284,7 @@ export default function App() {
           </div>
         </section>
       ) : activeTab === "Reels" ? (
-        <ReelsScreen />
+        <ReelsScreen onStartSpotlight={(url, name, caption) => void startSpotlightFromSource(url, name, caption)} />
       ) : activeTab === "Messages" ? (
         <MessagesScreen onOpenProfile={person => openProfile(profiles.find(profile => profile.handle === person.handle) ?? profiles[0])} />
       ) : selectedProfile ? (
@@ -2421,7 +2453,7 @@ export default function App() {
                       <button className={`action-button ${liked.includes(post.id) ? "liked" : ""}`} type="button" onClick={() => toggleLike(post.id)} aria-label={liked.includes(post.id) ? "Unlike post" : "Like post"}><Heart size={22} fill={liked.includes(post.id) ? "currentColor" : "none"} /></button>
                       <button className="action-button" type="button" aria-label="Comments" onClick={() => openComments(post)}><MessageCircle size={22} /></button>
                       <button className="action-button" type="button" aria-label="Share post" onClick={() => { setSharePost(post); setShareMessage(""); }}><Send size={21} /></button>
-                      <button className="action-button spotlight-post-button" type="button" aria-label="Add post to Spotlight" onClick={() => void openPostSpotlight(post)}><Star size={21} /></button>
+                      <button className="action-button spotlight-post-button" type="button" aria-label="Add post to Spotlight" onClick={() => void startSpotlightFromSource(post.image, post.id + ".jpg", post.caption)}><Star size={21} /></button>
                     </div>
                     <button className="action-button" type="button" aria-label="More sharing options" onClick={() => { setSharePost(post); setShareMessage(""); }}><Share2 size={20} /></button>
                   </div>
