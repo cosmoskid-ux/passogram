@@ -114,22 +114,6 @@ async function uploadSharedMedia(detail: {
     const muxUpload = await createMuxSpotlightUpload(detail.media);
     muxUploadId = muxUpload.uploadId;
     mediaPath = `mux://upload/${muxUploadId}`;
-    try {
-      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
-      if (sessionError) throw sessionError;
-      if (!sessionData.session?.access_token) throw new Error("Passogram session expired. Please try again.");
-      await new Promise<void>((resolve, reject) => {
-        const xhr = new XMLHttpRequest();
-        xhr.open("PUT", muxUpload.uploadUrl);
-        xhr.onload = () => xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error("Mux upload failed with status " + xhr.status));
-        xhr.onerror = () => reject(new Error("Mux upload connection was interrupted."));
-        xhr.onabort = () => reject(new Error("Mux upload was cancelled."));
-        xhr.send(detail.media);
-      });
-    } catch (error) {
-      await supabase.functions.invoke("mux-cancel-upload", { body: { uploadId: muxUploadId } }).catch(() => undefined);
-      throw error;
-    }
   } else {
     const { error: uploadError } = await supabase.storage.from("passogram-media").upload(mediaPath, detail.media, {
       contentType: detail.media.type || "application/octet-stream",
@@ -176,11 +160,11 @@ async function uploadSharedMedia(detail: {
     }
     for (let attempt = 0; attempt < 55; attempt++) {
       const { data: statusRow, error: statusError } = await supabase.from("media_items")
-        .select("processing_status, processing_error")
+        .select("processing_status, processing_error, mux_asset_id")
         .eq("id", mediaId).eq("owner_id", ownerId).maybeSingle();
       if (statusError) throw statusError;
       if (statusRow?.processing_status === "ready") {
-        return { ...row, media_path: `mux://asset/${muxUploadId}`, mediaUrl: await getMuxMediaItemPlaybackUrl(mediaId) } as SharedMediaItem;
+        return { ...row, media_path: `mux://asset/${statusRow.mux_asset_id}`, mediaUrl: await getMuxMediaItemPlaybackUrl(mediaId) } as SharedMediaItem;
       }
       if (statusRow?.processing_status === "failed") {
         throw new Error(statusRow.processing_error || "Mux could not process this Reel.");
