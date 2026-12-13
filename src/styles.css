@@ -2345,14 +2345,41 @@ button:focus:not(:focus-visible) {
 }
 
 
-/* Brighter Spotlight rings with a smooth circular tap ripple. */
+/* Bright Spotlight rings with a gold orbit sweep and circular tap ripple. */
 .profile-frame.spotlight-unviewed {
   position: relative;
   isolation: isolate;
   border: 3px solid #ffd34f;
   background: linear-gradient(145deg, rgba(255,211,79,.3), rgba(255,184,45,.1));
-  box-shadow: 0 0 0 1px rgba(255,211,79,.34), 0 0 12px rgba(255,196,54,.58), 0 0 24px rgba(255,196,54,.24);
-  animation: spotlight-ring-pulse-bright 2.2s ease-in-out infinite;
+  box-shadow: 0 0 0 1px rgba(255,211,79,.34), 0 0 12px rgba(255,196,54,.48), 0 0 22px rgba(255,196,54,.2);
+}
+/* A single bright highlight orbits the full oval once, then rests briefly. */
+.profile-frame.spotlight-unviewed::before {
+  content: "";
+  position: absolute;
+  z-index: 3;
+  inset: -4px;
+  padding: 3px;
+  border-radius: inherit;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg 270deg,
+    rgba(255,211,79,.12) 292deg,
+    rgba(255,225,145,.72) 310deg,
+    #fff4c4 326deg,
+    #ffbd35 340deg,
+    rgba(255,211,79,.22) 352deg,
+    transparent 360deg
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+  animation: spotlight-ring-orbit 3s linear infinite;
+}
+.profile-frame.spotlight-unviewed > .profile-avatar-trigger {
+  position: relative;
+  z-index: 1;
 }
 .profile-frame.spotlight-viewed {
   border: 2.5px solid rgba(184,190,204,.9);
@@ -2362,7 +2389,7 @@ button:focus:not(:focus-visible) {
 .profile-frame.spotlight-viewed::after {
   content: "";
   position: absolute;
-  z-index: -1;
+  z-index: 4;
   inset: -3px;
   border: 2px solid rgba(255,211,79,0);
   border-radius: inherit;
@@ -2373,20 +2400,17 @@ button:focus:not(:focus-visible) {
 .profile-frame:has(.spotlight-star:active)::after {
   animation: spotlight-tap-ripple 620ms cubic-bezier(.18,.68,.25,1) both;
 }
-@keyframes spotlight-ring-pulse-bright {
-  0%, 100% {
-    box-shadow: 0 0 0 1px rgba(255,211,79,.32), 0 0 12px rgba(255,196,54,.52), 0 0 22px rgba(255,196,54,.2);
-  }
-  50% {
-    box-shadow: 0 0 0 3px rgba(255,211,79,.4), 0 0 19px rgba(255,196,54,.76), 0 0 32px rgba(255,196,54,.3);
-  }
+@keyframes spotlight-ring-orbit {
+  0% { transform: rotate(0deg); }
+  73.333% { transform: rotate(360deg); }
+  100% { transform: rotate(360deg); }
 }
 @keyframes spotlight-tap-ripple {
   0% { inset: -2px; border-color: rgba(255,211,79,.9); opacity: .95; }
   100% { inset: -17px; border-color: rgba(255,211,79,0); opacity: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .profile-frame.spotlight-unviewed { animation: none; }
+  .profile-frame.spotlight-unviewed::before { animation: none; }
   .profile-frame:has(.profile-avatar-trigger:active)::after,
   .profile-frame:has(.spotlight-star:active)::after { animation: none; }
 }
