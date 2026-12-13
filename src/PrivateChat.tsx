@@ -12,6 +12,7 @@ export type ChatPerson = {
   handle: string;
   initials: string;
   tone: string;
+  avatarUrl?: string | null;
   online?: boolean;
   bio?: string;
   displayName?: string;
@@ -41,6 +42,8 @@ type PrivateChatProps = {
   onBack: () => void;
   onOpenProfile: (person: ChatPerson) => void;
   onMessageSent: (text: string, time: string) => void;
+  ownProfileName: string;
+  ownProfileAvatarUrl?: string | null;
 };
 
 const chatThemes = [
@@ -52,8 +55,8 @@ const chatThemes = [
 
 const composerColours = ["#191e32", "#24233d", "#292f45", "#263b48", "#493047", "#49352b", "#315044", "#3b294b"];
 
-function TinyAvatar({ initials, tone, own = false }: { initials: string; tone: string; own?: boolean }) {
-  return <span className={`private-chat-avatar ${own ? "private-chat-avatar-own" : `avatar-${tone}`}`}>{initials}</span>;
+function TinyAvatar({ initials, tone, own = false, avatarUrl }: { initials: string; tone: string; own?: boolean; avatarUrl?: string | null }) {
+  return <span className={`private-chat-avatar ${own ? "private-chat-avatar-own" : `avatar-${tone}`}`}>{avatarUrl ? <img src={avatarUrl} alt=""/> : initials}</span>;
 }
 
 
@@ -62,8 +65,8 @@ function formatVoiceTime(seconds: number) {
   return `${Math.floor(safe / 60)}:${String(safe % 60).padStart(2, "0")}`;
 }
 
-function VoiceMessageBubble({ src, duration, initials, tone, fromMe }: {
-  src: string; duration: number; initials: string; tone: string; fromMe: boolean;
+function VoiceMessageBubble({ src, duration, initials, tone, fromMe, avatarUrl, senderName }: {
+  src: string; duration: number; initials: string; tone: string; fromMe: boolean; avatarUrl?: string | null; senderName: string;
 }) {
   const audioRef = useRef<HTMLAudioElement>(null);
   const [playing, setPlaying] = useState(false);
@@ -82,9 +85,9 @@ function VoiceMessageBubble({ src, duration, initials, tone, fromMe }: {
     if (audioRef.current) audioRef.current.playbackRate = next;
   }
   return <div className={`private-voice-bubble ${fromMe ? "is-own" : ""}`}>
-    <div className={`private-voice-avatar ${playing ? "is-playing" : ""}`}><TinyAvatar initials={initials} tone={tone} own={fromMe}/></div>
+    <div className={`private-voice-avatar ${playing ? "is-playing" : ""}`}><TinyAvatar initials={initials} tone={tone} own={fromMe} avatarUrl={avatarUrl}/></div>
     <div className="private-voice-content">
-      <div className="private-voice-topline"><strong>{fromMe ? "Your voice note" : "Voice message"}</strong><span>{formatVoiceTime(currentTime)} / {formatVoiceTime(duration)}</span></div>
+      <div className="private-voice-topline"><strong>{senderName}'s voice note</strong><span>{formatVoiceTime(currentTime)} / {formatVoiceTime(duration)}</span></div>
       <div className="private-voice-controls">
         <button type="button" className="private-voice-play" onClick={togglePlayback} aria-label={playing ? "Pause voice message" : "Play voice message"}>{playing ? <Pause size={17}/> : <Play size={17}/>}</button>
         <div className="private-voice-wave-wrap">
@@ -135,7 +138,7 @@ export function NewMessageScreen({
         {filtered.map(person => (
           <div className="new-message-person" key={person.handle}>
             <button type="button" className="new-message-person-main" onClick={() => onSelect(person, existingHandles.includes(person.handle))}>
-              <TinyAvatar initials={person.initials} tone={person.tone}/>
+              <TinyAvatar initials={person.initials} tone={person.tone} avatarUrl={person.avatarUrl}/>
               <span><strong>{person.name}</strong><small>{person.handle}</small></span>
             </button>
             <button type="button" className="new-message-profile-link" onClick={() => onOpenProfile(person)}>Profile</button>
@@ -147,7 +150,7 @@ export function NewMessageScreen({
   );
 }
 
-export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfile, onMessageSent }: PrivateChatProps) {
+export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfile, onMessageSent, ownProfileName, ownProfileAvatarUrl }: PrivateChatProps) {
   const [showFirstContactIntro] = useState(() => !initialPreview);
   const [messages, setMessages] = useState<ChatMessage[]>(() => initialPreview ? [{
     id: "opening-message",
@@ -746,14 +749,14 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
                     {replyDraft === message.text && <span className="private-reply-context">Replying to this message</span>}
                     {message.kind === "voice" && message.audioUrl ? (
                       <div className="private-message-bubble private-message-voice-bubble" onContextMenu={event => { event.preventDefault(); setSelectedMessage(message.id); }}>
-                        <VoiceMessageBubble src={message.audioUrl} duration={message.duration || 0} initials={message.fromMe ? "Y" : person.initials} tone={message.fromMe ? "violet" : person.tone} fromMe={message.fromMe}/>
+                        <VoiceMessageBubble src={message.audioUrl} duration={message.duration || 0} initials={message.fromMe ? (ownProfileName.trim().charAt(0).toUpperCase() || "Y") : person.initials} tone={message.fromMe ? "violet" : person.tone} fromMe={message.fromMe} avatarUrl={message.fromMe ? ownProfileAvatarUrl : person.avatarUrl} senderName={message.fromMe ? ownProfileName : person.name}/>
                       </div>
                     ) : (
                       <button type="button" className={`private-message-bubble ${(message.imageUrl || message.videoUrl) ? "private-message-image-bubble" : ""} ${message.kind === "sticker" ? "private-message-sticker" : ""}`} onContextMenu={event => { event.preventDefault(); setSelectedMessage(message.id); }} onClick={() => setSelectedMessage(current => current === message.id ? null : message.id)}>{message.imageUrl ? <img className="private-message-drawing" src={message.imageUrl} alt={message.text === "GIF" ? "GIF message" : message.kind === "drawing" ? "Drawing attachment" : "Photo attachment"} loading="lazy" decoding="async"/> : message.videoUrl ? <video className="private-message-drawing" src={message.videoUrl} controls playsInline preload="metadata"/> : message.text}</button>
                     )}
                     {message.fromMe && viewedMessageId === message.id && <span className="private-viewed-label">Viewed</span>}
                     </div>
-                  {message.fromMe && showAvatar && <TinyAvatar initials="Y" tone="violet" own/>}
+                  {message.fromMe && showAvatar && <TinyAvatar initials={ownProfileName.trim().charAt(0).toUpperCase() || "Y"} tone="violet" own avatarUrl={ownProfileAvatarUrl}/>}
                   {message.fromMe && !showAvatar && <span className="private-message-avatar-space"/>}
                 </div>
               );
