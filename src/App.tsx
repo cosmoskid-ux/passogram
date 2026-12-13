@@ -1557,7 +1557,7 @@ export default function App() {
   }, [currentUserIdForFeed]);
 
   useEffect(() => {
-    const ownerIds = [...new Set(remoteMedia.filter(item => item.content_type === "Reel").map(item => item.owner_id))];
+    const ownerIds = [...new Set(remoteMedia.map(item => item.owner_id))];
     if (!ownerIds.length) return;
     let active = true;
     async function loadReelCreators() {
@@ -1643,6 +1643,7 @@ export default function App() {
   const [profileStorageReady, setProfileStorageReady] = useState(false);
   const [profileEditOpen, setProfileEditOpen] = useState(false);
   const [profileContentTab, setProfileContentTab] = useState<"Post" | "Reels" | "Saved" | "Repost">("Post");
+  const [profileCollectionKind, setProfileCollectionKind] = useState<"Post" | "Reels">("Post");
   const spotlightPreparationsRef = useRef(new WeakMap<Blob, Promise<{ userId: string; mediaPath: string; muxUploadId: string | null }>>());
 
   useEffect(() => {
@@ -2815,41 +2816,58 @@ export default function App() {
                   myCreations.filter(item => item.type === "Reel").length ? <div className="profile-post-grid">{myCreations.filter(item => item.type === "Reel").map(item => <div className="profile-reel-placeholder" key={item.id}>{item.mediaType.startsWith("video/") ? <video src={item.image} muted playsInline/> : <img src={item.image} alt={item.caption || "Your Reel"}/>}<Video size={20}/></div>)}</div> :
                     <p className="empty-state profile-tab-empty">Your Reels will appear here.</p>
                 ) : profileContentTab === "Saved" ? (
-                  <div className="profile-collection-sections">
-                    <section className="profile-collection-group">
-                      <h3>Posts</h3>
-                      {posts.filter(post => savedPostIds.includes(post.id)).length || remoteMedia.some(item => item.content_type === "Post" && savedPostIds.includes(item.id)) ? (
-                        <div className="profile-post-grid">
-                          {posts.filter(post => savedPostIds.includes(post.id)).map(post => <img key={post.id} src={post.image} alt={post.caption || "Saved post"} loading="lazy"/>)}
-                          {remoteMedia.filter(item => item.content_type === "Post" && savedPostIds.includes(item.id)).map(item => item.media_mime_type.startsWith("video/") ? <video key={item.id} src={item.mediaUrl} muted playsInline preload="metadata"/> : <img key={item.id} src={item.mediaUrl} alt={item.caption || "Saved post"} loading="lazy"/>)}
+                  <>
+                    <div className="profile-collection-switch" role="tablist" aria-label="Saved content type">
+                      <button type="button" role="tab" aria-label="Saved Posts" aria-selected={profileCollectionKind === "Post"} className={profileCollectionKind === "Post" ? "is-active" : ""} onClick={() => setProfileCollectionKind("Post")}><ImagePlus size={19}/></button>
+                      <button type="button" role="tab" aria-label="Saved Reels" aria-selected={profileCollectionKind === "Reels"} className={profileCollectionKind === "Reels" ? "is-active" : ""} onClick={() => setProfileCollectionKind("Reels")}><Clapperboard size={19}/></button>
+                    </div>
+                    {profileCollectionKind === "Post" ? (
+                      posts.filter(post => savedPostIds.includes(post.id)).length || remoteMedia.some(item => item.content_type === "Post" && savedPostIds.includes(item.id)) ? (
+                        <div className="profile-post-grid profile-collection-grid">
+                          {posts.filter(post => savedPostIds.includes(post.id)).map(post => <div className="profile-collection-thumb" key={post.id}><img src={post.image} alt={post.caption || "Saved post"} loading="lazy"/><span className="profile-collection-bookmark"><Bookmark size={13} fill="currentColor"/></span></div>)}
+                          {remoteMedia.filter(item => item.content_type === "Post" && savedPostIds.includes(item.id)).map(item => <div className="profile-collection-thumb" key={item.id}>{item.media_mime_type.startsWith("video/") ? <video src={item.mediaUrl} muted playsInline preload="metadata"/> : <img src={item.mediaUrl} alt={item.caption || "Saved post"} loading="lazy"/>}<span className="profile-collection-bookmark"><Bookmark size={13} fill="currentColor"/></span></div>)}
                         </div>
-                      ) : <p className="empty-state profile-tab-empty">Your saved Posts will appear here.</p>}
-                    </section>
-                    <section className="profile-collection-group">
-                      <h3>Reels</h3>
-                      {remoteMedia.some(item => item.content_type === "Reel" && savedReelIds.includes(item.id)) ? (
-                        <div className="profile-post-grid">{remoteMedia.filter(item => item.content_type === "Reel" && savedReelIds.includes(item.id)).map(item => <div className="profile-reel-placeholder" key={item.id}>{item.media_mime_type.startsWith("video/") ? <video src={item.mediaUrl} muted playsInline preload="metadata"/> : <img src={item.mediaUrl} alt={item.caption || "Saved Reel"}/>}<Video size={20}/></div>)}</div>
-                      ) : <p className="empty-state profile-tab-empty">Your saved Reels will appear here.</p>}
-                    </section>
-                  </div>
+                      ) : <p className="empty-state profile-tab-empty">No saved Posts yet.</p>
+                    ) : (
+                      remoteMedia.some(item => item.content_type === "Reel" && savedReelIds.includes(item.id)) ? (
+                        <div className="profile-post-grid profile-collection-grid">{remoteMedia.filter(item => item.content_type === "Reel" && savedReelIds.includes(item.id)).map(item => <div className="profile-collection-thumb profile-reel-placeholder" key={item.id}>{item.media_mime_type.startsWith("video/") ? <video src={item.mediaUrl} muted playsInline preload="metadata"/> : <img src={item.mediaUrl} alt={item.caption || "Saved Reel"}/>}<Video size={20}/><span className="profile-collection-bookmark"><Bookmark size={13} fill="currentColor"/></span></div>)}</div>
+                      ) : <p className="empty-state profile-tab-empty">No saved Reels yet.</p>
+                    )}
+                  </>
                 ) : (
-                  <div className="profile-collection-sections">
-                    <section className="profile-collection-group">
-                      <h3>Posts</h3>
-                      {posts.filter(post => repostedPostIds.includes(post.id)).length || remoteMedia.some(item => item.content_type === "Post" && repostedPostIds.includes(item.id)) ? (
-                        <div className="profile-post-grid">
-                          {posts.filter(post => repostedPostIds.includes(post.id)).map(post => <img key={post.id} src={post.image} alt={post.caption || "Reposted post"} loading="lazy"/>)}
-                          {remoteMedia.filter(item => item.content_type === "Post" && repostedPostIds.includes(item.id)).map(item => item.media_mime_type.startsWith("video/") ? <video key={item.id} src={item.mediaUrl} muted playsInline preload="metadata"/> : <img key={item.id} src={item.mediaUrl} alt={item.caption || "Reposted post"} loading="lazy"/>)}
+                  <>
+                    <div className="profile-collection-switch" role="tablist" aria-label="Reposted content type">
+                      <button type="button" role="tab" aria-label="Reposted Posts" aria-selected={profileCollectionKind === "Post"} className={profileCollectionKind === "Post" ? "is-active" : ""} onClick={() => setProfileCollectionKind("Post")}><ImagePlus size={19}/></button>
+                      <button type="button" role="tab" aria-label="Reposted Reels" aria-selected={profileCollectionKind === "Reels"} className={profileCollectionKind === "Reels" ? "is-active" : ""} onClick={() => setProfileCollectionKind("Reels")}><Clapperboard size={19}/></button>
+                    </div>
+                    {profileCollectionKind === "Post" ? (
+                      posts.filter(post => repostedPostIds.includes(post.id)).length || remoteMedia.some(item => item.content_type === "Post" && repostedPostIds.includes(item.id)) ? (
+                        <div className="profile-repost-grid">
+                          {posts.filter(post => repostedPostIds.includes(post.id)).map(post => {
+                            const creator = profiles.find(profile => profile.handle === post.handle) ?? profiles[0];
+                            return <article className="profile-repost-tile" key={post.id}><div className="profile-repost-media"><img src={post.image} alt={post.caption || "Reposted post"} loading="lazy"/><span className="profile-repost-mark"><Repeat2 size={13}/></span></div><div className="profile-repost-creator"><Avatar profile={creator}/><span><strong>{post.name}</strong><small>{post.handle}</small></span></div></article>;
+                          })}
+                          {remoteMedia.filter(item => item.content_type === "Post" && repostedPostIds.includes(item.id)).map(item => {
+                            const creator = reelCreatorProfiles[item.owner_id];
+                            const isMine = item.owner_id === currentUserIdForFeed;
+                            const creatorName = isMine ? myProfileName : creator?.full_name || creator?.username || "Passogram Member";
+                            const creatorHandle = isMine ? myProfileHandle : creator?.username ? "@" + creator.username : "@member";
+                            return <article className="profile-repost-tile" key={item.id}><div className="profile-repost-media">{item.media_mime_type.startsWith("video/") ? <video src={item.mediaUrl} muted playsInline preload="metadata"/> : <img src={item.mediaUrl} alt={item.caption || "Reposted post"} loading="lazy"/>}<span className="profile-repost-mark"><Repeat2 size={13}/></span></div><div className="profile-repost-creator"><Avatar profile={{initials: creatorName.slice(0,1).toUpperCase(), tone:"violet", avatarUrl: isMine ? myProfileAvatarUrl : creator?.avatar_url}}/><span><strong>{creatorName}</strong><small>{creatorHandle}</small></span></div></article>;
+                          })}
                         </div>
-                      ) : <p className="empty-state profile-tab-empty">Your reposted Posts will appear here.</p>}
-                    </section>
-                    <section className="profile-collection-group">
-                      <h3>Reels</h3>
-                      {remoteMedia.some(item => item.content_type === "Reel" && repostedReelIds.includes(item.id)) ? (
-                        <div className="profile-post-grid">{remoteMedia.filter(item => item.content_type === "Reel" && repostedReelIds.includes(item.id)).map(item => <div className="profile-reel-placeholder" key={item.id}>{item.media_mime_type.startsWith("video/") ? <video src={item.mediaUrl} muted playsInline preload="metadata"/> : <img src={item.mediaUrl} alt={item.caption || "Reposted Reel"}/>}<Video size={20}/></div>)}</div>
-                      ) : <p className="empty-state profile-tab-empty">Your reposted Reels will appear here.</p>}
-                    </section>
-                  </div>
+                      ) : <p className="empty-state profile-tab-empty">No reposted Posts yet.</p>
+                    ) : (
+                      remoteMedia.some(item => item.content_type === "Reel" && repostedReelIds.includes(item.id)) ? (
+                        <div className="profile-repost-grid">{remoteMedia.filter(item => item.content_type === "Reel" && repostedReelIds.includes(item.id)).map(item => {
+                          const creator = reelCreatorProfiles[item.owner_id];
+                          const isMine = item.owner_id === currentUserIdForFeed;
+                          const creatorName = isMine ? myProfileName : creator?.full_name || creator?.username || "Passogram Member";
+                          const creatorHandle = isMine ? myProfileHandle : creator?.username ? "@" + creator.username : "@member";
+                          return <article className="profile-repost-tile" key={item.id}><div className="profile-repost-media">{item.media_mime_type.startsWith("video/") ? <video src={item.mediaUrl} muted playsInline preload="metadata"/> : <img src={item.mediaUrl} alt={item.caption || "Reposted Reel"}/>}<Video size={18}/><span className="profile-repost-mark"><Repeat2 size={13}/></span></div><div className="profile-repost-creator"><Avatar profile={{initials: creatorName.slice(0,1).toUpperCase(), tone:"violet", avatarUrl: isMine ? myProfileAvatarUrl : creator?.avatar_url}}/><span><strong>{creatorName}</strong><small>{creatorHandle}</small></span></div></article>;
+                        })}</div>
+                      ) : <p className="empty-state profile-tab-empty">No reposted Reels yet.</p>
+                    )}
+                  </>
                 )}
               </>
             )
