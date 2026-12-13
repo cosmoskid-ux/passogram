@@ -50,15 +50,15 @@ const handler = withSupabase({ auth: "user" }, async (req, ctx) => {
     } else {
       let decoded = "";
       try {
-        decoded = atob(storedKey.replace(/\\s/g, ""));
+        decoded = atob(storedKey.replace(/\s/g, ""));
       } catch {
         throw new Error("MUX_SIGNING_PRIVATE_KEY must be a PEM key or base64-encoded PKCS#8 key.");
       }
       if (decoded.includes("-----BEGIN")) {
         pem = decoded;
       } else {
-        const body = /^[A-Za-z0-9+/]+={0,2}$/.test(decoded.trim()) ? decoded.trim() : storedKey.replace(/\\s/g, "");
-        const wrapped = body.match(/.{1,64}/g)?.join("\\n") ?? body;
+        const body = /^[A-Za-z0-9+/]+={0,2}$/.test(decoded.trim()) ? decoded.trim() : storedKey.replace(/\s/g, "");
+        const wrapped = body.match(/.{1,64}/g)?.join("\n") ?? body;
         pem = "-----BEGIN PRIVATE KEY-----\\n" + wrapped + "\\n-----END PRIVATE KEY-----";
       }
     }
