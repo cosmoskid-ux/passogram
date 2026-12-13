@@ -1443,6 +1443,12 @@ function MessagesScreen({ onOpenProfile }: { onOpenProfile: (person: ChatPerson)
 
 export default function App() {
   const [liked, setLiked] = useState<string[]>([]);
+  const [savedPostIds, setSavedPostIds] = useState<string[]>([]);
+  const [savedReelIds, setSavedReelIds] = useState<string[]>([]);
+  const [repostedPostIds, setRepostedPostIds] = useState<string[]>([]);
+  const [repostedReelIds, setRepostedReelIds] = useState<string[]>([]);
+  const [postSaveBusyIds, setPostSaveBusyIds] = useState<string[]>([]);
+  const [postRepostBusyIds, setPostRepostBusyIds] = useState<string[]>([]);
   const [activeTab, setActiveTab] = useState("Home");
   const [createOpen, setCreateOpen] = useState(false);
   const [studioType, setStudioType] = useState<StudioEntry | null>(null);
@@ -1501,6 +1507,32 @@ export default function App() {
     void loadSharedMedia();
     return () => { active = false; };
   }, []);
+  useEffect(() => {
+    if (!currentUserIdForFeed) return;
+    let active = true;
+    async function loadProfileCollections() {
+      try {
+        const [savedPosts, savedReels, repostedPosts, repostedReels] = await Promise.all([
+          supabase.from("post_saves").select("post_id").eq("user_id", currentUserIdForFeed),
+          supabase.from("reel_saves").select("reel_id").eq("user_id", currentUserIdForFeed),
+          supabase.from("post_reposts").select("post_id").eq("user_id", currentUserIdForFeed),
+          supabase.from("reel_reposts").select("reel_id").eq("user_id", currentUserIdForFeed)
+        ]);
+        const failure = savedPosts.error || savedReels.error || repostedPosts.error || repostedReels.error;
+        if (failure) throw failure;
+        if (!active) return;
+        setSavedPostIds((savedPosts.data ?? []).map(row => row.post_id));
+        setSavedReelIds((savedReels.data ?? []).map(row => row.reel_id));
+        setRepostedPostIds((repostedPosts.data ?? []).map(row => row.post_id));
+        setRepostedReelIds((repostedReels.data ?? []).map(row => row.reel_id));
+      } catch (error) {
+        console.error("Passogram profile collections could not be loaded:", error);
+      }
+    }
+    void loadProfileCollections();
+    return () => { active = false; };
+  }, [currentUserIdForFeed]);
+
   useEffect(() => {
     const ownerIds = [...new Set(remoteMedia.filter(item => item.content_type === "Reel").map(item => item.owner_id))];
     if (!ownerIds.length) return;
@@ -2101,6 +2133,48 @@ export default function App() {
   const filteredPosts = useMemo(() => posts.filter(post =>
     `${post.name} ${post.handle} ${post.caption} ${post.location}`.toLowerCase().includes(searchQuery.trim().toLowerCase())
   ), [searchQuery]);
+
+  async function togglePostSave(id: string) {
+    if (postSaveBusyIds.includes(id)) return;
+    setPostSaveBusyIds(current => [...current, id]);
+    try {
+      const userId = await getOrCreatePassogramUserId();
+      if (savedPostIds.includes(id)) {
+        const { error } = await supabase.from("post_saves").delete().eq("post_id", id).eq("user_id", userId);
+        if (error) throw error;
+        setSavedPostIds(current => current.filter(item => item !== id));
+      } else {
+        const { error } = await supabase.from("post_saves").insert({ post_id: id, user_id: userId });
+        if (error) throw error;
+        setSavedPostIds(current => current.includes(id) ? current : [...current, id]);
+      }
+    } catch (error) {
+      console.error("Passogram could not update the saved post:", error);
+    } finally {
+      setPostSaveBusyIds(current => current.filter(item => item !== id));
+    }
+  }
+
+  async function togglePostRepost(id: string) {
+    if (postRepostBusyIds.includes(id)) return;
+    setPostRepostBusyIds(current => [...current, id]);
+    try {
+      const userId = await getOrCreatePassogramUserId();
+      if (repostedPostIds.includes(id)) {
+        const { error } = await supabase.from("post_reposts").delete().eq("post_id", id).eq("user_id", userId);
+        if (error) throw error;
+        setRepostedPostIds(current => current.filter(item => item !== id));
+      } else {
+        const { error } = await supabase.from("post_reposts").insert({ post_id: id, user_id: userId });
+        if (error) throw error;
+        setRepostedPostIds(current => current.includes(id) ? current : [...current, id]);
+      }
+    } catch (error) {
+      console.error("Passogram could not update the post repost:", error);
+    } finally {
+      setPostRepostBusyIds(current => current.filter(item => item !== id));
+    }
+  }
 
   async function toggleLike(id: string) {
     try {
@@ -2718,7 +2792,43 @@ export default function App() {
                 ) : profileContentTab === "Reels" ? (
                   myCreations.filter(item => item.type === "Reel").length ? <div className="profile-post-grid">{myCreations.filter(item => item.type === "Reel").map(item => <div className="profile-reel-placeholder" key={item.id}>{item.mediaType.startsWith("video/") ? <video src={item.image} muted playsInline/> : <img src={item.image} alt={item.caption || "Your Reel"}/>}<Video size={20}/></div>)}</div> :
                     <p className="empty-state profile-tab-empty">Your Reels will appear here.</p>
-                ) : <p className="empty-state profile-tab-empty">{profileContentTab === "Saved" ? "Your saved posts will appear here." : "Your reposts will appear here."}</p>}
+                ) : profileContentTab === "Saved" ? (
+                  <div className="profile-collection-sections">
+                    <section className="profile-collection-group">
+                      <h3>Posts</h3>
+                      {posts.filter(post => savedPostIds.includes(post.id)).length || remoteMedia.some(item => item.content_type === "Post" && savedPostIds.includes(item.id)) ? (
+                        <div className="profile-post-grid">
+                          {posts.filter(post => savedPostIds.includes(post.id)).map(post => <img key={post.id} src={post.image} alt={post.caption || "Saved post"} loading="lazy"/>)}
+                          {remoteMedia.filter(item => item.content_type === "Post" && savedPostIds.includes(item.id)).map(item => item.media_mime_type.startsWith("video/") ? <video key={item.id} src={item.mediaUrl} muted playsInline preload="metadata"/> : <img key={item.id} src={item.mediaUrl} alt={item.caption || "Saved post"} loading="lazy"/>)}
+                        </div>
+                      ) : <p className="empty-state profile-tab-empty">Your saved Posts will appear here.</p>}
+                    </section>
+                    <section className="profile-collection-group">
+                      <h3>Reels</h3>
+                      {remoteMedia.some(item => item.content_type === "Reel" && savedReelIds.includes(item.id)) ? (
+                        <div className="profile-post-grid">{remoteMedia.filter(item => item.content_type === "Reel" && savedReelIds.includes(item.id)).map(item => <div className="profile-reel-placeholder" key={item.id}>{item.media_mime_type.startsWith("video/") ? <video src={item.mediaUrl} muted playsInline preload="metadata"/> : <img src={item.mediaUrl} alt={item.caption || "Saved Reel"}/>}<Video size={20}/></div>)}</div>
+                      ) : <p className="empty-state profile-tab-empty">Your saved Reels will appear here.</p>}
+                    </section>
+                  </div>
+                ) : (
+                  <div className="profile-collection-sections">
+                    <section className="profile-collection-group">
+                      <h3>Posts</h3>
+                      {posts.filter(post => repostedPostIds.includes(post.id)).length || remoteMedia.some(item => item.content_type === "Post" && repostedPostIds.includes(item.id)) ? (
+                        <div className="profile-post-grid">
+                          {posts.filter(post => repostedPostIds.includes(post.id)).map(post => <img key={post.id} src={post.image} alt={post.caption || "Reposted post"} loading="lazy"/>)}
+                          {remoteMedia.filter(item => item.content_type === "Post" && repostedPostIds.includes(item.id)).map(item => item.media_mime_type.startsWith("video/") ? <video key={item.id} src={item.mediaUrl} muted playsInline preload="metadata"/> : <img key={item.id} src={item.mediaUrl} alt={item.caption || "Reposted post"} loading="lazy"/>)}
+                        </div>
+                      ) : <p className="empty-state profile-tab-empty">Your reposted Posts will appear here.</p>}
+                    </section>
+                    <section className="profile-collection-group">
+                      <h3>Reels</h3>
+                      {remoteMedia.some(item => item.content_type === "Reel" && repostedReelIds.includes(item.id)) ? (
+                        <div className="profile-post-grid">{remoteMedia.filter(item => item.content_type === "Reel" && repostedReelIds.includes(item.id)).map(item => <div className="profile-reel-placeholder" key={item.id}>{item.media_mime_type.startsWith("video/") ? <video src={item.mediaUrl} muted playsInline preload="metadata"/> : <img src={item.mediaUrl} alt={item.caption || "Reposted Reel"}/>}<Video size={20}/></div>)}</div>
+                      ) : <p className="empty-state profile-tab-empty">Your reposted Reels will appear here.</p>}
+                    </section>
+                  </div>
+                )}
               </>
             )
           ) : (
@@ -2813,6 +2923,8 @@ export default function App() {
                       <button className={`action-button ${liked.includes(post.id) ? "liked" : ""}`} type="button" onClick={() => toggleLike(post.id)} aria-label={liked.includes(post.id) ? "Unlike post" : "Like post"}><Heart size={22} fill={liked.includes(post.id) ? "currentColor" : "none"} /></button>
                       <button className="action-button" type="button" aria-label="Comments" onClick={() => openComments(post)}><MessageCircle size={22} /></button>
                       <button className="action-button" type="button" aria-label="Share post" onClick={() => { setSharePost(post); setShareMessage(""); }}><Send size={21} /></button>
+                      <button className={savedPostIds.includes(post.id) ? "action-button is-active" : "action-button"} type="button" aria-label={savedPostIds.includes(post.id) ? "Remove post from Saved" : "Save post"} aria-pressed={savedPostIds.includes(post.id)} disabled={postSaveBusyIds.includes(post.id)} onClick={() => void togglePostSave(post.id)}><Bookmark size={20} fill={savedPostIds.includes(post.id) ? "currentColor" : "none"}/></button>
+                      <button className={repostedPostIds.includes(post.id) ? "action-button is-active" : "action-button"} type="button" aria-label={repostedPostIds.includes(post.id) ? "Undo repost" : "Repost post"} aria-pressed={repostedPostIds.includes(post.id)} disabled={postRepostBusyIds.includes(post.id)} onClick={() => void togglePostRepost(post.id)}><Repeat2 size={20}/></button>
                       <button className="action-button spotlight-post-button" type="button" aria-label="Add post to Spotlight" onClick={() => void startSpotlightFromSource(post.image, post.id + ".jpg", post.caption)}><Star size={21} /></button>
                     </div>
                     <button className="action-button" type="button" aria-label="More sharing options" onClick={() => { setSharePost(post); setShareMessage(""); }}><Share2 size={20} /></button>
