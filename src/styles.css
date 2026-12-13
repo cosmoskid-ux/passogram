@@ -2374,8 +2374,11 @@ button:focus:not(:focus-visible) {
 .profile-frame:has(.spotlight-star:active)::after {
   animation: spotlight-tap-ripple 620ms cubic-bezier(.18,.68,.25,1) both;
 }
+@keyframes spotlight-tap-ripple {
+  0% { inset: -2px; border-color: rgba(255,211,79,.9); opacity: .95; }
+  100% { inset: -17px; border-color: rgba(255,211,79,0); opacity: 0; }
+}
 @media (prefers-reduced-motion: reduce) {
-  .profile-frame.spotlight-unviewed::before { animation: none; }
   .profile-frame:has(.profile-avatar-trigger:active)::after,
   .profile-frame:has(.spotlight-star:active)::after { animation: none; }
 }
