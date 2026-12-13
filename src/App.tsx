@@ -1356,6 +1356,42 @@ export default function App() {
     void loadSharedMedia();
     return () => { active = false; };
   }, []);
+  useEffect(() => {
+    if (activeTab !== "Reels") return;
+    let active = true;
+    async function refreshPublishedReels() {
+      try {
+        await getOrCreatePassogramUserId();
+        const { data, error } = await supabase.from("media_items")
+          .select("*")
+          .eq("content_type", "Reel")
+          .order("created_at", { ascending: false })
+          .limit(100);
+        if (error) throw error;
+        const rows = (data ?? []) as Omit<SharedMediaItem, "mediaUrl">[];
+        const hydrated = await Promise.all(rows.map(async row => {
+          try {
+            return { ...row, mediaUrl: await createSharedMediaUrl(row.media_path) } as SharedMediaItem;
+          } catch (error) {
+            console.warn("Passogram Reel is not currently playable:", row.id, error);
+            return null;
+          }
+        }));
+        if (!active) return;
+        const ready = hydrated.filter((item): item is SharedMediaItem => Boolean(item));
+        setRemoteMedia(current => {
+          const byId = new Map(current.map(item => [item.id, item]));
+          for (const item of ready) byId.set(item.id, item);
+          return [...byId.values()].sort((a, b) => b.created_at.localeCompare(a.created_at));
+        });
+      } catch (error) {
+        console.error("Passogram could not refresh published Reels:", error);
+      }
+    }
+    void refreshPublishedReels();
+    return () => { active = false; };
+  }, [activeTab]);
+
   const [activeCommentPost, setActiveCommentPost] = useState<(typeof posts)[number] | null>(null);
   const [comments, setComments] = useState<Comment[]>([]);
   const [commentsLoading, setCommentsLoading] = useState(false);
