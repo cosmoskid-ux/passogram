@@ -85,7 +85,7 @@ const filterChoices = [
 ];
 const colours = ["#FFFFFF", "#161616", "#F04444", "#F28C28", "#F5D547", "#43B66A", "#35B9C8", "#477DE0", "#8B62D6", "#D65BAA", "#A66B48", "#A0A6B2"];
 
-export function CreationStudio({ initialType, onClose, initialMedia, initialMediaName }: { initialType: StudioEntry; onClose: () => void; initialMedia?: Blob | null; initialMediaName?: string }) {
+export function CreationStudio({ initialType, onClose, initialMedia, initialMediaName, initialCaption }: { initialType: StudioEntry; onClose: () => void; initialMedia?: Blob | null; initialMediaName?: string; initialCaption?: string }) {
   const [destination, setDestination] = useState<CreationType | null>(initialType === "Drafts" ? null : initialType);
   const [stage, setStage] = useState<"select" | "trim" | "editor" | "publish" | "drafts">(initialType === "Drafts" ? "drafts" : "select");
   const [media, setMedia] = useState<Blob | null>(null);
@@ -113,7 +113,7 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
   const [textGradient, setTextGradient] = useState<string | null>(null);
   const [textBackground, setTextBackground] = useState(false);
   const [stickers, setStickers] = useState<string[]>([]);
-  const [caption, setCaption] = useState("");
+  const [caption, setCaption] = useState(initialCaption ?? "");
   const [location, setLocation] = useState("");
   const [taggedPeople, setTaggedPeople] = useState("");
   const [audience, setAudience] = useState("Everyone");
