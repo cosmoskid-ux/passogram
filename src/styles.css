@@ -2596,3 +2596,24 @@ button:focus:not(:focus-visible) {
 .reel-buffering { position: absolute; z-index: 4; left: 50%; top: 50%; width: 42px; height: 42px; transform: translate(-50%,-50%); display: grid; place-items: center; border-radius: 50%; background: rgba(8,13,32,.52); pointer-events: none; }
 .reel-buffering span { width: 22px; height: 22px; border: 2px solid rgba(255,255,255,.35); border-top-color: #fff; border-radius: 50%; animation: reel-buffer-spin .8s linear infinite; }
 @keyframes reel-buffer-spin { to { transform: rotate(360deg); } }
+
+
+/* Saved and reposted profile collections use the same compact media grid as profile content. */
+.profile-collection-sections {
+  display: grid;
+  gap: 22px;
+  padding: 4px 0 28px;
+}
+.profile-collection-group { min-width: 0; }
+.profile-collection-group h3 {
+  margin: 0 0 10px;
+  color: #e9e5f5;
+  font-size: .82rem;
+  font-weight: 700;
+  letter-spacing: .02em;
+}
+.profile-collection-group .profile-tab-empty {
+  margin: 0;
+  padding: 18px 8px;
+}
+.profile-collection-group .profile-post-grid { margin-top: 0; }
