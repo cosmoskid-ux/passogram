@@ -36,7 +36,7 @@ function der(tag: number, content: Uint8Array): Uint8Array {
   return concatBytes(new Uint8Array([tag]), derLength(content.length), content);
 }
 
-function readDerTag(bytes: Uint8Array, offset: number): { tag: number; next: number } {
+function readDerTag(bytes: Uint8Array, offset: number): { tag: number; contentStart: number; next: number } {
   if (offset + 2 > bytes.length) throw new Error("The Mux signing key has invalid DER encoding.");
   const tag = bytes[offset];
   let length = bytes[offset + 1];
@@ -50,7 +50,7 @@ function readDerTag(bytes: Uint8Array, offset: number): { tag: number; next: num
     for (let i = 0; i < count; i++) length = (length * 256) + bytes[offset + 2 + i];
     headerLength += count;
   }
-  return { tag, next: offset + headerLength + length };
+  return { tag, contentStart: offset + headerLength, next: offset + headerLength + length };
 }
 
 function pkcs1ToPkcs8(pkcs1: Uint8Array): Uint8Array {
@@ -58,7 +58,7 @@ function pkcs1ToPkcs8(pkcs1: Uint8Array): Uint8Array {
   if (outer.tag !== 0x30 || outer.next !== pkcs1.length) {
     throw new Error("The RSA signing key has invalid PKCS#1 structure.");
   }
-  const first = readDerTag(pkcs1, 2);
+  const first = readDerTag(pkcs1, outer.contentStart);
   const second = readDerTag(pkcs1, first.next);
   if (first.tag !== 0x02 || second.tag !== 0x02) {
     throw new Error("The supplied RSA key is not a PKCS#1 private key.");
@@ -93,7 +93,7 @@ function decodeSigningKey(storedValue: string): string {
     if (!candidate) {
       const bytes = Uint8Array.from(decoded, char => char.charCodeAt(0));
       const outer = readDerTag(bytes, 0);
-      const first = readDerTag(bytes, 2);
+      const first = readDerTag(bytes, outer.contentStart);
       const second = readDerTag(bytes, first.next);
       return pemFromDer("PRIVATE KEY", second.tag === 0x02 ? pkcs1ToPkcs8(bytes) : bytes);
     }
