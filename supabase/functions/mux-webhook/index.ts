@@ -72,6 +72,11 @@ Deno.serve(async (req) => {
         processing_status: "failed", processing_error: message
       }).eq("id", upload.spotlight_id).eq("owner_id", upload.owner_id);
     }
+    if (upload?.media_item_id) {
+      await db.from("media_items").update({
+        processing_status: "failed", processing_error: message, updated_at: new Date().toISOString()
+      }).eq("id", upload.media_item_id).eq("owner_id", upload.owner_id);
+    }
   } else if (event.type === "video.asset.ready" && data.id) {
     const playbackId = Array.isArray(data.playback_ids)
       ? data.playback_ids.find((item: any) => item.policy === "signed")?.id
@@ -81,14 +86,14 @@ Deno.serve(async (req) => {
       return Response.json({ received: true, warning: "No signed playback ID was present." });
     }
     let { data: upload, error: findError } = await db.from("spotlight_mux_uploads")
-      .select("id, owner_id, spotlight_id")
+      .select("id, owner_id, spotlight_id, media_item_id")
       .eq("mux_asset_id", data.id).maybeSingle();
     if (findError) return Response.json({ error: "Could not find upload record." }, { status: 500 });
     // Mux events can arrive out of order. The random passthrough ID links an
     // asset-ready event even if upload.asset_created has not arrived yet.
     if (!upload && data.passthrough) {
       const fallback = await db.from("spotlight_mux_uploads")
-        .select("id, owner_id, spotlight_id")
+        .select("id, owner_id, spotlight_id, media_item_id")
         .eq("id", data.passthrough).maybeSingle();
       upload = fallback.data;
       findError = fallback.error;
@@ -103,6 +108,17 @@ Deno.serve(async (req) => {
     }).eq("id", upload.id);
     if (updateError) return Response.json({ error: "Could not mark upload ready." }, { status: 500 });
 
+    if (upload?.media_item_id) {
+      const { error: mediaReadyError } = await db.from("media_items").update({
+        media_path: `mux://asset/${data.id}`,
+        mux_asset_id: data.id,
+        mux_playback_id: playbackId,
+        processing_status: "ready",
+        processing_error: null,
+        updated_at: new Date().toISOString()
+      }).eq("id", upload.media_item_id).eq("owner_id", upload.owner_id);
+      if (mediaReadyError) return Response.json({ error: "Could not save Reel playback metadata." }, { status: 500 });
+    }
     if (upload?.spotlight_id) {
       const { error: assetError } = await db.from("spotlight_mux_assets").upsert({
         spotlight_id: upload.spotlight_id,
@@ -134,10 +150,10 @@ Deno.serve(async (req) => {
   } else if (event.type === "video.asset.errored" && data.id) {
     const message = data.errors?.messages?.join("; ") ?? "Mux could not process this video.";
     let { data: upload } = await db.from("spotlight_mux_uploads")
-      .select("id, spotlight_id, owner_id").eq("mux_asset_id", data.id).maybeSingle();
+      .select("id, spotlight_id, owner_id, media_item_id").eq("mux_asset_id", data.id).maybeSingle();
     if (!upload && data.passthrough) {
       const fallback = await db.from("spotlight_mux_uploads")
-        .select("id, spotlight_id, owner_id").eq("id", data.passthrough).maybeSingle();
+        .select("id, spotlight_id, owner_id, media_item_id").eq("id", data.passthrough).maybeSingle();
       upload = fallback.data;
     }
     if (upload) {
@@ -149,6 +165,11 @@ Deno.serve(async (req) => {
       await db.from("spotlights").update({
         processing_status: "failed", processing_error: message
       }).eq("id", upload.spotlight_id).eq("owner_id", upload.owner_id);
+    }
+    if (upload?.media_item_id) {
+      await db.from("media_items").update({
+        processing_status: "failed", processing_error: message, updated_at: new Date().toISOString()
+      }).eq("id", upload.media_item_id).eq("owner_id", upload.owner_id);
     }
   }
 
