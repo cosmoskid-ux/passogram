@@ -65,7 +65,7 @@ Deno.serve(async (req) => {
     const { data: upload } = await db.from("spotlight_mux_uploads")
       .update({ status: "errored", error_message: message, updated_at: new Date().toISOString() })
       .eq("mux_upload_id", data.id)
-      .select("spotlight_id, owner_id")
+      .select("spotlight_id, owner_id, media_item_id")
       .maybeSingle();
     if (upload?.spotlight_id) {
       await db.from("spotlights").update({
