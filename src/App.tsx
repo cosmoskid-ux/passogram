@@ -1505,9 +1505,10 @@ export default function App() {
           .limit(100);
         if (error) throw error;
         const rows = (data ?? []) as Omit<SharedMediaItem, "mediaUrl">[];
-        const hydrated = await Promise.all(rows.map(async (row, index) => {
+        const latestOwnedVideoReelId = rows.find(row => row.owner_id === currentUserId && row.media_mime_type.startsWith("video/"))?.id;
+        const hydrated = await Promise.all(rows.map(async row => {
           try {
-            const mediaUrl = index === 0 && row.owner_id === currentUserId && row.media_mime_type.startsWith("video/")
+            const mediaUrl = row.id === latestOwnedVideoReelId
               ? await migrateLegacyReelToMux(row)
               : await getSharedMediaPlaybackUrl(row);
             return { ...row, mediaUrl } as SharedMediaItem;
