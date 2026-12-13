@@ -2581,3 +2581,12 @@ button:focus:not(:focus-visible) {
 @media (max-width:370px) {
   .spotlight-comments-panel { padding-right:11px; padding-left:11px; }
 }
+
+/* Reel creator identity and network buffering state */
+.reel-creator-identity { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
+.reel-creator-identity strong { line-height: 1.15; }
+.reel-creator-identity small { color: rgba(255,255,255,.72); font-size: 11px; line-height: 1.2; }
+.reel-creator-avatar { width: 38px; height: 38px; border-radius: 50%; object-fit: cover; flex: 0 0 38px; }
+.reel-buffering { position: absolute; z-index: 4; left: 50%; top: 50%; width: 42px; height: 42px; transform: translate(-50%,-50%); display: grid; place-items: center; border-radius: 50%; background: rgba(8,13,32,.52); pointer-events: none; }
+.reel-buffering span { width: 22px; height: 22px; border: 2px solid rgba(255,255,255,.35); border-top-color: #fff; border-radius: 50%; animation: reel-buffer-spin .8s linear infinite; }
+@keyframes reel-buffer-spin { to { transform: rotate(360deg); } }
