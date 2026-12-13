@@ -17,6 +17,7 @@ const ProfileEditor = lazy(() => import("./ProfileEditor").then(module => ({ def
 const PrivateChatScreen = lazy(() => import("./PrivateChat").then(module => ({ default: module.PrivateChatScreen })));
 const NewMessageScreen = lazy(() => import("./PrivateChat").then(module => ({ default: module.NewMessageScreen })));
 const GroupChatsScreen = lazy(() => import("./GroupChats"));
+// Group conversations currently use a local-first prototype; live sync is a later backend phase.
 const CreationStudio = lazy(() => import("./CreationStudio").then(module => ({ default: module.CreationStudio })));
 const SpotlightViewer = lazy(() => import("./SpotlightViewer").then(module => ({ default: module.SpotlightViewer })));
 const ScreenLoading = () => <div className="screen-loading" role="status">Loading Passogram…</div>;
