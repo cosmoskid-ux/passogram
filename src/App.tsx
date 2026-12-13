@@ -1274,6 +1274,7 @@ export default function App() {
   const [myProfileBio, setMyProfileBio] = useState("A little introduction about yourself.");
   const [myProfileAvatarUrl, setMyProfileAvatarUrl] = useState<string | null>(null);
   const [myProfileThemeId, setMyProfileThemeId] = useState("midnight");
+  const [profileStorageReady, setProfileStorageReady] = useState(false);
   const [profileEditOpen, setProfileEditOpen] = useState(false);
   const [profileContentTab, setProfileContentTab] = useState<"Post" | "Reels" | "Saved" | "Repost">("Post");
   const spotlightPreparationsRef = useRef(new WeakMap<Blob, Promise<{ userId: string; mediaPath: string; muxUploadId: string | null }>>());
@@ -1533,19 +1534,25 @@ export default function App() {
   useEffect(() => {
     try {
       const saved = localStorage.getItem("passogram-my-profile");
-      if (!saved) return;
-      const profile = JSON.parse(saved) as { name?: string; handle?: string; bio?: string; avatarUrl?: string | null; themeId?: string };
-      if (profile.name) setMyProfileName(profile.name);
-      if (profile.handle) setMyProfileHandle(profile.handle);
-      if (profile.bio) setMyProfileBio(profile.bio);
-      if (profile.avatarUrl) setMyProfileAvatarUrl(profile.avatarUrl);
-      if (profile.themeId) setMyProfileThemeId(profile.themeId);
+      if (saved) {
+        const profile = JSON.parse(saved) as { name?: string; handle?: string; bio?: string; avatarUrl?: string | null; themeId?: string };
+        if (profile.name) setMyProfileName(profile.name);
+        if (profile.handle) setMyProfileHandle(profile.handle);
+        if (profile.bio) setMyProfileBio(profile.bio);
+        if (profile.avatarUrl) setMyProfileAvatarUrl(profile.avatarUrl);
+        if (profile.themeId) setMyProfileThemeId(profile.themeId);
+      }
     } catch (error) {
       console.warn("Passogram profile details could not be loaded:", error);
+    } finally {
+      // Do not let the initial default React state overwrite an older custom
+      // profile before the device's saved profile has been read.
+      setProfileStorageReady(true);
     }
   }, []);
 
   useEffect(() => {
+    if (!profileStorageReady) return;
     localStorage.setItem("passogram-my-profile", JSON.stringify({
       name: myProfileName, handle: myProfileHandle, bio: myProfileBio, avatarUrl: myProfileAvatarUrl, themeId: myProfileThemeId
     }));
