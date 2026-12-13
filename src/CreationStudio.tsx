@@ -655,7 +655,7 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
         id: `${destination.toLowerCase()}-${Date.now()}`, type: destination, media, mediaName, caption,
         ...spotlightEdits, createdAt: Date.now()
       } satisfies PublishedItem);
-      window.dispatchEvent(new CustomEvent("passogram:creation-published", { detail: { type: destination, media, mediaName, caption, ...spotlightEdits } }));
+      window.dispatchEvent(new CustomEvent("passogram:creation-published", { detail: { type: destination, media, mediaName, caption, location, taggedPeople, audience, selectedTrack, ...spotlightEdits } }));
       showToast(destination === "Spotlight" ? "Spotlight added to your profile." : "Moment added to your profile.");
       window.setTimeout(onClose, 650);
     } catch (error) {
@@ -669,12 +669,26 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
     setPublishing(true);
     setSaveError("");
     try {
+      const drawingDataUrl = drawCanvasRef.current?.toDataURL("image/png");
+      const publishEdits = {
+        trimStart: mediaKind === "video" ? trimStart : 0,
+        trimEnd: mediaKind === "video" ? trimEnd : 0,
+        videoMuted,
+        filterStyle: String(previewStyle.filter ?? ""),
+        transformStyle: String(previewStyle.transform ?? ""),
+        textLayers: [...textLayers],
+        stickers: [...stickers],
+        drawingDataUrl: drawingDataUrl && drawingDataUrl !== "data:," ? drawingDataUrl : undefined
+      };
       await storeRecord(STORE_PUBLISHED, {
-        id: `${destination.toLowerCase()}-${Date.now()}`, type: destination, media, mediaName, caption, location, taggedPeople, audience, selectedTrack, createdAt: Date.now()
+        id: `${destination.toLowerCase()}-${Date.now()}`, type: destination, media, mediaName, caption,
+        location, taggedPeople, audience, selectedTrack, ...publishEdits, createdAt: Date.now()
       } satisfies PublishedItem);
-      window.dispatchEvent(new CustomEvent("passogram:creation-published", { detail: { type: destination, media, mediaName, caption } }));
+      window.dispatchEvent(new CustomEvent("passogram:creation-published", {
+        detail: { type: destination, media, mediaName, caption, location, taggedPeople, audience, selectedTrack, ...publishEdits }
+      }));
       if (draftId) await deleteRecord(STORE_DRAFTS, draftId);
-      showToast(`${destination} saved on this device. Public sharing isn't connected yet.`);
+      showToast(`${destination} published. Syncing it to your other devices…`);
       window.setTimeout(onClose, 750);
     } catch (error) {
       console.error("Passogram publish failed:", error);
