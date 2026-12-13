@@ -85,7 +85,7 @@ const filterChoices = [
 ];
 const colours = ["#FFFFFF", "#161616", "#F04444", "#F28C28", "#F5D547", "#43B66A", "#35B9C8", "#477DE0", "#8B62D6", "#D65BAA", "#A66B48", "#A0A6B2"];
 
-export function CreationStudio({ initialType, onClose }: { initialType: StudioEntry; onClose: () => void }) {
+export function CreationStudio({ initialType, onClose, initialMedia, initialMediaName }: { initialType: StudioEntry; onClose: () => void; initialMedia?: Blob | null; initialMediaName?: string }) {
   const [destination, setDestination] = useState<CreationType | null>(initialType === "Drafts" ? null : initialType);
   const [stage, setStage] = useState<"select" | "trim" | "editor" | "publish" | "drafts">(initialType === "Drafts" ? "drafts" : "select");
   const [media, setMedia] = useState<Blob | null>(null);
@@ -397,7 +397,7 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
     setStage("editor");
   }
 
-  async function chooseFile(file?: File) {
+  async function chooseMedia(file?: Blob, sourceName = "spotlight-media") {
     if (!file) return;
     if (!file.type.startsWith("image/") && !file.type.startsWith("video/")) {
       showToast("Choose a photo or video.");
@@ -420,10 +420,10 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
     if (mediaUrl) URL.revokeObjectURL(mediaUrl);
     const url = URL.createObjectURL(selectedMedia);
     setMedia(selectedMedia);
-    setMediaName(file.name);
+    setMediaName(sourceName);
     if (isVideo && destination === "Spotlight") {
       window.dispatchEvent(new CustomEvent("passogram:spotlight-media-selected", {
-        detail: { media: selectedMedia, mediaName: file.name }
+        detail: { media: selectedMedia, mediaName: sourceName }
       }));
     }
     setMediaUrl(url);
@@ -444,6 +444,14 @@ export function CreationStudio({ initialType, onClose }: { initialType: StudioEn
       setStage("editor");
     }
   }
+
+  function chooseFile(file?: File) { if (file) void chooseMedia(file, file.name); }
+
+  useEffect(() => {
+    if (initialMedia) void chooseMedia(initialMedia, initialMediaName || "spotlight-source");
+    // This studio instance owns one source; never reset user edits on rerender.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   function rememberTrimChange() {
     trimHistoryRef.current = [...trimHistoryRef.current.slice(-39), { start: trimStart, end: trimEnd }];
