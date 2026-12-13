@@ -343,6 +343,7 @@ function ReelsScreen({ reels, creatorProfiles, onStartSpotlight }: { reels: Shar
   const [likeError, setLikeError] = useState("");
   const [commentsOpen, setCommentsOpen] = useState(false);
   const [reelComments, setReelComments] = useState<Comment[]>([]);
+  const [reelCommentCount, setReelCommentCount] = useState(0);
   const [commentsLoading, setCommentsLoading] = useState(false);
   const [commentDraft, setCommentDraft] = useState("");
   const [commentUserId, setCommentUserId] = useState<string | null>(null);
@@ -430,6 +431,23 @@ function ReelsScreen({ reels, creatorProfiles, onStartSpotlight }: { reels: Shar
       }
     }
     void loadReelLikes();
+    return () => { active = false; };
+  }, [activeReelId]);
+
+  useEffect(() => {
+    let active = true;
+    async function loadReelCommentCount() {
+      try {
+        const { count, error } = await supabase.from("comments")
+          .select("id", { count: "exact", head: true })
+          .eq("post_id", activeReelId);
+        if (error) throw error;
+        if (active) setReelCommentCount(count ?? 0);
+      } catch (error) {
+        console.error("Passogram could not load Reel comment count:", error);
+      }
+    }
+    void loadReelCommentCount();
     return () => { active = false; };
   }, [activeReelId]);
 
@@ -628,6 +646,7 @@ function ReelsScreen({ reels, creatorProfiles, onStartSpotlight }: { reels: Shar
         .order("created_at", { ascending: true });
       if (error) throw error;
       setReelComments((data ?? []) as Comment[]);
+      setReelCommentCount((data ?? []).length);
     } catch (error) {
       console.error("Passogram could not load Reel comments:", error);
       setCommentError("Comments couldn't load. Please try again.");
@@ -652,6 +671,7 @@ function ReelsScreen({ reels, creatorProfiles, onStartSpotlight }: { reels: Shar
         .single();
       if (error) throw error;
       setReelComments(current => [...current, data as Comment]);
+      setReelCommentCount(count => count + 1);
       setCommentDraft("");
     } catch (error) {
       console.error("Passogram could not save Reel comment:", error);
@@ -777,7 +797,7 @@ function ReelsScreen({ reels, creatorProfiles, onStartSpotlight }: { reels: Shar
       </div>
       <div className="reel-actions" aria-label="Reel actions">
         <button type="button" className={liked ? "reel-action is-liked" : "reel-action"} onClick={() => void toggleReelLike()} disabled={likeBusy} aria-pressed={liked} aria-label={liked ? "Unlike Reel" : "Like Reel"}><Heart fill={liked ? "currentColor" : "none"} /><small>{likeCount > 0 ? likeCount : "Like"}</small></button>
-        <button type="button" className="reel-action" onClick={() => void openReelComments()} aria-label="Comment on Reel"><MessageCircle /><small>{reelComments.length > 0 ? reelComments.length : "Comment"}</small></button>
+        <button type="button" className="reel-action" onClick={() => void openReelComments()} aria-label="Comment on Reel"><MessageCircle /><small>{reelCommentCount > 0 ? reelCommentCount : "Comment"}</small></button>
         <button type="button" className={reposted ? "reel-action is-active" : "reel-action"} onClick={() => void toggleReelRepost()} disabled={repostBusy} aria-pressed={reposted} aria-label={reposted ? "Undo repost" : "Repost Reel"}><Repeat2 /><small>{repostCount > 0 ? repostCount : "Repost"}</small></button>
         <button type="button" className="reel-action" onClick={shareReel} aria-label="Share Reel"><Send /><small>Share</small></button>
         <button type="button" className={saved ? "reel-action is-active" : "reel-action"} onClick={() => void toggleReelSave()} disabled={saveBusy} aria-pressed={saved} aria-label={saved ? "Remove Reel from Saved" : "Save Reel"}><Bookmark fill={saved ? "currentColor" : "none"} /><small>{saved ? "Saved" : "Save"}</small></button>
@@ -792,7 +812,7 @@ function ReelsScreen({ reels, creatorProfiles, onStartSpotlight }: { reels: Shar
         <div className="comments-backdrop" onClick={() => setCommentsOpen(false)}>
           <section className="comments-sheet reel-comments-sheet" onClick={event => event.stopPropagation()} aria-label="Reel comments">
             <div className="comments-sheet-heading">
-              <div><span className="section-kicker">THE CONVERSATION</span><h2>Comments <span className="reel-comment-total">{reelComments.length}</span></h2></div>
+              <div><span className="section-kicker">THE CONVERSATION</span><h2>Comments <span className="reel-comment-total">{reelCommentCount}</span></h2></div>
               <button className="comments-close" type="button" aria-label="Close comments" onClick={() => setCommentsOpen(false)}>×</button>
             </div>
             <div className="comments-list">
