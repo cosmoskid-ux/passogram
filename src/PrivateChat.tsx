@@ -165,6 +165,8 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
   const voiceRecorderRef = useRef<MediaRecorder | null>(null);
   const voiceStreamRef = useRef<MediaStream | null>(null);
   const voiceChunksRef = useRef<Blob[]>([]);
+  const voiceSecondsRef = useRef(0);
+  const voiceUrlsRef = useRef<string[]>([]);
   const voiceCancelRef = useRef(false);
   const voicePreviewAudioRef = useRef<HTMLAudioElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -717,7 +719,13 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
                   <div className="private-message-stack">
                     {pinnedMessages.includes(message.id) && <span className="private-pinned-label"><Pin size={11}/> Pinned</span>}
                     {replyDraft === message.text && <span className="private-reply-context">Replying to this message</span>}
-                    <button type="button" className={`private-message-bubble ${(message.imageUrl || message.videoUrl) ? "private-message-image-bubble" : ""} ${message.kind === "sticker" ? "private-message-sticker" : ""}`} onContextMenu={event => { event.preventDefault(); setSelectedMessage(message.id); }} onClick={() => setSelectedMessage(current => current === message.id ? null : message.id)}>{message.kind === "voice" && message.audioUrl ? <VoiceMessageBubble src={message.audioUrl} duration={message.duration || 0} initials={message.fromMe ? "Y" : person.initials} tone={message.fromMe ? "violet" : person.tone} fromMe={message.fromMe}/> : message.imageUrl ? <img className="private-message-drawing" src={message.imageUrl} alt={message.text === "GIF" ? "GIF message" : message.kind === "drawing" ? "Drawing attachment" : "Photo attachment"} loading="lazy" decoding="async"/> : message.videoUrl ? <video className="private-message-drawing" src={message.videoUrl} controls playsInline preload="metadata"/> : message.text}</button>
+                    {message.kind === "voice" && message.audioUrl ? (
+                      <div className="private-message-bubble private-message-voice-bubble" onContextMenu={event => { event.preventDefault(); setSelectedMessage(message.id); }}>
+                        <VoiceMessageBubble src={message.audioUrl} duration={message.duration || 0} initials={message.fromMe ? "Y" : person.initials} tone={message.fromMe ? "violet" : person.tone} fromMe={message.fromMe}/>
+                      </div>
+                    ) : (
+                      <button type="button" className={`private-message-bubble ${(message.imageUrl || message.videoUrl) ? "private-message-image-bubble" : ""} ${message.kind === "sticker" ? "private-message-sticker" : ""}`} onContextMenu={event => { event.preventDefault(); setSelectedMessage(message.id); }} onClick={() => setSelectedMessage(current => current === message.id ? null : message.id)}>{message.imageUrl ? <img className="private-message-drawing" src={message.imageUrl} alt={message.text === "GIF" ? "GIF message" : message.kind === "drawing" ? "Drawing attachment" : "Photo attachment"} loading="lazy" decoding="async"/> : message.videoUrl ? <video className="private-message-drawing" src={message.videoUrl} controls playsInline preload="metadata"/> : message.text}</button>
+                    )}
                     {message.fromMe && viewedMessageId === message.id && <span className="private-viewed-label">Viewed</span>}
                     </div>
                   {message.fromMe && showAvatar && <TinyAvatar initials="Y" tone="violet" own/>}
