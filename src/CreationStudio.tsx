@@ -652,10 +652,10 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
         drawingDataUrl: drawingDataUrl && drawingDataUrl !== "data:," ? drawingDataUrl : undefined
       };
       await storeRecord(STORE_PUBLISHED, {
-        id: `${destination.toLowerCase()}-${Date.now()}`, type: destination, media, mediaName, caption: "",
+        id: `${destination.toLowerCase()}-${Date.now()}`, type: destination, media, mediaName, caption,
         ...spotlightEdits, createdAt: Date.now()
       } satisfies PublishedItem);
-      window.dispatchEvent(new CustomEvent("passogram:creation-published", { detail: { type: destination, media, mediaName, caption: "", ...spotlightEdits } }));
+      window.dispatchEvent(new CustomEvent("passogram:creation-published", { detail: { type: destination, media, mediaName, caption, ...spotlightEdits } }));
       showToast(destination === "Spotlight" ? "Spotlight added to your profile." : "Moment added to your profile.");
       window.setTimeout(onClose, 650);
     } catch (error) {
