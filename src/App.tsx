@@ -256,12 +256,17 @@ async function getOrCreatePassogramUserId() {
   return userId;
 }
 
-function ReelsScreen({ reels, onStartSpotlight }: { reels: SharedMediaItem[]; onStartSpotlight: (sourceUrl: string, sourceName: string, caption: string) => void }) {
+function ReelsScreen({ reels, creatorProfiles, onStartSpotlight }: { reels: SharedMediaItem[]; creatorProfiles: Record<string, { username: string | null; full_name: string | null; avatar_url: string | null }>; onStartSpotlight: (sourceUrl: string, sourceName: string, caption: string) => void }) {
   const currentReel = reels[0] ?? null;
   const activeReelId = currentReel?.id ?? "demo-reel-001";
   const reelSource = currentReel?.mediaUrl ?? "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4";
   const reelCaption = currentReel?.caption || "A little colour, a little calm. Welcome to your For You feed. ✨";
+  const reelCreator = currentReel ? creatorProfiles[currentReel.owner_id] : null;
+  const reelUsername = reelCreator?.username ? "@" + reelCreator.username : "@passogram";
+  const reelDisplayName = reelCreator?.full_name || "Passogram";
+  const reelAvatar = reelCreator?.avatar_url || null;
   const [playing, setPlaying] = useState(true);
+  const [buffering, setBuffering] = useState(false);
   const [heartBurst, setHeartBurst] = useState<{ x: number; y: number; key: number } | null>(null);
   const [liked, setLiked] = useState(false);
   const [likeCount, setLikeCount] = useState(0);
@@ -605,10 +610,14 @@ function ReelsScreen({ reels, onStartSpotlight }: { reels: SharedMediaItem[]; on
         className="reel-video"
         src={reelSource}
         autoPlay
+        preload="auto"
         muted={muted}
         loop
         playsInline
-        onPlay={() => setPlaying(true)}
+        onPlay={() => { setPlaying(true); setBuffering(false); }}
+        onPlaying={() => setBuffering(false)}
+        onWaiting={() => setBuffering(true)}
+        onCanPlay={() => setBuffering(false)}
         onPause={() => setPlaying(false)}
         onTimeUpdate={event => setProgress(event.currentTarget.currentTime)}
         onLoadedMetadata={event => setDuration(event.currentTarget.duration || 0)}
@@ -616,7 +625,8 @@ function ReelsScreen({ reels, onStartSpotlight }: { reels: SharedMediaItem[]; on
         aria-label="Reel video. Tap to pause or resume; double-tap to like."
       />
       {heartBurst && <div key={heartBurst.key} className="reel-heart-burst" style={{ left: heartBurst.x, top: heartBurst.y }} aria-hidden="true"><span className="reel-galaxy-heart">♥</span><i>✦</i><b>✧</b></div>}
-      {!playing && <button className="reel-play-indicator" type="button" onClick={togglePlayback} aria-label="Resume Reel">▶</button>}
+      {buffering && <div className="reel-buffering" role="status" aria-label="Loading Reel"><span /></div>}
+      {!playing && !buffering && <button className="reel-play-indicator" type="button" onClick={togglePlayback} aria-label="Resume Reel">▶</button>}
       <div className="reel-topbar">
         <span className="reel-heading">Reels</span>
         <button className="reel-speed" type="button" onClick={() => setSpeed(current => current === "1" ? "1.5" : current === "1.5" ? "2" : "0.5")} aria-label={`Playback speed ${speed} times. Tap to change.`}><Gauge size={16} /> {speed}×</button>
@@ -624,8 +634,8 @@ function ReelsScreen({ reels, onStartSpotlight }: { reels: SharedMediaItem[]; on
       <div className="reel-gradient" />
       <div className="reel-details">
         <div className="reel-creator">
-          <Avatar profile={{ initials: "P", tone: "violet" }} />
-          <strong>{currentReel ? "@member" : "@passogram"}</strong>
+          {reelAvatar ? <img className="avatar avatar-photo reel-creator-avatar" src={reelAvatar} alt="" /> : <Avatar profile={{ initials: (reelDisplayName[0] || "P").toUpperCase(), tone: "violet" }} />}
+          <span className="reel-creator-identity"><strong>{reelUsername}</strong><small>{reelDisplayName}</small></span>
           <span className="reel-follow-label">• For You</span>
         </div>
         <p className="reel-caption">{reelCaption}</p>
@@ -1308,6 +1318,7 @@ export default function App() {
   const spotlightReturnScrollRef = useRef<number | null>(null);
   const [myMoments, setMyMoments] = useState<ProfileMoment[]>([]);
   const [remoteMedia, setRemoteMedia] = useState<SharedMediaItem[]>([]);
+  const [reelCreatorProfiles, setReelCreatorProfiles] = useState<Record<string, { username: string | null; full_name: string | null; avatar_url: string | null }>>({});
   const [mySpotlightActive, setMySpotlightActive] = useState(false);
   const [mySpotlightContent, setMySpotlightContent] = useState<SpotlightContent | null>(null);
   const [activeSpotlight, setActiveSpotlight] = useState<SpotlightContent | null>(null);
@@ -1356,6 +1367,31 @@ export default function App() {
     void loadSharedMedia();
     return () => { active = false; };
   }, []);
+  useEffect(() => {
+    const ownerIds = [...new Set(remoteMedia.filter(item => item.content_type === "Reel").map(item => item.owner_id))];
+    if (!ownerIds.length) return;
+    let active = true;
+    async function loadReelCreators() {
+      const { data, error } = await supabase.from("profiles")
+        .select("id, username, full_name, avatar_url")
+        .in("id", ownerIds);
+      if (error) {
+        console.warn("Passogram Reel creator profiles could not be loaded:", error);
+        return;
+      }
+      if (!active) return;
+      const mapped: Record<string, { username: string | null; full_name: string | null; avatar_url: string | null }> = {};
+      for (const profile of data ?? []) mapped[profile.id] = {
+        username: profile.username ?? null,
+        full_name: profile.full_name ?? null,
+        avatar_url: profile.avatar_url ?? null
+      };
+      setReelCreatorProfiles(previous => ({ ...previous, ...mapped }));
+    }
+    void loadReelCreators();
+    return () => { active = false; };
+  }, [remoteMedia]);
+
   useEffect(() => {
     if (activeTab !== "Reels") return;
     let active = true;
@@ -2462,7 +2498,7 @@ export default function App() {
           </div>
         </section>
       ) : activeTab === "Reels" ? (
-        <ReelsScreen reels={remoteMedia.filter(item => item.content_type === "Reel" && item.media_mime_type.startsWith("video/"))} onStartSpotlight={(url, name, caption) => void startSpotlightFromSource(url, name, caption)} />
+        <ReelsScreen reels={remoteMedia.filter(item => item.content_type === "Reel" && item.media_mime_type.startsWith("video/"))} creatorProfiles={reelCreatorProfiles} onStartSpotlight={(url, name, caption) => void startSpotlightFromSource(url, name, caption)} />
       ) : activeTab === "Messages" ? (
         <MessagesScreen onOpenProfile={person => openProfile(profiles.find(profile => profile.handle === person.handle) ?? profiles[0])} />
       ) : selectedProfile ? (
