@@ -11,6 +11,104 @@ const corsHeaders = {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 
+function concatBytes(...parts: Uint8Array[]): Uint8Array {
+  const output = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
+  let offset = 0;
+  for (const part of parts) {
+    output.set(part, offset);
+    offset += part.length;
+  }
+  return output;
+}
+
+function derLength(length: number): Uint8Array {
+  if (length < 128) return new Uint8Array([length]);
+  const bytes: number[] = [];
+  let remaining = length;
+  while (remaining > 0) {
+    bytes.unshift(remaining & 0xff);
+    remaining >>>= 8;
+  }
+  return new Uint8Array([0x80 | bytes.length, ...bytes]);
+}
+
+function der(tag: number, content: Uint8Array): Uint8Array {
+  return concatBytes(new Uint8Array([tag]), derLength(content.length), content);
+}
+
+function readDerTag(bytes: Uint8Array, offset: number): { tag: number; next: number } {
+  if (offset + 2 > bytes.length) throw new Error("The Mux signing key has invalid DER encoding.");
+  const tag = bytes[offset];
+  let length = bytes[offset + 1];
+  let headerLength = 2;
+  if (length & 0x80) {
+    const count = length & 0x7f;
+    if (!count || count > 4 || offset + 2 + count > bytes.length) {
+      throw new Error("The Mux signing key has invalid DER length encoding.");
+    }
+    length = 0;
+    for (let i = 0; i < count; i++) length = (length * 256) + bytes[offset + 2 + i];
+    headerLength += count;
+  }
+  return { tag, next: offset + headerLength + length };
+}
+
+function pkcs1ToPkcs8(pkcs1: Uint8Array): Uint8Array {
+  const outer = readDerTag(pkcs1, 0);
+  if (outer.tag !== 0x30 || outer.next !== pkcs1.length) {
+    throw new Error("The RSA signing key has invalid PKCS#1 structure.");
+  }
+  const first = readDerTag(pkcs1, 2);
+  const second = readDerTag(pkcs1, first.next);
+  if (first.tag !== 0x02 || second.tag !== 0x02) {
+    throw new Error("The supplied RSA key is not a PKCS#1 private key.");
+  }
+
+  // PrivateKeyInfo ::= SEQUENCE { version, rsaEncryption AlgorithmIdentifier, privateKey OCTET STRING }
+  const version = new Uint8Array([0x02, 0x01, 0x00]);
+  const rsaEncryptionOid = new Uint8Array([0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01]);
+  const algorithm = der(0x30, concatBytes(rsaEncryptionOid, new Uint8Array([0x05, 0x00])));
+  return der(0x30, concatBytes(version, algorithm, der(0x04, pkcs1)));
+}
+
+function pemFromDer(label: string, bytes: Uint8Array): string {
+  let binary = "";
+  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+  const base64 = btoa(binary);
+  const lines = base64.match(/.{1,64}/g)?.join("\n") ?? base64;
+  return `-----BEGIN ${label}-----\n${lines}\n-----END ${label}-----`;
+}
+
+function decodeSigningKey(storedValue: string): string {
+  const stored = storedValue.trim();
+  let candidate = stored;
+  if (!candidate.includes("-----BEGIN")) {
+    let decoded: string;
+    try {
+      decoded = atob(candidate.replace(/\s/g, ""));
+    } catch {
+      throw new Error("MUX_SIGNING_PRIVATE_KEY must contain a PEM key or base64-encoded key.");
+    }
+    candidate = decoded.includes("-----BEGIN") ? decoded : "";
+    if (!candidate) {
+      const bytes = Uint8Array.from(decoded, char => char.charCodeAt(0));
+      const outer = readDerTag(bytes, 0);
+      const first = readDerTag(bytes, 2);
+      const second = readDerTag(bytes, first.next);
+      return pemFromDer("PRIVATE KEY", second.tag === 0x02 ? pkcs1ToPkcs8(bytes) : bytes);
+    }
+  }
+
+  const match = candidate.match(/-----BEGIN ([^-]+)-----([\s\S]+?)-----END \1-----/);
+  if (!match) throw new Error("MUX_SIGNING_PRIVATE_KEY contains an unsupported PEM format.");
+  const label = match[1].trim();
+  const base64 = match[2].replace(/\s/g, "");
+  const bytes = Uint8Array.from(atob(base64), char => char.charCodeAt(0));
+  if (label === "RSA PRIVATE KEY") return pemFromDer("PRIVATE KEY", pkcs1ToPkcs8(bytes));
+  if (label === "PRIVATE KEY") return pemFromDer("PRIVATE KEY", bytes);
+  throw new Error("Mux signing key must be an RSA PRIVATE KEY or PKCS#8 PRIVATE KEY.");
+}
+
 const handler = withSupabase({ auth: "user" }, async (req, ctx) => {
   if (req.method !== "POST") return json({ error: "Method not allowed." }, 405);
   if (req.headers.get("origin") !== ALLOWED_ORIGIN) return json({ error: "Origin not allowed." }, 403);
@@ -33,38 +131,15 @@ const handler = withSupabase({ auth: "user" }, async (req, ctx) => {
   if (assetError || !asset || asset.status !== "ready") return json({ error: "Mux video is still processing." }, 409);
 
   const keyId = Deno.env.get("MUX_SIGNING_KEY_ID");
-  const privateKeyBase64 = Deno.env.get("MUX_SIGNING_PRIVATE_KEY");
-  if (!keyId || !privateKeyBase64) return json({ error: "Mux playback signing is not configured on Preview yet." }, 503);
+  const privateKeyValue = Deno.env.get("MUX_SIGNING_PRIVATE_KEY");
+  if (!keyId || !privateKeyValue) return json({ error: "Mux playback signing is not configured on Preview yet." }, 503);
 
   const remainingExpiry = Math.floor(new Date(spotlight.expires_at).getTime() / 1000);
   const expiresAt = Math.min(remainingExpiry, Math.floor(Date.now() / 1000) + 60 * 60);
   if (expiresAt <= Math.floor(Date.now() / 1000)) return json({ error: "Spotlight has expired." }, 410);
 
   try {
-    // Accept the private key in the common Mux/Supabase formats:
-    // raw PEM, base64-encoded PEM, or base64-encoded PKCS#8 DER.
-    const storedKey = privateKeyBase64.trim();
-    let pem: string;
-    if (storedKey.includes("-----BEGIN")) {
-      pem = storedKey;
-    } else {
-      let decoded = "";
-      try {
-        decoded = atob(storedKey.replace(/\s/g, ""));
-      } catch {
-        throw new Error("MUX_SIGNING_PRIVATE_KEY must be a PEM key or base64-encoded PKCS#8 key.");
-      }
-      if (decoded.includes("-----BEGIN")) {
-        pem = decoded;
-      } else {
-        const body = /^[A-Za-z0-9+/]+={0,2}$/.test(decoded.trim()) ? decoded.trim() : storedKey.replace(/\s/g, "");
-        const wrapped = body.match(/.{1,64}/g)?.join("\n") ?? body;
-        pem = "-----BEGIN PRIVATE KEY-----\\n" + wrapped + "\\n-----END PRIVATE KEY-----";
-      }
-    }
-    if (pem.includes("-----BEGIN RSA PRIVATE KEY-----")) {
-      throw new Error("Mux signing key is PKCS#1; a PKCS#8 PRIVATE KEY is required.");
-    }
+    const pem = decodeSigningKey(privateKeyValue);
     const signingKey = await importPKCS8(pem, "RS256");
     const token = await new SignJWT({ aud: "v", kid: keyId })
       .setProtectedHeader({ alg: "RS256" })
