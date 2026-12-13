@@ -326,8 +326,8 @@ async function getOrCreatePassogramUserId() {
   return userId;
 }
 
-function ReelsScreen({ reels, creatorProfiles, onStartSpotlight }: { reels: SharedMediaItem[]; creatorProfiles: Record<string, { username: string | null; full_name: string | null; avatar_url: string | null }>; onStartSpotlight: (sourceUrl: string, sourceName: string, caption: string) => void }) {
-  const currentReel = reels[0] ?? null;
+function ReelsScreen({ reels, creatorProfiles, onStartSpotlight, selectedReelId, onClose }: { reels: SharedMediaItem[]; creatorProfiles: Record<string, { username: string | null; full_name: string | null; avatar_url: string | null }>; onStartSpotlight: (sourceUrl: string, sourceName: string, caption: string) => void; selectedReelId?: string; onClose?: () => void }) {
+  const currentReel = (selectedReelId ? reels.find(item => item.id === selectedReelId) : reels[0]) ?? null;
   const activeReelId = currentReel?.id ?? "demo-reel-001";
   const reelSource = currentReel?.mediaUrl ?? "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4";
   const reelCaption = currentReel?.caption || "";
@@ -783,7 +783,8 @@ function ReelsScreen({ reels, creatorProfiles, onStartSpotlight }: { reels: Shar
       {buffering && <div className="reel-buffering" role="status" aria-label="Loading Reel"><span /></div>}
       {!playing && !buffering && <button className="reel-play-indicator" type="button" onClick={togglePlayback} aria-label="Resume Reel">▶</button>}
       <div className="reel-topbar">
-        <span className="reel-heading">Reels</span>
+        {onClose && <button type="button" className="reel-collection-back" onClick={onClose} aria-label="Back to collection"><ArrowLeft size={21}/></button>}
+        <span className="reel-heading">{onClose ? "Reel" : "Reels"}</span>
         <button className="reel-speed" type="button" onClick={() => setSpeed(current => current === "1" ? "1.5" : current === "1.5" ? "2" : "0.5")} aria-label={`Playback speed ${speed} times. Tap to change.`}><Gauge size={16} /> {speed}×</button>
       </div>
       <div className="reel-gradient" />
@@ -1469,6 +1470,7 @@ export default function App() {
   const [savedReelIds, setSavedReelIds] = useState<string[]>([]);
   const [repostedPostIds, setRepostedPostIds] = useState<string[]>([]);
   const [repostedReelIds, setRepostedReelIds] = useState<string[]>([]);
+  const [activeCollectionReel, setActiveCollectionReel] = useState<SharedMediaItem | null>(null);
   const [postSaveBusyIds, setPostSaveBusyIds] = useState<string[]>([]);
   const [postRepostBusyIds, setPostRepostBusyIds] = useState<string[]>([]);
   const [activeTab, setActiveTab] = useState("Home");
@@ -2734,6 +2736,8 @@ export default function App() {
             )}
           </div>
         </section>
+      ) : activeCollectionReel ? (
+        <ReelsScreen reels={remoteMedia.filter(item => item.content_type === "Reel" && item.media_mime_type.startsWith("video/"))} creatorProfiles={reelCreatorProfiles} selectedReelId={activeCollectionReel.id} onClose={() => setActiveCollectionReel(null)} onStartSpotlight={(url, name, caption) => void startSpotlightFromSource(url, name, caption)} />
       ) : activeTab === "Reels" ? (
         <ReelsScreen reels={remoteMedia.filter(item => item.content_type === "Reel" && item.media_mime_type.startsWith("video/"))} creatorProfiles={reelCreatorProfiles} onStartSpotlight={(url, name, caption) => void startSpotlightFromSource(url, name, caption)} />
       ) : activeTab === "Messages" ? (
@@ -2830,7 +2834,7 @@ export default function App() {
                       ) : <p className="empty-state profile-tab-empty">No saved Posts yet.</p>
                     ) : (
                       remoteMedia.some(item => item.content_type === "Reel" && savedReelIds.includes(item.id)) ? (
-                        <div className="profile-post-grid profile-collection-grid">{remoteMedia.filter(item => item.content_type === "Reel" && savedReelIds.includes(item.id)).map(item => <div className="profile-collection-thumb profile-reel-placeholder" key={item.id}>{item.media_mime_type.startsWith("video/") ? <video src={item.mediaUrl} muted playsInline preload="metadata"/> : <img src={item.mediaUrl} alt={item.caption || "Saved Reel"}/>}<Video size={20}/><span className="profile-collection-bookmark"><Bookmark size={13} fill="currentColor"/></span></div>)}</div>
+                        <div className="profile-post-grid profile-collection-grid">{remoteMedia.filter(item => item.content_type === "Reel" && savedReelIds.includes(item.id)).map(item => <button type="button" className="profile-collection-thumb profile-reel-placeholder" key={item.id} onClick={() => setActiveCollectionReel(item)} aria-label={`Open saved Reel: ${item.caption || item.media_name}`} >{item.media_mime_type.startsWith("video/") ? <video src={item.mediaUrl} muted playsInline preload="metadata"/> : <img src={item.mediaUrl} alt={item.caption || "Saved Reel"}/>}<Video size={20}/><span className="profile-collection-bookmark"><Bookmark size={13} fill="currentColor"/></span></button>)}</div>
                       ) : <p className="empty-state profile-tab-empty">No saved Reels yet.</p>
                     )}
                   </>
@@ -2863,7 +2867,7 @@ export default function App() {
                           const isMine = item.owner_id === currentUserIdForFeed;
                           const creatorName = isMine ? myProfileName : creator?.full_name || creator?.username || "Passogram Member";
                           const creatorHandle = isMine ? myProfileHandle : creator?.username ? "@" + creator.username : "@member";
-                          return <article className="profile-repost-tile" key={item.id}><div className="profile-repost-media">{item.media_mime_type.startsWith("video/") ? <video src={item.mediaUrl} muted playsInline preload="metadata"/> : <img src={item.mediaUrl} alt={item.caption || "Reposted Reel"}/>}<Video size={18}/><span className="profile-repost-mark"><Repeat2 size={13}/></span></div><div className="profile-repost-creator"><Avatar profile={{initials: creatorName.slice(0,1).toUpperCase(), tone:"violet", avatarUrl: isMine ? myProfileAvatarUrl : creator?.avatar_url}}/><span><strong>{creatorName}</strong><small>{creatorHandle}</small></span></div></article>;
+                          return <article className="profile-repost-tile" key={item.id} role="button" tabIndex={0} onClick={() => setActiveCollectionReel(item)} onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setActiveCollectionReel(item); } }} aria-label={`Open reposted Reel by ${creatorName}`}><div className="profile-repost-media">{item.media_mime_type.startsWith("video/") ? <video src={item.mediaUrl} muted playsInline preload="metadata"/> : <img src={item.mediaUrl} alt={item.caption || "Reposted Reel"}/>}<Video size={18}/><span className="profile-repost-mark"><Repeat2 size={13}/></span></div><div className="profile-repost-creator"><Avatar profile={{initials: creatorName.slice(0,1).toUpperCase(), tone:"violet", avatarUrl: isMine ? myProfileAvatarUrl : creator?.avatar_url}}/><span><strong>{creatorName}</strong><small>{creatorHandle}</small></span></div></article>;
                         })}</div>
                       ) : <p className="empty-state profile-tab-empty">No reposted Reels yet.</p>
                     )}
