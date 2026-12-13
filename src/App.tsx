@@ -1149,7 +1149,7 @@ function MessagesScreen({ onOpenProfile }: { onOpenProfile: (person: ChatPerson)
     `${chat.name} ${chat.handle} ${chat.message}`.toLowerCase().includes(query.trim().toLowerCase())
   );
   const chatContacts: ChatPerson[] = profiles.slice(1).map(profile => ({
-    name: profile.name, handle: profile.handle, initials: profile.initials, tone: profile.tone,
+    name: profile.name, handle: profile.handle, initials: profile.initials, tone: profile.tone, avatarUrl: profile.avatarUrl,
     online: profile.online, bio: profile.bio,
     displayName: profile.name === "Amara" ? "Amara K" : profile.name,
     joinedDate: profile.name === "Amara" ? "9th December 2026" : undefined,
@@ -1164,6 +1164,7 @@ function MessagesScreen({ onOpenProfile }: { onOpenProfile: (person: ChatPerson)
   if (groupsOpen) return <Suspense fallback={<ScreenLoading />}><GroupChatsScreen onBack={() => setGroupsOpen(false)} /></Suspense>;
   if (activeChat) {
     return <Suspense fallback={<ScreenLoading />}><PrivateChatScreen person={activeChat.person} initialPreview={activeChat.hasHistory ? activeChat.preview : undefined}
+      ownProfileName={myProfileName} ownProfileAvatarUrl={myProfileAvatarUrl}
       onMessageSent={(text, time) => {
         setConversations(current => {
           const existing = current.find(chat => chat.handle === activeChat.person.handle);
