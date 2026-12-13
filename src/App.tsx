@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import Hls from "hls.js";
 import { supabase, supabaseUrl, supabasePublishableKey } from "./lib/supabase";
 import { getProfileTheme } from "./profileThemes";
@@ -808,7 +809,7 @@ function ReelsScreen({ reels, creatorProfiles, onStartSpotlight }: { reels: Shar
       <div className="reel-progress-wrap">
         <input aria-label="Reel playback position" type="range" min="0" max={duration || 1} step="0.1" value={Math.min(progress, duration || 1)} onChange={event => seek(Number(event.target.value))} className="reel-progress" />
       </div>
-      {commentsOpen && (
+      {commentsOpen && createPortal(
         <div className="comments-backdrop" onClick={() => setCommentsOpen(false)}>
           <section className="comments-sheet reel-comments-sheet" onClick={event => event.stopPropagation()} aria-label="Reel comments">
             <div className="comments-sheet-heading">
@@ -837,7 +838,8 @@ function ReelsScreen({ reels, creatorProfiles, onStartSpotlight }: { reels: Shar
               <button type="submit" disabled={!commentDraft.trim() || commentSending}>{commentSending ? "Sending…" : "Post"}</button>
             </form>
           </section>
-        </div>
+        </div>,
+        document.body
       )}
 
       {spotlightOpen && (
