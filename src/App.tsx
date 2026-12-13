@@ -143,7 +143,7 @@ async function createSharedMediaUrl(mediaPath: string) {
 
 type Comment = { id: string; post_id: string; user_id: string; parent_id: string | null; content: string; created_at: string; };
 type ThoughtEngagementMember = { user_id: string; username: string; avatar_url: string | null; created_at: string; viewed_at?: string; };
-type ProfileMoment = { id: string; owner: string; image: string; caption: string; createdAt: string; };
+type ProfileMoment = { id: string; owner: string; image: string; caption: string; createdAt: string; mediaType?: string; videoMuted?: boolean; trimStart?: number | null; trimEnd?: number | null; };
 type SharedMediaItem = {
   id: string; owner_id: string; content_type: "Moments" | "Post" | "Reel"; media_path: string;
   media_mime_type: string; media_name: string; caption: string; location: string | null;
@@ -189,14 +189,14 @@ const profileMoments: ProfileMoment[] = [
 
 const posts = [
   {
-    id: "post-one", name: "Amara", handle: "@amara", initials: "A", tone: "rose",
+    id: "post-one", name: "Amara", handle: "@amara", initials: "A", tone: "rose", mediaType: "image/jpeg", videoMuted: false,
     location: "Golden hour",
     image: "https://images.unsplash.com/photo-1470252649378-9c29740c9fa8?auto=format&fit=crop&w=1400&q=85",
     alt: "Warm golden sunlight over a peaceful landscape",
     caption: "A little pause to take it all in. ✨", track: "Soft Horizons · Passogram library"
   },
   {
-    id: "post-two", name: "Kai", handle: "@kai", initials: "K", tone: "gold",
+    id: "post-two", name: "Kai", handle: "@kai", initials: "K", tone: "gold", mediaType: "image/jpeg", videoMuted: false,
     location: "Out exploring",
     image: "https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?auto=format&fit=crop&w=1400&q=85",
     alt: "A wide scenic mountain landscape",
@@ -1331,6 +1331,7 @@ export default function App() {
     async function loadSharedMedia() {
       try {
         const userId = await getOrCreatePassogramUserId();
+        if (active) setCurrentUserIdForFeed(userId);
         const { data, error } = await supabase.from("media_items").select("*").order("created_at", { ascending: false }).limit(100);
         if (error) throw error;
         const rows = (data ?? []) as Omit<SharedMediaItem, "mediaUrl">[];
@@ -1343,7 +1344,7 @@ export default function App() {
         setRemoteMedia(ready);
         const mine = ready.filter(item => item.owner_id === userId);
         setMyMoments(mine.filter(item => item.content_type === "Moments").map(item => ({
-          id: item.id, owner: "@you", image: item.mediaUrl, caption: item.caption, createdAt: new Date(item.created_at).toLocaleDateString()
+          id: item.id, owner: "@you", image: item.mediaUrl, caption: item.caption, createdAt: new Date(item.created_at).toLocaleDateString(), mediaType: item.media_mime_type, videoMuted: item.video_muted, trimStart: item.trim_start, trimEnd: item.trim_end
         })));
         setMyCreations(mine.filter(item => item.content_type === "Post" || item.content_type === "Reel").map(item => ({
           id: item.id, type: item.content_type as "Post" | "Reel", image: item.mediaUrl, caption: item.caption, mediaType: item.media_mime_type
@@ -1518,7 +1519,7 @@ export default function App() {
             const shared = await uploadSharedMedia(mediaDetail);
             setRemoteMedia(current => [shared, ...current.filter(item => item.id !== shared.id)]);
             if (detail.type === "Moments") {
-              setMyMoments(current => [{ id: shared.id, owner: "@you", image: shared.mediaUrl, caption: shared.caption, createdAt: "Just now" }, ...current]);
+              setMyMoments(current => [{ id: shared.id, owner: "@you", image: shared.mediaUrl, caption: shared.caption, createdAt: "Just now", mediaType: shared.media_mime_type, videoMuted: shared.video_muted, trimStart: shared.trim_start, trimEnd: shared.trim_end }, ...current]);
             } else {
               setMyCreations(current => [{ id: shared.id, type: detail.type as "Post" | "Reel", image: shared.mediaUrl, caption: shared.caption, mediaType: shared.media_mime_type }, ...current]);
             }
@@ -2482,7 +2483,7 @@ export default function App() {
                       <button type="button" className="profile-moment-tile profile-moment-add" onClick={() => setStudioType("Moments")}>
                         <Plus size={21}/><span>Add Moment</span>
                       </button>
-                      {myMoments.map(moment => <button type="button" className="profile-moment-tile profile-moment-image" key={moment.id} onClick={() => setActiveProfileMoment(moment)}><img src={moment.image} alt="Your Moment" loading="lazy" decoding="async"/><span className="profile-moment-view"><Eye size={14}/></span></button>)}
+                      {myMoments.map(moment => <button type="button" className="profile-moment-tile profile-moment-image" key={moment.id} onClick={() => setActiveProfileMoment(moment)}>{moment.mediaType?.startsWith("video/") ? <video src={moment.image} muted playsInline preload="metadata" /> : <img src={moment.image} alt="Your Moment" loading="lazy" decoding="async"/>}<span className="profile-moment-view"><Eye size={14}/></span></button>)}
                       {!myMoments.length && <div className="profile-moment-tile profile-moment-empty"><span>Your Moments</span></div>}
                     </div>
                   </div>
@@ -2579,7 +2580,8 @@ export default function App() {
                 id: item.id, name: item.owner_id === currentUserIdForFeed ? myProfileName : "Passogram Member",
                 handle: item.owner_id === currentUserIdForFeed ? myProfileHandle : "@member", initials: "P", tone: "violet",
                 location: item.location || "", image: item.mediaUrl, alt: item.caption || "Passogram post",
-                caption: item.caption, track: item.selected_track || ""
+                caption: item.caption, track: item.selected_track || "", mediaType: item.media_mime_type, videoMuted: item.video_muted,
+                trimStart: item.trim_start, trimEnd: item.trim_end
               })), ...posts].map(post => (
                 <article className="post-card" id={post.id} key={post.id}>
                   <button className="post-author post-author-button" type="button" onClick={() => openProfile(profiles.find(profile => profile.name === post.name) ?? profiles[0])}>
@@ -2588,7 +2590,7 @@ export default function App() {
                     <MoreHorizontal className="post-author-more" size={21} />
                   </button>
                   <div className="post-media">
-                    <img src={post.image} alt={post.alt} loading="lazy" />
+                    {post.mediaType.startsWith("video/") ? <video src={post.image} controls playsInline muted={post.videoMuted} preload="metadata" aria-label={post.alt} /> : <img src={post.image} alt={post.alt} loading="lazy" />}
                     <button className="sound-control" type="button" aria-label="Sound is off"><Volume2 size={17} /></button>
                     <div className="media-caption"><p>{post.caption}</p><span>♫ {post.track}</span></div>
                   </div>
@@ -2662,7 +2664,7 @@ export default function App() {
       {activeProfileMoment && (
         <div className="profile-moment-viewer-backdrop" onClick={() => setActiveProfileMoment(null)}>
           <section className="profile-moment-viewer" role="dialog" aria-modal="true" aria-label="Moment" onClick={event => event.stopPropagation()}>
-            <img src={activeProfileMoment.image} alt="Moment shared on Passogram" decoding="async"/>
+            {activeProfileMoment.mediaType?.startsWith("video/") ? <video src={activeProfileMoment.image} controls playsInline muted={activeProfileMoment.videoMuted ?? false} preload="metadata" /> : <img src={activeProfileMoment.image} alt="Moment shared on Passogram" decoding="async"/>}
             <button className="profile-moment-viewer-close" type="button" onClick={() => setActiveProfileMoment(null)} aria-label="Close moment">×</button>
             <div className="profile-moment-viewer-meta">
               <span>{activeProfileMoment.owner === "@you" ? myProfileName : profiles.find(profile => profile.handle === activeProfileMoment.owner)?.name ?? "Passogram user"}</span>
