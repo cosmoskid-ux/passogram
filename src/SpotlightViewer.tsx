@@ -67,6 +67,7 @@ export function SpotlightViewer({ spotlight, onClose, onNext, onDeleted, queueIn
   const [menuNotice, setMenuNotice] = useState("");
   const [selectedReaction, setSelectedReaction] = useState<string | null>(null);
   const replyInputRef = useRef<HTMLTextAreaElement>(null);
+  const commentsInputRef = useRef<HTMLTextAreaElement>(null);
   const pausedRef = useRef(false);
   const commentsOpenRef = useRef(false);
   const photoElapsedRef = useRef(0);
@@ -381,7 +382,7 @@ export function SpotlightViewer({ spotlight, onClose, onNext, onDeleted, queueIn
     playbackRecoveryTimer.current = window.setTimeout(() => {
       playbackRecoveryTimer.current = null;
       if (!video.isConnected || video.ended || video.seeking || loopSeekPending.current || document.visibilityState !== "visible") return;
-      if (video.paused) void video.play().catch(() => setSoundNeedsTap(true));
+      if (video.paused && !pausedRef.current && !commentsOpenRef.current) void video.play().catch(() => setSoundNeedsTap(true));
     }, 140);
   }
   function enableOrToggleSound() {
@@ -630,7 +631,7 @@ export function SpotlightViewer({ spotlight, onClose, onNext, onDeleted, queueIn
               <div className="spotlight-comment-thread" key={comment.id}>
                 <article className="spotlight-full-comment">
                   {comment.avatar_url ? <img src={comment.avatar_url} alt=""/> : <span className="spotlight-comment-avatar">{comment.username.slice(0,1).toUpperCase()}</span>}
-                  <div className="spotlight-full-comment-body"><strong>{comment.username}</strong><p>{comment.content}</p><time>{new Date(comment.created_at).toLocaleString()}</time><button className="spotlight-reply-action" type="button" onClick={() => { setReplyingTo(comment); replyInputRef.current?.focus(); }}>Reply</button></div>
+                  <div className="spotlight-full-comment-body"><strong>{comment.username}</strong><p>{comment.content}</p><time>{new Date(comment.created_at).toLocaleString()}</time><button className="spotlight-reply-action" type="button" onClick={() => { setReplyingTo(comment); commentsInputRef.current?.focus(); }}>Reply</button></div>
                   <button className={comment.liked_by_me ? "spotlight-comment-like is-liked" : "spotlight-comment-like"} type="button" onClick={() => void toggleCommentLike(comment.id)} aria-label="Like comment"><Heart size={15} fill={comment.liked_by_me ? "currentColor" : "none"}/>{comment.likes_count > 0 && <small>{comment.likes_count}</small>}</button>
                 </article>
                 {comments.filter(reply => reply.parent_id === comment.id).map(reply => <article className="spotlight-full-comment spotlight-comment-reply" key={reply.id}>
@@ -644,11 +645,11 @@ export function SpotlightViewer({ spotlight, onClose, onNext, onDeleted, queueIn
           {commentError && <p className="spotlight-comment-error">{commentError}</p>}
           <form className="spotlight-comment-composer" onSubmit={sendReply}>
             {replyingTo && <div className="spotlight-replying-to">Replying to {replyingTo.username}<button type="button" onClick={() => setReplyingTo(null)} aria-label="Cancel reply"><X size={14}/></button></div>}
-            <textarea ref={replyInputRef} value={draft} rows={1} onChange={event => setDraft(event.target.value)} placeholder={replyingTo ? "Write a reply…" : "Add a comment…"} aria-label="Add a comment" maxLength={2000}/>
+            <textarea ref={commentsInputRef} value={draft} rows={1} onChange={event => setDraft(event.target.value)} placeholder={replyingTo ? "Write a reply…" : "Add a comment…"} aria-label="Add a comment" maxLength={2000}/>
             <button type="submit" disabled={!draft.trim() || commentSending} aria-label="Send comment"><Send size={19}/></button>
           </form>
         </div>
-      )}}
+      )}
     </section>
   );
 }
