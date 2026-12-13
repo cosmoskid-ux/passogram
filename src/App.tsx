@@ -1497,7 +1497,7 @@ export default function App() {
     let active = true;
     async function refreshPublishedReels() {
       try {
-        await getOrCreatePassogramUserId();
+        const currentUserId = await getOrCreatePassogramUserId();
         const { data, error } = await supabase.from("media_items")
           .select("*")
           .eq("content_type", "Reel")
@@ -1507,7 +1507,7 @@ export default function App() {
         const rows = (data ?? []) as Omit<SharedMediaItem, "mediaUrl">[];
         const hydrated = await Promise.all(rows.map(async (row, index) => {
           try {
-            const mediaUrl = index === 0 && row.media_mime_type.startsWith("video/")
+            const mediaUrl = index === 0 && row.owner_id === currentUserId && row.media_mime_type.startsWith("video/")
               ? await migrateLegacyReelToMux(row)
               : await getSharedMediaPlaybackUrl(row);
             return { ...row, mediaUrl } as SharedMediaItem;
