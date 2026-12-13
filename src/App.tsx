@@ -1195,7 +1195,7 @@ function MessagesScreen({ onOpenProfile }: { onOpenProfile: (person: ChatPerson)
       <div className="messages-header">
         <div className="messages-shortcuts" aria-label="Message shortcuts">
           {shortcuts.map(({ label, icon: Icon }) => (
-            <button type="button" className="messages-shortcut" key={label} onClick={() => { if (label === "New Group" || label === "Groups") setGroupsOpen(true); else if (label === "Games") setNewMessageOpen(true); }}>
+            <button type="button" className="messages-shortcut" key={label} onClick={() => { if (label === "New Group" || label === "Groups") setGroupsOpen(true); }}>
               <span className="messages-shortcut-icon"><Icon size={19} strokeWidth={1.75} /></span>
               <span>{label}</span>
             </button>
