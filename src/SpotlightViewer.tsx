@@ -62,6 +62,7 @@ export function SpotlightViewer({ spotlight, onClose, onNext, onDeleted, queueIn
   const [creatorProfile, setCreatorProfile] = useState<{ username: string; full_name: string | null; avatar_url: string | null } | null>(null);
   const [menuNotice, setMenuNotice] = useState("");
   const [selectedReaction, setSelectedReaction] = useState<string | null>(null);
+  const replyInputRef = useRef<HTMLTextAreaElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const loopSeekPending = useRef(false);
   const playbackRecoveryTimer = useRef<number | null>(null);
@@ -473,6 +474,7 @@ export function SpotlightViewer({ spotlight, onClose, onNext, onDeleted, queueIn
       if (error) throw error;
       setDraft("");
       setTyping(false);
+      if (replyInputRef.current) replyInputRef.current.style.height = "auto";
       if (data?.id) await fetchComment(data.id);
     } catch (error) {
       console.error("Passogram could not save Spotlight comment:", error);
@@ -560,8 +562,8 @@ export function SpotlightViewer({ spotlight, onClose, onNext, onDeleted, queueIn
           <MessageCircle size={22}/><small>Comments</small>
         </button>
         <form className={typing || draft ? "spotlight-reply-dock is-typing" : "spotlight-reply-dock"} onSubmit={sendReply}>
-          {!typing && !draft && <button className={liked ? "spotlight-like is-liked" : "spotlight-like"} type="button" onClick={toggleLike} disabled={likeBusy} aria-label={liked ? "Unlike Spotlight" : "Like Spotlight"}><Heart size={22} fill={liked ? "currentColor" : "none"}/><small className="spotlight-like-count">{likeCount}</small></button>}
-          <textarea value={draft} rows={1} onFocus={() => setTyping(true)} onBlur={() => { if (!draft.trim()) setTyping(false); }} onChange={event => { setDraft(event.target.value); event.currentTarget.style.height = "auto"; event.currentTarget.style.height = Math.min(event.currentTarget.scrollHeight, 120) + "px"; }} placeholder="Reply to Spotlight..." aria-label="Reply to Spotlight" maxLength={2000}/>
+          {!draft && <button className={liked ? "spotlight-like is-liked" : "spotlight-like"} type="button" onClick={toggleLike} disabled={likeBusy} aria-label={liked ? "Unlike Spotlight" : "Like Spotlight"}><Heart size={22} fill={liked ? "currentColor" : "none"}/><small className="spotlight-like-count">{likeCount}</small></button>}
+          <textarea ref={replyInputRef} value={draft} rows={1} onFocus={() => setTyping(true)} onBlur={() => { if (!draft.trim()) setTyping(false); }} onChange={event => { setDraft(event.target.value); event.currentTarget.style.height = "auto"; event.currentTarget.style.height = Math.min(event.currentTarget.scrollHeight, 120) + "px"; }} placeholder="Reply to Spotlight..." aria-label="Reply to Spotlight" maxLength={2000}/>
           <button className="spotlight-send" type="submit" disabled={!draft.trim() || commentSending} aria-label="Send reply"><Send size={20}/></button>
         </form>
         <button className="spotlight-side-action spotlight-reaction-bottom" type="button" onClick={() => setReactionsOpen(value => !value)} aria-label="Open reactions"><Sparkles size={22}/><small>Reactions</small></button>
