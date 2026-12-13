@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { X, Heart, MessageCircle, Eye, Sparkles, Send, Star, Volume2, VolumeX, MoreVertical } from "lucide-react";
+import { X, Heart, MessageCircle, Eye, Sparkles, Send, Star, Volume2, VolumeX, MoreVertical, Download, Share2 } from "lucide-react";
 import { supabase } from "./lib/supabase";
 import Hls from "hls.js";
 
@@ -60,6 +60,9 @@ export function SpotlightViewer({ spotlight, onClose, onNext, onDeleted, queueIn
   const [ownerMenuOpen, setOwnerMenuOpen] = useState(false);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState("");
+  const [creatorProfile, setCreatorProfile] = useState<{ username: string; full_name: string | null; avatar_url: string | null } | null>(null);
+  const [menuNotice, setMenuNotice] = useState("");
+  const [selectedReaction, setSelectedReaction] = useState<string | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const loopSeekPending = useRef(false);
   const playbackRecoveryTimer = useRef<number | null>(null);
@@ -153,6 +156,13 @@ export function SpotlightViewer({ spotlight, onClose, onNext, onDeleted, queueIn
 
   useEffect(() => {
     let active = true;
+    async function loadCreatorProfile() {
+      if (!spotlight.ownerId) return;
+      const { data, error } = await supabase.from("profiles").select("username, full_name, avatar_url").eq("id", spotlight.ownerId).maybeSingle();
+      if (error) { console.warn("Passogram could not load Spotlight creator profile:", error); return; }
+      if (active && data) setCreatorProfile(data);
+    }
+    void loadCreatorProfile();
     async function initialise() {
       try {
         const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
@@ -344,6 +354,33 @@ export function SpotlightViewer({ spotlight, onClose, onNext, onDeleted, queueIn
     }
   }
 
+  async function shareSpotlight() {
+    setMenuNotice("");
+    const creator = creatorProfile?.username ? "@" + creatorProfile.username : spotlight.owner;
+    const shareData = { title: "Passogram Spotlight", text: "Watch " + creator + " on Passogram.", url: window.location.href };
+    try {
+      if (navigator.share) await navigator.share(shareData);
+      else if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(shareData.url); setMenuNotice("Passogram link copied."); }
+      else setMenuNotice("Sharing is not available in this browser.");
+    } catch (error) { if (error instanceof Error && error.name !== "AbortError") setMenuNotice("Could not share this Spotlight."); }
+  }
+
+  async function downloadSpotlight() {
+    setMenuNotice("");
+    try {
+      if (spotlight.mediaPath?.startsWith("mux://")) { setMenuNotice("Download is not available for this processed video yet."); return; }
+      let downloadUrl = spotlight.image;
+      if (spotlight.mediaPath) {
+        const { data, error } = await supabase.storage.from("spotlight-media").createSignedUrl(spotlight.mediaPath, 60, { download: true });
+        if (error || !data?.signedUrl) throw error ?? new Error("Could not prepare download.");
+        downloadUrl = data.signedUrl;
+      }
+      const anchor = document.createElement("a");
+      anchor.href = downloadUrl; anchor.download = "passogram-spotlight-" + spotlight.id; anchor.rel = "noopener";
+      document.body.appendChild(anchor); anchor.click(); anchor.remove(); setMenuNotice("Download started.");
+    } catch (error) { console.error("Passogram could not download Spotlight:", error); setMenuNotice("Download failed. Please try again."); }
+  }
+
   async function deleteSpotlight() {
     if (!userId || spotlight.ownerId !== userId || deleteBusy) return;
     if (!window.confirm("Are you sure you want to delete this Spotlight? This cannot be undone.")) return;
@@ -490,13 +527,20 @@ export function SpotlightViewer({ spotlight, onClose, onNext, onDeleted, queueIn
       <header className="spotlight-viewer-top">
         <button className="spotlight-close" type="button" onClick={onClose} aria-label="Close Spotlight"><X size={22}/></button>
         <div className="spotlight-owner">
-          {spotlight.ownerAvatar ? <img className="spotlight-owner-avatar-image" src={spotlight.ownerAvatar} alt=""/> : <span className="spotlight-owner-avatar">{spotlight.owner.slice(0,1).toUpperCase()}</span>}
-          <span><strong>{spotlight.owner}</strong><small>{spotlight.handle}</small></span>
-          <Star className="spotlight-owner-star" size={17} fill="currentColor"/>
+          {(creatorProfile?.avatar_url || spotlight.ownerAvatar) ? <img className="spotlight-owner-avatar-image" src={creatorProfile?.avatar_url || spotlight.ownerAvatar || ""} alt=""/> : <span className="spotlight-owner-avatar">{(creatorProfile?.username || spotlight.owner || "P").slice(0,1).toUpperCase()}</span>}
+          <span><strong>{creatorProfile?.full_name || creatorProfile?.username || (spotlight.owner.toLowerCase() === "passogram user" ? "Passogram creator" : spotlight.owner)}</strong><small>{creatorProfile?.username ? "@" + creatorProfile.username : (spotlight.handle && !spotlight.handle.toLowerCase().includes("passogram user") ? spotlight.handle : "@passogram")}</small></span>
         </div>
       </header>
-      <button className="spotlight-reactions-trigger" type="button" onClick={() => setReactionsOpen(value => !value)} aria-label="Open reactions"><Sparkles size={22}/><small>Reactions</small></button>
-      {reactionsOpen && <div className="spotlight-reaction-tray" aria-label="Choose a reaction">{["❤️","👏","🔥","✨","😍"].map(reaction => <button key={reaction} type="button" onClick={() => setReactionsOpen(false)} aria-label={`React ${reaction}`}>{reaction}</button>)}</div>}
+      <div className="spotlight-menu-anchor">
+        <button className="spotlight-menu-trigger" type="button" onClick={() => { setOwnerMenuOpen(value => !value); setMenuNotice(""); }} aria-label="More Spotlight options"><MoreVertical size={21}/></button>
+        {ownerMenuOpen && <div className="spotlight-options-menu" role="menu">
+          <button type="button" onClick={() => void shareSpotlight()}><Share2 size={17}/>Share Spotlight</button>
+          <button type="button" onClick={() => void downloadSpotlight()}><Download size={17}/>Download to device</button>
+          {spotlight.ownerId && userId === spotlight.ownerId && <button type="button" className="is-danger" onClick={() => void deleteSpotlight()} disabled={deleteBusy}><X size={17}/>{deleteBusy ? "Deleting…" : "Delete Spotlight"}</button>}
+          {menuNotice && <small role="status">{menuNotice}</small>}
+          {deleteError && <small role="alert">{deleteError}</small>}
+        </div>}
+      </div>
       <div className="spotlight-caption">{spotlight.caption}</div>
 
       <div className="spotlight-floating-comments" aria-live="polite">
@@ -512,33 +556,18 @@ export function SpotlightViewer({ spotlight, onClose, onNext, onDeleted, queueIn
         {floatingHearts.map(key => <span key={key} className="spotlight-floating-heart">♥</span>)}
       </div>
 
-      {spotlight.ownerId && userId === spotlight.ownerId && (
-        <div style={{ position: "absolute", left: 14, bottom: "max(92px, calc(env(safe-area-inset-bottom) + 82px))", zIndex: 45 }}>
-          <button type="button" onClick={() => setOwnerMenuOpen(value => !value)} aria-label="Spotlight options"
-            style={{ width: 42, height: 42, borderRadius: "50%", border: "1px solid rgba(255,255,255,.28)", background: "rgba(10,12,22,.58)", color: "#fff", display: "grid", placeItems: "center", backdropFilter: "blur(12px)" }}>
-            <MoreVertical size={21}/>
-          </button>
-          {ownerMenuOpen && <div style={{ position: "absolute", bottom: 50, left: 0, minWidth: 174, padding: 7, borderRadius: 14, background: "rgba(17,19,31,.96)", border: "1px solid rgba(255,255,255,.14)", boxShadow: "0 12px 36px rgba(0,0,0,.35)" }}>
-            <button type="button" onClick={() => void deleteSpotlight()} disabled={deleteBusy}
-              style={{ width: "100%", border: 0, borderRadius: 9, padding: "12px 13px", background: "transparent", color: "#ff7777", textAlign: "left", font: "inherit", fontWeight: 650 }}>
-              {deleteBusy ? "Deleting…" : "Delete Spotlight"}
-            </button>
-            {deleteError && <small role="alert" style={{ display: "block", color: "#ffaaaa", padding: "4px 10px 8px" }}>{deleteError}</small>}
-          </div>}
-        </div>
-      )}
       <div className="spotlight-bottom-row">
         <button className="spotlight-side-action" type="button" onClick={() => { setCommentsOpen(true); void loadComments(true); }} aria-label="Comments">
           <MessageCircle size={22}/><small>Comments</small>
         </button>
         <form className={typing || draft ? "spotlight-reply-dock is-typing" : "spotlight-reply-dock"} onSubmit={sendReply}>
-          {!draft && <button className={liked ? "spotlight-like is-liked" : "spotlight-like"} type="button" onClick={toggleLike} disabled={likeBusy} aria-label={liked ? "Unlike Spotlight" : "Like Spotlight"}><Heart size={22} fill={liked ? "currentColor" : "none"}/><small className="spotlight-like-count">{likeCount}</small></button>}
-          <input value={draft} onFocus={() => setTyping(true)} onBlur={() => { if (!draft.trim()) setTyping(false); }} onChange={event => setDraft(event.target.value)} placeholder="Write a comment..." aria-label="Write a comment" maxLength={2000}/>
-          <button className="spotlight-send" type="submit" disabled={!draft.trim() || commentSending} aria-label="Send comment"><Send size={20}/></button>
+          {!typing && !draft && <button className={liked ? "spotlight-like is-liked" : "spotlight-like"} type="button" onClick={toggleLike} disabled={likeBusy} aria-label={liked ? "Unlike Spotlight" : "Like Spotlight"}><Heart size={22} fill={liked ? "currentColor" : "none"}/><small className="spotlight-like-count">{likeCount}</small></button>}
+          <textarea value={draft} rows={1} onFocus={() => setTyping(true)} onBlur={() => { if (!draft.trim()) setTyping(false); }} onChange={event => { setDraft(event.target.value); event.currentTarget.style.height = "auto"; event.currentTarget.style.height = Math.min(event.currentTarget.scrollHeight, 120) + "px"; }} placeholder="Reply to Spotlight..." aria-label="Reply to Spotlight" maxLength={2000}/>
+          <button className="spotlight-send" type="submit" disabled={!draft.trim() || commentSending} aria-label="Send reply"><Send size={20}/></button>
         </form>
-        <button className="spotlight-side-action" type="button" onClick={() => setViewsOpen(value => !value)} aria-label="Views"><Eye size={22}/><small>Views</small></button>
+        <button className="spotlight-side-action spotlight-reaction-bottom" type="button" onClick={() => setReactionsOpen(value => !value)} aria-label="Open reactions"><Sparkles size={22}/><small>Reactions</small></button>
       </div>
-      {viewsOpen && <div className="spotlight-views-note">Spotlight views</div>}
+      {reactionsOpen && <div className="spotlight-reaction-tray spotlight-reaction-tray-bottom" aria-label="Choose a reaction">{["❤️","👏","🔥","✨","😍"].map(reaction => <button key={reaction} type="button" className={selectedReaction === reaction ? "is-selected" : ""} onClick={() => { setSelectedReaction(reaction); setReactionsOpen(false); }} aria-label={"React " + reaction}>{reaction}</button>)}</div>}
       {commentsOpen && (
         <div className="spotlight-comments-panel">
           <div className="spotlight-panel-heading"><strong>Comments</strong><button type="button" onClick={() => setCommentsOpen(false)} aria-label="Close comments"><X size={19}/></button></div>
