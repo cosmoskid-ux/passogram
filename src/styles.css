@@ -47,6 +47,12 @@ button { color: inherit; cursor: pointer; }
 .top-actions { position: absolute; right: 18px; display: flex; align-items: center; gap: 9px; }
 .icon-button, .subtle-button { display: grid; width: 38px; height: 38px; place-items: center; border: 0; border-radius: 50%; color: #d9dced; background: transparent; }
 .icon-button-selected { color: var(--gold); background: rgba(217,182,107,.1); }
+.search-icon-button { width: 44px; height: 44px; color: #e2c27c; background: linear-gradient(145deg,rgba(255,255,255,.075),rgba(217,182,107,.055)); border: 1px solid rgba(217,182,107,.27); box-shadow: inset 0 1px 0 rgba(255,255,255,.09), 0 4px 16px rgba(0,0,0,.16); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); transition: background .22s ease, border-color .22s ease, box-shadow .22s ease, transform .22s ease; }
+.search-icon-button svg { stroke-width: 1.85; filter: drop-shadow(0 0 5px rgba(226,194,124,.16)); }
+.search-icon-button:hover, .search-icon-button:focus-visible { color: #f0d99f; border-color: rgba(226,194,124,.52); background: linear-gradient(145deg,rgba(255,255,255,.11),rgba(217,182,107,.12)); box-shadow: inset 0 1px 0 rgba(255,255,255,.12), 0 0 18px rgba(217,182,107,.12); }
+.search-icon-button:active { transform: scale(.94); }
+.search-icon-button.icon-button-selected { color: #f0d99f; background: rgba(217,182,107,.16); border-color: rgba(226,194,124,.48); }
+@media (prefers-reduced-motion: reduce) { .search-icon-button { transition: none; } }
 .search-input { width: min(48vw, 260px); padding: 10px 13px; border: 1px solid var(--line); border-radius: 13px; outline: none; color: var(--pearl); background: #111832; font-size: .85rem; }
 .search-input:focus { border-color: rgba(217,182,107,.55); }
 
