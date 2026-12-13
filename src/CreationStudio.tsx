@@ -684,11 +684,21 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
         id: `${destination.toLowerCase()}-${Date.now()}`, type: destination, media, mediaName, caption,
         location, taggedPeople, audience, selectedTrack, ...publishEdits, createdAt: Date.now()
       } satisfies PublishedItem);
-      window.dispatchEvent(new CustomEvent("passogram:creation-published", {
-        detail: { type: destination, media, mediaName, caption, location, taggedPeople, audience, selectedTrack, ...publishEdits }
-      }));
+      await new Promise<void>((resolve, reject) => {
+        const timeout = window.setTimeout(() => reject(new Error("The upload is taking too long. Your editor is still open; please try again.")), 120000);
+        window.dispatchEvent(new CustomEvent("passogram:creation-published", {
+          detail: {
+            type: destination, media, mediaName, caption, location, taggedPeople, audience, selectedTrack, ...publishEdits,
+            onComplete: (error?: Error) => {
+              window.clearTimeout(timeout);
+              if (error) reject(error);
+              else resolve();
+            }
+          }
+        }));
+      });
       if (draftId) await deleteRecord(STORE_DRAFTS, draftId);
-      showToast(`${destination} published. Syncing it to your other devices…`);
+      showToast(`${destination} published successfully.`);
       window.setTimeout(onClose, 750);
     } catch (error) {
       console.error("Passogram publish failed:", error);
