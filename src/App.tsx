@@ -1478,6 +1478,7 @@ export default function App() {
   const spotlightReturnScrollRef = useRef<number | null>(null);
   const [myMoments, setMyMoments] = useState<ProfileMoment[]>([]);
   const [remoteMedia, setRemoteMedia] = useState<SharedMediaItem[]>([]);
+  const [currentUserIdForFeed, setCurrentUserIdForFeed] = useState("");
   const [reelCreatorProfiles, setReelCreatorProfiles] = useState<Record<string, { username: string | null; full_name: string | null; avatar_url: string | null }>>({});
   const [mySpotlightActive, setMySpotlightActive] = useState(false);
   const [mySpotlightContent, setMySpotlightContent] = useState<SpotlightContent | null>(null);
@@ -1632,7 +1633,6 @@ export default function App() {
   const [postSpotlightExpiry, setPostSpotlightExpiry] = useState<string | null>(null);
   const [postSpotlightBusy, setPostSpotlightBusy] = useState(false);
   const [postSpotlightError, setPostSpotlightError] = useState("");
-  const [currentUserIdForFeed, setCurrentUserIdForFeed] = useState("");
   const [myProfileName, setMyProfileName] = useState("Your Name");
   const [myProfileHandle, setMyProfileHandle] = useState("@yourusername");
   const [myProfileBio, setMyProfileBio] = useState("A little introduction about yourself.");
