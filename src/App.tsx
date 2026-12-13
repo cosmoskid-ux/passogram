@@ -2155,7 +2155,7 @@ export default function App() {
       <header className="topbar">
         <a className="wordmark" href="/passogram/" onClick={event => { event.preventDefault(); goHome(); }} aria-label="Passogram home">Passogram</a>
         <div className="top-actions">
-          <button className={`icon-button ${searchOpen ? "icon-button-selected" : ""}`} type="button" aria-label={searchOpen ? "Close search" : "Search"} onClick={() => { setSearchOpen(value => !value); setSelectedProfile(null); setActiveTab("Home"); if (searchOpen) setSearchQuery(""); else setSearchCategory("Accounts"); }}><Search size={21} /></button>
+          <button className={`icon-button search-icon-button ${searchOpen ? "icon-button-selected" : ""}`} type="button" aria-label={searchOpen ? "Close search" : "Search"} onClick={() => { setSearchOpen(value => !value); setSelectedProfile(null); setActiveTab("Home"); if (searchOpen) setSearchQuery(""); else setSearchCategory("Accounts"); }}><Search size={21} /></button>
         </div>
       </header>
 
