@@ -1492,6 +1492,8 @@ export default function App() {
           setMySpotlightContent(null);
           return;
         }
+        // Keep the Spotlight indicator visible while Mux playback is being prepared.
+        setMySpotlightActive(true);
         const isVideo = String(data.media_type).startsWith("video/");
         let playbackUrl = "";
         let muxReady = false;
@@ -1575,7 +1577,8 @@ export default function App() {
       setMyProfileName(data.full_name || "Your Name");
       setMyProfileHandle(data.username ? "@" + data.username : "@yourusername");
       setMyProfileBio(data.bio || "");
-      setMyProfileAvatarUrl(data.avatar_url ?? null);
+      // A missing cloud avatar must not erase a locally saved profile photo.
+      if (typeof data.avatar_url === "string" && data.avatar_url.trim()) setMyProfileAvatarUrl(data.avatar_url);
       setMyProfileThemeId(data.profile_theme_id || "midnight");
     };
 
@@ -2089,7 +2092,13 @@ export default function App() {
       const source = moment ?? (post ? { id: post.id, owner: profile.handle, image: post.image, caption: post.caption, createdAt: "Today" } : null);
       if (source) spotlight = { id: source.id, owner: profile.name, handle: profile.handle, image: source.image, caption: source.caption };
     }
-    if (!spotlight || (spotlight.mediaType?.startsWith("video/") && !spotlight.image)) return;
+    if (!spotlight || (spotlight.mediaType?.startsWith("video/") && !spotlight.image)) {
+      if (isMine) {
+        setMySpotlightActive(true);
+        console.warn("Your Spotlight is saved, but Mux playback is not ready or its signing key needs attention.");
+      }
+      return;
+    }
     const fallbackQueue = [spotlight];
     const fallbackIndex = 0;
     setSpotlightQueue(fallbackQueue);
