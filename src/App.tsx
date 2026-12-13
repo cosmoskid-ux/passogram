@@ -9,7 +9,7 @@ import {
   ArrowLeft, Bookmark, Heart, House, MessageCircle, MoreHorizontal, Plus,
   Repeat2, Search, Send, Share2, Star, UserRound, Video, Volume2, Gauge,
   ImagePlus, Clapperboard, Sparkles, Camera, Users, Gamepad2, DoorOpen,
-  GraduationCap, Pin, Paintbrush, Music2, Pencil, Eye, Check, BadgeCheck
+  GraduationCap, Pin, Paintbrush, Music2, Pencil, Eye, Check, BadgeCheck, Flame
 } from "lucide-react";
 
 const ProfileEditor = lazy(() => import("./ProfileEditor").then(module => ({ default: module.ProfileEditor })));
@@ -355,7 +355,8 @@ function ReelsScreen({ reels, creatorProfiles, onStartSpotlight }: { reels: Shar
   const [repostCount, setRepostCount] = useState(0);
   const [repostBusy, setRepostBusy] = useState(false);
   const [repostError, setRepostError] = useState("");
-  const [muted, setMuted] = useState(true);
+  const [muted, setMuted] = useState(false);
+  const autoPlayAttempted = useRef(false);
   const [speed, setSpeed] = useState("1");
   const [progress, setProgress] = useState(0);
   const [duration, setDuration] = useState(0);
@@ -374,6 +375,7 @@ function ReelsScreen({ reels, creatorProfiles, onStartSpotlight }: { reels: Shar
   useEffect(() => {
     const video = videoRef.current;
     if (!video || !reelSource) return;
+    autoPlayAttempted.current = false;
     let hls: Hls | null = null;
     const isHls = reelSource.includes(".m3u8") || reelSource.includes("stream.mux.com");
     if (isHls && Hls.isSupported()) {
@@ -659,6 +661,38 @@ function ReelsScreen({ reels, creatorProfiles, onStartSpotlight }: { reels: Shar
     }
   }
 
+  async function toggleReelSound() {
+    const video = videoRef.current;
+    if (!video) return;
+    if (!muted) {
+      video.muted = true;
+      setMuted(true);
+      return;
+    }
+    video.muted = false;
+    setMuted(false);
+    try {
+      await video.play();
+      setPlaying(true);
+    } catch {
+      video.muted = true;
+      setMuted(true);
+      setPlaying(false);
+    }
+  }
+
+  function handleReelCanPlay() {
+    setBuffering(false);
+    const video = videoRef.current;
+    if (!video || autoPlayAttempted.current) return;
+    autoPlayAttempted.current = true;
+    void video.play().then(() => setPlaying(true)).catch(() => {
+      video.muted = true;
+      setMuted(true);
+      void video.play().then(() => setPlaying(true)).catch(() => setPlaying(false));
+    });
+  }
+
   function togglePlayback() {
     const video = videoRef.current;
     if (!video) return;
@@ -717,7 +751,7 @@ function ReelsScreen({ reels, creatorProfiles, onStartSpotlight }: { reels: Shar
         onPlay={() => { setPlaying(true); setBuffering(false); }}
         onPlaying={() => setBuffering(false)}
         onWaiting={() => setBuffering(true)}
-        onCanPlay={() => setBuffering(false)}
+        onCanPlay={handleReelCanPlay}
         onPause={() => setPlaying(false)}
         onTimeUpdate={event => setProgress(event.currentTarget.currentTime)}
         onLoadedMetadata={event => setDuration(event.currentTarget.duration || 0)}
@@ -748,7 +782,7 @@ function ReelsScreen({ reels, creatorProfiles, onStartSpotlight }: { reels: Shar
         <button type="button" className="reel-action" onClick={shareReel} aria-label="Share Reel"><Send /><small>Share</small></button>
         <button type="button" className={saved ? "reel-action is-active" : "reel-action"} onClick={() => void toggleReelSave()} disabled={saveBusy} aria-pressed={saved} aria-label={saved ? "Remove Reel from Saved" : "Save Reel"}><Bookmark fill={saved ? "currentColor" : "none"} /><small>{saved ? "Saved" : "Save"}</small></button>
         <button type="button" className="reel-action spotlight-orb" onClick={() => onStartSpotlight(reelSource, currentReel?.media_name || "passogram-reel.mp4", reelCaption)} aria-label="Add Reel as Spotlight"><span><Star fill="currentColor" /></span><small>Spotlight</small></button>
-        <button type="button" className="reel-action reel-sound" onClick={() => setMuted(value => !value)} aria-label={muted ? "Unmute Reel" : "Mute Reel"}><Volume2 /><small>{muted ? "Sound off" : "Sound on"}</small></button>
+        <button type="button" className={`reel-action reel-sound ${muted ? "is-muted" : "is-unmuted"}`} onClick={() => void toggleReelSound()} aria-label={muted ? "Turn sound on" : "Mute Reel"} aria-pressed={muted}><span className="reel-sound-icon">{muted ? <Flame /> : <Volume2 />}</span><small>{muted ? "Sound off" : "Sound on"}</small></button>
         {(likeError || repostError || saveError) && <small className="reel-feedback" role="status">{likeError || repostError || saveError}</small>}
       </div>
       <div className="reel-progress-wrap">
