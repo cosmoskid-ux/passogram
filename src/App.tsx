@@ -1460,7 +1460,7 @@ export default function App() {
 
   useEffect(() => {
     const handleCreationPublished = (event: Event) => {
-      const detail = (event as CustomEvent<{ type: "Spotlight" | "Moments" | "Post" | "Reel"; media: Blob; mediaName: string; caption: string; location?: string; taggedPeople?: string; audience?: string; selectedTrack?: string | null; trimStart?: number; trimEnd?: number; videoMuted?: boolean; filterStyle?: string; transformStyle?: string; textLayers?: NonNullable<SpotlightContent["textLayers"]>; stickers?: string[]; drawingDataUrl?: string }>).detail;
+      const detail = (event as CustomEvent<{ type: "Spotlight" | "Moments" | "Post" | "Reel"; media: Blob; mediaName: string; caption: string; location?: string; taggedPeople?: string; audience?: string; selectedTrack?: string | null; trimStart?: number; trimEnd?: number; videoMuted?: boolean; filterStyle?: string; transformStyle?: string; textLayers?: NonNullable<SpotlightContent["textLayers"]>; stickers?: string[]; drawingDataUrl?: string; onComplete?: (error?: Error) => void }>).detail;
       if (!detail?.media) return;
       if (detail.type === "Spotlight") {
         void (async () => {
@@ -1559,8 +1559,10 @@ export default function App() {
             } else {
               setMyCreations(current => [{ id: shared.id, type: detail.type as "Post" | "Reel", image: shared.mediaUrl, caption: shared.caption, mediaType: shared.media_mime_type }, ...current]);
             }
+            detail.onComplete?.();
           } catch (error) {
             console.error("Passogram could not publish shared media:", error);
+            detail.onComplete?.(error instanceof Error ? error : new Error("Your media couldn't sync to Passogram."));
             window.alert("Your media couldn't sync to Passogram. Please check your connection and try publishing again.");
           }
         })();
