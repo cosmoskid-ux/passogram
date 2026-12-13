@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ChangeEvent, type CSSPropert
 import { PhotoQuickEditor } from "./PhotoQuickEditor";
 import {
   ArrowLeft, Phone, Video, Gamepad2, MoreHorizontal, Search, Pin, Image,
-  Camera, Mic, Send, PlusCircle,
+  Camera, Mic, Send, PlusCircle, Play, Pause, Square, RotateCcw,
   ChevronRight, BellOff, Palette, Clock, ShieldCheck, UserRound, X, Check,
   Copy, Forward, Trash2, Reply, Sticker, Smile, Paintbrush
 } from "lucide-react";
@@ -30,7 +30,9 @@ type ChatMessage = {
   time: string;
   imageUrl?: string;
   videoUrl?: string;
-  kind?: "sticker" | "drawing";
+  kind?: "sticker" | "drawing" | "voice";
+  audioUrl?: string;
+  duration?: number;
 };
 
 type PrivateChatProps = {
@@ -52,6 +54,48 @@ const composerColours = ["#191e32", "#24233d", "#292f45", "#263b48", "#493047", 
 
 function TinyAvatar({ initials, tone, own = false }: { initials: string; tone: string; own?: boolean }) {
   return <span className={`private-chat-avatar ${own ? "private-chat-avatar-own" : `avatar-${tone}`}`}>{initials}</span>;
+}
+
+
+function formatVoiceTime(seconds: number) {
+  const safe = Math.max(0, Math.floor(seconds));
+  return `${Math.floor(safe / 60)}:${String(safe % 60).padStart(2, "0")}`;
+}
+
+function VoiceMessageBubble({ src, duration, initials, tone, fromMe }: {
+  src: string; duration: number; initials: string; tone: string; fromMe: boolean;
+}) {
+  const audioRef = useRef<HTMLAudioElement>(null);
+  const [playing, setPlaying] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [speed, setSpeed] = useState(1);
+  const bars = [15, 27, 36, 20, 42, 29, 18, 38, 25, 44, 17, 32, 23, 40, 16, 29, 37, 20, 34, 14, 31, 22, 39, 18];
+  function togglePlayback() {
+    const audio = audioRef.current;
+    if (!audio) return;
+    if (audio.paused) void audio.play().then(() => setPlaying(true)).catch(() => setPlaying(false));
+    else { audio.pause(); setPlaying(false); }
+  }
+  function changeSpeed() {
+    const next = speed === 1 ? 1.5 : speed === 1.5 ? 2 : 1;
+    setSpeed(next);
+    if (audioRef.current) audioRef.current.playbackRate = next;
+  }
+  return <div className={`private-voice-bubble ${fromMe ? "is-own" : ""}`}>
+    <div className={`private-voice-avatar ${playing ? "is-playing" : ""}`}><TinyAvatar initials={initials} tone={tone} own={fromMe}/></div>
+    <div className="private-voice-content">
+      <div className="private-voice-topline"><strong>{fromMe ? "Your voice note" : "Voice message"}</strong><span>{formatVoiceTime(currentTime)} / {formatVoiceTime(duration)}</span></div>
+      <div className="private-voice-controls">
+        <button type="button" className="private-voice-play" onClick={togglePlayback} aria-label={playing ? "Pause voice message" : "Play voice message"}>{playing ? <Pause size={17}/> : <Play size={17}/>}</button>
+        <div className="private-voice-wave-wrap">
+          <div className="private-voice-wave" aria-label="Voice message waveform">{bars.map((height, index) => <i key={index} className={currentTime / Math.max(duration, 1) >= index / bars.length ? "heard" : ""} style={{height: `${height}px`}}/>)}</div>
+          <div className="private-voice-progress"><span style={{width: `${Math.min(100, currentTime / Math.max(duration, 1) * 100)}%`}}/></div>
+        </div>
+      </div>
+      <div className="private-voice-bottom"><span>Original voice recording</span><button type="button" onClick={changeSpeed} aria-label={`Playback speed ${speed} times`}>{speed}×</button></div>
+    </div>
+    <audio ref={audioRef} src={src} preload="metadata" onTimeUpdate={event => setCurrentTime(event.currentTarget.currentTime)} onEnded={() => { setPlaying(false); setCurrentTime(0); if (audioRef.current) audioRef.current.currentTime = 0; }}/>
+  </div>;
 }
 
 type VaultGif = { id: string; name: string; blob: Blob };
@@ -112,6 +156,17 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     time: "10:42"
   }] : []);
   const [draft, setDraft] = useState("");
+  const [voiceRecording, setVoiceRecording] = useState(false);
+  const [voicePaused, setVoicePaused] = useState(false);
+  const [voiceSeconds, setVoiceSeconds] = useState(0);
+  const [voicePreview, setVoicePreview] = useState<{ url: string; duration: number } | null>(null);
+  const [voicePreviewPlaying, setVoicePreviewPlaying] = useState(false);
+  const [voicePreviewSpeed, setVoicePreviewSpeed] = useState(1);
+  const voiceRecorderRef = useRef<MediaRecorder | null>(null);
+  const voiceStreamRef = useRef<MediaStream | null>(null);
+  const voiceChunksRef = useRef<Blob[]>([]);
+  const voiceCancelRef = useRef(false);
+  const voicePreviewAudioRef = useRef<HTMLAudioElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuSection, setMenuSection] = useState("");
   const [attachmentOpen, setAttachmentOpen] = useState(false);
@@ -272,6 +327,104 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     "--private-accent": theme.accent,
     "--private-composer": composerColour
   } as CSSProperties;
+
+
+  async function startVoiceRecording() {
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+      showToast("Voice recording is not supported in this browser. Please use Chrome.");
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      voiceStreamRef.current = stream;
+      voiceChunksRef.current = [];
+      voiceCancelRef.current = false;
+      const recorder = new MediaRecorder(stream);
+      voiceRecorderRef.current = recorder;
+      recorder.ondataavailable = event => { if (event.data.size) voiceChunksRef.current.push(event.data); };
+      recorder.onstop = () => {
+        stream.getTracks().forEach(track => track.stop());
+        voiceStreamRef.current = null;
+        voiceRecorderRef.current = null;
+        setVoiceRecording(false);
+        setVoicePaused(false);
+        if (!voiceCancelRef.current && voiceChunksRef.current.length) {
+          const blob = new Blob(voiceChunksRef.current, { type: recorder.mimeType || "audio/webm" });
+          const url = URL.createObjectURL(blob);
+          setVoicePreview(previous => { if (previous?.url) URL.revokeObjectURL(previous.url); return { url, duration: voiceSeconds }; });
+          setVoicePreviewPlaying(false);
+        }
+      };
+      recorder.start(250);
+      setVoiceSeconds(0);
+      setVoiceRecording(true);
+      setVoicePaused(false);
+      setAttachmentOpen(false);
+    } catch (error) {
+      const denied = error instanceof DOMException && (error.name === "NotAllowedError" || error.name === "PermissionDeniedError");
+      showToast(denied ? "Microphone permission was denied. Allow microphone access in Android site settings." : "The microphone could not be opened. Please try again.");
+    }
+  }
+
+  function toggleVoicePause() {
+    const recorder = voiceRecorderRef.current;
+    if (!recorder) return;
+    if (recorder.state === "recording") { recorder.pause(); setVoicePaused(true); }
+    else if (recorder.state === "paused") { recorder.resume(); setVoicePaused(false); }
+  }
+
+  function finishVoiceRecording() {
+    if (voiceRecorderRef.current && voiceRecorderRef.current.state !== "inactive") voiceRecorderRef.current.stop();
+  }
+
+  function cancelVoiceRecording() {
+    voiceCancelRef.current = true;
+    if (voiceRecorderRef.current && voiceRecorderRef.current.state !== "inactive") voiceRecorderRef.current.stop();
+    else {
+      voiceStreamRef.current?.getTracks().forEach(track => track.stop());
+      voiceStreamRef.current = null;
+      setVoiceRecording(false);
+      setVoicePaused(false);
+    }
+    setVoiceSeconds(0);
+    setVoicePreview(null);
+  }
+
+  function discardVoicePreview() {
+    if (voicePreview?.url) URL.revokeObjectURL(voicePreview.url);
+    setVoicePreview(null);
+    setVoicePreviewPlaying(false);
+    setVoicePreviewSpeed(1);
+    setVoiceSeconds(0);
+  }
+
+  function toggleVoicePreview() {
+    const audio = voicePreviewAudioRef.current;
+    if (!audio) return;
+    if (audio.paused) {
+      audio.playbackRate = voicePreviewSpeed;
+      void audio.play().then(() => setVoicePreviewPlaying(true)).catch(() => showToast("The voice preview could not play."));
+    } else { audio.pause(); setVoicePreviewPlaying(false); }
+  }
+
+  function changeVoicePreviewSpeed() {
+    const next = voicePreviewSpeed === 1 ? 1.5 : voicePreviewSpeed === 1.5 ? 2 : 1;
+    setVoicePreviewSpeed(next);
+    if (voicePreviewAudioRef.current) voicePreviewAudioRef.current.playbackRate = next;
+  }
+
+  function sendVoicePreview() {
+    if (!voicePreview) return;
+    const time = timeNow();
+    const next: ChatMessage = { id: `voice-${Date.now()}`, text: "Voice message", fromMe: true, time, kind: "voice", audioUrl: voicePreview.url, duration: voicePreview.duration };
+    setMessages(current => [...current, next]);
+    onMessageSent("Voice message", time);
+    setViewedMessageId(next.id);
+    setVoicePreview(null);
+    setVoicePreviewPlaying(false);
+    setVoicePreviewSpeed(1);
+    setVoiceSeconds(0);
+  }
 
   function sendMessage(event?: FormEvent<HTMLFormElement>, textOverride?: string) {
     event?.preventDefault();
@@ -564,7 +717,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
                   <div className="private-message-stack">
                     {pinnedMessages.includes(message.id) && <span className="private-pinned-label"><Pin size={11}/> Pinned</span>}
                     {replyDraft === message.text && <span className="private-reply-context">Replying to this message</span>}
-                    <button type="button" className={`private-message-bubble ${(message.imageUrl || message.videoUrl) ? "private-message-image-bubble" : ""} ${message.kind === "sticker" ? "private-message-sticker" : ""}`} onContextMenu={event => { event.preventDefault(); setSelectedMessage(message.id); }} onClick={() => setSelectedMessage(current => current === message.id ? null : message.id)}>{message.imageUrl ? <img className="private-message-drawing" src={message.imageUrl} alt={message.text === "GIF" ? "GIF message" : message.kind === "drawing" ? "Drawing attachment" : "Photo attachment"} loading="lazy" decoding="async"/> : message.videoUrl ? <video className="private-message-drawing" src={message.videoUrl} controls playsInline preload="metadata"/> : message.text}</button>
+                    <button type="button" className={`private-message-bubble ${(message.imageUrl || message.videoUrl) ? "private-message-image-bubble" : ""} ${message.kind === "sticker" ? "private-message-sticker" : ""}`} onContextMenu={event => { event.preventDefault(); setSelectedMessage(message.id); }} onClick={() => setSelectedMessage(current => current === message.id ? null : message.id)}>{message.kind === "voice" && message.audioUrl ? <VoiceMessageBubble src={message.audioUrl} duration={message.duration || 0} initials={message.fromMe ? "Y" : person.initials} tone={message.fromMe ? "violet" : person.tone} fromMe={message.fromMe}/> : message.imageUrl ? <img className="private-message-drawing" src={message.imageUrl} alt={message.text === "GIF" ? "GIF message" : message.kind === "drawing" ? "Drawing attachment" : "Photo attachment"} loading="lazy" decoding="async"/> : message.videoUrl ? <video className="private-message-drawing" src={message.videoUrl} controls playsInline preload="metadata"/> : message.text}</button>
                     {message.fromMe && viewedMessageId === message.id && <span className="private-viewed-label">Viewed</span>}
                     </div>
                   {message.fromMe && showAvatar && <TinyAvatar initials="Y" tone="violet" own/>}
@@ -723,18 +876,45 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
         <PhotoQuickEditor imageUrl={selectedGalleryMedia.url} onCancel={() => setPhotoEditorOpen(false)} onApply={imageDataUrl => void applyEditedPhoto(imageDataUrl)}/>
       )}
 
-      <form className="private-composer-row" onSubmit={event => sendMessage(event)} style={{background:"transparent"}}>
-        <button type="button" className="private-icon-button private-plus-button" onClick={toggleAttachmentMenu} aria-label={attachmentOpen ? "Close attachments" : "Open attachments"} aria-expanded={attachmentOpen}>{attachmentOpen ? <X size={23}/> : <PlusCircle size={23}/>}</button>
-        <div className="private-composer" style={{background:composerColour}}>
-          {replyDraft && <div className="private-reply-preview"><Reply size={13}/><span>{replyDraft}</span><button type="button" onClick={() => setReplyDraft(null)} aria-label="Cancel reply"><X size={14}/></button></div>}
-          <textarea value={draft} onChange={event => setDraft(event.target.value)} placeholder="Write a message..." rows={1} aria-label="Write a message" onKeyDown={event => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); sendMessage(); } }}/>
-          {draft.trim() ? <button type="submit" className="private-send-button" aria-label="Send message"><Send size={19}/></button> : <>
-            <button type="button" className="private-composer-icon" onClick={() => void openDeviceCamera()} aria-label="Open camera"><Camera size={19}/></button>
-            <input id="private-chat-media-input" type="file" accept="image/*,video/*" hidden onChange={selectGalleryMedia}/>
-            <button type="button" className="private-composer-icon" onClick={() => showToast("Voice recording will be connected in a later build.")} aria-label="Record voice message"><Mic size={19}/></button>
-          </>}
+      {voiceRecording ? (
+        <div className="private-voice-compose">
+          <div className="private-voice-recording-status"><i/> <strong>{voicePaused ? "Recording paused" : "Recording"}</strong><time>{formatVoiceTime(voiceSeconds)}</time></div>
+          <div className="private-voice-recording-wave">{[14,22,31,18,39,26,44,19,34,24,41,16,35,28,46,20,32,17,40,25,36,15,29,42].map((height,index)=><i key={index} style={{height:`${height}px`,animationDelay:`${index * -65}ms`}}/>)}</div>
+          <div className="private-voice-recording-actions">
+            <button type="button" className="cancel" onClick={cancelVoiceRecording}><Trash2 size={18}/>Cancel</button>
+            <button type="button" className="pause" onClick={toggleVoicePause}>{voicePaused ? <Play size={18}/> : <Pause size={18}/>} {voicePaused ? "Resume" : "Pause"}</button>
+            <button type="button" className="send" onClick={finishVoiceRecording}><Square size={16}/> Stop</button>
+          </div>
         </div>
-      </form>
+      ) : voicePreview ? (
+        <div className="private-voice-preview">
+          <div className="private-voice-preview-heading"><strong>Preview your voice note</strong><span>{formatVoiceTime(voicePreview.duration)}</span></div>
+          <div className="private-voice-preview-controls">
+            <button type="button" className="private-voice-play" onClick={toggleVoicePreview} aria-label={voicePreviewPlaying ? "Pause preview" : "Play preview"}>{voicePreviewPlaying ? <Pause size={18}/> : <Play size={18}/>}</button>
+            <div className="private-voice-preview-wave"><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/></div>
+            <button type="button" className="private-voice-speed" onClick={changeVoicePreviewSpeed}>{voicePreviewSpeed}×</button>
+          </div>
+          <audio ref={voicePreviewAudioRef} src={voicePreview.url} onEnded={() => { setVoicePreviewPlaying(false); if (voicePreviewAudioRef.current) voicePreviewAudioRef.current.currentTime = 0; }}/>
+          <div className="private-voice-recording-actions">
+            <button type="button" className="cancel" onClick={discardVoicePreview}><Trash2 size={18}/>Delete</button>
+            <button type="button" className="pause" onClick={() => { if (voicePreviewAudioRef.current) { voicePreviewAudioRef.current.currentTime = 0; voicePreviewAudioRef.current.playbackRate = voicePreviewSpeed; void voicePreviewAudioRef.current.play().then(() => setVoicePreviewPlaying(true)); } }}><RotateCcw size={17}/> Replay</button>
+            <button type="button" className="send" onClick={sendVoicePreview}><Send size={17}/> Send</button>
+          </div>
+        </div>
+      ) : (
+        <form className="private-composer-row" onSubmit={event => sendMessage(event)} style={{background:"transparent"}}>
+          <button type="button" className="private-icon-button private-plus-button" onClick={toggleAttachmentMenu} aria-label={attachmentOpen ? "Close attachments" : "Open attachments"} aria-expanded={attachmentOpen}>{attachmentOpen ? <X size={23}/> : <PlusCircle size={23}/>}</button>
+          <div className="private-composer" style={{background:composerColour}}>
+            {replyDraft && <div className="private-reply-preview"><Reply size={13}/><span>{replyDraft}</span><button type="button" onClick={() => setReplyDraft(null)} aria-label="Cancel reply"><X size={14}/></button></div>}
+            <textarea value={draft} onChange={event => setDraft(event.target.value)} placeholder="Write a message..." rows={1} aria-label="Write a message" onKeyDown={event => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); sendMessage(); } }}/>
+            {draft.trim() ? <button type="submit" className="private-send-button" aria-label="Send message"><Send size={19}/></button> : <>
+              <button type="button" className="private-composer-icon" onClick={() => void openDeviceCamera()} aria-label="Open camera"><Camera size={19}/></button>
+              <input id="private-chat-media-input" type="file" accept="image/*,video/*" hidden onChange={selectGalleryMedia}/>
+              <button type="button" className="private-composer-icon" onClick={() => void startVoiceRecording()} aria-label="Record voice message"><Mic size={19}/></button>
+            </>}
+          </div>
+        </form>
+      )}
 
       {cameraStream && (
         <div className="private-camera-backdrop" role="dialog" aria-modal="true" aria-label="Camera">
