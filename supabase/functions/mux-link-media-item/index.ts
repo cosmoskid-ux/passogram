@@ -45,6 +45,13 @@ const handler = withSupabase({ auth: "user" }, async (req, ctx) => {
     return json({ error: "This Mux upload did not complete." }, 409);
   }
 
+  const { error: processingError } = await ctx.supabaseAdmin.from("media_items").update({
+    processing_status: "processing",
+    processing_error: null,
+    updated_at: new Date().toISOString()
+  }).eq("id", mediaItemId).eq("owner_id", userId);
+  if (processingError) return json({ error: "Could not mark this Reel as processing." }, 500);
+
   const { error: linkError } = await ctx.supabaseAdmin.from("spotlight_mux_uploads")
     .update({ media_item_id: mediaItemId, updated_at: new Date().toISOString() })
     .eq("id", upload.id);
@@ -60,12 +67,6 @@ const handler = withSupabase({ auth: "user" }, async (req, ctx) => {
       updated_at: new Date().toISOString()
     }).eq("id", mediaItemId).eq("owner_id", userId);
     if (readyError) return json({ error: "Mux is ready, but Reel playback metadata could not be saved." }, 500);
-  } else {
-    await ctx.supabaseAdmin.from("media_items").update({
-      processing_status: "processing",
-      processing_error: null,
-      updated_at: new Date().toISOString()
-    }).eq("id", mediaItemId).eq("owner_id", userId);
   }
 
   return json({ linked: true, status: upload.status });
