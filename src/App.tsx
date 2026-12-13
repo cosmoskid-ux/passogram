@@ -16,6 +16,7 @@ import {
 const ProfileEditor = lazy(() => import("./ProfileEditor").then(module => ({ default: module.ProfileEditor })));
 const PrivateChatScreen = lazy(() => import("./PrivateChat").then(module => ({ default: module.PrivateChatScreen })));
 const NewMessageScreen = lazy(() => import("./PrivateChat").then(module => ({ default: module.NewMessageScreen })));
+const GroupChatsScreen = lazy(() => import("./GroupChats"));
 const CreationStudio = lazy(() => import("./CreationStudio").then(module => ({ default: module.CreationStudio })));
 const SpotlightViewer = lazy(() => import("./SpotlightViewer").then(module => ({ default: module.SpotlightViewer })));
 const ScreenLoading = () => <div className="screen-loading" role="status">Loading Passogram…</div>;
@@ -868,6 +869,7 @@ function ReelsScreen({ reels, creatorProfiles, onStartSpotlight, selectedReelId,
 function MessagesScreen({ onOpenProfile }: { onOpenProfile: (person: ChatPerson) => void }) {
   const [query, setQuery] = useState("");
   const [activeChat, setActiveChat] = useState<{ person: ChatPerson; preview?: string; hasHistory: boolean } | null>(null);
+  const [groupsOpen, setGroupsOpen] = useState(false);
   const [newMessageOpen, setNewMessageOpen] = useState(false);
   const [thoughtOpen, setThoughtOpen] = useState(false);
   const [thoughtEditOpen, setThoughtEditOpen] = useState(false);
@@ -1158,6 +1160,7 @@ function MessagesScreen({ onOpenProfile }: { onOpenProfile: (person: ChatPerson)
   }));
   const existingHandles = conversations.map(chat => chat.handle);
 
+  if (groupsOpen) return <Suspense fallback={<ScreenLoading />}><GroupChatsScreen onBack={() => setGroupsOpen(false)} /></Suspense>;
   if (activeChat) {
     return <Suspense fallback={<ScreenLoading />}><PrivateChatScreen person={activeChat.person} initialPreview={activeChat.hasHistory ? activeChat.preview : undefined}
       onMessageSent={(text, time) => {
@@ -1192,10 +1195,10 @@ function MessagesScreen({ onOpenProfile }: { onOpenProfile: (person: ChatPerson)
       <div className="messages-header">
         <div className="messages-shortcuts" aria-label="Message shortcuts">
           {shortcuts.map(({ label, icon: Icon }) => (
-            <div className="messages-shortcut" key={label}>
+            <button type="button" className="messages-shortcut" key={label} onClick={() => { if (label === "New Group" || label === "Groups") setGroupsOpen(true); else if (label === "Games") setNewMessageOpen(true); }}>
               <span className="messages-shortcut-icon"><Icon size={19} strokeWidth={1.75} /></span>
               <span>{label}</span>
-            </div>
+            </button>
           ))}
         </div>
         <div className="thoughts-header">
