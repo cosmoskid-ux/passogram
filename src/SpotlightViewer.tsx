@@ -545,7 +545,7 @@ export function SpotlightViewer({ spotlight, onClose, onNext, onDeleted, queueIn
             onTimeUpdate={event => keepVideoInsideTrim(event.currentTarget)}
             onSeeked={event => resumeAfterTrimSeek(event.currentTarget)}
             onEnded={event => restartSpotlightAfterEnded(event.currentTarget)}
-            onPause={() => { if (!pausedRef.current && !commentsOpenRef.current) setIsPaused(true); }}
+            onPause={() => { if (!commentsOpenRef.current) { pausedRef.current = true; setIsPaused(true); } }}
             onPlay={() => { setVideoBuffering(false); if (playbackRecoveryTimer.current !== null) { window.clearTimeout(playbackRecoveryTimer.current); playbackRecoveryTimer.current = null; } }}
             onVolumeChange={event => setMuted(event.currentTarget.muted)}
             onClick={() => setPlaybackPaused(!pausedRef.current)} />
