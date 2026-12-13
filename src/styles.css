@@ -2937,7 +2937,7 @@ button:focus:not(:focus-visible) {
 .private-voice-avatar.is-playing .private-chat-avatar {
   filter:none;
 }
-.private-voice-topline strong { color:#f4edda; font-weight:650; }
+.private-voice-topline strong { color:#e8e4d8; font-size:.69rem; font-weight:500; letter-spacing:0; }
 .private-voice-topline span,.private-voice-bottom span { color:#aeb4c1; }
 .private-voice-play {
   color:#211b10;
