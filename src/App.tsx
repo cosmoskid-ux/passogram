@@ -1164,7 +1164,7 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileAvatarUrl }: 
   if (groupsOpen) return <Suspense fallback={<ScreenLoading />}><GroupChatsScreen onBack={() => setGroupsOpen(false)} /></Suspense>;
   if (activeChat) {
     return <Suspense fallback={<ScreenLoading />}><PrivateChatScreen person={activeChat.person} initialPreview={activeChat.hasHistory ? activeChat.preview : undefined}
-      ownProfileName={myProfileName} ownProfileAvatarUrl={myProfileAvatarUrl}
+      ownProfileName={ownProfileName} ownProfileAvatarUrl={ownProfileAvatarUrl}
       onMessageSent={(text, time) => {
         setConversations(current => {
           const existing = current.find(chat => chat.handle === activeChat.person.handle);
