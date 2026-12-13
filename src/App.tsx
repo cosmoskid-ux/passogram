@@ -1250,6 +1250,7 @@ export default function App() {
   const [studioType, setStudioType] = useState<StudioEntry | null>(null);
   const [studioInitialMedia, setStudioInitialMedia] = useState<Blob | null>(null);
   const [studioInitialMediaName, setStudioInitialMediaName] = useState("");
+  const [studioInitialCaption, setStudioInitialCaption] = useState("");
   const spotlightReturnScrollRef = useRef<number | null>(null);
   const [myMoments, setMyMoments] = useState<ProfileMoment[]>([]);
   const [mySpotlightActive, setMySpotlightActive] = useState(false);
@@ -2158,6 +2159,7 @@ export default function App() {
       spotlightReturnScrollRef.current = window.scrollY;
       setStudioInitialMedia(sourceBlob);
       setStudioInitialMediaName(sourceName);
+      setStudioInitialCaption(caption);
       setStudioType("Spotlight");
     } catch (error) {
       console.error("Passogram could not open this content in Spotlight Studio:", error);
@@ -2165,10 +2167,11 @@ export default function App() {
     }
   }
 
-  if (studioType) return <Suspense fallback={<ScreenLoading />}><CreationStudio initialType={studioType} initialMedia={studioInitialMedia} initialMediaName={studioInitialMediaName} onClose={() => {
+  if (studioType) return <Suspense fallback={<ScreenLoading />}><CreationStudio initialType={studioType} initialMedia={studioInitialMedia} initialMediaName={studioInitialMediaName} initialCaption={studioInitialCaption} onClose={() => {
     setStudioType(null);
     setStudioInitialMedia(null);
     setStudioInitialMediaName("");
+    setStudioInitialCaption("");
     if (spotlightReturnScrollRef.current !== null) {
       const returnY = spotlightReturnScrollRef.current;
       window.requestAnimationFrame(() => window.scrollTo({ top: returnY, behavior: "instant" as ScrollBehavior }));
