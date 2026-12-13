@@ -64,6 +64,11 @@ const handler = withSupabase({ auth: "user" }, async (req, ctx) => {
   });
   if (insertError) return json({ error: "Could not reserve the Reel's Mux migration." }, 500);
 
+  const { error: processingStateError } = await ctx.supabaseAdmin.from("media_items").update({
+    processing_status: "processing", processing_error: null, updated_at: new Date().toISOString()
+  }).eq("id", mediaItemId);
+  if (processingStateError) return json({ error: "Could not mark this Reel as processing." }, 500);
+
   let muxResponse: Response;
   try {
     muxResponse = await fetch("https://api.mux.com/video/v1/assets", {
@@ -104,9 +109,6 @@ const handler = withSupabase({ auth: "user" }, async (req, ctx) => {
   }).eq("id", pendingId);
   if (updateError) return json({ error: "Mux import started, but Passogram could not save its asset reference." }, 500);
 
-  await ctx.supabaseAdmin.from("media_items").update({
-    processing_status: "processing", processing_error: null, updated_at: new Date().toISOString()
-  }).eq("id", mediaItemId);
   return json({ status: "processing" }, 202);
 });
 
