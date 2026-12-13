@@ -2143,6 +2143,16 @@ export default function App() {
     setActiveSpotlight(next);
   }
 
+  function retreatSpotlight() {
+    const previousIndex = spotlightQueueIndex - 1;
+    if (previousIndex < 0) return;
+    const previous = spotlightQueue[previousIndex];
+    if (!previous) return;
+    setSpotlightQueueIndex(previousIndex);
+    setActiveSpotlightKey(previous.handle);
+    setActiveSpotlight(previous);
+  }
+
   function closeSpotlight() {
     setActiveSpotlight(null);
     setSpotlightQueue([]);
@@ -2605,7 +2615,7 @@ export default function App() {
       )}
 
 
-      {activeSpotlight && <Suspense fallback={<ScreenLoading />}><SpotlightViewer key={activeSpotlight.id} spotlight={activeSpotlight} onClose={closeSpotlight} onNext={advanceSpotlight} onDeleted={(id) => { const remaining = spotlightQueue.filter(item => item.id !== id); setSpotlightQueue(remaining); const ownerId = activeSpotlight?.ownerId; const nextMine = remaining.find(item => item.ownerId === ownerId); setMySpotlightContent(nextMine ?? null); setMySpotlightActive(Boolean(nextMine)); closeSpotlight(); }} queueIndex={spotlightQueueIndex} queueLength={spotlightQueue.length || 1} /></Suspense>}
+      {activeSpotlight && <Suspense fallback={<ScreenLoading />}><SpotlightViewer key={activeSpotlight.id} spotlight={activeSpotlight} onClose={closeSpotlight} onNext={advanceSpotlight} onPrevious={retreatSpotlight} onDeleted={(id) => { const remaining = spotlightQueue.filter(item => item.id !== id); setSpotlightQueue(remaining); const ownerId = activeSpotlight?.ownerId; const nextMine = remaining.find(item => item.ownerId === ownerId); setMySpotlightContent(nextMine ?? null); setMySpotlightActive(Boolean(nextMine)); closeSpotlight(); }} queueIndex={spotlightQueueIndex} queueLength={spotlightQueue.length || 1} /></Suspense>}
 
       <nav className="dock" aria-label="Main navigation">
         {navigation.map(({ label, icon: Icon }) => (
