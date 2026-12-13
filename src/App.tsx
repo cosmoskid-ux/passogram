@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import Hls from "hls.js";
 import { supabase, supabaseUrl, supabasePublishableKey } from "./lib/supabase";
 import { getProfileTheme } from "./profileThemes";
 import type { ChatPerson } from "./PrivateChat";
@@ -59,7 +60,7 @@ async function uploadSpotlightToStorage(media: Blob, mediaPath: string, onProgre
   onProgress(1);
 }
 
-async function createMuxSpotlightUpload(media: Blob, onProgress: (value: number) => void = () => undefined): Promise<string> {
+async function createMuxSpotlightUpload(media: Blob, onProgress: (value: number) => void = () => undefined): Promise<{ uploadId: string; uploadUrl: string }> {
   const { data, error } = await supabase.functions.invoke("mux-create-upload", { body: { mimeType: media.type, size: media.size } });
   if (error) throw error;
   if (!data?.uploadUrl || !data?.uploadId) throw new Error("Mux did not return an upload URL.");
@@ -74,7 +75,7 @@ async function createMuxSpotlightUpload(media: Blob, onProgress: (value: number)
     xhr.send(media);
   });
   onProgress(1);
-  return String(data.uploadId);
+  return { uploadId: String(data.uploadId), uploadUrl: String(data.uploadUrl) };
 }
 
 async function getMuxSpotlightPlaybackUrl(spotlightId: string): Promise<string> {
@@ -82,6 +83,18 @@ async function getMuxSpotlightPlaybackUrl(spotlightId: string): Promise<string> 
   if (error) throw error;
   if (!data?.playbackUrl) throw new Error("Mux has not made this Spotlight ready for playback yet.");
   return String(data.playbackUrl);
+}
+
+async function getMuxMediaItemPlaybackUrl(mediaItemId: string): Promise<string> {
+  const { data, error } = await supabase.functions.invoke("mux-playback-token", { body: { mediaItemId } });
+  if (error) throw error;
+  if (!data?.playbackUrl) throw new Error("Mux has not made this Reel ready for playback yet.");
+  return String(data.playbackUrl);
+}
+
+async function getSharedMediaPlaybackUrl(row: Pick<SharedMediaItem, "id" | "media_path">): Promise<string> {
+  if (row.media_path.startsWith("mux://asset/")) return getMuxMediaItemPlaybackUrl(row.id);
+  return createSharedMediaUrl(row.media_path);
 }
 
 async function uploadSharedMedia(detail: {
@@ -94,18 +107,43 @@ async function uploadSharedMedia(detail: {
   const ownerId = await getOrCreatePassogramUserId();
   const mediaId = crypto.randomUUID();
   const safeName = (detail.mediaName || "passogram-media").replace(/[^a-zA-Z0-9._-]/g, "-").slice(-100);
-  const mediaPath = `${ownerId}/${mediaId}-${safeName}`;
-  const { error: uploadError } = await supabase.storage.from("passogram-media").upload(mediaPath, detail.media, {
-    contentType: detail.media.type || "application/octet-stream",
-    cacheControl: "31536000",
-    upsert: false
-  });
-  if (uploadError) throw uploadError;
+  const useMux = detail.type === "Reel" && detail.media.type.startsWith("video/");
+  let muxUploadId: string | null = null;
+  let mediaPath = `${ownerId}/${mediaId}-${safeName}`;
+  if (useMux) {
+    const muxUpload = await createMuxSpotlightUpload(detail.media);
+    muxUploadId = muxUpload.uploadId;
+    mediaPath = `mux://upload/${muxUploadId}`;
+    try {
+      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError) throw sessionError;
+      if (!sessionData.session?.access_token) throw new Error("Passogram session expired. Please try again.");
+      await new Promise<void>((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open("PUT", muxUpload.uploadUrl);
+        xhr.onload = () => xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error("Mux upload failed with status " + xhr.status));
+        xhr.onerror = () => reject(new Error("Mux upload connection was interrupted."));
+        xhr.onabort = () => reject(new Error("Mux upload was cancelled."));
+        xhr.send(detail.media);
+      });
+    } catch (error) {
+      await supabase.functions.invoke("mux-cancel-upload", { body: { uploadId: muxUploadId } }).catch(() => undefined);
+      throw error;
+    }
+  } else {
+    const { error: uploadError } = await supabase.storage.from("passogram-media").upload(mediaPath, detail.media, {
+      contentType: detail.media.type || "application/octet-stream",
+      cacheControl: "31536000",
+      upsert: false
+    });
+    if (uploadError) throw uploadError;
+  }
   const { data: row, error: insertError } = await supabase.from("media_items").insert({
     id: mediaId,
     owner_id: ownerId,
     content_type: detail.type,
     media_path: mediaPath,
+    processing_status: useMux ? "processing" : "ready",
     media_mime_type: detail.media.type || "application/octet-stream",
     media_name: safeName,
     caption: detail.caption ?? "",
@@ -123,8 +161,33 @@ async function uploadSharedMedia(detail: {
     drawing_data_url: detail.drawingDataUrl || null
   }).select("*").single();
   if (insertError || !row) {
-    await supabase.storage.from("passogram-media").remove([mediaPath]);
+    if (useMux && muxUploadId) await supabase.functions.invoke("mux-cancel-upload", { body: { uploadId: muxUploadId } }).catch(() => undefined);
+    else await supabase.storage.from("passogram-media").remove([mediaPath]);
     throw insertError ?? new Error("Passogram could not save the media details.");
+  }
+  if (useMux && muxUploadId) {
+    const { error: linkError } = await supabase.functions.invoke("mux-link-media-item", {
+      body: { mediaItemId: mediaId, uploadId: muxUploadId }
+    });
+    if (linkError) {
+      await supabase.from("media_items").delete().eq("id", mediaId).eq("owner_id", ownerId);
+      await supabase.functions.invoke("mux-cancel-upload", { body: { uploadId: muxUploadId } }).catch(() => undefined);
+      throw linkError;
+    }
+    for (let attempt = 0; attempt < 55; attempt++) {
+      const { data: statusRow, error: statusError } = await supabase.from("media_items")
+        .select("processing_status, processing_error")
+        .eq("id", mediaId).eq("owner_id", ownerId).maybeSingle();
+      if (statusError) throw statusError;
+      if (statusRow?.processing_status === "ready") {
+        return { ...row, media_path: `mux://asset/${muxUploadId}`, mediaUrl: await getMuxMediaItemPlaybackUrl(mediaId) } as SharedMediaItem;
+      }
+      if (statusRow?.processing_status === "failed") {
+        throw new Error(statusRow.processing_error || "Mux could not process this Reel.");
+      }
+      await new Promise(resolve => window.setTimeout(resolve, 1500));
+    }
+    throw new Error("Your Reel is uploaded and still processing. Please wait before trying to publish again.");
   }
   const { data: signed, error: signedError } = await supabase.storage.from("passogram-media").createSignedUrl(mediaPath, 24 * 60 * 60);
   if (signedError || !signed?.signedUrl) {
