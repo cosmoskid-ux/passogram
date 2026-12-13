@@ -222,7 +222,6 @@ const MUSIC_TRACKS: MusicTrack[] = [
   { id: "golden-hour-demo", title: "Golden Hour", artist: "Passogram Demo", duration: 196, category: "Suggested", keywords: "warm light evening mellow", artwork: "gold" },
   { id: "midnight-walk-demo", title: "Midnight Walk", artist: "Passogram Demo", duration: 228, category: "Suggested", keywords: "night city soft electronic", artwork: "night" }
 ];
-const ACTIVE_REEL_ID = "demo-reel-001";
 
 type UniversalAppearance = { themeId: string; accent: string; backgroundImage: string };
 const UNIVERSAL_THEMES = [
@@ -259,7 +258,7 @@ async function getOrCreatePassogramUserId() {
 
 function ReelsScreen({ reels, onStartSpotlight }: { reels: SharedMediaItem[]; onStartSpotlight: (sourceUrl: string, sourceName: string, caption: string) => void }) {
   const currentReel = reels[0] ?? null;
-  const activeReelId = currentReel?.id ?? activeReelId;
+  const activeReelId = currentReel?.id ?? "demo-reel-001";
   const reelSource = currentReel?.mediaUrl ?? "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4";
   const reelCaption = currentReel?.caption || "A little colour, a little calm. Welcome to your For You feed. ✨";
   const [playing, setPlaying] = useState(true);
@@ -1370,6 +1369,7 @@ export default function App() {
   const [postSpotlightExpiry, setPostSpotlightExpiry] = useState<string | null>(null);
   const [postSpotlightBusy, setPostSpotlightBusy] = useState(false);
   const [postSpotlightError, setPostSpotlightError] = useState("");
+  const [currentUserIdForFeed, setCurrentUserIdForFeed] = useState("");
   const [myProfileName, setMyProfileName] = useState("Your Name");
   const [myProfileHandle, setMyProfileHandle] = useState("@yourusername");
   const [myProfileBio, setMyProfileBio] = useState("A little introduction about yourself.");
@@ -1423,7 +1423,7 @@ export default function App() {
 
   useEffect(() => {
     const handleCreationPublished = (event: Event) => {
-      const detail = (event as CustomEvent<{ type: "Spotlight" | "Moments" | "Post" | "Reel"; media: Blob; mediaName: string; caption: string; trimStart?: number; trimEnd?: number; videoMuted?: boolean; filterStyle?: string; transformStyle?: string; textLayers?: NonNullable<SpotlightContent["textLayers"]>; stickers?: string[]; drawingDataUrl?: string }>).detail;
+      const detail = (event as CustomEvent<{ type: "Spotlight" | "Moments" | "Post" | "Reel"; media: Blob; mediaName: string; caption: string; location?: string; taggedPeople?: string; audience?: string; selectedTrack?: string | null; trimStart?: number; trimEnd?: number; videoMuted?: boolean; filterStyle?: string; transformStyle?: string; textLayers?: NonNullable<SpotlightContent["textLayers"]>; stickers?: string[]; drawingDataUrl?: string }>).detail;
       if (!detail?.media) return;
       if (detail.type === "Spotlight") {
         void (async () => {
@@ -1514,7 +1514,8 @@ export default function App() {
       if (detail.type === "Moments" || detail.type === "Post" || detail.type === "Reel") {
         void (async () => {
           try {
-            const shared = await uploadSharedMedia(detail);
+            const mediaDetail = { ...detail, type: detail.type as "Moments" | "Post" | "Reel" };
+            const shared = await uploadSharedMedia(mediaDetail);
             setRemoteMedia(current => [shared, ...current.filter(item => item.id !== shared.id)]);
             if (detail.type === "Moments") {
               setMyMoments(current => [{ id: shared.id, owner: "@you", image: shared.mediaUrl, caption: shared.caption, createdAt: "Just now" }, ...current]);
