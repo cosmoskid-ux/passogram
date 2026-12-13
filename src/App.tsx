@@ -1595,7 +1595,7 @@ export default function App() {
           profileChannel = supabase
             .channel("passogram-profile-" + userId)
             .on("postgres_changes", {
-              event: "UPDATE",
+              event: "*",
               schema: "public",
               table: "profiles",
               filter: "id=eq." + userId
