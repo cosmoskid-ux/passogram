@@ -529,7 +529,7 @@ export function SpotlightViewer({ spotlight, onClose, onNext, onDeleted, queueIn
         <button className="spotlight-close" type="button" onClick={onClose} aria-label="Close Spotlight"><X size={22}/></button>
         <div className="spotlight-owner">
           {(creatorProfile?.avatar_url || spotlight.ownerAvatar) ? <img className="spotlight-owner-avatar-image" src={creatorProfile?.avatar_url || spotlight.ownerAvatar || ""} alt=""/> : <span className="spotlight-owner-avatar">{(creatorProfile?.username || spotlight.owner || "P").slice(0,1).toUpperCase()}</span>}
-          <span><strong>{creatorProfile?.full_name || creatorProfile?.username || (spotlight.owner.toLowerCase() === "passogram user" ? "Passogram creator" : spotlight.owner)}</strong><small>{creatorProfile?.username ? "@" + creatorProfile.username : (spotlight.handle && !spotlight.handle.toLowerCase().includes("passogram user") ? spotlight.handle : "@passogram")}</small></span>
+          <span><strong>{creatorProfile?.username ? "@" + creatorProfile.username : (spotlight.handle && !spotlight.handle.toLowerCase().includes("passogram user") ? spotlight.handle : (spotlight.owner.toLowerCase() === "passogram user" ? "Passogram creator" : spotlight.owner))}</strong><small>{creatorProfile?.full_name || (spotlight.owner.toLowerCase() !== "passogram user" ? spotlight.owner : "Creator")}</small></span>
         </div>
       </header>
       <div className="spotlight-menu-anchor">
