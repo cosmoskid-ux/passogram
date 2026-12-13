@@ -169,6 +169,27 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
   const voiceUrlsRef = useRef<string[]>([]);
   const voiceCancelRef = useRef(false);
   const voicePreviewAudioRef = useRef<HTMLAudioElement>(null);
+
+  useEffect(() => {
+    voiceSecondsRef.current = voiceSeconds;
+  }, [voiceSeconds]);
+
+  useEffect(() => {
+    if (!voiceRecording || voicePaused) return;
+    const timer = window.setInterval(() => {
+      setVoiceSeconds(seconds => {
+        const next = seconds + 1;
+        voiceSecondsRef.current = next;
+        return next;
+      });
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [voiceRecording, voicePaused]);
+
+  useEffect(() => () => {
+    voiceUrlsRef.current.forEach(url => URL.revokeObjectURL(url));
+    voiceUrlsRef.current = [];
+  }, []);
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuSection, setMenuSection] = useState("");
   const [attachmentOpen, setAttachmentOpen] = useState(false);
@@ -353,7 +374,11 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
         if (!voiceCancelRef.current && voiceChunksRef.current.length) {
           const blob = new Blob(voiceChunksRef.current, { type: recorder.mimeType || "audio/webm" });
           const url = URL.createObjectURL(blob);
-          setVoicePreview(previous => { if (previous?.url) URL.revokeObjectURL(previous.url); return { url, duration: voiceSeconds }; });
+          voiceUrlsRef.current.push(url);
+          setVoicePreview(previous => {
+            if (previous?.url) { URL.revokeObjectURL(previous.url); voiceUrlsRef.current = voiceUrlsRef.current.filter(item => item !== previous.url); }
+            return { url, duration: voiceSecondsRef.current };
+          });
           setVoicePreviewPlaying(false);
         }
       };
@@ -393,7 +418,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
   }
 
   function discardVoicePreview() {
-    if (voicePreview?.url) URL.revokeObjectURL(voicePreview.url);
+    if (voicePreview?.url) { URL.revokeObjectURL(voicePreview.url); voiceUrlsRef.current = voiceUrlsRef.current.filter(item => item !== voicePreview.url); }
     setVoicePreview(null);
     setVoicePreviewPlaying(false);
     setVoicePreviewSpeed(1);
