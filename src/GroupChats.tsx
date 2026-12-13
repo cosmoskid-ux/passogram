@@ -26,6 +26,7 @@ function GroupVoicePlayer({src}:{src:string}){
 }
 
 
+// Local-first group feature prototype; backend sync and calling providers remain separate integrations.
 export default function GroupChatsScreen({onBack}:{onBack:()=>void}){
  const [groups,setGroups]=useState<Group[]>(readGroups),[activeId,setActiveId]=useState<string|null>(null),[tab,setTab]=useState("Chat");
  const [createOpen,setCreateOpen]=useState(false),[name,setName]=useState(""),[title,setTitle]=useState(""),[draft,setDraft]=useState("");
