@@ -250,6 +250,12 @@ button { color: inherit; cursor: pointer; }
 .spotlight-orb > span { display: grid; width: 37px; height: 37px; place-items: center; border: 1px solid rgba(244,211,134,.9); border-radius: 50%; color: #ffdf91; background: rgba(217,182,107,.13); box-shadow: 0 0 13px rgba(237,190,91,.3), inset 0 0 9px rgba(237,190,91,.15); }
 .spotlight-orb > span svg { width: 19px; height: 19px; }
 .reel-sound { margin-top: 1px; }
+.reel-sound .reel-sound-icon { display:grid; width:38px; height:38px; place-items:center; border:1px solid rgba(255,255,255,.2); border-radius:50%; background:rgba(8,13,32,.58); transition:color .18s ease, background .18s ease, border-color .18s ease; }
+.reel-sound .reel-sound-icon svg { width:21px; height:21px; }
+.reel-sound.is-muted { color:#ff555f; }
+.reel-sound.is-muted .reel-sound-icon { color:#ff555f; border-color:rgba(255,75,85,.6); background:rgba(100,12,24,.76); }
+.reel-sound.is-unmuted { color:#c7a5ff; }
+.reel-sound.is-unmuted .reel-sound-icon { color:#d1b7ff; border-color:rgba(157,112,245,.72); background:rgba(83,48,145,.76); }
 .reel-progress-wrap { position: absolute; z-index: 4; right: 0; bottom: calc(76px + env(safe-area-inset-bottom)); left: 0; height: 16px; padding: 0 9px; }
 .reel-progress { display: block; width: 100%; height: 3px; margin: 6px 0; appearance: none; border-radius: 5px; outline: none; background: rgba(255,255,255,.38); accent-color: #e4c47e; }
 .reel-progress::-webkit-slider-thumb { width: 9px; height: 9px; appearance: none; border-radius: 50%; background: #f2d28c; box-shadow: 0 0 7px rgba(242,210,140,.65); }
