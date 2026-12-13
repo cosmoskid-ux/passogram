@@ -126,7 +126,7 @@ async function uploadSharedMedia(detail: {
     await supabase.storage.from("passogram-media").remove([mediaPath]);
     throw insertError ?? new Error("Passogram could not save the media details.");
   }
-  const { data: signed, error: signedError } = await supabase.storage.from("passogram-media").createSignedUrl(mediaPath, 60 * 60);
+  const { data: signed, error: signedError } = await supabase.storage.from("passogram-media").createSignedUrl(mediaPath, 24 * 60 * 60);
   if (signedError || !signed?.signedUrl) {
     await supabase.from("media_items").delete().eq("id", mediaId).eq("owner_id", ownerId);
     await supabase.storage.from("passogram-media").remove([mediaPath]);
@@ -136,7 +136,7 @@ async function uploadSharedMedia(detail: {
 }
 
 async function createSharedMediaUrl(mediaPath: string) {
-  const { data, error } = await supabase.storage.from("passogram-media").createSignedUrl(mediaPath, 60 * 60);
+  const { data, error } = await supabase.storage.from("passogram-media").createSignedUrl(mediaPath, 24 * 60 * 60);
   if (error || !data?.signedUrl) throw error ?? new Error("Could not prepare media for playback.");
   return data.signedUrl;
 }
