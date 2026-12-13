@@ -2503,3 +2503,18 @@ button:focus:not(:focus-visible) {
   .spotlight-options-menu { width: min(214px, calc(100vw - 24px)); }
   .spotlight-reply-dock textarea { font-size: .7rem; }
 }
+
+.spotlight-selected-reaction {
+  display: grid;
+  width: 26px;
+  height: 26px;
+  place-items: center;
+  font-size: 23px;
+  line-height: 1;
+  filter: drop-shadow(0 1px 7px rgba(0,0,0,.75));
+  animation: spotlight-reaction-pop .22s ease-out both;
+}
+@keyframes spotlight-reaction-pop {
+  from { opacity: .45; transform: scale(.55); }
+  to { opacity: 1; transform: scale(1); }
+}
