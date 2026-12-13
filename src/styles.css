@@ -2306,3 +2306,40 @@ button { color: inherit; cursor: pointer; }
 @media (min-width: 700px) {
   .profiles-section { margin-right: 14px; margin-left: 14px; }
 }
+
+/* Universal Passogram touch feedback: calm, tactile, and never flashy. */
+button,
+[role="button"] {
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    transform 120ms cubic-bezier(.2, .75, .25, 1),
+    opacity 120ms ease,
+    background-color 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease,
+    box-shadow 160ms ease;
+}
+
+button:active:not(:disabled),
+[role="button"]:active:not([aria-disabled="true"]) {
+  transform: scale(.975);
+  opacity: .88;
+  filter: none;
+  animation: none;
+}
+
+button:focus:not(:focus-visible) {
+  outline: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button,
+  [role="button"] {
+    transition: none;
+  }
+
+  button:active:not(:disabled),
+  [role="button"]:active:not([aria-disabled="true"]) {
+    transform: none;
+  }
+}
