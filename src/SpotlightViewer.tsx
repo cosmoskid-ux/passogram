@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { X, Heart, MessageCircle, Eye, Sparkles, Send, Star, Volume2, VolumeX, MoreVertical, Download, Share2 } from "lucide-react";
+import { X, Heart, MessageCircle, Sparkles, Send, Volume2, VolumeX, MoreVertical, Download, Share2 } from "lucide-react";
 import { supabase } from "./lib/supabase";
 import Hls from "hls.js";
 
@@ -56,7 +56,6 @@ export function SpotlightViewer({ spotlight, onClose, onNext, onDeleted, queueIn
   const [commentError, setCommentError] = useState("");
   const [likeBusy, setLikeBusy] = useState(false);
   const [reactionsOpen, setReactionsOpen] = useState(false);
-  const [viewsOpen, setViewsOpen] = useState(false);
   const [ownerMenuOpen, setOwnerMenuOpen] = useState(false);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState("");
