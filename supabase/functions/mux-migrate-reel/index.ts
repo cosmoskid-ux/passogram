@@ -23,7 +23,7 @@ const handler = withSupabase({ auth: "user" }, async (req, ctx) => {
   const { data: media, error: mediaError } = await ctx.supabase
     .from("media_items")
     .select("id, owner_id, content_type, media_path, media_mime_type, processing_status, mux_playback_id")
-    .eq("id", mediaItemId).maybeSingle();
+    .eq("id", mediaItemId).eq("owner_id", String(ctx.userClaims.id)).maybeSingle();
   if (mediaError || !media) return json({ error: "Reel is unavailable." }, 404);
   if (media.content_type !== "Reel" || !String(media.media_mime_type).startsWith("video/")) {
     return json({ error: "Only video Reels can be migrated." }, 415);
