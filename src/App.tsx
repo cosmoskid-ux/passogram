@@ -1561,28 +1561,71 @@ export default function App() {
 
   useEffect(() => {
     let active = true;
+    let profileChannel: ReturnType<typeof supabase.channel> | null = null;
+    let currentUserId: string | null = null;
+
+    const applyCloudProfile = (data: {
+      full_name?: string | null;
+      username?: string | null;
+      bio?: string | null;
+      avatar_url?: string | null;
+      profile_theme_id?: string | null;
+    }) => {
+      if (!active) return;
+      setMyProfileName(data.full_name || "Your Name");
+      setMyProfileHandle(data.username ? "@" + data.username : "@yourusername");
+      setMyProfileBio(data.bio || "");
+      setMyProfileAvatarUrl(data.avatar_url ?? null);
+      setMyProfileThemeId(data.profile_theme_id || "midnight");
+    };
+
     async function loadCloudProfile() {
       try {
-        const userId = await getOrCreatePassogramUserId();
+        const userId = currentUserId ?? await getOrCreatePassogramUserId();
+        currentUserId = userId;
         const { data, error } = await supabase
           .from("profiles")
           .select("full_name, username, bio, avatar_url, profile_theme_id")
           .eq("id", userId)
           .maybeSingle();
         if (error) throw error;
-        if (active && data) {
-          setMyProfileName(data.full_name || "Your Name");
-          setMyProfileHandle("@" + data.username);
-          setMyProfileBio(data.bio || "");
-          setMyProfileAvatarUrl(data.avatar_url);
-          setMyProfileThemeId(data.profile_theme_id || "midnight");
+        if (active && data) applyCloudProfile(data);
+
+        if (active && !profileChannel) {
+          profileChannel = supabase
+            .channel("passogram-profile-" + userId)
+            .on("postgres_changes", {
+              event: "UPDATE",
+              schema: "public",
+              table: "profiles",
+              filter: "id=eq." + userId
+            }, payload => applyCloudProfile(payload.new as {
+              full_name?: string | null;
+              username?: string | null;
+              bio?: string | null;
+              avatar_url?: string | null;
+              profile_theme_id?: string | null;
+            }))
+            .subscribe();
         }
       } catch (error) {
         console.warn("Passogram cloud profile could not be loaded:", error);
       }
     }
+
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === "visible") void loadCloudProfile();
+    };
+    window.addEventListener("focus", refreshWhenVisible);
+    document.addEventListener("visibilitychange", refreshWhenVisible);
     void loadCloudProfile();
-    return () => { active = false; };
+
+    return () => {
+      active = false;
+      window.removeEventListener("focus", refreshWhenVisible);
+      document.removeEventListener("visibilitychange", refreshWhenVisible);
+      if (profileChannel) void supabase.removeChannel(profileChannel);
+    };
   }, []);
 
   function openProfileEditor() {
