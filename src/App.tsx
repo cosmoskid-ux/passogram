@@ -3065,7 +3065,7 @@ export default function App() {
               })), ...posts].map(post => (
                 <article className="post-card" id={post.id} key={post.id}>
                   <button className="post-author post-author-button" type="button" onClick={() => openProfile(profiles.find(profile => profile.name === post.name) ?? profiles[0])}>
-                    <Avatar profile={{ initials: post.initials ?? "P", tone: post.tone ?? "violet", avatarUrl: post.avatarUrl }} />
+                    <Avatar profile={{ initials: post.initials ?? "P", tone: post.tone ?? "violet" }} />
                     <span className="author-copy"><strong>{post.name}</strong><span>{post.handle} · {post.location}</span></span>
                     <MoreHorizontal className="post-author-more" size={21} />
                   </button>
