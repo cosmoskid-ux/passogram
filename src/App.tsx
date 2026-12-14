@@ -1510,6 +1510,7 @@ export default function App() {
   const [activeCollectionReel, setActiveCollectionReel] = useState<SharedMediaItem | null>(null);
   const [postSaveBusyIds, setPostSaveBusyIds] = useState<string[]>([]);
   const [postRepostBusyIds, setPostRepostBusyIds] = useState<string[]>([]);
+  const [postActionNotice, setPostActionNotice] = useState("");
   const [activeTab, setActiveTab] = useState("Home");
   const [createOpen, setCreateOpen] = useState(false);
   const [studioType, setStudioType] = useState<StudioEntry | null>(null);
@@ -2241,20 +2242,25 @@ export default function App() {
 
   async function togglePostSave(id: string) {
     if (postSaveBusyIds.includes(id)) return;
+    const wasSaved = savedPostIds.includes(id);
+    setPostActionNotice("");
     setPostSaveBusyIds(current => [...current, id]);
     try {
       const userId = await getOrCreatePassogramUserId();
-      if (savedPostIds.includes(id)) {
+      if (wasSaved) {
         const { error } = await supabase.from("post_saves").delete().eq("post_id", id).eq("user_id", userId);
         if (error) throw error;
         setSavedPostIds(current => current.filter(item => item !== id));
+        setPostActionNotice("Removed from Saved.");
       } else {
         const { error } = await supabase.from("post_saves").insert({ post_id: id, user_id: userId });
         if (error) throw error;
         setSavedPostIds(current => current.includes(id) ? current : [...current, id]);
+        setPostActionNotice("Post saved to your profile.");
       }
     } catch (error) {
       console.error("Passogram could not update the saved post:", error);
+      setPostActionNotice("Save couldn't be updated. Please try again.");
     } finally {
       setPostSaveBusyIds(current => current.filter(item => item !== id));
     }
@@ -2262,20 +2268,25 @@ export default function App() {
 
   async function togglePostRepost(id: string) {
     if (postRepostBusyIds.includes(id)) return;
+    const wasReposted = repostedPostIds.includes(id);
+    setPostActionNotice("");
     setPostRepostBusyIds(current => [...current, id]);
     try {
       const userId = await getOrCreatePassogramUserId();
-      if (repostedPostIds.includes(id)) {
+      if (wasReposted) {
         const { error } = await supabase.from("post_reposts").delete().eq("post_id", id).eq("user_id", userId);
         if (error) throw error;
         setRepostedPostIds(current => current.filter(item => item !== id));
+        setPostActionNotice("Repost removed.");
       } else {
         const { error } = await supabase.from("post_reposts").insert({ post_id: id, user_id: userId });
         if (error) throw error;
         setRepostedPostIds(current => current.includes(id) ? current : [...current, id]);
+        setPostActionNotice("Post added to your Reposts.");
       }
     } catch (error) {
       console.error("Passogram could not update the post repost:", error);
+      setPostActionNotice("Repost couldn't be updated. Please try again.");
     } finally {
       setPostRepostBusyIds(current => current.filter(item => item !== id));
     }
@@ -3051,12 +3062,14 @@ export default function App() {
                     <div className="post-actions-left">
                       <button className={`action-button ${liked.includes(post.id) ? "liked" : ""}`} type="button" onClick={() => toggleLike(post.id)} aria-label={liked.includes(post.id) ? "Unlike post" : "Like post"}><Heart size={22} fill={liked.includes(post.id) ? "currentColor" : "none"} /></button>
                       <button className="action-button" type="button" aria-label="Comments" onClick={() => openComments(post)}><MessageCircle size={22} /></button>
+                      <button className={repostedPostIds.includes(post.id) ? "action-button is-active" : "action-button"} type="button" aria-label={repostedPostIds.includes(post.id) ? "Undo repost" : "Repost post"} aria-pressed={repostedPostIds.includes(post.id)} aria-busy={postRepostBusyIds.includes(post.id)} disabled={postRepostBusyIds.includes(post.id)} onClick={() => void togglePostRepost(post.id)}><Repeat2 size={20}/></button>
                       <button className="action-button" type="button" aria-label="Share post" onClick={() => { setSharePost(post); setShareMessage(""); }}><Send size={21} /></button>
-                      <button className={savedPostIds.includes(post.id) ? "action-button is-active" : "action-button"} type="button" aria-label={savedPostIds.includes(post.id) ? "Remove post from Saved" : "Save post"} aria-pressed={savedPostIds.includes(post.id)} disabled={postSaveBusyIds.includes(post.id)} onClick={() => void togglePostSave(post.id)}><Bookmark size={20} fill={savedPostIds.includes(post.id) ? "currentColor" : "none"}/></button>
-                      <button className={repostedPostIds.includes(post.id) ? "action-button is-active" : "action-button"} type="button" aria-label={repostedPostIds.includes(post.id) ? "Undo repost" : "Repost post"} aria-pressed={repostedPostIds.includes(post.id)} disabled={postRepostBusyIds.includes(post.id)} onClick={() => void togglePostRepost(post.id)}><Repeat2 size={20}/></button>
+                    </div>
+                    <div className="post-actions-right">
+                      <button className={savedPostIds.includes(post.id) ? "action-button is-active" : "action-button"} type="button" aria-label={savedPostIds.includes(post.id) ? "Remove post from Saved" : "Save post"} aria-pressed={savedPostIds.includes(post.id)} aria-busy={postSaveBusyIds.includes(post.id)} disabled={postSaveBusyIds.includes(post.id)} onClick={() => void togglePostSave(post.id)}><Bookmark size={20} fill={savedPostIds.includes(post.id) ? "currentColor" : "none"}/></button>
                       <button className="action-button spotlight-post-button" type="button" aria-label="Add post to Spotlight" onClick={() => void startSpotlightFromSource(post.image, post.id + ".jpg", post.caption)}><Star size={21} /></button>
                     </div>
-                    <button className="action-button" type="button" aria-label="More sharing options" onClick={() => { setSharePost(post); setShareMessage(""); }}><Share2 size={20} /></button>
+                    {postActionNotice && <span className="post-action-notice" role="status">{postActionNotice}</span>}
                   </div>
                 </article>
               ))}
