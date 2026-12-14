@@ -989,7 +989,9 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
         </div>;
       })()}
 
-      {reactionStickerTarget && <StickerLibrary mode="chat" onClose={() => setReactionStickerTarget(null)} onSelect={item => { setMessageReactions(current => ({...current,[reactionStickerTarget]:item.url})); setReactionStickerTarget(null); showToast("Sticker reaction added."); }}/>}\n\n      {forwardingMessage && (
+      {reactionStickerTarget && <StickerLibrary mode="chat" onClose={() => setReactionStickerTarget(null)} onSelect={item => { setMessageReactions(current => ({...current,[reactionStickerTarget]:item.url})); setReactionStickerTarget(null); showToast("Sticker reaction added."); }}/>}
+
+      {forwardingMessage && (
         <div className="private-message-tool-backdrop" onClick={() => setForwardingMessage(null)}>
           <section className="private-message-tool-panel" role="dialog" aria-modal="true" aria-label="Forward message" onClick={event => event.stopPropagation()}>
             <header><div><strong>Forward message</strong><small>Choose a Passogram conversation</small></div><button type="button" onClick={() => setForwardingMessage(null)} aria-label="Close"><X size={18}/></button></header>
