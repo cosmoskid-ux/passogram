@@ -3110,3 +3110,83 @@ button:focus:not(:focus-visible) {
 .private-live-effects-switch.is-on span { background:#d9b45f; }
 .private-live-effects-settings .private-setting-note { grid-column:1/-1; margin:0; }
 @media (prefers-reduced-motion: reduce) { .live-emotion-overlay, .live-emotion-overlay * { animation:none !important; } .live-emotion-overlay { opacity:1; } }
+
+
+/* Passogram long-press message actions. */
+.private-context-backdrop {
+  align-items: flex-end;
+  padding: 18px 14px max(18px, env(safe-area-inset-bottom));
+  background: rgba(2, 4, 12, .58);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+}
+.private-context-sheet {
+  display: grid;
+  width: min(100%, 390px);
+  gap: 9px;
+  animation: private-context-rise .22s cubic-bezier(.2,.8,.2,1) both;
+}
+@keyframes private-context-rise {
+  from { opacity: 0; transform: translateY(14px) scale(.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.private-reaction-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid rgba(190,169,255,.2);
+  border-radius: 17px;
+  background: rgba(23,29,53,.97);
+  box-shadow: 0 12px 30px rgba(0,0,0,.3);
+}
+.private-reaction-bar button {
+  display: grid;
+  width: 48px;
+  height: 43px;
+  place-items: center;
+  border: 0;
+  border-radius: 12px;
+  background: rgba(255,255,255,.045);
+  font-size: 1.45rem;
+  transition: transform .16s ease, background .16s ease;
+}
+.private-reaction-bar button:active { transform: scale(1.12); background: rgba(190,169,255,.15); }
+.private-context-menu {
+  width: 100%;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  padding: 10px;
+  border-color: rgba(190,169,255,.2);
+  border-radius: 17px;
+  background: rgba(20,26,47,.98);
+  backdrop-filter: blur(18px);
+}
+.private-context-menu button {
+  min-height: 44px;
+  border-radius: 10px;
+  font-size: .75rem;
+}
+.private-context-menu button.is-destructive { color: #ff9cae; }
+.private-context-menu button.private-context-back {
+  grid-column: 1 / -1;
+  color: #dfc27b;
+  background: rgba(223,194,123,.08);
+}
+.private-message-bubble { -webkit-user-select: none; user-select: none; }
+.private-message-reaction {
+  align-self: flex-start;
+  min-width: 27px;
+  margin-top: -1px;
+  padding: 2px 6px;
+  border: 1px solid rgba(223,194,123,.24);
+  border-radius: 12px;
+  color: #f5e8c5;
+  background: rgba(16,21,38,.96);
+  font-size: .85rem;
+  line-height: 1.25;
+  box-shadow: 0 3px 9px rgba(0,0,0,.18);
+}
+@media (prefers-reduced-motion: reduce) {
+  .private-context-sheet { animation: none; }
+}
