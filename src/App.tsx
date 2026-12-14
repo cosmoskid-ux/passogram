@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import * as tus from "tus-js-client";
 import { createPortal } from "react-dom";
 import Hls from "hls.js";
 import { supabase, supabaseUrl, supabasePublishableKey } from "./lib/supabase";
@@ -122,6 +123,38 @@ async function migrateLegacyReelToMux(row: Pick<SharedMediaItem, "id" | "media_p
   throw new Error("This Reel is still being prepared for smooth playback. Please try again shortly.");
 }
 
+async function uploadLargeVideoResumable(media: Blob, mediaPath: string, onProgress?: (message: string) => void): Promise<void> {
+  const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+  if (sessionError) throw sessionError;
+  const token = sessionData.session?.access_token;
+  if (!token) throw new Error("Passogram session expired. Please try again.");
+  const projectUrl = new URL(supabaseUrl);
+  const storageHost = projectUrl.hostname.replace(/\.supabase\.co$/i, ".storage.supabase.co");
+  if (storageHost === projectUrl.hostname) throw new Error("Resumable video uploads are not configured for this Storage domain.");
+  const endpoint = projectUrl.protocol + "//" + storageHost + "/storage/v1/upload/resumable";
+  await new Promise<void>((resolve, reject) => {
+    const upload = new tus.Upload(media, {
+      endpoint,
+      retryDelays: [0, 3000, 5000, 10000, 20000],
+      headers: { authorization: "Bearer " + token, apikey: supabasePublishableKey },
+      uploadDataDuringCreation: true,
+      removeFingerprintOnSuccess: true,
+      chunkSize: 6 * 1024 * 1024,
+      metadata: { bucketName: "passogram-media", objectName: mediaPath, contentType: media.type || "application/octet-stream", cacheControl: "31536000" },
+      onError(error) { reject(error); },
+      onProgress(bytesUploaded, bytesTotal) {
+        const percentage = bytesTotal > 0 ? Math.round((bytesUploaded / bytesTotal) * 100) : 0;
+        onProgress?.("Uploading video… " + percentage + "%");
+      },
+      onSuccess() { onProgress?.("Video uploaded. Saving your post…"); resolve(); }
+    });
+    upload.findPreviousUploads().then(previousUploads => {
+      if (previousUploads.length) upload.resumeFromPreviousUpload(previousUploads[0]);
+      upload.start();
+    }).catch(reject);
+  });
+}
+
 async function uploadSharedMedia(detail: {
   type: "Moments" | "Post" | "Reel"; media: Blob; mediaName: string; caption: string;
   location?: string; taggedPeople?: string; audience?: string; selectedTrack?: string | null;
@@ -139,8 +172,11 @@ async function uploadSharedMedia(detail: {
     const muxUpload = await createMuxSpotlightUpload(detail.media);
     muxUploadId = muxUpload.uploadId;
     mediaPath = `mux://upload/${muxUploadId}`;
+  } else if (detail.media.type.startsWith("video/") && detail.media.size > 6 * 1024 * 1024) {
+    detail.onProgress?.("Starting a resumable video upload…");
+    await uploadLargeVideoResumable(detail.media, mediaPath, detail.onProgress);
   } else {
-    detail.onProgress?.("Uploading your video… keep Passogram open.");
+    detail.onProgress?.("Uploading your media…");
     const { error: uploadError } = await supabase.storage.from("passogram-media").upload(mediaPath, detail.media, {
       contentType: detail.media.type || "application/octet-stream",
       cacheControl: "31536000",
