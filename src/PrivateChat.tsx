@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties, type FormEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { PhotoQuickEditor } from "./PhotoQuickEditor";
+import { supabase } from "./lib/supabase";
+import type { RealtimeChannel } from "@supabase/supabase-js";
 import { StickerLibrary } from "./StickerLibrary";
 import {
   ArrowLeft, Phone, Video, Gamepad2, MoreHorizontal, Search, Pin, Image,
@@ -232,6 +234,72 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
   const [callProfileSwapped, setCallProfileSwapped] = useState(false);
   const [callHistory, setCallHistory] = useState<Array<{id:string;kind:CallKind;duration:number;time:string;status:"completed"|"cancelled"}>>([]);
   const callBackArmed = useRef(false);
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+  const [incomingCall, setIncomingCall] = useState<{ id: string; callerId: string; kind: CallKind; callerName: string } | null>(null);
+  const [callId, setCallId] = useState<string | null>(null);
+  const [callPerson, setCallPerson] = useState<ChatPerson | null>(null);
+  const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
+  const localStreamRef = useRef<MediaStream | null>(null);
+  const peerConnectionRef = useRef<RTCPeerConnection | null>(null);
+  const callChannelRef = useRef<RealtimeChannel | null>(null);
+  const remoteAudioRef = useRef<HTMLAudioElement>(null);
+  const remoteVideoRef = useRef<HTMLVideoElement>(null);
+  const localVideoRef = useRef<HTMLVideoElement>(null);
+  const callDisplayPerson = callPerson ?? person;
+
+  useEffect(() => {
+    let userChannel: RealtimeChannel | null = null;
+    let disposed = false;
+    void supabase.auth.getSession().then(async ({ data, error }) => {
+      if (error || disposed) return;
+      const userId = data.session?.user.id;
+      if (!userId) return;
+      setCurrentUserId(userId);
+      userChannel = supabase.channel(`user:${userId}`, { config: { private: true } })
+        .on("broadcast", { event: "invite" }, async ({ payload }) => {
+          if (!payload?.call_id || payload.callee_id !== userId) return;
+          const { data: caller } = await supabase.from("profiles")
+            .select("username,full_name,avatar_url").eq("id", payload.caller_id).maybeSingle();
+          const callerName = caller?.full_name || caller?.username || "Passogram member";
+          setCallPerson({
+            name: callerName, displayName: callerName,
+            handle: caller?.username ? "@" + caller.username : "@member",
+            initials: callerName.slice(0, 1).toUpperCase(), tone: "violet",
+            avatarUrl: caller?.avatar_url ?? null
+          });
+          setIncomingCall({
+            id: payload.call_id, callerId: payload.caller_id,
+            kind: payload.call_kind === "video" ? "video" : "voice", callerName
+          });
+        })
+        .subscribe();
+    });
+    return () => {
+      disposed = true;
+      if (userChannel) void supabase.removeChannel(userChannel);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (localVideoRef.current && localStreamRef.current) localVideoRef.current.srcObject = localStreamRef.current;
+    if (remoteVideoRef.current && remoteStream) remoteVideoRef.current.srcObject = remoteStream;
+    if (remoteAudioRef.current && remoteStream) remoteAudioRef.current.srcObject = remoteStream;
+  }, [remoteStream, callStage, callKind]);
+
+  useEffect(() => {
+    localStreamRef.current?.getAudioTracks().forEach(track => { track.enabled = !callMicMuted; });
+  }, [callMicMuted]);
+
+  useEffect(() => {
+    if (remoteAudioRef.current) {
+      remoteAudioRef.current.muted = callSpeakerMuted;
+      remoteAudioRef.current.volume = callVolume / 100;
+    }
+    if (remoteVideoRef.current) {
+      remoteVideoRef.current.muted = callSpeakerMuted;
+      remoteVideoRef.current.volume = callVolume / 100;
+    }
+  }, [callSpeakerMuted, callVolume]);
 
   useEffect(() => {
     if (callStage !== "active" && callStage !== "mini") return;
@@ -253,14 +321,185 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     return () => window.removeEventListener("popstate", onCallBack);
   }, [callStage]);
 
-  function beginCall(_kind: CallKind) {
-    showToast("Live calling is not available in this preview yet. The connection setup is in progress.");
+  async function subscribeCallChannel(id: string, onSignal: (payload: any) => void) {
+    const channel = supabase.channel(`call:${id}`, { config: { private: true } })
+      .on("broadcast", { event: "signal" }, ({ payload }) => { void onSignal(payload); });
+    callChannelRef.current = channel;
+    await new Promise<void>((resolve, reject) => {
+      channel.subscribe(status => {
+        if (status === "SUBSCRIBED") resolve();
+        if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") reject(new Error("Could not connect to the private call channel."));
+      });
+    });
+    return channel;
   }
 
-  function finishCall(status: "completed" | "cancelled" = "completed") {
+  function createPeer(channel: RealtimeChannel) {
+    const pc = new RTCPeerConnection({
+      iceServers: [
+        { urls: "stun:stun.l.google.com:19302" },
+        { urls: "stun:stun1.l.google.com:19302" }
+      ]
+    });
+    pc.ontrack = event => {
+      const stream = event.streams[0];
+      if (stream) setRemoteStream(stream);
+    };
+    pc.onicecandidate = event => {
+      if (event.candidate) void channel.send({
+        type: "broadcast", event: "signal",
+        payload: { type: "ice", candidate: event.candidate.toJSON() }
+      });
+    };
+    pc.onconnectionstatechange = () => {
+      if (pc.connectionState === "failed" || pc.connectionState === "disconnected") {
+        showToast("Call connection interrupted. Check both devices' internet connections.");
+      }
+    };
+    peerConnectionRef.current = pc;
+    return pc;
+  }
+
+  async function beginCall(kind: CallKind) {
+    try {
+      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError) throw sessionError;
+      const userId = sessionData.session?.user.id;
+      if (!userId) throw new Error("Your Passogram session is not ready. Reload and try again.");
+      setCurrentUserId(userId);
+
+      const username = person.handle.replace(/^@/, "").trim();
+      const { data: target, error: targetError } = await supabase.from("profiles")
+        .select("id,username,full_name,avatar_url").ilike("username", username).maybeSingle();
+      if (targetError) throw targetError;
+      if (!target) throw new Error(`@${username} is a sample contact, not a registered account yet. The other device needs a Passogram profile with this username.`);
+      if (target.id === userId) throw new Error("You cannot call the account currently signed in on this device.");
+
+      const { data: call, error: callError } = await supabase.from("call_sessions")
+        .insert({ caller_id: userId, callee_id: target.id, call_kind: kind, status: "ringing", expires_at: new Date(Date.now() + 45000).toISOString() })
+        .select("id").single();
+      if (callError) throw callError;
+      setCallId(call.id);
+      setCallKind(kind);
+      setCallPerson(person);
+      setCallSeconds(0);
+
+      const { error: participantsError } = await supabase.from("call_participants").insert([
+        { call_id: call.id, user_id: userId }, { call_id: call.id, user_id: target.id }
+      ]);
+      if (participantsError) throw participantsError;
+
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: kind === "video" });
+      localStreamRef.current = stream;
+      const channel = await subscribeCallChannel(call.id, async payload => {
+        if (payload?.type === "ready") {
+          const pc = peerConnectionRef.current;
+          if (!pc || pc.localDescription) return;
+          const offer = await pc.createOffer();
+          await pc.setLocalDescription(offer);
+          await channel.send({ type: "broadcast", event: "signal", payload: { type: "offer", description: offer } });
+        } else if (payload?.type === "answer") {
+          await peerConnectionRef.current?.setRemoteDescription(new RTCSessionDescription(payload.description));
+          setCallStage("active");
+        } else if (payload?.type === "ice" && payload.candidate) {
+          try { await peerConnectionRef.current?.addIceCandidate(new RTCIceCandidate(payload.candidate)); } catch (error) { console.warn("ICE candidate was not accepted:", error); }
+        } else if (payload?.type === "hangup") {
+          finishCall("completed");
+        }
+      });
+      const pc = createPeer(channel);
+      stream.getTracks().forEach(track => pc.addTrack(track, stream));
+      setCallStage("outgoing");
+
+      const inviteChannel = supabase.channel(`user:${target.id}`, { config: { private: true } });
+      await new Promise<void>((resolve, reject) => {
+        inviteChannel.subscribe(status => {
+          if (status === "SUBSCRIBED") resolve();
+          if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") reject(new Error("Could not reach this Passogram member."));
+        });
+      });
+      await inviteChannel.send({
+        type: "broadcast", event: "invite",
+        payload: { call_id: call.id, caller_id: userId, callee_id: target.id, call_kind: kind }
+      });
+      await supabase.removeChannel(inviteChannel);
+      showToast("Calling " + (target.full_name || target.username) + "…");
+    } catch (error) {
+      console.error("Could not start Passogram call:", error);
+      showToast(error instanceof Error ? error.message : "The call could not be started.");
+      if (callId) await finishCall("cancelled");
+    }
+  }
+
+  async function acceptIncomingCall() {
+    if (!incomingCall || !currentUserId) return;
+    const invite = incomingCall;
+    try {
+      const { data: call, error } = await supabase.from("call_sessions").select("id,caller_id,callee_id,call_kind,status")
+        .eq("id", invite.id).eq("callee_id", currentUserId).eq("status", "ringing").single();
+      if (error) throw error;
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: call.call_kind === "video" });
+      localStreamRef.current = stream;
+      setCallId(call.id);
+      setCallKind(call.call_kind);
+      setCallSeconds(0);
+
+      const channel = await subscribeCallChannel(call.id, async payload => {
+        if (payload?.type === "offer") {
+          const pc = peerConnectionRef.current;
+          if (!pc) return;
+          await pc.setRemoteDescription(new RTCSessionDescription(payload.description));
+          const answer = await pc.createAnswer();
+          await pc.setLocalDescription(answer);
+          await channel.send({ type: "broadcast", event: "signal", payload: { type: "answer", description: answer } });
+          await supabase.from("call_sessions").update({ status: "accepted" }).eq("id", call.id);
+          setCallStage("active");
+        } else if (payload?.type === "ice" && payload.candidate) {
+          try { await peerConnectionRef.current?.addIceCandidate(new RTCIceCandidate(payload.candidate)); } catch (candidateError) { console.warn("ICE candidate was not accepted:", candidateError); }
+        } else if (payload?.type === "hangup") {
+          finishCall("completed");
+        }
+      });
+      const pc = createPeer(channel);
+      stream.getTracks().forEach(track => pc.addTrack(track, stream));
+      setIncomingCall(null);
+      await channel.send({ type: "broadcast", event: "signal", payload: { type: "ready" } });
+    } catch (error) {
+      console.error("Could not accept Passogram call:", error);
+      showToast(error instanceof Error ? error.message : "The call could not be answered.");
+    }
+  }
+
+  async function declineIncomingCall() {
+    if (!incomingCall) return;
+    await supabase.from("call_sessions").update({ status: "rejected", ended_at: new Date().toISOString() }).eq("id", incomingCall.id);
+    setIncomingCall(null);
+  }
+
+  async function finishCall(status: "completed" | "cancelled" = "completed") {
+    if (callId && callChannelRef.current) {
+      await callChannelRef.current.send({ type: "broadcast", event: "signal", payload: { type: "hangup" } });
+    }
+    if (callId) {
+      await supabase.from("call_sessions").update({
+        status: status === "cancelled" ? "cancelled" : "ended",
+        ended_at: new Date().toISOString()
+      }).eq("id", callId);
+    }
     if (callStage === "active" || callStage === "mini" || callStage === "outgoing") {
       setCallHistory(items => [{ id: `call-${Date.now()}`, kind: callKind, duration: callSeconds, time: timeNow(), status }, ...items].slice(0, 12));
     }
+    peerConnectionRef.current?.close();
+    peerConnectionRef.current = null;
+    localStreamRef.current?.getTracks().forEach(track => track.stop());
+    localStreamRef.current = null;
+    setRemoteStream(null);
+    if (callChannelRef.current) {
+      await supabase.removeChannel(callChannelRef.current);
+      callChannelRef.current = null;
+    }
+    setCallId(null);
+    setIncomingCall(null);
     setCallStage("idle");
     setCallSeconds(0);
     setCallControlsVisible(true);
