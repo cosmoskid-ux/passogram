@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "./lib/supabase";
-import { ArrowLeft, Search, Upload, Gift, X, BadgeCheck, ChartNoAxesCombined, ImagePlus, ChevronDown, Check, Star, TrendingUp } from "lucide-react";
+import { ArrowLeft, Search, Upload, Gift, X, BadgeCheck, ChartNoAxesCombined, ImagePlus, ChevronDown, Star, TrendingUp } from "lucide-react";
 import "./sticker-library.css";
 
 type StickerRow = { id:string; name:string; storage_path:string; creator_id:string; pack_id:string; is_donation:boolean; sticker_packs?:{destinations?:string[];category?:string}|null };
@@ -9,7 +9,6 @@ const categories=["Active","Community","Reactions","Love","Animals","Greetings",
 type Reward = {sticker_id:string;distinct_users:number;repeat_users:number};
 type Analytics = {sticker_id:string;sticker_name:string;storage_path:string;destinations:string[];total_uses:number;distinct_users:number;repeat_users:number;has_star_watermark:boolean;has_verified_star:boolean};
 const formatCount=(value:number)=>new Intl.NumberFormat().format(value);
-const formatFileSize=(bytes:number)=>bytes<1024*1024?`${(bytes/1024).toFixed(1)} KB`:`${(bytes/(1024*1024)).toFixed(2)} MB`;
 
 export function StickerLibrary({mode,onSelect,onClose}:Props) {
   const [items,setItems]=useState<StickerRow[]>([]);
