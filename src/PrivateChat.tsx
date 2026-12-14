@@ -986,7 +986,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
         </div>
       ) : voicePreview ? (
         <div className="private-voice-preview">
-          <div className="private-voice-preview-heading"><strong>Preview your voice note</strong><span>{formatVoiceTime(voicePreview.duration)}</span></div>
+          <div className="private-voice-preview-heading"><strong>Preview your voice note</strong><span>{formatVoiceTime(voicePreviewCurrentTime)} / {formatVoiceTime(voicePreview.duration)}</span></div>
           <div className="private-voice-preview-controls">
             <button type="button" className="private-voice-play" onClick={toggleVoicePreview} aria-label={voicePreviewPlaying ? "Pause preview" : "Play preview"}>{voicePreviewPlaying ? <Pause size={18}/> : <Play size={18}/>}</button>
             <div className="private-voice-preview-wave" aria-label="Recorded voice waveform">{(voicePreview.waveform || voiceWaveform).map((height,index)=><i key={index} className={voicePreviewCurrentTime / Math.max(voicePreview.duration, 1) >= index / (voicePreview.waveform || voiceWaveform).length ? "heard" : ""} style={{height:`${Math.max(3, Math.min(18, height))}px`}}/>)}</div>
