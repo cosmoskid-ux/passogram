@@ -61,7 +61,8 @@ export function StickerLibrary({mode,onSelect,onClose}:Props) {
     };
     window.addEventListener("popstate",handleBack);
     return()=>window.removeEventListener("popstate",handleBack);
-  },[]);\n  useEffect(()=>{void load()},[]);
+  },[]);
+  useEffect(()=>{void load()},[]);
   useEffect(()=>{if(category==="Active")return;let alive=true;void supabase.rpc("get_category_sticker_rewards",{category_name:category}).then(({data,error})=>{if(!alive)return;if(error){console.warn("Sticker reward markers could not be loaded:",error.message);return}setCategoryRewards((data??[]) as Reward[])});return()=>{alive=false}},[category]);
   useEffect(()=>{if(screen==="track")void loadAnalytics()},[screen]);
   useEffect(()=>{
