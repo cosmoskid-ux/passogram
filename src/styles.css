@@ -3087,13 +3087,13 @@ button:focus:not(:focus-visible) {
 }
 
 
-/* Passogram Live Emotions: restrained SVG overlays and personal preference switch. */
-.live-emotion-overlay { position:absolute; z-index:18; inset:18% 0 auto; height:190px; display:flex; flex-direction:column; align-items:center; justify-content:center; pointer-events:none; animation:live-emotion-arrive .28s ease-out both,live-emotion-leave .45s ease-in 1.9s both; }
+/* Passogram Live Emotions: slower, softer cinematic SVG overlays. */
+.live-emotion-overlay { position:absolute; z-index:18; inset:18% 0 auto; height:190px; display:flex; flex-direction:column; align-items:center; justify-content:center; pointer-events:none; animation:live-emotion-arrive .7s ease-out both,live-emotion-leave .9s ease-in 5.6s both; }
 .live-emotion-overlay svg { width:min(100%,320px); height:170px; overflow:visible; }
 .live-emotion-overlay span { margin-top:-4px; color:#f1eafa; font-size:.72rem; letter-spacing:.12em; text-transform:uppercase; text-shadow:0 2px 14px rgba(0,0,0,.7); }
-.emotion-particle { transform-box:fill-box; transform-origin:center; animation:emotion-particle-pop 1.35s cubic-bezier(.16,.8,.25,1) both; }
-.emotion-heart { transform-origin:160px 88px; animation:emotion-heart-burst 1.5s cubic-bezier(.16,.8,.25,1) both; }
-.emotion-center { transform-origin:160px 88px; animation:emotion-center-pulse 1.25s ease-out both; }
+.emotion-particle { transform-box:fill-box; transform-origin:center; animation:emotion-particle-pop 3.4s cubic-bezier(.16,.8,.25,1) both; }
+.emotion-heart { transform-origin:160px 88px; animation:emotion-heart-burst 3.9s cubic-bezier(.16,.8,.25,1) both; }
+.emotion-center { transform-origin:160px 88px; animation:emotion-center-pulse 3.3s ease-out both; }
 @keyframes live-emotion-arrive { from { opacity:0; } to { opacity:1; } }
 @keyframes live-emotion-leave { to { opacity:0; } }
 @keyframes emotion-particle-pop { 0% { opacity:0; scale:.25; } 22% { opacity:1; } 100% { opacity:0; scale:1.5; translate:0 -18px; } }
