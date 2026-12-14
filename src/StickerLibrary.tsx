@@ -7,6 +7,7 @@ type StickerRow = { id:string; name:string; storage_path:string; creator_id:stri
 type Props = { mode:"editor"|"chat"; onSelect:(sticker:{id:string;name:string;url:string})=>void; onClose:()=>void };
 const categories=["Active","Community","Reactions","Funny","Love","Animals","Greetings","Art"];
 type ActiveSticker = {id:string;name:string;preview:string;url:string};
+const formatFileSize=(bytes:number)=>bytes<1024*1024?`${(bytes/1024).toFixed(1)} KB`:`${(bytes/(1024*1024)).toFixed(2)} MB`;
 
 export function StickerLibrary({mode,onSelect,onClose}:Props) {
   const [items,setItems]=useState<StickerRow[]>([]);
@@ -110,7 +111,7 @@ export function StickerLibrary({mode,onSelect,onClose}:Props) {
         <input value={packName} onChange={e=>setPackName(e.target.value)} placeholder="Pack name"/>
         <select value={category} onChange={e=>setCategory(e.target.value)}>{categories.filter(c=>c!=="Community"&&c!=="Active").map(c=><option key={c}>{c}</option>)}</select>
         <label className="pg-sticker-file">Choose PNG, WebP or GIF files · up to 20 MB each<input ref={fileRef} type="file" accept="image/png,image/webp,image/gif" multiple onChange={e=>setPreviewFiles(Array.from(e.target.files??[]))}/></label>
-        {previewUrls.length>0&&<div className="pg-sticker-donation-preview"><div className="pg-sticker-preview-heading"><strong>Donation preview</strong><span>{previewUrls.length} sticker{previewUrls.length===1?"":"s"} selected</span></div><div className="pg-sticker-preview-grid">{previewUrls.map(({file,url})=><div className="pg-sticker-preview-item" key={file.name+file.size+file.lastModified}><img src={url} alt={file.name}/><small>{file.name}</small><button type="button" onClick={()=>{const next=previewFiles.filter(item=>item!==file);setPreviewFiles(next);if(fileRef.current){const dt=new DataTransfer();next.forEach(item=>dt.items.add(item));fileRef.current.files=dt.files;}}} aria-label={"Remove "+file.name}>×</button></div>)}</div></div> }
+        {previewUrls.length>0&&<div className="pg-sticker-donation-preview"><div className="pg-sticker-preview-heading"><strong>Donation preview</strong><span>{previewUrls.length} sticker{previewUrls.length===1?"":"s"} · {formatFileSize(previewFiles.reduce((total,file)=>total+file.size,0))} total</span></div><div className="pg-sticker-preview-grid">{previewUrls.map(({file,url})=><div className="pg-sticker-preview-item" key={file.name+file.size+file.lastModified}><img src={url} alt={file.name}/><small>{file.name}</small><small className="pg-sticker-file-size">{formatFileSize(file.size)}</small><button type="button" onClick={()=>{const next=previewFiles.filter(item=>item!==file);setPreviewFiles(next);if(fileRef.current){const dt=new DataTransfer();next.forEach(item=>dt.items.add(item));fileRef.current.files=dt.files;}}} aria-label={"Remove "+file.name}>×</button></div>)}</div></div> }
         <label className="pg-sticker-donate"><input type="checkbox" checked={donate} onChange={e=>setDonate(e.target.checked)}/> Donate to the public Passogram library</label>
         <p>Donated stickers are reviewed before publishing. Only approved donated stickers count toward donator verification.</p>
         <button disabled={busy} onClick={()=>void submit()}>{busy?"Submitting…":"Submit for review"}</button>
