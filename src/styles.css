@@ -3088,9 +3088,10 @@ button:focus:not(:focus-visible) {
 
 
 /* Passogram Live Emotions: cinematic slow-motion SVG overlays. */
-.live-emotion-overlay { position:absolute; z-index:18; inset:18% 0 auto; height:190px; display:flex; flex-direction:column; align-items:center; justify-content:center; pointer-events:none; animation:live-emotion-arrive 2.2s ease-in-out both,live-emotion-leave 2.4s ease-in-out 13s both; }
-.live-emotion-overlay svg { width:min(100%,320px); height:170px; overflow:visible; }
-.live-emotion-overlay span { margin-top:-4px; color:#f1eafa; font-size:.72rem; letter-spacing:.12em; text-transform:uppercase; text-shadow:0 2px 14px rgba(0,0,0,.7); opacity:.92; }
+.live-emotion-overlay { position:absolute; z-index:18; inset:0; width:100%; height:100%; display:flex; align-items:center; justify-content:center; overflow:hidden; pointer-events:none; isolation:isolate; animation:live-emotion-arrive 2.2s ease-in-out both,live-emotion-leave 2.4s ease-in-out 13s both; }
+.live-emotion-overlay::before { content:""; position:absolute; z-index:-1; inset:-12%; background:radial-gradient(ellipse at 16% 22%,currentColor 0,transparent 34%),radial-gradient(ellipse at 84% 24%,currentColor 0,transparent 32%),radial-gradient(ellipse at 78% 78%,currentColor 0,transparent 36%),radial-gradient(ellipse at 18% 82%,currentColor 0,transparent 34%),radial-gradient(ellipse at 50% 48%,currentColor 0,transparent 48%); opacity:.28; filter:saturate(1.5); mix-blend-mode:screen; }
+.live-emotion-overlay::after { content:""; position:absolute; z-index:-1; inset:0; background:linear-gradient(115deg,transparent 8%,currentColor 50%,transparent 92%); opacity:.045; mix-blend-mode:screen; }
+.live-emotion-overlay svg { width:min(100%,420px); height:min(52vh,360px); overflow:visible; filter:saturate(1.35) drop-shadow(0 0 24px currentColor); }
 .emotion-particle { transform-box:fill-box; transform-origin:center; animation:emotion-particle-pop 9.5s cubic-bezier(.22,.55,.25,1) both; }
 .emotion-heart { transform-origin:160px 88px; animation:emotion-heart-burst 11s cubic-bezier(.22,.55,.25,1) both; }
 .emotion-center { transform-origin:160px 88px; animation:emotion-center-pulse 9.5s ease-in-out both; }
