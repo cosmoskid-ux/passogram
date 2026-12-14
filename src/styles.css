@@ -3441,11 +3441,32 @@ button:focus:not(:focus-visible) {
 }
 
 
-/* Instagram-style larger feed preview, still bounded by the phone viewport. */
+/* Near-full-screen home feed post: author at the top, media fills the space,
+   and actions finish just above the persistent bottom navigation. */
+.posts-list {
+  gap: 5px;
+}
+.post-card {
+  display: flex;
+  height: clamp(480px, calc(100svh - 112px), 760px);
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+  background: #000;
+}
+.post-author {
+  min-height: 56px;
+  flex: 0 0 56px;
+  padding: 8px 12px;
+}
 .post-media {
-  height: clamp(280px, 58svh, 620px);
-  max-height: calc(100svh - 320px);
+  position: relative;
+  width: 100%;
+  height: auto;
+  min-height: 0;
+  flex: 1 1 auto;
   aspect-ratio: auto;
+  overflow: hidden;
   background: #05060b;
 }
 .post-media > img,
@@ -3459,10 +3480,15 @@ button:focus:not(:focus-visible) {
   object-position: center;
   background: #05060b;
 }
+.post-actions {
+  min-height: 50px;
+  flex: 0 0 50px;
+  padding: 6px 12px;
+}
 @media (max-height: 700px) {
-  .post-media {
-    height: clamp(240px, 50svh, 390px);
-    max-height: calc(100svh - 260px);
+  .post-card {
+    height: calc(100svh - 104px);
+    min-height: 440px;
   }
 }
 @media (max-width: 420px) {
