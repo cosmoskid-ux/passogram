@@ -3439,3 +3439,33 @@ button:focus:not(:focus-visible) {
   max-height:100%;
   border-radius:50% !important;
 }
+
+
+/* Fit Home feed media to the available phone viewport without cropping or stretching. */
+.post-media {
+  height: clamp(230px, 52svh, 560px);
+  max-height: calc(100svh - 250px);
+  aspect-ratio: auto;
+  background: #05060b;
+}
+.post-media > img,
+.post-media > video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  object-position: center;
+  background: #05060b;
+}
+@media (max-height: 700px) {
+  .post-media {
+    height: clamp(180px, 42svh, 320px);
+    max-height: calc(100svh - 180px);
+  }
+}
+@media (max-width: 420px) {
+  .post-author { padding-left: 12px; padding-right: 12px; }
+  .post-media { width: 100%; }
+}
