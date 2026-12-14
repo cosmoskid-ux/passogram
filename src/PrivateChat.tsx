@@ -128,7 +128,7 @@ function detectLiveEmotion(raw: string): LiveEmotion | null {
 function LiveEmotionOverlay({ emotion, onDone }: { emotion: LiveEmotion; onDone: () => void }) {
   const palettes: Record<LiveEmotion, string> = { love:"#f28bb8", appreciation:"#e8c879", missing:"#9caee9", happiness:"#e8c879", encouragement:"#d9b45f", comfort:"#b7a5e8", sadness:"#86b8dc", excitement:"#e8a0cf", gratitude:"#e8c879", surprise:"#c7a4f5", laughter:"#f2c56e", apology:"#b7a5e8", respect:"#9fc9c2", hope:"#e8c879", nostalgia:"#a9a5dc", reunion:"#eaa5c5" };
   const colour = palettes[emotion];
-  return <div className={`live-emotion-overlay emotion-${emotion}`} role="status" aria-label="Live chat effect" style={{ color }} onAnimationEnd={event => { if (event.currentTarget === event.target) onDone(); }}>
+  return <div className={`live-emotion-overlay emotion-${emotion}`} role="status" aria-label="Live chat effect" style={{ color: colour }} onAnimationEnd={event => { if (event.currentTarget === event.target) onDone(); }}>
     <svg viewBox="0 0 320 190" aria-hidden="true" focusable="false">
       <defs><radialGradient id="emotionGlow"><stop offset="0" stopColor={colour} stopOpacity=".72"/><stop offset="1" stopColor={colour} stopOpacity="0"/></radialGradient></defs>
       <circle cx="160" cy="92" r="104" fill="url(#emotionGlow)"/>
