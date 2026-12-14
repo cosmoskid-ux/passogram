@@ -305,6 +305,9 @@ type FeedPost = {
   handle: string;
   image: string;
   caption: string;
+  initials?: string;
+  tone?: string;
+  avatarUrl?: string | null;
   location?: string;
   mediaType?: string;
   videoMuted?: boolean;
@@ -3062,12 +3065,12 @@ export default function App() {
               })), ...posts].map(post => (
                 <article className="post-card" id={post.id} key={post.id}>
                   <button className="post-author post-author-button" type="button" onClick={() => openProfile(profiles.find(profile => profile.name === post.name) ?? profiles[0])}>
-                    <Avatar profile={post} />
+                    <Avatar profile={{ initials: post.initials ?? "P", tone: post.tone ?? "violet", avatarUrl: post.avatarUrl }} />
                     <span className="author-copy"><strong>{post.name}</strong><span>{post.handle} · {post.location}</span></span>
                     <MoreHorizontal className="post-author-more" size={21} />
                   </button>
                   <div className="post-media">
-                    {post.mediaType.startsWith("video/") ? <video src={post.image} controls playsInline muted={post.videoMuted} preload="metadata" aria-label={post.alt} /> : <img src={post.image} alt={post.alt} loading="lazy" />}
+                    {post.mediaType?.startsWith("video/") ? <video src={post.image} controls playsInline muted={post.videoMuted} preload="metadata" aria-label={post.alt} /> : <img src={post.image} alt={post.alt} loading="lazy" />}
                     <button className="sound-control" type="button" aria-label="Sound is off"><Volume2 size={17} /></button>
                     <div className="media-caption"><p>{post.caption}</p><span>♫ {post.track}</span></div>
                   </div>
