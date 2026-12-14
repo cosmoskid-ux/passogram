@@ -7,7 +7,7 @@ import {
   ChevronRight, BellOff, Palette, Clock, ShieldCheck, UserRound, X, Check,
   Copy, Forward, Trash2, Reply, Sticker, Smile, Paintbrush, Sparkles,
   Bookmark, Languages, Info, Pencil, ListChecks, Flag, MoreVertical,
-  PhoneOff, UserPlus, Volume2, VolumeX, MicOff, Minimize2, Maximize2
+  PhoneOff, UserPlus, Volume2, VolumeX, MicOff, Maximize2
 } from "lucide-react";
 
 export type ChatPerson = {
