@@ -6,6 +6,7 @@ import {
   Search, Play, Trash2, FlipHorizontal2, FlipVertical2, Save, Image as ImageIcon, Volume2, VolumeX
 } from "lucide-react";
 import "./creation-studio.css";
+import { StickerLibrary } from "./StickerLibrary";
 
 type CreationType = "Spotlight" | "Moments" | "Post" | "Reel";
 export type StudioEntry = CreationType | "Drafts";
@@ -112,7 +113,7 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
   const [textUnderline, setTextUnderline] = useState(false);
   const [textGradient, setTextGradient] = useState<string | null>(null);
   const [textBackground, setTextBackground] = useState(false);
-  const [stickers, setStickers] = useState<string[]>([]);
+  const [stickers, setStickers] = useState<string[]>([]);\n  const [stickerLibraryOpen, setStickerLibraryOpen] = useState(false);
   const [caption, setCaption] = useState(initialCaption ?? "");
   const [location, setLocation] = useState("");
   const [taggedPeople, setTaggedPeople] = useState("");
@@ -1057,7 +1058,7 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
           {textLayers.filter(layer => !(tool === "Text" && layer.id === activeTextId) && (mediaKind !== "video" || (previewTime >= (layer.start ?? 0) && previewTime <= (layer.end ?? videoDuration)))).map(layer => <button type="button" key={layer.id} className={`studio-text-layer ${activeTextId === layer.id ? "selected" : ""} ${layer.background ? "has-background" : ""} text-animation-${layer.animation ?? "none"}`}
             style={{ left: `${layer.x}%`, top: `${layer.y}%`, transform:`translate(-50%,-50%) rotate(${layer.rotation ?? 0}deg) scale(${layer.scale ?? 1})`, color: layer.gradient ? "transparent" : layer.color, fontFamily: layer.font, fontSize: `${layer.size}px`, textAlign: layer.align, fontWeight: layer.weight ?? "bold", fontStyle: layer.italic ? "italic" : "normal", textDecoration: layer.underline ? "underline" : "none", background: layer.background ? `${layer.backgroundColor ?? "#111827"}${Math.round((layer.backgroundOpacity ?? 72) * 2.55).toString(16).padStart(2,"0")}` : "transparent", backgroundImage: layer.gradient ?? (layer.backgroundGradient ? gradientWithOpacity(layer.backgroundGradient,layer.backgroundOpacity??72) : undefined), backgroundClip: layer.gradient ? "text" : undefined, WebkitBackgroundClip: layer.gradient ? "text" : undefined, WebkitTextFillColor: layer.gradient ? "transparent" : undefined, padding:layer.background?"6px 10px":undefined, borderRadius: `${layer.backgroundRadius ?? 12}px`, WebkitTextStroke: layer.outlineWidth && !layer.outlineGradient && (layer.outlineStyle??"solid")==="solid" ? `${layer.outlineWidth}px ${layer.outlineColor ?? "#161616"}` : "0 transparent", textShadow: getLayerTextShadow(layer) }}
             onClick={event => { event.stopPropagation(); setActiveTextId(layer.id); setTool("Text"); setTextAdvancedOpen(false); setFontDrawerOpen(false); }} onPointerDown={event => startTextDrag(event, layer)} onPointerMove={event => moveText(event, layer)} onPointerUp={endTextDrag} onPointerCancel={endTextDrag}>{renderTextLayerContent(layer)}</button>)}
-          {stickers.map((sticker, index) => <span className="studio-sticker-layer" key={index} style={{ left: `${22 + (index % 4) * 18}%`, top: `${28 + Math.floor(index / 4) * 15}%` }}>{sticker}</span>)}
+          {stickers.map((sticker, index) => <span className="studio-sticker-layer" key={index} style={{ left: `${22 + (index % 4) * 18}%`, top: `${28 + Math.floor(index / 4) * 15}%` }}>{sticker.startsWith("https://") ? <img src={sticker} alt="Sticker" /> : sticker}</span>)}
         </div>
         <canvas ref={drawCanvasRef} data-history-version={historyVersion} className={tool === "Drawing" ? "studio-drawing-canvas is-active" : "studio-drawing-canvas"} width={900} height={1400}
           onPointerDown={drawStart} onPointerMove={drawMove} onPointerUp={drawEnd} onPointerCancel={drawEnd}/>
@@ -1223,7 +1224,7 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
       </div>}
     </section>}
 
-    {stage === "publish" && <div className="studio-publish-backdrop">
+    {stickerLibraryOpen && <StickerLibrary mode="editor" onClose={() => setStickerLibraryOpen(false)} onSelect={item => { addSticker(item.url); setStickerLibraryOpen(false); showToast("Sticker added to your media."); }}/>}\n    {stage === "publish" && <div className="studio-publish-backdrop">
       <section className="studio-publish-sheet">
         <header><button type="button" className="studio-icon" onClick={() => setStage("editor")}><ArrowLeft/></button><strong>Publish {destination}</strong><button type="button" className="studio-next-button" onClick={() => void publishPostOrReel()} disabled={publishing || !media}>{publishing ? "Publishing…" : "Publish"}</button></header>
         <div className="studio-publish-media">{mediaKind === "video" ? <video src={mediaUrl} muted playsInline/> : <img src={mediaUrl} alt="Your post preview"/>}</div>
