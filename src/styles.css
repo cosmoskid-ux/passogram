@@ -3441,10 +3441,10 @@ button:focus:not(:focus-visible) {
 }
 
 
-/* Fit Home feed media to the available phone viewport without cropping or stretching. */
+/* Instagram-style larger feed preview, still bounded by the phone viewport. */
 .post-media {
-  height: clamp(230px, 52svh, 560px);
-  max-height: calc(100svh - 250px);
+  height: clamp(280px, 58svh, 620px);
+  max-height: calc(100svh - 320px);
   aspect-ratio: auto;
   background: #05060b;
 }
@@ -3461,8 +3461,8 @@ button:focus:not(:focus-visible) {
 }
 @media (max-height: 700px) {
   .post-media {
-    height: clamp(180px, 42svh, 320px);
-    max-height: calc(100svh - 180px);
+    height: clamp(240px, 50svh, 390px);
+    max-height: calc(100svh - 260px);
   }
 }
 @media (max-width: 420px) {
