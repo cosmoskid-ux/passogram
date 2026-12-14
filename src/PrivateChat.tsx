@@ -126,17 +126,15 @@ function detectLiveEmotion(raw: string): LiveEmotion | null {
   return null;
 }
 function LiveEmotionOverlay({ emotion, onDone }: { emotion: LiveEmotion; onDone: () => void }) {
-  const labels: Record<LiveEmotion, string> = { love:"Love", appreciation:"Appreciation", missing:"Missing you", happiness:"Happiness", encouragement:"Encouragement", comfort:"Comfort", sadness:"Sadness", excitement:"Excitement", gratitude:"Gratitude", surprise:"Surprise", laughter:"Laughter", apology:"Apology", respect:"Respect", hope:"Hope", nostalgia:"Nostalgia", reunion:"Reunion" };
   const palettes: Record<LiveEmotion, string> = { love:"#f28bb8", appreciation:"#e8c879", missing:"#9caee9", happiness:"#e8c879", encouragement:"#d9b45f", comfort:"#b7a5e8", sadness:"#86b8dc", excitement:"#e8a0cf", gratitude:"#e8c879", surprise:"#c7a4f5", laughter:"#f2c56e", apology:"#b7a5e8", respect:"#9fc9c2", hope:"#e8c879", nostalgia:"#a9a5dc", reunion:"#eaa5c5" };
   const colour = palettes[emotion];
-  return <div className={`live-emotion-overlay emotion-${emotion}`} role="status" aria-label={`${labels[emotion]} chat effect`} onAnimationEnd={event => { if (event.currentTarget === event.target) onDone(); }}>
+  return <div className={`live-emotion-overlay emotion-${emotion}`} role="status" aria-label="Live chat effect" style={{ color }} onAnimationEnd={event => { if (event.currentTarget === event.target) onDone(); }}>
     <svg viewBox="0 0 320 190" aria-hidden="true" focusable="false">
-      <defs><radialGradient id="emotionGlow"><stop offset="0" stopColor={colour} stopOpacity=".42"/><stop offset="1" stopColor={colour} stopOpacity="0"/></radialGradient></defs>
-      <circle cx="160" cy="92" r="82" fill="url(#emotionGlow)"/>
+      <defs><radialGradient id="emotionGlow"><stop offset="0" stopColor={colour} stopOpacity=".72"/><stop offset="1" stopColor={colour} stopOpacity="0"/></radialGradient></defs>
+      <circle cx="160" cy="92" r="104" fill="url(#emotionGlow)"/>
       {Array.from({length:12},(_,i)=>{const a=i*Math.PI/6;const x=160+Math.cos(a)*72;const y=88+Math.sin(a)*58;return <g key={i} className="emotion-particle" style={{animationDelay:`${i*35}ms`}} transform={`translate(${x} ${y})`} fill={colour}><path d={emotion==="love"?"M0 7 C-17 -4 -8 -17 0 -8 C8 -17 17 -4 0 7Z":emotion==="sadness"?"M0 -9 C-8 1 -7 8 0 9 C7 8 8 1 0 -9Z":emotion==="surprise"?"M0 -8 L2 -2 L8 0 L2 2 L0 8 L-2 2 L-8 0 L-2 -2Z":"M0 -8 L2 -2 L8 0 L2 2 L0 8 L-2 2 L-8 0 L-2 -2Z"}/></g>;})}
       {emotion==="love" ? <g className="emotion-heart" fill={colour}><path d="M160 124 C139 106 111 87 124 64 C135 45 154 53 160 68 C168 49 191 47 201 65 C214 88 184 110 160 124Z"/></g> : <g className="emotion-center" fill="none" stroke={colour} strokeWidth="3" strokeLinecap="round"><circle cx="160" cy="88" r="29"/><path d="M147 88 Q160 103 173 88"/></g>}
     </svg>
-    <span>{labels[emotion]}</span>
   </div>;
 }
 
