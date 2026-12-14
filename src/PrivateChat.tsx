@@ -162,9 +162,15 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
   const [voiceRecording, setVoiceRecording] = useState(false);
   const [voicePaused, setVoicePaused] = useState(false);
   const [voiceSeconds, setVoiceSeconds] = useState(0);
-  const [voicePreview, setVoicePreview] = useState<{ url: string; duration: number } | null>(null);
+  const [voicePreview, setVoicePreview] = useState<{ url: string; duration: number; waveform: number[] } | null>(null);
   const [voicePreviewPlaying, setVoicePreviewPlaying] = useState(false);
   const [voicePreviewSpeed, setVoicePreviewSpeed] = useState(1);
+  const [voiceWaveform, setVoiceWaveform] = useState<number[]>(Array(36).fill(3));
+  const [voicePreviewCurrentTime, setVoicePreviewCurrentTime] = useState(0);
+  const voiceWaveformRef = useRef<number[]>(Array(36).fill(3));
+  const voiceAnalyserRef = useRef<AnalyserNode | null>(null);
+  const voiceAudioContextRef = useRef<AudioContext | null>(null);
+  const voiceAnalyserFrameRef = useRef<number | null>(null);
   const voiceRecorderRef = useRef<MediaRecorder | null>(null);
   const voiceStreamRef = useRef<MediaStream | null>(null);
   const voiceChunksRef = useRef<Blob[]>([]);
@@ -192,6 +198,10 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
   useEffect(() => () => {
     voiceUrlsRef.current.forEach(url => URL.revokeObjectURL(url));
     voiceUrlsRef.current = [];
+    if (voiceAnalyserFrameRef.current !== null) cancelAnimationFrame(voiceAnalyserFrameRef.current);
+    voiceAnalyserRef.current = null;
+    void voiceAudioContextRef.current?.close();
+    voiceAudioContextRef.current = null;
   }, []);
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuSection, setMenuSection] = useState("");
@@ -355,6 +365,37 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
   } as CSSProperties;
 
 
+  function startVoiceWaveMeter() {
+    const analyser = voiceAnalyserRef.current;
+    if (!analyser) return;
+    if (voiceAnalyserFrameRef.current !== null) cancelAnimationFrame(voiceAnalyserFrameRef.current);
+    const samples = new Uint8Array(analyser.fftSize);
+    let lastSample = 0;
+    const tick = (now: number) => {
+      if (now - lastSample >= 85) {
+        analyser.getByteTimeDomainData(samples);
+        let sum = 0;
+        for (let i = 0; i < samples.length; i++) {
+          const value = (samples[i] - 128) / 128;
+          sum += value * value;
+        }
+        const rms = Math.sqrt(sum / samples.length);
+        const height = Math.max(3, Math.min(18, Math.round(3 + rms * 90)));
+        const next = [...voiceWaveformRef.current.slice(-35), height];
+        voiceWaveformRef.current = next;
+        setVoiceWaveform(next);
+        lastSample = now;
+      }
+      voiceAnalyserFrameRef.current = requestAnimationFrame(tick);
+    };
+    voiceAnalyserFrameRef.current = requestAnimationFrame(tick);
+  }
+
+  function stopVoiceWaveMeter() {
+    if (voiceAnalyserFrameRef.current !== null) cancelAnimationFrame(voiceAnalyserFrameRef.current);
+    voiceAnalyserFrameRef.current = null;
+  }
+
   async function startVoiceRecording() {
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
       showToast("Voice recording is not supported in this browser. Please use Chrome.");
@@ -365,13 +406,30 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
       voiceStreamRef.current = stream;
       voiceChunksRef.current = [];
       voiceCancelRef.current = false;
+      voiceWaveformRef.current = Array(36).fill(3);
+      setVoiceWaveform(voiceWaveformRef.current);
+      try {
+        const audioContext = new AudioContext();
+        const analyser = audioContext.createAnalyser();
+        analyser.fftSize = 256;
+        analyser.smoothingTimeConstant = 0.72;
+        audioContext.createMediaStreamSource(stream).connect(analyser);
+        voiceAudioContextRef.current = audioContext;
+        voiceAnalyserRef.current = analyser;
+      } catch {
+        voiceAnalyserRef.current = null;
+      }
       const recorder = new MediaRecorder(stream);
       voiceRecorderRef.current = recorder;
       recorder.ondataavailable = event => { if (event.data.size) voiceChunksRef.current.push(event.data); };
       recorder.onstop = () => {
+        stopVoiceWaveMeter();
         stream.getTracks().forEach(track => track.stop());
         voiceStreamRef.current = null;
         voiceRecorderRef.current = null;
+        voiceAnalyserRef.current = null;
+        void voiceAudioContextRef.current?.close();
+        voiceAudioContextRef.current = null;
         setVoiceRecording(false);
         setVoicePaused(false);
         if (!voiceCancelRef.current && voiceChunksRef.current.length) {
@@ -380,12 +438,13 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
           voiceUrlsRef.current.push(url);
           setVoicePreview(previous => {
             if (previous?.url) { URL.revokeObjectURL(previous.url); voiceUrlsRef.current = voiceUrlsRef.current.filter(item => item !== previous.url); }
-            return { url, duration: voiceSecondsRef.current };
+            return { url, duration: voiceSecondsRef.current, waveform: [...voiceWaveformRef.current] };
           });
           setVoicePreviewPlaying(false);
         }
       };
       recorder.start(250);
+      startVoiceWaveMeter();
       setVoiceSeconds(0);
       setVoiceRecording(true);
       setVoicePaused(false);
@@ -399,8 +458,8 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
   function toggleVoicePause() {
     const recorder = voiceRecorderRef.current;
     if (!recorder) return;
-    if (recorder.state === "recording") { recorder.pause(); setVoicePaused(true); }
-    else if (recorder.state === "paused") { recorder.resume(); setVoicePaused(false); }
+    if (recorder.state === "recording") { recorder.pause(); stopVoiceWaveMeter(); setVoicePaused(true); }
+    else if (recorder.state === "paused") { recorder.resume(); startVoiceWaveMeter(); setVoicePaused(false); }
   }
 
   function finishVoiceRecording() {
@@ -409,6 +468,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
 
   function cancelVoiceRecording() {
     voiceCancelRef.current = true;
+    stopVoiceWaveMeter();
     if (voiceRecorderRef.current && voiceRecorderRef.current.state !== "inactive") voiceRecorderRef.current.stop();
     else {
       voiceStreamRef.current?.getTracks().forEach(track => track.stop());
@@ -425,6 +485,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     setVoicePreview(null);
     setVoicePreviewPlaying(false);
     setVoicePreviewSpeed(1);
+    setVoicePreviewCurrentTime(0);
     setVoiceSeconds(0);
   }
 
@@ -453,6 +514,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     setVoicePreview(null);
     setVoicePreviewPlaying(false);
     setVoicePreviewSpeed(1);
+    setVoicePreviewCurrentTime(0);
     setVoiceSeconds(0);
   }
 
@@ -915,7 +977,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
       {voiceRecording ? (
         <div className="private-voice-compose">
           <div className="private-voice-recording-status"><i/> <strong>{voicePaused ? "Recording paused" : "Recording"}</strong><time>{formatVoiceTime(voiceSeconds)}</time></div>
-          <div className="private-voice-recording-wave">{[14,22,31,18,39,26,44,19,34,24,41,16,35,28,46,20,32,17,40,25,36,15,29,42].map((height,index)=><i key={index} style={{height:`${height}px`,animationDelay:`${index * -65}ms`}}/>)}</div>
+          <div className={`private-voice-recording-wave ${voicePaused ? "is-paused" : ""}`} aria-label="Live voice volume waveform">{voiceWaveform.map((height,index)=><i key={index} style={{height:`${height}px`}}/>)}</div>
           <div className="private-voice-recording-actions">
             <button type="button" className="cancel" onClick={cancelVoiceRecording}><Trash2 size={18}/>Cancel</button>
             <button type="button" className="pause" onClick={toggleVoicePause}>{voicePaused ? <Play size={18}/> : <Pause size={18}/>} {voicePaused ? "Resume" : "Pause"}</button>
@@ -927,10 +989,10 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
           <div className="private-voice-preview-heading"><strong>Preview your voice note</strong><span>{formatVoiceTime(voicePreview.duration)}</span></div>
           <div className="private-voice-preview-controls">
             <button type="button" className="private-voice-play" onClick={toggleVoicePreview} aria-label={voicePreviewPlaying ? "Pause preview" : "Play preview"}>{voicePreviewPlaying ? <Pause size={18}/> : <Play size={18}/>}</button>
-            <div className="private-voice-preview-wave"><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/></div>
+            <div className="private-voice-preview-wave" aria-label="Recorded voice waveform">{(voicePreview.waveform || voiceWaveform).map((height,index)=><i key={index} className={voicePreviewCurrentTime / Math.max(voicePreview.duration, 1) >= index / (voicePreview.waveform || voiceWaveform).length ? "heard" : ""} style={{height:`${Math.max(3, Math.min(18, height))}px`}}/>)}</div>
             <button type="button" className="private-voice-speed" onClick={changeVoicePreviewSpeed}>{voicePreviewSpeed}×</button>
           </div>
-          <audio ref={voicePreviewAudioRef} src={voicePreview.url} onEnded={() => { setVoicePreviewPlaying(false); if (voicePreviewAudioRef.current) voicePreviewAudioRef.current.currentTime = 0; }}/>
+          <audio ref={voicePreviewAudioRef} src={voicePreview.url} onTimeUpdate={event => setVoicePreviewCurrentTime(event.currentTarget.currentTime)} onEnded={() => { setVoicePreviewPlaying(false); setVoicePreviewCurrentTime(0); if (voicePreviewAudioRef.current) voicePreviewAudioRef.current.currentTime = 0; }}/>
           <div className="private-voice-recording-actions">
             <button type="button" className="cancel" onClick={discardVoicePreview}><Trash2 size={18}/>Delete</button>
             <button type="button" className="pause" onClick={() => { if (voicePreviewAudioRef.current) { voicePreviewAudioRef.current.currentTime = 0; voicePreviewAudioRef.current.playbackRate = voicePreviewSpeed; void voicePreviewAudioRef.current.play().then(() => setVoicePreviewPlaying(true)); } }}><RotateCcw size={17}/> Replay</button>
