@@ -4,7 +4,8 @@ import {
   ArrowLeft, Phone, Video, Gamepad2, MoreHorizontal, Search, Pin, Image,
   Camera, Mic, Send, PlusCircle, Play, Pause, Square, RotateCcw,
   ChevronRight, BellOff, Palette, Clock, ShieldCheck, UserRound, X, Check,
-  Copy, Forward, Trash2, Reply, Sticker, Smile, Paintbrush, Sparkles
+  Copy, Forward, Trash2, Reply, Sticker, Smile, Paintbrush, Sparkles,
+  Bookmark, Languages, Info, Pencil, ListChecks, Flag, MoreVertical
 } from "lucide-react";
 
 export type ChatPerson = {
@@ -278,6 +279,10 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
   const [muted, setMuted] = useState(false);
   const [expiry, setExpiry] = useState("Off");
   const [selectedMessage, setSelectedMessage] = useState<string | null>(null);
+  const [messageMenuMore, setMessageMenuMore] = useState(false);
+  const [messageReactions, setMessageReactions] = useState<Record<string, string>>({});
+  const longPressTimerRef = useRef<number | null>(null);
+  const suppressMessageClickRef = useRef(false);
   const [replyDraft, setReplyDraft] = useState<string | null>(null);
   const [selectedGalleryMedia, setSelectedGalleryMedia] = useState<{ file: File; url: string; isVideo: boolean } | null>(null);
   const [photoEditorOpen, setPhotoEditorOpen] = useState(false);
@@ -741,15 +746,47 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     setGameOpen(false);
   }
 
+  function openMessageMenu(messageId: string) {
+    cancelMessageLongPress();
+    suppressMessageClickRef.current = true;
+    setSelectedMessage(messageId);
+    setMessageMenuMore(false);
+  }
+
+  function startMessageLongPress(messageId: string) {
+    cancelMessageLongPress();
+    longPressTimerRef.current = window.setTimeout(() => openMessageMenu(messageId), 480);
+  }
+
+  function cancelMessageLongPress() {
+    if (longPressTimerRef.current !== null) window.clearTimeout(longPressTimerRef.current);
+    longPressTimerRef.current = null;
+  }
+
+  function handleMessageReaction(reaction: string, message: ChatMessage) {
+    setMessageReactions(current => ({ ...current, [message.id]: reaction }));
+    setSelectedMessage(null);
+    setMessageMenuMore(false);
+  }
+
   function handleMessageAction(action: string, message: ChatMessage) {
     if (action === "Reply") setReplyDraft(message.text);
-    if (action === "Copy") {
-      void navigator.clipboard?.writeText(message.text).then(() => showToast("Message copied.")).catch(() => showToast("Copy isn't available here."));
-    }
+    if (action === "Copy") void navigator.clipboard?.writeText(message.text).then(() => showToast("Message copied.")).catch(() => showToast("Copy unavailable here."));
     if (action === "Pin") setPinnedMessages(current => current.includes(message.id) ? current : [...current, message.id]);
     if (action === "Delete") setMessages(current => current.filter(item => item.id !== message.id));
     if (action === "Forward") showToast("Choose a conversation to forward this message.");
+    if (action === "Edit") {
+      if (!message.fromMe) { showToast("You can only edit messages you sent."); setSelectedMessage(null); return; }
+      const revised = window.prompt("Edit your message", message.text);
+      if (revised !== null && revised.trim()) setMessages(current => current.map(item => item.id === message.id ? { ...item, text: revised.trim() } : item));
+    }
+    if (action === "Save") showToast("Message saved to your collection.");
+    if (action === "Select") showToast("Message selection mode is ready.");
+    if (action === "Details") showToast("Sent at " + message.time + ". " + (message.fromMe ? "You sent this message." : "Received from " + person.name + "."));
+    if (action === "Translate") showToast("Translation will be available when language services are connected.");
+    if (action === "Report") showToast("Report options will be connected with account safety settings.");
     setSelectedMessage(null);
+    setMessageMenuMore(false);
   }
 
   const menuItems = [
@@ -880,12 +917,13 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
                     {pinnedMessages.includes(message.id) && <span className="private-pinned-label"><Pin size={11}/> Pinned</span>}
                     {replyDraft === message.text && <span className="private-reply-context">Replying to this message</span>}
                     {message.kind === "voice" && message.audioUrl ? (
-                      <div className="private-message-bubble private-message-voice-bubble" onContextMenu={event => { event.preventDefault(); setSelectedMessage(message.id); }}>
+                      <div className="private-message-bubble private-message-voice-bubble" onPointerDown={() => startMessageLongPress(message.id)} onPointerUp={cancelMessageLongPress} onPointerLeave={cancelMessageLongPress} onPointerCancel={cancelMessageLongPress} onContextMenu={event => { event.preventDefault(); openMessageMenu(message.id); }}>
                         <VoiceMessageBubble src={message.audioUrl} duration={message.duration || 0} initials={message.fromMe ? (ownProfileName.trim().charAt(0).toUpperCase() || "Y") : person.initials} tone={message.fromMe ? "violet" : person.tone} fromMe={message.fromMe} avatarUrl={message.fromMe ? ownProfileAvatarUrl : person.avatarUrl} senderName={message.fromMe ? ownProfileName : person.name}/>
                       </div>
                     ) : (
-                      <button type="button" className={`private-message-bubble ${(message.imageUrl || message.videoUrl) ? "private-message-image-bubble" : ""} ${message.kind === "sticker" ? "private-message-sticker" : ""}`} onContextMenu={event => { event.preventDefault(); setSelectedMessage(message.id); }} onClick={() => setSelectedMessage(current => current === message.id ? null : message.id)}>{message.imageUrl ? <img className="private-message-drawing" src={message.imageUrl} alt={message.text === "GIF" ? "GIF message" : message.kind === "drawing" ? "Drawing attachment" : "Photo attachment"} loading="lazy" decoding="async"/> : message.videoUrl ? <video className="private-message-drawing" src={message.videoUrl} controls playsInline preload="metadata"/> : message.text}</button>
+                      <button type="button" className={`private-message-bubble ${(message.imageUrl || message.videoUrl) ? "private-message-image-bubble" : ""} ${message.kind === "sticker" ? "private-message-sticker" : ""}`} onPointerDown={() => startMessageLongPress(message.id)} onPointerUp={cancelMessageLongPress} onPointerLeave={cancelMessageLongPress} onPointerCancel={cancelMessageLongPress} onContextMenu={event => { event.preventDefault(); openMessageMenu(message.id); }} onClick={() => { if (suppressMessageClickRef.current) suppressMessageClickRef.current = false; }}>{message.imageUrl ? <img className="private-message-drawing" src={message.imageUrl} alt={message.text === "GIF" ? "GIF message" : message.kind === "drawing" ? "Drawing attachment" : "Photo attachment"} loading="lazy" decoding="async"/> : message.videoUrl ? <video className="private-message-drawing" src={message.videoUrl} controls playsInline preload="metadata"/> : message.text}</button>
                     )}
+                    {messageReactions[message.id] && <span className="private-message-reaction" aria-label={"Reaction " + messageReactions[message.id]}>{messageReactions[message.id]}</span>}
                     {message.fromMe && viewedMessageId === message.id && <span className="private-viewed-label">Viewed</span>}
                     </div>
                   {message.fromMe && showAvatar && <TinyAvatar initials={ownProfileName.trim().charAt(0).toUpperCase() || "Y"} tone="violet" own avatarUrl={ownProfileAvatarUrl}/>}
@@ -901,13 +939,21 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
         </div>}
       </div>
 
-      {selectedMessage && messages.find(message => message.id === selectedMessage) && (
-        <div className="private-context-backdrop" onClick={() => setSelectedMessage(null)}>
-          <div className="private-context-menu" onClick={event => event.stopPropagation()}>
-            {["Reply","Copy","Forward","Pin","Delete"].map(action => <button type="button" key={action} onClick={() => handleMessageAction(action, messages.find(message => message.id === selectedMessage)!)}>{action === "Reply" ? <Reply size={16}/> : action === "Copy" ? <Copy size={16}/> : action === "Forward" ? <Forward size={16}/> : action === "Pin" ? <Pin size={16}/> : <Trash2 size={16}/>} {action}</button>)}
+      {selectedMessage && messages.find(message => message.id === selectedMessage) && (() => {
+        const activeMessage = messages.find(message => message.id === selectedMessage)!;
+        const primaryActions = [{ label: "Reply", icon: Reply }, { label: "Copy", icon: Copy }, { label: "Forward", icon: Forward }, { label: "Delete", icon: Trash2 }, { label: "Pin", icon: Pin }, { label: "More", icon: MoreVertical }];
+        const extraActions = [...(activeMessage.fromMe ? [{ label: "Edit", icon: Pencil }] : []), { label: "Save", icon: Bookmark }, { label: "Select", icon: ListChecks }, { label: "Details", icon: Info }, { label: "Translate", icon: Languages }, { label: "Report", icon: Flag }];
+        return <div className="private-context-backdrop" onClick={() => { setSelectedMessage(null); setMessageMenuMore(false); }}>
+          <div className="private-context-sheet" onClick={event => event.stopPropagation()}>
+            <div className="private-reaction-bar" aria-label="Quick reactions">
+              {["❤️","😂","😮","😢"].map(reaction => <button type="button" key={reaction} aria-label={"React " + reaction} onClick={() => handleMessageReaction(reaction, activeMessage)}>{reaction}</button>)}
+            </div>
+            <div className="private-context-menu">
+              {messageMenuMore ? <><button type="button" className="private-context-back" onClick={() => setMessageMenuMore(false)}><ArrowLeft size={16}/> Back</button>{extraActions.map(({label,icon:Icon}) => <button type="button" key={label} onClick={() => handleMessageAction(label, activeMessage)}><Icon size={16}/> {label}</button>)}</> : primaryActions.map(({label,icon:Icon}) => <button type="button" key={label} className={label === "Delete" ? "is-destructive" : ""} onClick={() => label === "More" ? setMessageMenuMore(true) : handleMessageAction(label, activeMessage)}><Icon size={16}/> {label}</button>)}
+            </div>
           </div>
-        </div>
-      )}
+        </div>;
+      })()}
 
       {attachmentOpen && (
         <>
