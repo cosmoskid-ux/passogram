@@ -271,7 +271,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     if (!emotion) return;
     setActiveLiveEmotion(emotion);
     if (emotionDismissTimerRef.current !== null) window.clearTimeout(emotionDismissTimerRef.current);
-    emotionDismissTimerRef.current = window.setTimeout(() => setActiveLiveEmotion(null), 2400);
+    emotionDismissTimerRef.current = window.setTimeout(() => setActiveLiveEmotion(null), 6800);
   }, [messages, liveEffectsEnabled]);
   useEffect(() => () => { if (emotionDismissTimerRef.current !== null) window.clearTimeout(emotionDismissTimerRef.current); }, []);
 
