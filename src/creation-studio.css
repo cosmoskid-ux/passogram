@@ -242,3 +242,41 @@
 .studio-media-frame.is-landscape-video .studio-media{object-fit:contain;}
 .studio-publish-media.is-landscape{height:clamp(160px,52vw,220px);flex-basis:clamp(160px,52vw,220px);}
 .studio-publish-media.is-landscape video{width:100%;height:100%;object-fit:contain;}
+
+
+/* Keep editor and publish previews inside the visible phone area on every orientation. */
+.editor-stage .studio-preview-area {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.editor-stage .studio-preview-area .studio-media-frame {
+  max-width: 100%;
+  max-height: 100%;
+}
+.editor-stage .studio-preview-area .studio-media {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+.studio-publish-media,
+.studio-publish-media.is-landscape {
+  width: 100%;
+  max-width: 100%;
+  min-height: 100px;
+  height: min(22dvh, 180px);
+  flex: 0 0 min(22dvh, 180px);
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.studio-publish-media img,
+.studio-publish-media video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  object-position: center;
+}
