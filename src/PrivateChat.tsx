@@ -6,7 +6,8 @@ import {
   Camera, Mic, Send, PlusCircle, Play, Pause, Square, RotateCcw,
   ChevronRight, BellOff, Palette, Clock, ShieldCheck, UserRound, X, Check,
   Copy, Forward, Trash2, Reply, Sticker, Smile, Paintbrush, Sparkles,
-  Bookmark, Languages, Info, Pencil, ListChecks, Flag, MoreVertical
+  Bookmark, Languages, Info, Pencil, ListChecks, Flag, MoreVertical,
+  PhoneOff, UserPlus, Volume2, VolumeX, MicOff, Minimize2, Maximize2
 } from "lucide-react";
 
 export type ChatPerson = {
@@ -219,6 +220,70 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
   const voiceUrlsRef = useRef<string[]>([]);
   const voiceCancelRef = useRef(false);
   const voicePreviewAudioRef = useRef<HTMLAudioElement>(null);
+  type CallKind = "voice" | "video";
+  type CallStage = "idle" | "outgoing" | "active" | "mini";
+  const [callKind, setCallKind] = useState<CallKind>("voice");
+  const [callStage, setCallStage] = useState<CallStage>("idle");
+  const [callSeconds, setCallSeconds] = useState(0);
+  const [callControlsVisible, setCallControlsVisible] = useState(true);
+  const [callMicMuted, setCallMicMuted] = useState(false);
+  const [callSpeakerMuted, setCallSpeakerMuted] = useState(false);
+  const [callVolume, setCallVolume] = useState(72);
+  const [callProfileSwapped, setCallProfileSwapped] = useState(false);
+  const [callHistory, setCallHistory] = useState<Array<{id:string;kind:CallKind;duration:number;time:string;status:"completed"|"cancelled"}>>([]);
+  const callBackArmed = useRef(false);
+
+  useEffect(() => {
+    if (callStage !== "active" && callStage !== "mini") return;
+    const timer = window.setInterval(() => setCallSeconds(value => value + 1), 1000);
+    return () => window.clearInterval(timer);
+  }, [callStage]);
+
+  useEffect(() => {
+    if (callStage !== "active") return;
+    window.history.pushState({ ...(window.history.state ?? {}), passogramCall: true }, "", window.location.href);
+    callBackArmed.current = true;
+    const onCallBack = (event: PopStateEvent) => {
+      if (!callBackArmed.current) return;
+      if (event.state?.passogramCall) {
+        event.stopImmediatePropagation();
+        setCallStage("mini");
+        callBackArmed.current = false;
+      }
+    };
+    window.addEventListener("popstate", onCallBack);
+    return () => window.removeEventListener("popstate", onCallBack);
+  }, [callStage]);
+
+  function beginCall(kind: CallKind) {
+    setCallKind(kind);
+    setCallSeconds(0);
+    setCallControlsVisible(true);
+    setCallMicMuted(false);
+    setCallSpeakerMuted(false);
+    setCallProfileSwapped(false);
+    setCallStage("outgoing");
+  }
+
+  function previewConnectedCall() {
+    // This is a local UI preview; live signalling and remote media are not connected yet.
+    setCallSeconds(0);
+    setCallStage("active");
+  }
+
+  function finishCall(status: "completed" | "cancelled" = "completed") {
+    if (callStage === "active" || callStage === "mini" || callStage === "outgoing") {
+      setCallHistory(items => [{ id: `call-${Date.now()}`, kind: callKind, duration: callSeconds, time: timeNow(), status }, ...items].slice(0, 12));
+    }
+    setCallStage("idle");
+    setCallSeconds(0);
+    setCallControlsVisible(true);
+    callBackArmed.current = false;
+  }
+
+  function callTime(seconds: number) {
+    return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+  }
 
   useEffect(() => {
     voiceSecondsRef.current = voiceSeconds;
@@ -844,8 +909,8 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
           <span><strong>{person.name}</strong><small>{person.online ? <><i className="private-online-dot"/>Active now</> : "Passogram member"}</small></span>
         </button>
         <div className="private-header-actions">
-          <button type="button" className="private-icon-button" onClick={() => showToast("Voice calling will be connected in a later build.")} aria-label="Voice call"><Phone size={19}/></button>
-          <button type="button" className="private-icon-button" onClick={() => showToast("Video calling will be connected in a later build.")} aria-label="Video call"><Video size={19}/></button>
+          <button type="button" className="private-icon-button" onClick={() => beginCall("voice")} aria-label="Voice call"><Phone size={19}/></button>
+          <button type="button" className="private-icon-button" onClick={() => beginCall("video")} aria-label="Video call"><Video size={19}/></button>
           <button type="button" className="private-icon-button private-game-button" onClick={() => setGameOpen(true)} aria-label="Invite to a game"><Gamepad2 size={19}/></button>
           <button type="button" className="private-icon-button" onClick={() => { setMenuOpen(true); setMenuSection(""); }} aria-label="Chat options"><MoreHorizontal size={21}/></button>
         </div>
@@ -910,6 +975,17 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
       )}
 
       <div className="private-chat-history" style={backgroundImage ? {backgroundImage:`linear-gradient(rgba(8,11,25,.48),rgba(8,11,25,.48)),url(${backgroundImage})`} : undefined}>
+        {callHistory.map(item => (
+          <div className="private-call-history-row" key={item.id}>
+            <TinyAvatar initials={person.initials} tone={person.tone} avatarUrl={person.avatarUrl}/>
+            <div className="private-call-history-copy">
+              <strong>{item.kind === "voice" ? "Voice call" : "Video call"}</strong>
+              <span>{item.status === "cancelled" ? "Cancelled" : "Completed"} · {callTime(item.duration)}</span>
+            </div>
+            <span className="private-call-history-time">{item.time}</span>
+            <button type="button" aria-label={`Call ${person.name} again by ${item.kind}`} onClick={() => beginCall(item.kind)}>{item.kind === "voice" ? <Phone size={17}/> : <Video size={17}/>}</button>
+          </div>
+        ))}
         {searchText && menuSection === "Search conversation" && <p className="private-search-count">{groupedMessages.length} matching messages</p>}
         {showFirstContactIntro && (
           <div className="private-first-contact">
@@ -1203,6 +1279,69 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
         <button type="button" className="private-apply-theme" onClick={sendGameInvite}>Send game invitation</button>
       </section></div>}
 
+      {callStage === "outgoing" && (
+        <div className="private-call-fullscreen outgoing" role="dialog" aria-label={callKind === "voice" ? "Outgoing voice call" : "Outgoing video call"}>
+          <div className="private-call-topline"><span>PASSOGRAM</span><span className="private-call-top-status">CALLING</span></div>
+          <div className="private-call-recipient">
+            <div className="private-call-orbit"><i/><i/><i/></div>
+            <TinyAvatar initials={person.initials} tone={person.tone} avatarUrl={person.avatarUrl}/>
+            <strong>{person.displayName || person.name}</strong>
+            <span>{callKind === "voice" ? "Voice call" : "Video call"} · Calling…</span>
+            <small>Waiting for answer</small>
+          </div>
+          <div className="private-call-outgoing-actions">
+            <button type="button" onClick={() => finishCall("cancelled")} aria-label="Cancel call"><PhoneOff size={25}/></button>
+            <span>Cancel call</span>
+            <button type="button" className="private-call-preview-link" onClick={previewConnectedCall}>Preview connected call layout</button>
+          </div>
+        </div>
+      )}
+
+      {callStage === "active" && (
+        <div className="private-call-fullscreen active" role="dialog" aria-label="Active call" onClick={() => setCallControlsVisible(value => !value)}>
+          <div className="private-call-active-header">
+            <span>PASSOGRAM</span>
+            <strong>{callTime(callSeconds)}</strong>
+          </div>
+          <div className="private-call-profile-stage">
+            <button type="button" className="private-call-small-profile" onClick={event => { event.stopPropagation(); setCallProfileSwapped(value => !value); }} aria-label="Switch profile positions">
+              {callProfileSwapped
+                ? <TinyAvatar initials={person.initials} tone={person.tone} avatarUrl={person.avatarUrl}/>
+                : <TinyAvatar initials={(ownProfileName.trim().charAt(0).toUpperCase() || "Y")} tone="violet" avatarUrl={ownProfileAvatarUrl}/>}
+            </button>
+            <button type="button" className="private-call-main-profile" onClick={event => { event.stopPropagation(); setCallProfileSwapped(value => !value); }} aria-label="Switch profile positions">
+              {callProfileSwapped
+                ? <TinyAvatar initials={(ownProfileName.trim().charAt(0).toUpperCase() || "Y")} tone="violet" avatarUrl={ownProfileAvatarUrl}/>
+                : <TinyAvatar initials={person.initials} tone={person.tone} avatarUrl={person.avatarUrl}/>}
+              <strong>{callProfileSwapped ? ownProfileName : person.displayName || person.name}</strong>
+            </button>
+            <div className={`private-call-volume ${callControlsVisible ? "" : "is-hidden"}`} onClick={event => event.stopPropagation()}>
+              <button type="button" aria-label={callSpeakerMuted ? "Unmute speaker" : "Mute speaker"} onClick={() => setCallSpeakerMuted(value => !value)}>{callSpeakerMuted ? <VolumeX size={19}/> : <Volume2 size={19}/>}</button>
+              <input aria-label="Call playback volume" type="range" min="0" max="100" value={callVolume} onChange={event => setCallVolume(Number(event.target.value))}/>
+            </div>
+          </div>
+          <div className={`private-call-controls ${callControlsVisible ? "" : "is-hidden"}`} onClick={event => event.stopPropagation()}>
+            <button type="button" aria-label={callMicMuted ? "Unmute microphone" : "Mute microphone"} onClick={() => setCallMicMuted(value => !value)}>{callMicMuted ? <MicOff/> : <Mic/>}</button>
+            <button type="button" className="end" aria-label="End call" onClick={() => finishCall("completed")}><PhoneOff/></button>
+            <button type="button" aria-label="Add person" onClick={() => showToast("Private calls are limited to two people. Group calls are handled separately.")}><UserPlus/></button>
+            <button type="button" aria-label="Switch to video call" onClick={() => setCallKind("video")}><Video/></button>
+          </div>
+          <div className="private-call-tap-hint">Tap the screen to show or hide controls</div>
+        </div>
+      )}
+
+      {callStage === "mini" && (
+        <button type="button" className="private-call-mini" onClick={() => setCallStage("active")} aria-label="Return to full call">
+          <span className="private-call-mini-avatars">
+            <TinyAvatar initials={person.initials} tone={person.tone} avatarUrl={person.avatarUrl}/>
+            <TinyAvatar initials={(ownProfileName.trim().charAt(0).toUpperCase() || "Y")} tone="violet" avatarUrl={ownProfileAvatarUrl}/>
+          </span>
+          <span className="private-call-mini-copy"><strong>Call in progress</strong><small>{callTime(callSeconds)}</small></span>
+          <Maximize2 size={17}/>
+        </button>
+      )}
+
+      <div className="private-call-build-note">Call screens are currently a local UI preview. Live call signalling, incoming-call delivery and Android background calling still need their backend/native integration.</div>
       {toast && <div className="private-chat-toast" role="status">{toast}</div>}
     </section>
   );
