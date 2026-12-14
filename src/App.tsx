@@ -299,7 +299,20 @@ const profileMoments: ProfileMoment[] = [
   { id: "eli-moment", owner: "@eli", image: "https://images.unsplash.com/photo-1501785888041-af3ef285b470?auto=format&fit=crop&w=900&q=85", caption: "A fresh perspective.", createdAt: "Today" }
 ];
 
-const posts = []; // Amara and Kai sample feed posts removed by request.
+type FeedPost = {
+  id: string;
+  name: string;
+  handle: string;
+  image: string;
+  caption: string;
+  location?: string;
+  mediaType?: string;
+  videoMuted?: boolean;
+  track?: string;
+  alt?: string;
+};
+
+const posts: FeedPost[] = []; // Amara and Kai sample feed posts removed by request.
 
 const navigation = [
   { label: "Home", icon: House },
