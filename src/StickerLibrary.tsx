@@ -99,12 +99,12 @@ export function StickerLibrary({mode,onSelect,onClose}:Props) {
       {category==="Active"?<div className="pg-sticker-grid">{activeStickers.filter(item=>item.name.toLowerCase().includes(query.toLowerCase())).map(item=><button key={item.id} onClick={()=>onSelect({id:"giphy-"+item.id,name:item.name,url:item.url})} title={item.name}><img src={item.preview} alt={item.name} loading="lazy"/><small>{item.name}</small></button>)}</div>:<div className="pg-sticker-grid">{visible.map(item=><button key={item.id} onClick={()=>void choose(item)} title={item.name}><img src={publicUrl(item.storage_path)} alt={item.name} loading="lazy"/><small>{item.name}</small></button>)}</div>}
       {category==="Active"&&activeLoading&&<p className="pg-sticker-empty">Loading active stickers…</p>}
       {category==="Active"&&activeError&&<p className="pg-sticker-empty">{activeError}</p>}
-      {category!=="Active"&&!visible.length&&<p className="pg-sticker-empty">No approved community stickers yet. Be the first to contribute.</p>
+      {category!=="Active"&&!visible.length&&<p className="pg-sticker-empty">No approved community stickers yet. Be the first to contribute.</p>}
       <div className="pg-sticker-actions"><button onClick={()=>setUploadOpen(v=>!v)}><Upload size={17}/> Upload stickers</button><button onClick={()=>{setDonate(true);setUploadOpen(true);}}><Gift size={17}/> Donate stickers</button></div>
       {uploadOpen&&<div className="pg-sticker-upload">
         <strong>Contribute a sticker pack</strong>
         <input value={packName} onChange={e=>setPackName(e.target.value)} placeholder="Pack name"/>
-        <select value={category} onChange={e=>setCategory(e.target.value)}>{categories.filter(c=>c!=="Community").map(c=><option key={c}>{c}</option>)}</select>
+        <select value={category} onChange={e=>setCategory(e.target.value)}>{categories.filter(c=>c!=="Community"&&c!=="Active").map(c=><option key={c}>{c}</option>)}</select>
         <label className="pg-sticker-file">Choose PNG, WebP or GIF files<input ref={fileRef} type="file" accept="image/png,image/webp,image/gif" multiple/></label>
         <label className="pg-sticker-donate"><input type="checkbox" checked={donate} onChange={e=>setDonate(e.target.checked)}/> Donate to the public Passogram library</label>
         <p>Donated stickers are reviewed before publishing. Only approved donated stickers count toward donator verification.</p>
