@@ -64,7 +64,7 @@ export function StickerLibrary({mode,onSelect,onClose}:Props) {
     finally{setBusy(false);}
   };
   return <div className="pg-sticker-backdrop" role="dialog" aria-modal="true" aria-label="Passogram stickers">
-    <section className="pg-sticker-panel">
+    <section className="pg-sticker-panel" data-mode={mode}>
       <header><div><strong>Passogram Stickers</strong><small>One community library for Editor and Chat</small></div><button onClick={onClose} aria-label="Close"><X/></button></header>
       <label className="pg-sticker-search"><Search size={17}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search community stickers"/></label>
       <div className="pg-sticker-categories">{categories.map(c=><button className={category===c?"active":""} key={c} onClick={()=>setCategory(c)}>{c}</button>)}</div>
