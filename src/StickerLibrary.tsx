@@ -17,7 +17,8 @@ export function StickerLibrary({mode,onSelect,onClose}:Props) {
   const [activeError,setActiveError]=useState("");
   const [query,setQuery]=useState("");
   const [category,setCategory]=useState("Community");
-  const [screen,setScreen]=useState<"studio"|"upload"|"donate"|"track">("studio");
+  const [screen,setScreen]=useState<"studio"|"upload"|"donate"|"track"|"destinations">("studio");
+  const [contributorMode,setContributorMode]=useState<"upload"|"donate">("upload");
   const [destinations,setDestinations]=useState<string[]>(["Community"]);
   const [selectedFile,setSelectedFile]=useState<File|null>(null);
   const [stickerName,setStickerName]=useState("");
@@ -81,7 +82,7 @@ export function StickerLibrary({mode,onSelect,onClose}:Props) {
   };
   const toggleDestination=(value:string)=>setDestinations(current=>current.includes(value)?current.filter(item=>item!==value):[...current,value]);
   const openContributor=(donation:boolean)=>{
-    setScreen(donation?"donate":"upload");setSelectedFile(null);setStickerName("");setMessage("");
+    setContributorMode(donation?"donate":"upload");setScreen(donation?"donate":"upload");setSelectedFile(null);setStickerName("");setMessage("");
     setDestinations([categories.includes(category)&&category!=="Active"?category:"Community"]);
   };
   const submit=async()=>{
@@ -157,7 +158,7 @@ export function StickerLibrary({mode,onSelect,onClose}:Props) {
         </div>
         <input ref={fileRef} className="pg-sticker-hidden-file" type="file" accept="image/png,image/webp,image/gif,image/jpeg,.jpg,.jpeg" onChange={e=>setSelectedFile(e.target.files?.[0]??null)}/>
         {screen==="destinations"?null:<button className="pg-sticker-submit" disabled={busy} onClick={()=>void submit()}>{busy?"Submitting…":screen==="donate"?"Donate Stickers":"Upload Stickers"}</button>}
-        {screen==="destinations"&&<div className="pg-sticker-destination-sheet"><strong>Choose destinations</strong><small>Select one or more Passogram sections.</small>{categories.filter(c=>c!=="Active").map(c=><label key={c}><span>{c}</span><input type="checkbox" checked={destinations.includes(c)} onChange={()=>toggleDestination(c)}/></label>)}<button onClick={()=>setScreen(screen==="donate"?"donate":"upload")}>Done</button></div>}
+        {screen==="destinations"&&<div className="pg-sticker-destination-sheet"><strong>Choose destinations</strong><small>Select one or more Passogram sections.</small>{categories.filter(c=>c!=="Active").map(c=><label key={c}><span>{c}</span><input type="checkbox" checked={destinations.includes(c)} onChange={()=>toggleDestination(c)}/></label>)}<button onClick={()=>setScreen(contributorMode)}>Done</button></div>}
         {message&&<p className="pg-sticker-message">{message}</p>}
       </>}
     </section>
