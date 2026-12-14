@@ -52,7 +52,16 @@ export function StickerLibrary({mode,onSelect,onClose}:Props) {
     if(error){setMessage("Sticker tracking is temporarily unavailable. Please try again.");return;}
     setAnalytics((data??[]) as Analytics[]);
   };
-  useEffect(()=>{\n    window.history.pushState({passogramStickerRoot:true},"","#passogram-stickers");\n    const handleBack=()=>{const previous=screenHistory.current.pop();if(previous){setScreen(previous);setMessage("");}window.history.pushState({passogramSticker:true},"","#passogram-stickers");};\n    window.addEventListener("popstate",handleBack);\n    return()=>window.removeEventListener("popstate",handleBack);\n  },[]);\n  useEffect(()=>{void load()},[]);
+  useEffect(()=>{
+    window.history.pushState({passogramStickerRoot:true},"","#passogram-stickers");
+    const handleBack=()=>{
+      const previous=screenHistory.current.pop();
+      if(previous){setScreen(previous);setMessage("");}
+      window.history.pushState({passogramSticker:true},"","#passogram-stickers");
+    };
+    window.addEventListener("popstate",handleBack);
+    return()=>window.removeEventListener("popstate",handleBack);
+  },[]);\n  useEffect(()=>{void load()},[]);
   useEffect(()=>{if(category==="Active")return;let alive=true;void supabase.rpc("get_category_sticker_rewards",{category_name:category}).then(({data,error})=>{if(!alive)return;if(error){console.warn("Sticker reward markers could not be loaded:",error.message);return}setCategoryRewards((data??[]) as Reward[])});return()=>{alive=false}},[category]);
   useEffect(()=>{if(screen==="track")void loadAnalytics()},[screen]);
   useEffect(()=>{
