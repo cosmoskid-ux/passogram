@@ -105,8 +105,8 @@ function VoiceMessageBubble({ src, duration, initials, tone, fromMe, avatarUrl, 
 type LiveEmotion = "love" | "appreciation" | "missing" | "happiness" | "encouragement" | "comfort" | "sadness" | "excitement" | "gratitude" | "surprise" | "laughter" | "apology" | "respect" | "hope" | "nostalgia" | "reunion";
 function detectLiveEmotion(raw: string): LiveEmotion | null {
   const text = raw.toLowerCase().replace(/[’']/g, "'").replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
-  if (!text || /\b(?:don't|do not|doesn't|does not|didn't|did not|never|not|can't|cannot|won't|wouldn't|isn't|aren't|no longer)\b/.test(text)) return null;
-  if (/\b(?:i love you|i love u|love you so much|love u so much|i adore you|you stole my heart|you're my favourite person|you are my favorite person|you make me smile|you mean everything to me)\b/.test(text)) return "love";
+  if (!text || /\b(?:don't|do not|doesn't|does not|didn't|did not|never(?!\s+give\s+up)|not|can't|cannot|won't|wouldn't|isn't|aren't|no longer)\b/.test(text)) return null;
+  if (/\b(?:i (?:just |really |truly |honestly )?love (?:you|u)|love (?:you|u) so much|i adore you|you stole my heart|you're my favourite person|you are my favorite person|you make me smile|you mean everything to me)\b/.test(text)) return "love";
   if (/\b(?:i miss you|miss you so much|wish you were here|thinking about you|remember those days|miss those memories)\b/.test(text)) return /\bremember those days|miss those memories\b/.test(text) ? "nostalgia" : "missing";
   if (/\b(?:i'm sorry|i am sorry|please forgive me|i apologize|my apologies)\b/.test(text)) return "apology";
   if (/\b(?:i appreciate you|thank you so much|so grateful|thanks for being there)\b/.test(text)) return "gratitude";
