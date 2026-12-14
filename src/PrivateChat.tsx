@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties, type FormEvent, type PointerEvent as ReactPointerEvent } from "react";
-import { PhotoQuickEditor } from "./PhotoQuickEditor";\nimport { StickerLibrary } from "./StickerLibrary";
+import { PhotoQuickEditor } from "./PhotoQuickEditor";
+import { StickerLibrary } from "./StickerLibrary";
 import {
   ArrowLeft, Phone, Video, Gamepad2, MoreHorizontal, Search, Pin, Image,
   Camera, Mic, Send, PlusCircle, Play, Pause, Square, RotateCcw,
