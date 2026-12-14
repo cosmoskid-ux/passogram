@@ -258,8 +258,12 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
       userChannel = supabase.channel(`user:${userId}`, { config: { private: true } })
         .on("broadcast", { event: "invite" }, async ({ payload }) => {
           if (!payload?.call_id || payload.callee_id !== userId) return;
+          const { data: call } = await supabase.from("call_sessions")
+            .select("id,caller_id,call_kind,status,expires_at")
+            .eq("id", payload.call_id).eq("callee_id", userId).eq("status", "ringing").maybeSingle();
+          if (!call || new Date(call.expires_at).getTime() <= Date.now()) return;
           const { data: caller } = await supabase.from("profiles")
-            .select("username,full_name,avatar_url").eq("id", payload.caller_id).maybeSingle();
+            .select("username,full_name,avatar_url").eq("id", call.caller_id).maybeSingle();
           const callerName = caller?.full_name || caller?.username || "Passogram member";
           setCallPerson({
             name: callerName, displayName: callerName,
@@ -268,8 +272,8 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
             avatarUrl: caller?.avatar_url ?? null
           });
           setIncomingCall({
-            id: payload.call_id, callerId: payload.caller_id,
-            kind: payload.call_kind === "video" ? "video" : "voice", callerName
+            id: call.id, callerId: call.caller_id,
+            kind: call.call_kind === "video" ? "video" : "voice", callerName
           });
         })
         .subscribe();
