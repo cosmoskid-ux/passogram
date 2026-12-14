@@ -290,6 +290,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
   const [translationBusy, setTranslationBusy] = useState(false);
   const [translationError, setTranslationError] = useState("");
   const [messageReactions, setMessageReactions] = useState<Record<string, string>>({});
+  const [reactionStickerTarget, setReactionStickerTarget] = useState<string | null>(null);
   const longPressTimerRef = useRef<number | null>(null);
   const suppressMessageClickRef = useRef(false);
   const [replyDraft, setReplyDraft] = useState<string | null>(null);
@@ -955,7 +956,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
                     ) : (
                       <button type="button" className={`private-message-bubble ${(message.imageUrl || message.videoUrl) ? "private-message-image-bubble" : ""} ${message.kind === "sticker" ? "private-message-sticker" : ""}`} onPointerDown={() => startMessageLongPress(message.id)} onPointerUp={cancelMessageLongPress} onPointerLeave={cancelMessageLongPress} onPointerCancel={cancelMessageLongPress} onContextMenu={event => { event.preventDefault(); openMessageMenu(message.id); }} onClick={() => { if (suppressMessageClickRef.current) suppressMessageClickRef.current = false; }}>{message.imageUrl ? <img className="private-message-drawing" src={message.imageUrl} alt={message.text === "GIF" ? "GIF message" : message.kind === "drawing" ? "Drawing attachment" : "Photo attachment"} loading="lazy" decoding="async"/> : message.videoUrl ? <video className="private-message-drawing" src={message.videoUrl} controls playsInline preload="metadata"/> : message.text}</button>
                     )}
-                    {messageReactions[message.id] && <span className="private-message-reaction" aria-label={"Reaction " + messageReactions[message.id]}>{messageReactions[message.id]}</span>}
+                    {messageReactions[message.id] && <span className="private-message-reaction" aria-label="Message reaction">{messageReactions[message.id].startsWith("https://") ? <img src={messageReactions[message.id]} alt="Sticker reaction" style={{width:42,height:42,objectFit:"contain",display:"block"}}/> : messageReactions[message.id]}</span>}
                     {message.fromMe && viewedMessageId === message.id && <span className="private-viewed-label">Viewed</span>}
                     </div>
                   {message.fromMe && showAvatar && <TinyAvatar initials={ownProfileName.trim().charAt(0).toUpperCase() || "Y"} tone="violet" own avatarUrl={ownProfileAvatarUrl}/>}
@@ -979,6 +980,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
           <div className="private-context-sheet" onClick={event => event.stopPropagation()}>
             <div className="private-reaction-bar" aria-label="Quick reactions">
               {["❤️","😂","😮","😢"].map(reaction => <button type="button" key={reaction} aria-label={"React " + reaction} onClick={() => handleMessageReaction(reaction, activeMessage)}>{reaction}</button>)}
+              <button type="button" aria-label="React with a sticker" title="React with a sticker" onClick={() => { setReactionStickerTarget(activeMessage.id); setSelectedMessage(null); setMessageMenuMore(false); }} style={{display:"inline-flex",alignItems:"center",gap:6,padding:"8px 12px",borderRadius:18,background:"rgba(128,96,213,.16)",color:"#e5d9ff",border:"1px solid rgba(160,130,230,.3)"}}><Sticker size={17}/> Sticker</button>
             </div>
             <div className="private-context-menu">
               {messageMenuMore ? <><button type="button" className="private-context-back" onClick={() => setMessageMenuMore(false)}><ArrowLeft size={16}/> Back</button>{extraActions.map(({label,icon:Icon}) => <button type="button" key={label} onClick={() => handleMessageAction(label, activeMessage)}><Icon size={16}/> {label}</button>)}</> : primaryActions.map(({label,icon:Icon}) => <button type="button" key={label} className={label === "Delete" ? "is-destructive" : ""} onClick={() => label === "More" ? setMessageMenuMore(true) : handleMessageAction(label, activeMessage)}><Icon size={16}/> {label}</button>)}
@@ -987,7 +989,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
         </div>;
       })()}
 
-      {forwardingMessage && (
+      {reactionStickerTarget && <StickerLibrary mode="chat" onClose={() => setReactionStickerTarget(null)} onSelect={item => { setMessageReactions(current => ({...current,[reactionStickerTarget]:item.url})); setReactionStickerTarget(null); showToast("Sticker reaction added."); }}/>}\n\n      {forwardingMessage && (
         <div className="private-message-tool-backdrop" onClick={() => setForwardingMessage(null)}>
           <section className="private-message-tool-panel" role="dialog" aria-modal="true" aria-label="Forward message" onClick={event => event.stopPropagation()}>
             <header><div><strong>Forward message</strong><small>Choose a Passogram conversation</small></div><button type="button" onClick={() => setForwardingMessage(null)} aria-label="Close"><X size={18}/></button></header>
