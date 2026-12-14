@@ -1049,12 +1049,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
                 </button>
               </div>
             ) : chatMediaTool === "Stickers" ? (
-              <div className="private-chat-sticker-grid">
-                {["✨","⭐","💜","🌸","🦋","☀️","🌙","💫","🎉","🤍","🔥","🌿","🥹","😎","💭","📍"].map(sticker => <button type="button" key={sticker} onClick={() => {
-                  const next: ChatMessage = { id: `message-${Date.now()}`, text: sticker, fromMe: true, time: timeNow(), kind: "sticker" };
-                  setMessages(current => [...current, next]); onMessageSent(sticker, next.time); setChatMediaTool(null); setAttachmentOpen(false);
-                }}>{sticker}</button>)}
-              </div>
+              <StickerLibrary mode="chat" onClose={() => setChatMediaTool(null)} onSelect={item => { const next: ChatMessage = { id: `message-${Date.now()}`, text: item.name, fromMe: true, time: timeNow(), imageUrl: item.url, kind: "sticker" }; setMessages(current => [...current,next]); onMessageSent(item.name,next.time); setChatMediaTool(null); setAttachmentOpen(false); }}/>
             ) : chatMediaTool === "GIFs" ? (
               <div className="private-chat-gif-picker">
                 <div className="private-chat-gif-tabs">{["Trending", "Search", "My Vault"].map(tab => <button type="button" key={tab} className={gifTab === tab ? "is-active" : ""} onClick={() => { setGifTab(tab); setSelectedChatGif(null); if (tab === "Trending") setChatGifSearch(""); }}>{tab}</button>)}</div>
