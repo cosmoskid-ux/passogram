@@ -123,6 +123,7 @@ async function migrateLegacyReelToMux(row: Pick<SharedMediaItem, "id" | "media_p
   throw new Error("This Reel is still being prepared for smooth playback. Please try again shortly.");
 }
 
+// Use TUS chunks for larger video files so interrupted transfers can resume.
 async function uploadLargeVideoResumable(media: Blob, mediaPath: string, onProgress?: (message: string) => void): Promise<void> {
   const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
   if (sessionError) throw sessionError;
