@@ -313,6 +313,18 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
 
   useEffect(() => {
     if (callStage !== "outgoing" || !callId) return;
+    const poll = window.setInterval(async () => {
+      const { data } = await supabase.from("call_sessions").select("status").eq("id", callId).maybeSingle();
+      if (data && ["rejected", "cancelled", "ended", "missed"].includes(data.status)) {
+        showToast(data.status === "rejected" ? "The call was declined." : "The call has ended.");
+        await finishCall("cancelled");
+      }
+    }, 2200);
+    return () => window.clearInterval(poll);
+  }, [callStage, callId]);
+
+  useEffect(() => {
+    if (callStage !== "outgoing" || !callId) return;
     const timeout = window.setTimeout(() => { void finishCall("cancelled"); }, 45000);
     return () => window.clearTimeout(timeout);
   }, [callStage, callId]);
@@ -371,6 +383,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
   }
 
   async function beginCall(kind: CallKind) {
+    let startedCallId: string | null = null;
     try {
       const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
       if (sessionError) throw sessionError;
@@ -389,6 +402,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
         .insert({ caller_id: userId, callee_id: target.id, call_kind: kind, status: "ringing", expires_at: new Date(Date.now() + 45000).toISOString() })
         .select("id").single();
       if (callError) throw callError;
+      startedCallId = call.id;
       setCallId(call.id);
       setCallKind(kind);
       setCallPerson(person);
@@ -437,7 +451,17 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     } catch (error) {
       console.error("Could not start Passogram call:", error);
       showToast(error instanceof Error ? error.message : "The call could not be started.");
-      if (callId) await finishCall("cancelled");
+      if (startedCallId) {
+        await supabase.from("call_sessions").update({ status: "cancelled", ended_at: new Date().toISOString() }).eq("id", startedCallId);
+        peerConnectionRef.current?.close();
+        peerConnectionRef.current = null;
+        localStreamRef.current?.getTracks().forEach(track => track.stop());
+        localStreamRef.current = null;
+        if (callChannelRef.current) await supabase.removeChannel(callChannelRef.current);
+        callChannelRef.current = null;
+        setCallId(null);
+        setCallStage("idle");
+      }
     }
   }
 
@@ -477,6 +501,13 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
       setCallStage("active");
     } catch (error) {
       console.error("Could not accept Passogram call:", error);
+      await supabase.from("call_sessions").update({ status: "rejected", ended_at: new Date().toISOString() }).eq("id", invite.id);
+      localStreamRef.current?.getTracks().forEach(track => track.stop());
+      localStreamRef.current = null;
+      if (callChannelRef.current) await supabase.removeChannel(callChannelRef.current);
+      callChannelRef.current = null;
+      setCallId(null);
+      setIncomingCall(null);
       showToast(error instanceof Error ? error.message : "The call could not be answered.");
     }
   }
