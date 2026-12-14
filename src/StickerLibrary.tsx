@@ -77,8 +77,8 @@ export function StickerLibrary({mode,onSelect,onClose}:Props) {
     if(!userId){setMessage("Sign in to upload or donate stickers.");return;}
     if(!packName.trim()||!files.length){setMessage("Add a pack name and choose at least one sticker.");return;}
     if(files.length>30){setMessage("A pack can contain up to 30 stickers.");return;}
-    const invalid=files.find(file=>!["image/png","image/webp","image/gif"].includes(file.type)||file.size>20*1024*1024);
-    if(invalid){setMessage("Use PNG, WebP or GIF files up to 20 MB each.");return;}
+    const invalid=files.find(file=>!["image/png","image/webp","image/gif","image/jpeg"].includes(file.type)||file.size>20*1024*1024);
+    if(invalid){setMessage("Use PNG, WebP, GIF or JPG/JPEG files up to 20 MB each.");return;}
     setBusy(true);setMessage("");
     try{
       const {data:pack,error:packError}=await supabase.from("sticker_packs").insert({creator_id:userId,name:packName.trim(),category, status:"pending",is_donation:donate}).select("id").single();
@@ -110,7 +110,7 @@ export function StickerLibrary({mode,onSelect,onClose}:Props) {
         <strong>Contribute a sticker pack</strong>
         <input value={packName} onChange={e=>setPackName(e.target.value)} placeholder="Pack name"/>
         <select value={category} onChange={e=>setCategory(e.target.value)}>{categories.filter(c=>c!=="Community"&&c!=="Active").map(c=><option key={c}>{c}</option>)}</select>
-        <label className="pg-sticker-file">Choose PNG, WebP or GIF files · up to 20 MB each<input ref={fileRef} type="file" accept="image/png,image/webp,image/gif" multiple onChange={e=>setPreviewFiles(Array.from(e.target.files??[]))}/></label>
+        <label className="pg-sticker-file">Choose PNG, WebP, GIF or JPG/JPEG files · up to 20 MB each<input ref={fileRef} type="file" accept="image/png,image/webp,image/gif,image/jpeg,.jpg,.jpeg" multiple onChange={e=>setPreviewFiles(Array.from(e.target.files??[]))}/></label>
         {previewUrls.length>0&&<div className="pg-sticker-donation-preview"><div className="pg-sticker-preview-heading"><strong>Donation preview</strong><span>{previewUrls.length} sticker{previewUrls.length===1?"":"s"} · {formatFileSize(previewFiles.reduce((total,file)=>total+file.size,0))} total</span></div><div className="pg-sticker-preview-grid">{previewUrls.map(({file,url})=><div className="pg-sticker-preview-item" key={file.name+file.size+file.lastModified}><img src={url} alt={file.name}/><small>{file.name}</small><small className="pg-sticker-file-size">{formatFileSize(file.size)}</small><button type="button" onClick={()=>{const next=previewFiles.filter(item=>item!==file);setPreviewFiles(next);if(fileRef.current){const dt=new DataTransfer();next.forEach(item=>dt.items.add(item));fileRef.current.files=dt.files;}}} aria-label={"Remove "+file.name}>×</button></div>)}</div></div> }
         <label className="pg-sticker-donate"><input type="checkbox" checked={donate} onChange={e=>setDonate(e.target.checked)}/> Donate to the public Passogram library</label>
         <p>Donated stickers are reviewed before publishing. Only approved donated stickers count toward donator verification.</p>
