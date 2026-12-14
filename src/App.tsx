@@ -127,7 +127,7 @@ async function uploadSharedMedia(detail: {
   location?: string; taggedPeople?: string; audience?: string; selectedTrack?: string | null;
   trimStart?: number; trimEnd?: number; videoMuted?: boolean; filterStyle?: string;
   transformStyle?: string; textLayers?: NonNullable<SpotlightContent["textLayers"]>;
-  stickers?: string[]; drawingDataUrl?: string;
+  stickers?: string[]; drawingDataUrl?: string; onProgress?: (message: string) => void;
 }): Promise<SharedMediaItem> {
   const ownerId = await getOrCreatePassogramUserId();
   const mediaId = crypto.randomUUID();
@@ -140,6 +140,7 @@ async function uploadSharedMedia(detail: {
     muxUploadId = muxUpload.uploadId;
     mediaPath = `mux://upload/${muxUploadId}`;
   } else {
+    detail.onProgress?.("Uploading your video… keep Passogram open.");
     const { error: uploadError } = await supabase.storage.from("passogram-media").upload(mediaPath, detail.media, {
       contentType: detail.media.type || "application/octet-stream",
       cacheControl: "31536000",
@@ -147,6 +148,7 @@ async function uploadSharedMedia(detail: {
     });
     if (uploadError) throw uploadError;
   }
+  detail.onProgress?.("Saving your post details…");
   const { data: row, error: insertError } = await supabase.from("media_items").insert({
     id: mediaId,
     owner_id: ownerId,
@@ -198,6 +200,7 @@ async function uploadSharedMedia(detail: {
     }
     throw new Error("Your Reel is uploaded and still processing. Please wait before trying to publish again.");
   }
+  detail.onProgress?.("Preparing your post for playback…");
   const { data: signed, error: signedError } = await supabase.storage.from("passogram-media").createSignedUrl(mediaPath, 24 * 60 * 60);
   if (signedError || !signed?.signedUrl) {
     await supabase.from("media_items").delete().eq("id", mediaId).eq("owner_id", ownerId);
