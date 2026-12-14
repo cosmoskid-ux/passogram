@@ -30,6 +30,8 @@ export function StickerLibrary({mode,onSelect,onClose}:Props) {
   const [categoryRewards,setCategoryRewards]=useState<Reward[]>([]);
   const [badge,setBadge]=useState(false);
   const fileRef=useRef<HTMLInputElement>(null);
+  const screenHistory=useRef<Array<"studio"|"upload"|"donate"|"track"|"destinations">>([]);
+  const navigate=(next:"studio"|"upload"|"donate"|"track"|"destinations")=>{screenHistory.current.push(screen);window.history.pushState({passogramSticker:true},"","#passogram-stickers");setScreen(next)};
   const previewUrl=useMemo(()=>selectedFile?URL.createObjectURL(selectedFile):"",[selectedFile]);
   useEffect(()=>()=>{if(previewUrl)URL.revokeObjectURL(previewUrl)},[previewUrl]);
 
@@ -50,7 +52,7 @@ export function StickerLibrary({mode,onSelect,onClose}:Props) {
     if(error){setMessage("Sticker tracking is temporarily unavailable. Please try again.");return;}
     setAnalytics((data??[]) as Analytics[]);
   };
-  useEffect(()=>{void load()},[]);
+  useEffect(()=>{\n    window.history.pushState({passogramStickerRoot:true},"","#passogram-stickers");\n    const handleBack=()=>{const previous=screenHistory.current.pop();if(previous){setScreen(previous);setMessage("");}window.history.pushState({passogramSticker:true},"","#passogram-stickers");};\n    window.addEventListener("popstate",handleBack);\n    return()=>window.removeEventListener("popstate",handleBack);\n  },[]);\n  useEffect(()=>{void load()},[]);
   useEffect(()=>{if(category==="Active")return;let alive=true;void supabase.rpc("get_category_sticker_rewards",{category_name:category}).then(({data,error})=>{if(!alive)return;if(error){console.warn("Sticker reward markers could not be loaded:",error.message);return}setCategoryRewards((data??[]) as Reward[])});return()=>{alive=false}},[category]);
   useEffect(()=>{if(screen==="track")void loadAnalytics()},[screen]);
   useEffect(()=>{
@@ -74,7 +76,7 @@ export function StickerLibrary({mode,onSelect,onClose}:Props) {
   },[category]);
   const publicUrl=(path:string)=>supabase.storage.from("passogram-stickers").getPublicUrl(path).data.publicUrl;
   const rewardById=useMemo(()=>new Map(categoryRewards.map(item=>[item.sticker_id,item])),[categoryRewards]);
-  const visible=useMemo(()=>items.filter(item=>(category==="Community"||item.sticker_packs?.destinations?.includes(category)||item.sticker_packs?.category===category)&&item.name.toLowerCase().includes(query.toLowerCase())).sort((a,b)=>Number((rewardById.get(b.id)?.distinct_users??0)>=10000)-Number((rewardById.get(a.id)?.distinct_users??0)>=10000)),[items,query,category,rewardById]);
+  const visible=useMemo(()=>items.filter(item=>(item.sticker_packs?.destinations?.includes(category)||item.sticker_packs?.category===category)&&item.name.toLowerCase().includes(query.toLowerCase())).sort((a,b)=>Number((rewardById.get(b.id)?.distinct_users??0)>=10000)-Number((rewardById.get(a.id)?.distinct_users??0)>=10000)),[items,query,category,rewardById]);
   const choose=async(item:StickerRow)=>{
     if(userId){
       const {error}=await supabase.from("sticker_usage_events").insert({sticker_id:item.id,user_id:userId});
@@ -85,7 +87,7 @@ export function StickerLibrary({mode,onSelect,onClose}:Props) {
   };
   const toggleDestination=(value:string)=>setDestinations(current=>current.includes(value)?current.filter(item=>item!==value):[...current,value]);
   const openContributor=(donation:boolean)=>{
-    setContributorMode(donation?"donate":"upload");setScreen(donation?"donate":"upload");setSelectedFile(null);setStickerName("");setMessage("");
+    setContributorMode(donation?"donate":"upload");navigate(donation?"donate":"upload");setSelectedFile(null);setStickerName("");setMessage("");
     setDestinations([categories.includes(category)&&category!=="Active"?category:"Community"]);
   };
   const submit=async()=>{
@@ -116,7 +118,7 @@ export function StickerLibrary({mode,onSelect,onClose}:Props) {
     }catch(error){setMessage(error instanceof Error?error.message:"Sticker submission failed. Please try again.")}
     finally{setBusy(false)}
   };
-  const back=()=>{setScreen("studio");setMessage("")};
+  const back=()=>{setScreen("studio");screenHistory.current=[];setMessage("")};
   const totalReach=analytics.reduce((sum,item)=>sum+Number(item.distinct_users),0);
   const totalRepeatUsers=analytics.reduce((sum,item)=>sum+Number(item.repeat_users),0);
   return <div className="pg-sticker-backdrop" role="dialog" aria-modal="true" aria-label="Passogram Sticker Studio">
@@ -131,7 +133,7 @@ export function StickerLibrary({mode,onSelect,onClose}:Props) {
         {category==="Active"&&activeError&&<p className="pg-sticker-empty">{activeError}</p>}
         {category!=="Active"&&!visible.length&&<p className="pg-sticker-empty">No approved stickers in this section yet.</p>}
         <div className="pg-sticker-actions"><button onClick={()=>openContributor(false)}><Upload size={17}/> Upload stickers</button><button onClick={()=>openContributor(true)}><Gift size={17}/> Donate stickers</button></div>
-        <button className="pg-sticker-track-button" onClick={()=>{setMessage("");setScreen("track")}}><ChartNoAxesCombined size={18}/> Track</button>
+        <button className="pg-sticker-track-button" onClick={()=>{setMessage("");navigate("track")}}><ChartNoAxesCombined size={18}/> Track</button>
         {message&&<p className="pg-sticker-message">{message}</p>}
       </>:screen==="track"?<>
         <header><button className="pg-sticker-back" onClick={back} aria-label="Back"><ArrowLeft/></button><div><strong>Sticker Tracker</strong><small>See how far your stickers have travelled.</small></div><button onClick={onClose} aria-label="Close"><X/></button></header>
@@ -152,7 +154,7 @@ export function StickerLibrary({mode,onSelect,onClose}:Props) {
         <div className="pg-sticker-builder">
           <div className="pg-sticker-builder-left">
             <button className="pg-sticker-gallery-button" onClick={()=>fileRef.current?.click()}><ImagePlus size={19}/>Choose from gallery</button>
-            <button className="pg-sticker-destination-button" onClick={()=>setScreen("destinations")}><span>Destination</span><ChevronDown size={17}/><small>{destinations.length?destinations.join(", "):"Choose sections"}</small></button>
+            <button className="pg-sticker-destination-button" onClick={()=>navigate("destinations")}><span>Destination</span><ChevronDown size={17}/><small>{destinations.length?destinations.join(", "):"Choose sections"}</small></button>
           </div>
           <div className="pg-sticker-builder-right">
             <div className="pg-sticker-image-preview">{previewUrl?<img src={previewUrl} alt="Selected sticker preview"/>:<><ImagePlus size={30}/><small>Sticker preview</small></>}</div>
@@ -161,7 +163,7 @@ export function StickerLibrary({mode,onSelect,onClose}:Props) {
         </div>
         <input ref={fileRef} className="pg-sticker-hidden-file" type="file" accept="image/png,image/webp,image/gif,image/jpeg,.jpg,.jpeg" onChange={e=>setSelectedFile(e.target.files?.[0]??null)}/>
         {screen==="destinations"?null:<button className="pg-sticker-submit" disabled={busy} onClick={()=>void submit()}>{busy?"Submitting…":screen==="donate"?"Donate Stickers":"Upload Stickers"}</button>}
-        {screen==="destinations"&&<div className="pg-sticker-destination-sheet"><strong>Choose destinations</strong><small>Select one or more Passogram sections.</small>{categories.filter(c=>c!=="Active").map(c=><label key={c}><span>{c}</span><input type="checkbox" checked={destinations.includes(c)} onChange={()=>toggleDestination(c)}/></label>)}<button onClick={()=>setScreen(contributorMode)}>Done</button></div>}
+        {screen==="destinations"&&<div className="pg-sticker-destination-sheet"><strong>Choose destinations</strong><small>Select one or more Passogram sections.</small>{categories.filter(c=>c!=="Active").map(c=><label key={c}><span>{c}</span><input type="checkbox" checked={destinations.includes(c)} onChange={()=>toggleDestination(c)}/></label>)}<button onClick={()=>navigate(contributorMode)}>Done</button></div>}
         {message&&<p className="pg-sticker-message">{message}</p>}
       </>}
     </section>
