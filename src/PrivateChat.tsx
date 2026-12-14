@@ -253,20 +253,8 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     return () => window.removeEventListener("popstate", onCallBack);
   }, [callStage]);
 
-  function beginCall(kind: CallKind) {
-    setCallKind(kind);
-    setCallSeconds(0);
-    setCallControlsVisible(true);
-    setCallMicMuted(false);
-    setCallSpeakerMuted(false);
-    setCallProfileSwapped(false);
-    setCallStage("outgoing");
-  }
-
-  function previewConnectedCall() {
-    // This is a local UI preview; live signalling and remote media are not connected yet.
-    setCallSeconds(0);
-    setCallStage("active");
+  function beginCall(_kind: CallKind) {
+    showToast("Live calling is not available in this preview yet. The connection setup is in progress.");
   }
 
   function finishCall(status: "completed" | "cancelled" = "completed") {
@@ -1290,7 +1278,6 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
           <div className="private-call-outgoing-actions">
             <button type="button" onClick={() => finishCall("cancelled")} aria-label="Cancel call"><PhoneOff size={25}/></button>
             <span>Cancel call</span>
-            <button type="button" className="private-call-preview-link" onClick={previewConnectedCall}>Preview connected call layout</button>
           </div>
         </div>
       )}
