@@ -5,10 +5,14 @@ import "./sticker-library.css";
 
 type StickerRow = { id:string; name:string; storage_path:string; creator_id:string; pack_id:string; is_donation:boolean };
 type Props = { mode:"editor"|"chat"; onSelect:(sticker:{id:string;name:string;url:string})=>void; onClose:()=>void };
-const categories=["Community","Reactions","Funny","Love","Animals","Greetings","Art"];
+const categories=["Active","Community","Reactions","Funny","Love","Animals","Greetings","Art"];
+type ActiveSticker = {id:string;name:string;preview:string;url:string};
 
 export function StickerLibrary({mode,onSelect,onClose}:Props) {
   const [items,setItems]=useState<StickerRow[]>([]);
+  const [activeStickers,setActiveStickers]=useState<ActiveSticker[]>([]);
+  const [activeLoading,setActiveLoading]=useState(false);
+  const [activeError,setActiveError]=useState("");
   const [query,setQuery]=useState("");
   const [category,setCategory]=useState("Community");
   const [busy,setBusy]=useState(false);
@@ -35,7 +39,30 @@ export function StickerLibrary({mode,onSelect,onClose}:Props) {
     }
   };
   useEffect(()=>{void load();},[]);
-  const visible=useMemo(()=>items.filter(item=>(category==="Community"||item.name.toLowerCase().includes(category.toLowerCase()))&&item.name.toLowerCase().includes(query.toLowerCase())),[items,query,category]);
+  useEffect(()=>{
+    if(category!=="Active")return;
+    const apiKey=import.meta.env.VITE_GIPHY_API_KEY;
+    if(!apiKey){setActiveStickers([]);setActiveError("Active stickers are temporarily unavailable.");return;}
+    const controller=new AbortController();let alive=true;
+    const fetchActive=async()=>{
+      setActiveLoading(true);setActiveError("");
+      try{
+        const params=new URLSearchParams({api_key:apiKey,rating:"g",limit:"24"});
+        const response=await fetch("https://api.giphy.com/v1/stickers/trending?"+params.toString(),{signal:controller.signal});
+        if(!response.ok)throw new Error("GIPHY request failed");
+        const payload=await response.json() as {data?:Array<{id:string;title?:string;images?:{fixed_width_small?:{url?:string};fixed_height?:{url?:string};downsized_medium?:{url?:string}}}>};
+        const results=(payload.data??[]).flatMap(sticker=>{
+          const preview=sticker.images?.fixed_width_small?.url??sticker.images?.fixed_height?.url;
+          const url=sticker.images?.downsized_medium?.url??preview;
+          return preview&&url?[{id:sticker.id,name:sticker.title||"Active sticker",preview,url}]:[];
+        });
+        if(alive){setActiveStickers(results);if(!results.length)setActiveError("No active stickers are available right now.");}
+      }catch(error){if(alive&&!(error instanceof DOMException&&error.name==="AbortError")){setActiveStickers([]);setActiveError("Could not load active stickers. Please try again.");}}
+      finally{if(alive)setActiveLoading(false);}
+    };
+    void fetchActive();return()=>{alive=false;controller.abort();};
+  },[category]);
+  const visible=useMemo(()=>items.filter(item=>(category==="Community"||category==="Active"||item.name.toLowerCase().includes(category.toLowerCase()))&&item.name.toLowerCase().includes(query.toLowerCase())),[items,query,category]);
   const publicUrl=(path:string)=>supabase.storage.from("passogram-stickers").getPublicUrl(path).data.publicUrl;
   const choose=async(item:StickerRow)=>{
     if(userId) await supabase.from("sticker_usage").upsert({sticker_id:item.id,user_id:userId},{onConflict:"sticker_id,user_id",ignoreDuplicates:true});
@@ -69,8 +96,10 @@ export function StickerLibrary({mode,onSelect,onClose}:Props) {
       <label className="pg-sticker-search"><Search size={17}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search community stickers"/></label>
       <div className="pg-sticker-categories">{categories.map(c=><button className={category===c?"active":""} key={c} onClick={()=>setCategory(c)}>{c}</button>)}</div>
       {badge&&<div className="pg-sticker-badge"><BadgeCheck size={17}/> Verified Passogram Sticker Donator</div>}
-      <div className="pg-sticker-grid">{visible.map(item=><button key={item.id} onClick={()=>void choose(item)} title={item.name}><img src={publicUrl(item.storage_path)} alt={item.name} loading="lazy"/><small>{item.name}</small></button>)}</div>
-      {!visible.length&&<p className="pg-sticker-empty">No approved stickers found yet. Be the first to contribute.</p>}
+      {category==="Active"?<div className="pg-sticker-grid">{activeStickers.filter(item=>item.name.toLowerCase().includes(query.toLowerCase())).map(item=><button key={item.id} onClick={()=>onSelect({id:"giphy-"+item.id,name:item.name,url:item.url})} title={item.name}><img src={item.preview} alt={item.name} loading="lazy"/><small>{item.name}</small></button>)}</div>:<div className="pg-sticker-grid">{visible.map(item=><button key={item.id} onClick={()=>void choose(item)} title={item.name}><img src={publicUrl(item.storage_path)} alt={item.name} loading="lazy"/><small>{item.name}</small></button>)}</div>}
+      {category==="Active"&&activeLoading&&<p className="pg-sticker-empty">Loading active stickers…</p>}
+      {category==="Active"&&activeError&&<p className="pg-sticker-empty">{activeError}</p>}
+      {category!=="Active"&&!visible.length&&<p className="pg-sticker-empty">No approved community stickers yet. Be the first to contribute.</p>
       <div className="pg-sticker-actions"><button onClick={()=>setUploadOpen(v=>!v)}><Upload size={17}/> Upload stickers</button><button onClick={()=>{setDonate(true);setUploadOpen(true);}}><Gift size={17}/> Donate stickers</button></div>
       {uploadOpen&&<div className="pg-sticker-upload">
         <strong>Contribute a sticker pack</strong>
