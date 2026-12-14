@@ -2974,3 +2974,54 @@ button:focus:not(:focus-visible) {
   background:#dfc27b;
 }
 .private-voice-preview-heading span { color:#e2c77f; }
+
+
+/* Final approved sent voice-note layout: avatar, alternating waveform, playback. */
+.private-message-voice-bubble { padding:0; background:transparent; border:0; box-shadow:none; }
+.private-voice-bubble {
+  display:flex; align-items:center; gap:9px; min-width:0;
+  width:min(100%,360px); max-width:min(78vw,360px);
+  padding:8px 10px; border:1px solid rgba(160,112,202,.48);
+  border-radius:16px; background:#111725; box-shadow:none;
+}
+.private-voice-avatar {
+  flex:0 0 40px; width:40px; height:40px; padding:1px;
+  border:0; border-radius:12px; background:rgba(160,112,202,.55);
+}
+.private-voice-avatar .private-chat-avatar { border-radius:11px; }
+.private-voice-avatar.is-playing {
+  animation:none; border:0; box-shadow:0 0 0 1px rgba(223,194,123,.38);
+}
+.private-voice-content { flex:1; min-width:0; gap:4px; }
+.private-voice-topline strong { font-size:.65rem; font-weight:500; color:#e8e4d8; }
+.private-voice-topline span { font-size:.56rem; white-space:nowrap; }
+.private-voice-controls { gap:8px; }
+.private-voice-wave-wrap { gap:3px; }
+.private-voice-wave {
+  height:27px; gap:0; justify-content:space-between; align-items:center;
+}
+.private-voice-wave i {
+  flex:0 0 2px; width:2px; min-width:2px; max-width:2px;
+  border-radius:2px; box-shadow:none; opacity:.72;
+  background:#dfc27b;
+}
+.private-voice-wave i:nth-child(even) { background:#a879d1; }
+.private-voice-wave i.heard { opacity:1; filter:none; }
+.private-voice-progress { height:1px; background:rgba(255,255,255,.12); }
+.private-voice-progress span { background:#dfc27b; }
+.private-voice-play {
+  flex:0 0 30px; width:30px; height:30px;
+  color:#211b10; background:#dfc27b; box-shadow:none;
+}
+.private-voice-bottom { margin-top:0; }
+.private-voice-bottom span { font-size:.55rem; color:#9fa5b4; }
+.private-voice-bottom button,.private-voice-speed {
+  padding:2px 6px; border:0; border-radius:7px;
+  color:#dfc27b; background:rgba(223,194,123,.08); font-size:.58rem;
+}
+@media(max-width:380px) {
+  .private-voice-bubble { gap:7px; padding:7px 8px; max-width:80vw; }
+  .private-voice-avatar { flex-basis:36px; width:36px; height:36px; }
+  .private-voice-topline strong { font-size:.61rem; }
+  .private-voice-play { flex-basis:28px; width:28px; height:28px; }
+}
