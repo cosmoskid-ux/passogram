@@ -72,7 +72,7 @@ function VoiceMessageBubble({ src, duration, initials, tone, fromMe, avatarUrl, 
   const [playing, setPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [speed, setSpeed] = useState(1);
-  const bars = [15, 27, 36, 20, 42, 29, 18, 38, 25, 44, 17, 32, 23, 40, 16, 29, 37, 20, 34, 14, 31, 22, 39, 18];
+  const bars = [9,16,22,13,25,18,11,21,15,24,10,19,14,23,9,17,22,12,20,8,18,13,23,11];
   function togglePlayback() {
     const audio = audioRef.current;
     if (!audio) return;
@@ -89,13 +89,13 @@ function VoiceMessageBubble({ src, duration, initials, tone, fromMe, avatarUrl, 
     <div className="private-voice-content">
       <div className="private-voice-topline"><strong>{senderName}'s voice note</strong><span>{formatVoiceTime(currentTime)} / {formatVoiceTime(duration)}</span></div>
       <div className="private-voice-controls">
-        <button type="button" className="private-voice-play" onClick={togglePlayback} aria-label={playing ? "Pause voice message" : "Play voice message"}>{playing ? <Pause size={17}/> : <Play size={17}/>}</button>
         <div className="private-voice-wave-wrap">
           <div className="private-voice-wave" aria-label="Voice message waveform">{bars.map((height, index) => <i key={index} className={currentTime / Math.max(duration, 1) >= index / bars.length ? "heard" : ""} style={{height: `${height}px`}}/>)}</div>
           <div className="private-voice-progress"><span style={{width: `${Math.min(100, currentTime / Math.max(duration, 1) * 100)}%`}}/></div>
         </div>
+        <button type="button" className="private-voice-play" onClick={togglePlayback} aria-label={playing ? "Pause voice message" : "Play voice message"}>{playing ? <Pause size={16}/> : <Play size={16}/>}</button>
       </div>
-      <div className="private-voice-bottom"><span>Original voice recording</span><button type="button" onClick={changeSpeed} aria-label={`Playback speed ${speed} times`}>{speed}×</button></div>
+      <div className="private-voice-bottom"><span>Voice note</span><button type="button" onClick={changeSpeed} aria-label={`Playback speed ${speed} times`}>{speed}×</button></div>
     </div>
     <audio ref={audioRef} src={src} preload="metadata" onTimeUpdate={event => setCurrentTime(event.currentTarget.currentTime)} onEnded={() => { setPlaying(false); setCurrentTime(0); if (audioRef.current) audioRef.current.currentTime = 0; }}/>
   </div>;
