@@ -157,7 +157,7 @@ export function StickerLibrary({mode,onSelect,onClose}:Props) {
           </div>
           <div className="pg-sticker-builder-right">
             <div className="pg-sticker-image-preview">{previewUrl?<img src={previewUrl} alt="Selected sticker preview"/>:<><ImagePlus size={30}/><small>Sticker preview</small></>}</div>
-            {screen==="upload"?<label className="pg-sticker-name-field">Sticker name<input value={stickerName} onChange={e=>setStickerName(e.target.value)} placeholder="Enter sticker name"/></label>:<div className="pg-sticker-name-field"><span>Your username</span><strong>@{username||"Loading…"}</strong></div>}
+            {contributorMode==="upload"?<label className="pg-sticker-name-field">Sticker name<input value={stickerName} onChange={e=>setStickerName(e.target.value)} placeholder="Enter sticker name"/></label>:<div className="pg-sticker-name-field"><span>Your username</span><strong>@{username||"Loading…"}</strong></div>}
           </div>
         </div>
         <input ref={fileRef} className="pg-sticker-hidden-file" type="file" accept="image/png,image/webp,image/gif,image/jpeg,.jpg,.jpeg" onChange={e=>setSelectedFile(e.target.files?.[0]??null)}/>
