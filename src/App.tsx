@@ -299,22 +299,7 @@ const profileMoments: ProfileMoment[] = [
   { id: "eli-moment", owner: "@eli", image: "https://images.unsplash.com/photo-1501785888041-af3ef285b470?auto=format&fit=crop&w=900&q=85", caption: "A fresh perspective.", createdAt: "Today" }
 ];
 
-const posts = [
-  {
-    id: "post-one", name: "Amara", handle: "@amara", initials: "A", tone: "rose", mediaType: "image/jpeg", videoMuted: false,
-    location: "Golden hour",
-    image: "https://images.unsplash.com/photo-1470252649378-9c29740c9fa8?auto=format&fit=crop&w=1400&q=85",
-    alt: "Warm golden sunlight over a peaceful landscape",
-    caption: "A little pause to take it all in. ✨", track: "Soft Horizons · Passogram library"
-  },
-  {
-    id: "post-two", name: "Kai", handle: "@kai", initials: "K", tone: "gold", mediaType: "image/jpeg", videoMuted: false,
-    location: "Out exploring",
-    image: "https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?auto=format&fit=crop&w=1400&q=85",
-    alt: "A wide scenic mountain landscape",
-    caption: "Somewhere new, and exactly where I need to be.", track: "Open Skies · Passogram library"
-  }
-];
+const posts = []; // Amara and Kai sample feed posts removed by request.
 
 const navigation = [
   { label: "Home", icon: House },
