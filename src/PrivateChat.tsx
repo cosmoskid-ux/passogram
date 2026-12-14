@@ -4,7 +4,7 @@ import {
   ArrowLeft, Phone, Video, Gamepad2, MoreHorizontal, Search, Pin, Image,
   Camera, Mic, Send, PlusCircle, Play, Pause, Square, RotateCcw,
   ChevronRight, BellOff, Palette, Clock, ShieldCheck, UserRound, X, Check,
-  Copy, Forward, Trash2, Reply, Sticker, Smile, Paintbrush
+  Copy, Forward, Trash2, Reply, Sticker, Smile, Paintbrush, Sparkles
 } from "lucide-react";
 
 export type ChatPerson = {
@@ -98,6 +98,44 @@ function VoiceMessageBubble({ src, duration, initials, tone, fromMe, avatarUrl, 
       <div className="private-voice-bottom"><span>Voice note</span><button type="button" onClick={changeSpeed} aria-label={`Playback speed ${speed} times`}>{speed}×</button></div>
     </div>
     <audio ref={audioRef} src={src} preload="metadata" onTimeUpdate={event => setCurrentTime(event.currentTarget.currentTime)} onEnded={() => { setPlaying(false); setCurrentTime(0); if (audioRef.current) audioRef.current.currentTime = 0; }}/>
+  </div>;
+}
+
+
+type LiveEmotion = "love" | "appreciation" | "missing" | "happiness" | "encouragement" | "comfort" | "sadness" | "excitement" | "gratitude" | "surprise" | "laughter" | "apology" | "respect" | "hope" | "nostalgia" | "reunion";
+function detectLiveEmotion(raw: string): LiveEmotion | null {
+  const text = raw.toLowerCase().replace(/[’']/g, "'").replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
+  if (!text || /\b(?:don't|do not|doesn't|does not|didn't|did not|never|not|can't|cannot|won't|wouldn't|isn't|aren't|no longer)\b/.test(text)) return null;
+  if (/\b(?:i love you|i love u|love you so much|love u so much|i adore you|you stole my heart|you're my favourite person|you are my favorite person|you make me smile|you mean everything to me)\b/.test(text)) return "love";
+  if (/\b(?:i miss you|miss you so much|wish you were here|thinking about you|remember those days|miss those memories)\b/.test(text)) return /\bremember those days|miss those memories\b/.test(text) ? "nostalgia" : "missing";
+  if (/\b(?:i'm sorry|i am sorry|please forgive me|i apologize|my apologies)\b/.test(text)) return "apology";
+  if (/\b(?:i appreciate you|thank you so much|so grateful|thanks for being there)\b/.test(text)) return "gratitude";
+  if (/\b(?:i'm proud of you|i am proud of you|congratulations|we did it|you did it)\b/.test(text)) return "appreciation";
+  if (/\b(?:i believe in you|you can do this|never give up|you've got this)\b/.test(text)) return "encouragement";
+  if (/\b(?:i'm here for you|i am here for you|you're not alone|you are not alone|i've got your back|i have got your back)\b/.test(text)) return "comfort";
+  if (/\b(?:i'm feeling sad|i am feeling sad|i feel sad|rough day|feeling down)\b/.test(text)) return "sadness";
+  if (/\b(?:i'm so happy|i am so happy|this made my day|so happy for you)\b/.test(text)) return "happiness";
+  if (/\b(?:i can't wait|i am excited|i'm excited|this is amazing|so excited)\b/.test(text)) return "excitement";
+  if (/\b(?:i respect you|you inspire me|i look up to you)\b/.test(text)) return "respect";
+  if (/\b(?:better days are coming|things will get better|there is hope|keep hoping)\b/.test(text)) return "hope";
+  if (/\b(?:finally seeing you|you're back|you are back|welcome back)\b/.test(text)) return "reunion";
+  if (/\b(?:i'm dying laughing|i am dying laughing|that's hilarious|that is hilarious|lol|lmao)\b/.test(text)) return "laughter";
+  if (/\b(?:no way|you've got to be kidding me|you have got to be kidding me|i can't believe it|i cannot believe it|seriously)\b/.test(text)) return "surprise";
+  if (/\b(?:you're amazing|you are amazing|you're wonderful|you are wonderful|you're special to me|you are special to me)\b/.test(text)) return "appreciation";
+  return null;
+}
+function LiveEmotionOverlay({ emotion, onDone }: { emotion: LiveEmotion; onDone: () => void }) {
+  const labels: Record<LiveEmotion, string> = { love:"Love", appreciation:"Appreciation", missing:"Missing you", happiness:"Happiness", encouragement:"Encouragement", comfort:"Comfort", sadness:"Sadness", excitement:"Excitement", gratitude:"Gratitude", surprise:"Surprise", laughter:"Laughter", apology:"Apology", respect:"Respect", hope:"Hope", nostalgia:"Nostalgia", reunion:"Reunion" };
+  const palettes: Record<LiveEmotion, string> = { love:"#f28bb8", appreciation:"#e8c879", missing:"#9caee9", happiness:"#e8c879", encouragement:"#d9b45f", comfort:"#b7a5e8", sadness:"#86b8dc", excitement:"#e8a0cf", gratitude:"#e8c879", surprise:"#c7a4f5", laughter:"#f2c56e", apology:"#b7a5e8", respect:"#9fc9c2", hope:"#e8c879", nostalgia:"#a9a5dc", reunion:"#eaa5c5" };
+  const colour = palettes[emotion];
+  return <div className={`live-emotion-overlay emotion-${emotion}`} role="status" aria-label={`${labels[emotion]} chat effect`} onAnimationEnd={event => { if (event.currentTarget === event.target) onDone(); }}>
+    <svg viewBox="0 0 320 190" aria-hidden="true" focusable="false">
+      <defs><radialGradient id="emotionGlow"><stop offset="0" stopColor={colour} stopOpacity=".42"/><stop offset="1" stopColor={colour} stopOpacity="0"/></radialGradient></defs>
+      <circle cx="160" cy="92" r="82" fill="url(#emotionGlow)"/>
+      {Array.from({length:12},(_,i)=>{const a=i*Math.PI/6;const x=160+Math.cos(a)*72;const y=88+Math.sin(a)*58;return <g key={i} className="emotion-particle" style={{animationDelay:`${i*35}ms`}} transform={`translate(${x} ${y})`} fill={colour}><path d={emotion==="love"?"M0 7 C-17 -4 -8 -17 0 -8 C8 -17 17 -4 0 7Z":emotion==="sadness"?"M0 -9 C-8 1 -7 8 0 9 C7 8 8 1 0 -9Z":emotion==="surprise"?"M0 -8 L2 -2 L8 0 L2 2 L0 8 L-2 2 L-8 0 L-2 -2Z":"M0 -8 L2 -2 L8 0 L2 2 L0 8 L-2 2 L-8 0 L-2 -2Z"}/></g>;})}
+      {emotion==="love" ? <g className="emotion-heart" fill={colour}><path d="M160 124 C139 106 111 87 124 64 C135 45 154 53 160 68 C168 49 191 47 201 65 C214 88 184 110 160 124Z"/></g> : <g className="emotion-center" fill="none" stroke={colour} strokeWidth="3" strokeLinecap="round"><circle cx="160" cy="88" r="29"/><path d="M147 88 Q160 103 173 88"/></g>}
+    </svg>
+    <span>{labels[emotion]}</span>
   </div>;
 }
 
@@ -217,6 +255,25 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
   const [backgroundImage, setBackgroundImage] = useState("");
   const [viewedMessageId, setViewedMessageId] = useState<string | null>(null);
   const [toast, setToast] = useState("");
+  const [liveEffectsEnabled, setLiveEffectsEnabled] = useState(() => {
+    try { return localStorage.getItem(`passogram-live-effects-${person.handle}`) !== "off"; } catch { return true; }
+  });
+  const [activeLiveEmotion, setActiveLiveEmotion] = useState<LiveEmotion | null>(null);
+  const lastEmotionMessageIdRef = useRef(messages[messages.length - 1]?.id ?? "");
+  const emotionDismissTimerRef = useRef<number | null>(null);
+  useEffect(() => {
+    const latest = messages[messages.length - 1];
+    if (!latest || latest.id === lastEmotionMessageIdRef.current) return;
+    lastEmotionMessageIdRef.current = latest.id;
+    if (!liveEffectsEnabled || latest.kind) return;
+    const emotion = detectLiveEmotion(latest.text);
+    if (!emotion) return;
+    setActiveLiveEmotion(emotion);
+    if (emotionDismissTimerRef.current !== null) window.clearTimeout(emotionDismissTimerRef.current);
+    emotionDismissTimerRef.current = window.setTimeout(() => setActiveLiveEmotion(null), 2400);
+  }, [messages, liveEffectsEnabled]);
+  useEffect(() => () => { if (emotionDismissTimerRef.current !== null) window.clearTimeout(emotionDismissTimerRef.current); }, []);
+
   const [searchText, setSearchText] = useState("");
   const [pinnedMessages, setPinnedMessages] = useState<string[]>([]);
   const [muted, setMuted] = useState(false);
@@ -702,6 +759,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     { label: "Shared media", icon: Image },
     { label: "View profile", icon: UserRound },
     { label: muted ? "Unmute notifications" : "Mute notifications", icon: BellOff },
+    { label: "Live emotional effects", icon: Sparkles },
     { label: "Chat appearance", icon: Palette },
     { label: "Disappearing messages", icon: Clock },
     { label: "Privacy and safety", icon: ShieldCheck }
@@ -709,6 +767,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
 
   return (
     <section className="private-chat-screen" aria-label={`Private chat with ${person.name}`} style={themeStyle}>
+      {activeLiveEmotion && liveEffectsEnabled && <LiveEmotionOverlay emotion={activeLiveEmotion} onDone={() => setActiveLiveEmotion(null)}/>}
       <header className="private-chat-header">
         <button type="button" className="private-icon-button" onClick={onBack} aria-label="Back to Messages"><ArrowLeft size={21}/></button>
         <button type="button" className="private-chat-person" onClick={() => onOpenProfile(person)} aria-label={`Open ${person.name}'s profile`}>
@@ -735,7 +794,19 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
               }}>
                 <Icon size={18}/><span>{label}</span><ChevronRight size={16}/>
               </button>
-            )) : menuSection === "Chat appearance" ? (
+            )) : menuSection === "Live emotional effects" ? (
+              <div className="private-live-effects-settings">
+                <div className="private-live-effects-setting-copy"><strong>Live emotional effects</strong><span>Animated reactions for expressive messages. This setting only affects what you see.</span></div>
+                <button type="button" role="switch" aria-checked={liveEffectsEnabled} className={`private-live-effects-switch ${liveEffectsEnabled ? "is-on" : ""}`} onClick={() => {
+                  const next = !liveEffectsEnabled;
+                  setLiveEffectsEnabled(next);
+                  try { localStorage.setItem(`passogram-live-effects-${person.handle}`, next ? "on" : "off"); } catch { /* local preference */ }
+                  if (!next) setActiveLiveEmotion(null);
+                  showToast(next ? "Live effects turned on." : "Live effects turned off.");
+                }}><span/><b>{liveEffectsEnabled ? "ON" : "OFF"}</b></button>
+                <p className="private-setting-note">When off, messages still work normally. Your choice is saved on this device.</p>
+              </div>
+            ) : menuSection === "Chat appearance" ? (
               <div className="private-appearance-content">
                 <strong className="private-section-label">SHARED CHAT THEME</strong>
                 <div className="private-theme-grid">
