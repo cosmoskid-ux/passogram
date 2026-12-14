@@ -180,6 +180,7 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
   const [draftId, setDraftId] = useState<string | null>(null);
   const [saveError, setSaveError] = useState("");
   const [publishing, setPublishing] = useState(false);
+  const [publishStatus, setPublishStatus] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textInputRef = useRef<HTMLTextAreaElement>(null);
   const groupDragRef = useRef<{ pointerId:number; startX:number; startY:number; positions:Record<string,{x:number;y:number}> } | null>(null);
@@ -669,6 +670,7 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
   async function publishPostOrReel() {
     if (!media || !destination) return;
     setPublishing(true);
+    setPublishStatus("Preparing your post…");
     setSaveError("");
     try {
       const drawingDataUrl = drawCanvasRef.current?.toDataURL("image/png");
@@ -691,6 +693,7 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
         window.dispatchEvent(new CustomEvent("passogram:creation-published", {
           detail: {
             type: destination, media, mediaName, caption, location, taggedPeople, audience, selectedTrack, ...publishEdits,
+            onProgress: (message: string) => setPublishStatus(message),
             onComplete: (error?: Error) => {
               window.clearTimeout(timeout);
               if (error) reject(error);
@@ -705,7 +708,7 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
     } catch (error) {
       console.error("Passogram publish failed:", error);
       setSaveError("Publishing didn't finish. Your media is still here; please try again.");
-    } finally { setPublishing(false); }
+    } finally { setPublishing(false); setPublishStatus(""); }
   }
 
   function addTextLayer() {
@@ -1235,6 +1238,7 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
         <label className="studio-publish-row"><span>Audience</span><select value={audience} onChange={event => setAudience(event.target.value)}><option>Everyone</option><option>Followers</option><option>Only me</option></select></label>
         <p className="studio-muted">The destination is already set to {destination}. Your publishing choices are saved with this post or Reel.</p>
         <button type="button" className="studio-save-draft-button" onClick={() => { void saveDraft().then(() => { showToast("Draft saved."); setStage("drafts"); }); }}>Save as draft</button>
+        {publishing && <p className="studio-muted" role="status">{publishStatus || "Publishing your post…"} This can take longer for large videos or slower connections.</p>}
         {saveError && <p className="studio-error">{saveError}</p>}
       </section>
     </div>}
