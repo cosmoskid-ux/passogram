@@ -1516,21 +1516,17 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
       </section></div>}
 
       {incomingCall && callStage === "idle" && (
-        <div className="private-call-fullscreen outgoing" role="dialog" aria-modal="true" aria-label={incomingCall.kind === "voice" ? "Incoming voice call" : "Incoming video call"}>
-          <div className="private-call-topline"><span>PASSOGRAM</span><span className="private-call-top-status">INCOMING</span></div>
-          <div className="private-call-recipient">
-            <div className="private-call-orbit"><i/><i/><i/></div>
-            <TinyAvatar initials={callDisplayPerson.initials} tone={callDisplayPerson.tone} avatarUrl={callDisplayPerson.avatarUrl}/>
-            <strong>{incomingCall.callerName}</strong>
-            <span>Incoming {incomingCall.kind} call</span>
-            <small>Passogram private call</small>
+        <div role="dialog" aria-modal="true" aria-label={incomingCall.kind === "voice" ? "Incoming voice call" : "Incoming video call"}
+          style={{position:"fixed",top:"max(12px,env(safe-area-inset-top))",left:12,right:12,zIndex:130,display:"flex",alignItems:"center",gap:12,padding:"12px 14px",border:"1px solid rgba(217,185,110,.28)",borderRadius:20,color:"#f8f6f2",background:"linear-gradient(120deg,rgba(24,26,39,.98),rgba(42,39,55,.98))",boxShadow:"0 14px 38px rgba(0,0,0,.42)"}}>
+          <TinyAvatar initials={callDisplayPerson.initials} tone={callDisplayPerson.tone} avatarUrl={callDisplayPerson.avatarUrl}/>
+          <div style={{display:"flex",flexDirection:"column",gap:3,flex:1,minWidth:0}}>
+            <strong style={{fontSize:".86rem"}}>{incomingCall.callerName}</strong>
+            <span style={{fontSize:".72rem",color:"#d9b96e"}}>Incoming {incomingCall.kind} call</span>
           </div>
-          <div className="private-call-outgoing-actions">
-            <button type="button" onClick={() => void declineIncomingCall()} aria-label="Decline call"><PhoneOff size={25}/></button>
-            <span>Decline</span>
-            <button type="button" className="accept" onClick={() => void acceptIncomingCall()} aria-label="Answer call"><Phone size={25}/></button>
-            <span>Answer</span>
-          </div>
+          <button type="button" onClick={() => void declineIncomingCall()} aria-label="Decline call"
+            style={{width:42,height:42,border:0,borderRadius:"50%",color:"#fff",background:"#a82e48",display:"grid",placeItems:"center"}}><PhoneOff size={19}/></button>
+          <button type="button" onClick={() => void acceptIncomingCall()} aria-label="Answer call"
+            style={{width:42,height:42,border:0,borderRadius:"50%",color:"#fff",background:"#27875f",display:"grid",placeItems:"center"}}><Phone size={19}/></button>
         </div>
       )}
 
