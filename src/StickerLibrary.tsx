@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "./lib/supabase";
-import { Search, Upload, Gift, Heart, X, BadgeCheck } from "lucide-react";
+import { Search, Upload, Gift, X, BadgeCheck } from "lucide-react";\nimport "./sticker-library.css";
 
 type StickerRow = { id:string; name:string; storage_path:string; creator_id:string; pack_id:string; is_donation:boolean };
 type Props = { mode:"editor"|"chat"; onSelect:(sticker:{id:string;name:string;url:string})=>void; onClose:()=>void };
