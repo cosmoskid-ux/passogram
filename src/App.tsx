@@ -1164,6 +1164,13 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileAvatarUrl }: 
   if (groupsOpen) return <Suspense fallback={<ScreenLoading />}><GroupChatsScreen onBack={() => setGroupsOpen(false)} /></Suspense>;
   if (activeChat) {
     return <Suspense fallback={<ScreenLoading />}><PrivateChatScreen person={activeChat.person} initialPreview={activeChat.hasHistory ? activeChat.preview : undefined}
+      contacts={chatContacts} onForwardMessage={(recipient, text, time) => {
+        setConversations(current => {
+          const existing = current.find(chat => chat.handle === recipient.handle);
+          const next: InboxConversation = { ...(existing || recipient), ...recipient, pinned: existing?.pinned ?? false, message: "You: " + text, time, unread: 0 };
+          return [next, ...current.filter(chat => chat.handle !== recipient.handle)];
+        });
+      }}
       ownProfileName={ownProfileName} ownProfileAvatarUrl={ownProfileAvatarUrl}
       onMessageSent={(text, time) => {
         setConversations(current => {
