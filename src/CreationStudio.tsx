@@ -113,7 +113,8 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
   const [textUnderline, setTextUnderline] = useState(false);
   const [textGradient, setTextGradient] = useState<string | null>(null);
   const [textBackground, setTextBackground] = useState(false);
-  const [stickers, setStickers] = useState<string[]>([]);\n  const [stickerLibraryOpen, setStickerLibraryOpen] = useState(false);
+  const [stickers, setStickers] = useState<string[]>([]);
+  const [stickerLibraryOpen, setStickerLibraryOpen] = useState(false);
   const [caption, setCaption] = useState(initialCaption ?? "");
   const [location, setLocation] = useState("");
   const [taggedPeople, setTaggedPeople] = useState("");
