@@ -6,6 +6,7 @@ import "./sticker-library.css";
 type StickerRow = { id:string; name:string; storage_path:string; creator_id:string; pack_id:string; is_donation:boolean; sticker_packs?:{destinations?:string[];category?:string}|null };
 type Props = { mode:"editor"|"chat"; onSelect:(sticker:{id:string;name:string;url:string})=>void; onClose:()=>void };
 const categories=["Active","Community","Reactions","Love","Animals","Greetings","Art"];
+type Reward = {sticker_id:string;distinct_users:number;repeat_users:number};
 type Analytics = {sticker_id:string;sticker_name:string;storage_path:string;destinations:string[];total_uses:number;distinct_users:number;repeat_users:number;has_star_watermark:boolean;has_verified_star:boolean};
 const formatCount=(value:number)=>new Intl.NumberFormat().format(value);
 const formatFileSize=(bytes:number)=>bytes<1024*1024?`${(bytes/1024).toFixed(1)} KB`:`${(bytes/(1024*1024)).toFixed(2)} MB`;
@@ -27,6 +28,7 @@ export function StickerLibrary({mode,onSelect,onClose}:Props) {
   const [busy,setBusy]=useState(false);
   const [message,setMessage]=useState("");
   const [analytics,setAnalytics]=useState<Analytics[]>([]);
+  const [categoryRewards,setCategoryRewards]=useState<Reward[]>([]);
   const [badge,setBadge]=useState(false);
   const fileRef=useRef<HTMLInputElement>(null);
   const previewUrl=useMemo(()=>selectedFile?URL.createObjectURL(selectedFile):"",[selectedFile]);
@@ -50,6 +52,7 @@ export function StickerLibrary({mode,onSelect,onClose}:Props) {
     setAnalytics((data??[]) as Analytics[]);
   };
   useEffect(()=>{void load()},[]);
+  useEffect(()=>{if(category==="Active")return;let alive=true;void supabase.rpc("get_category_sticker_rewards",{category_name:category}).then(({data,error})=>{if(!alive)return;if(error){console.warn("Sticker reward markers could not be loaded:",error.message);return}setCategoryRewards((data??[]) as Reward[])});return()=>{alive=false}},[category]);
   useEffect(()=>{if(screen==="track")void loadAnalytics()},[screen]);
   useEffect(()=>{
     if(category!=="Active")return;
@@ -71,7 +74,8 @@ export function StickerLibrary({mode,onSelect,onClose}:Props) {
     void fetchActive();return()=>{alive=false;controller.abort()};
   },[category]);
   const publicUrl=(path:string)=>supabase.storage.from("passogram-stickers").getPublicUrl(path).data.publicUrl;
-  const visible=useMemo(()=>items.filter(item=>(category==="Community"||item.sticker_packs?.destinations?.includes(category)||item.sticker_packs?.category===category)&&item.name.toLowerCase().includes(query.toLowerCase())),[items,query,category]);
+  const rewardById=useMemo(()=>new Map(categoryRewards.map(item=>[item.sticker_id,item])),[categoryRewards]);
+  const visible=useMemo(()=>items.filter(item=>(category==="Community"||item.sticker_packs?.destinations?.includes(category)||item.sticker_packs?.category===category)&&item.name.toLowerCase().includes(query.toLowerCase())).sort((a,b)=>Number((rewardById.get(b.id)?.distinct_users??0)>=10000)-Number((rewardById.get(a.id)?.distinct_users??0)>=10000)),[items,query,category,rewardById]);
   const choose=async(item:StickerRow)=>{
     if(userId){
       const {error}=await supabase.from("sticker_usage_events").insert({sticker_id:item.id,user_id:userId});
@@ -123,7 +127,7 @@ export function StickerLibrary({mode,onSelect,onClose}:Props) {
         <label className="pg-sticker-search"><Search size={17}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search stickers"/></label>
         <div className="pg-sticker-categories">{categories.map(c=><button className={category===c?"active":""} key={c} onClick={()=>setCategory(c)}>{c}</button>)}</div>
         {badge&&<div className="pg-sticker-badge"><BadgeCheck size={17}/> Verified Passogram Sticker Donator</div>}
-        {category==="Active"?<div className="pg-sticker-grid">{activeStickers.filter(item=>item.name.toLowerCase().includes(query.toLowerCase())).map(item=><button key={item.id} onClick={()=>onSelect({id:"giphy-"+item.id,name:item.name,url:item.url})} title={item.name}><img src={item.preview} alt={item.name} loading="lazy"/><small>{item.name}</small></button>)}</div>:<div className="pg-sticker-grid">{visible.map(item=><button key={item.id} onClick={()=>void choose(item)} title={item.name}><img src={publicUrl(item.storage_path)} alt={item.name} loading="lazy"/><small>{item.name}</small></button>)}</div>}
+        {category==="Active"?<div className="pg-sticker-grid">{activeStickers.filter(item=>item.name.toLowerCase().includes(query.toLowerCase())).map(item=><button key={item.id} onClick={()=>onSelect({id:"giphy-"+item.id,name:item.name,url:item.url})} title={item.name}><img src={item.preview} alt={item.name} loading="lazy"/><small>{item.name}</small></button>)}</div>:<div className="pg-sticker-grid">{visible.map(item=><button key={item.id} onClick={()=>void choose(item)} title={item.name}><img src={publicUrl(item.storage_path)} alt={item.name} loading="lazy"/><small>{item.name}</small>{(rewardById.get(item.id)?.distinct_users??0)>=1000&&<span className="pg-sticker-card-star" aria-label={(rewardById.get(item.id)?.repeat_users??0)>=1000?"Verified star watermark":"Star watermark"}>⭐{(rewardById.get(item.id)?.repeat_users??0)>=1000&&<b>✓</b>}</span>}</button>)}</div>}
         {category==="Active"&&activeLoading&&<p className="pg-sticker-empty">Loading active stickers…</p>}
         {category==="Active"&&activeError&&<p className="pg-sticker-empty">{activeError}</p>}
         {category!=="Active"&&!visible.length&&<p className="pg-sticker-empty">No approved stickers in this section yet.</p>}
@@ -132,7 +136,7 @@ export function StickerLibrary({mode,onSelect,onClose}:Props) {
         {message&&<p className="pg-sticker-message">{message}</p>}
       </>:screen==="track"?<>
         <header><button className="pg-sticker-back" onClick={back} aria-label="Back"><ArrowLeft/></button><div><strong>Sticker Tracker</strong><small>See how far your stickers have travelled.</small></div><button onClick={onClose} aria-label="Close"><X/></button></header>
-        <div className="pg-sticker-reach-card"><span>Total distinct users reached</span><strong>{formatCount(totalReach)}</strong><div className="pg-sticker-progress-track"><i style={{width:`${Math.min(100,totalReach/10000*100)}%`}}/></div><small>{formatCount(Math.max(0,10000-totalReach))} more to the 10,000-user Category Spotlight milestone</small></div>
+        <div className="pg-sticker-reach-card"><span>Combined sticker reach</span><strong>{formatCount(totalReach)}</strong><div className="pg-sticker-progress-track"><i style={{width:`${Math.min(100,totalReach/10000*100)}%`}}/></div><small>{formatCount(Math.max(0,10000-totalReach))} more to the 10,000-user Category Spotlight milestone</small></div>
         <div className="pg-sticker-milestones">
           <div><Star size={20}/><strong>1,000 users</strong><small>Gold star watermark</small></div>
           <div><BadgeCheck size={20}/><strong>1,000 repeat users</strong><small>Purple tick inside the star</small></div>
@@ -145,7 +149,7 @@ export function StickerLibrary({mode,onSelect,onClose}:Props) {
         <p className="pg-sticker-subtitle">Repeat-user progress across your stickers: {formatCount(totalRepeatUsers)} qualifying repeat users.</p>
         {message&&<p className="pg-sticker-message">{message}</p>}
       </>:<>
-        <header><button className="pg-sticker-back" onClick={back} aria-label="Back"><ArrowLeft/></button><div><strong>{screen==="donate"?"Donate Stickers":"Upload Stickers"}</strong><small>{screen==="donate"?"Share your sticker with the Passogram community.":"Add a sticker to your own library."}</small></div><button onClick={onClose} aria-label="Close"><X/></button></header>
+        <header><button className="pg-sticker-back" onClick={back} aria-label="Back"><ArrowLeft/></button><div><strong>{contributorMode==="donate"?"Donate Stickers":"Upload Stickers"}</strong><small>{screen==="donate"?"Share your sticker with the Passogram community.":"Add a sticker to your own library."}</small></div><button onClick={onClose} aria-label="Close"><X/></button></header>
         <div className="pg-sticker-builder">
           <div className="pg-sticker-builder-left">
             <button className="pg-sticker-gallery-button" onClick={()=>fileRef.current?.click()}><ImagePlus size={19}/>Choose from gallery</button>
