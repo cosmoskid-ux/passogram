@@ -470,6 +470,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
       stream.getTracks().forEach(track => pc.addTrack(track, stream));
       setIncomingCall(null);
       await channel.send({ type: "broadcast", event: "signal", payload: { type: "ready" } });
+      setCallStage("active");
     } catch (error) {
       console.error("Could not accept Passogram call:", error);
       showToast(error instanceof Error ? error.message : "The call could not be answered.");
@@ -1576,7 +1577,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
             <button type="button" aria-label={callMicMuted ? "Unmute microphone" : "Mute microphone"} onClick={() => setCallMicMuted(value => !value)}>{callMicMuted ? <MicOff/> : <Mic/>}</button>
             <button type="button" className="end" aria-label="End call" onClick={() => finishCall("completed")}><PhoneOff/></button>
             <button type="button" aria-label="Add person" onClick={() => showToast("Private calls are limited to two people. Group calls are handled separately.")}><UserPlus/></button>
-            <button type="button" aria-label="Switch to video call" onClick={() => setCallKind("video")}><Video/></button>
+            <button type="button" aria-label="Start a video call instead" onClick={() => showToast("To use video, end this call and start a video call from the chat header.")}><Video/></button>
           </div>
           <div className="private-call-tap-hint">Tap the screen to show or hide controls</div>
         </div>
