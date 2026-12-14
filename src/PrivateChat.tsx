@@ -245,11 +245,9 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     callBackArmed.current = true;
     const onCallBack = (event: PopStateEvent) => {
       if (!callBackArmed.current) return;
-      if (event.state?.passogramCall) {
-        event.stopImmediatePropagation();
-        setCallStage("mini");
-        callBackArmed.current = false;
-      }
+      event.stopImmediatePropagation();
+      setCallStage("mini");
+      callBackArmed.current = false;
     };
     window.addEventListener("popstate", onCallBack);
     return () => window.removeEventListener("popstate", onCallBack);
@@ -1341,7 +1339,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
         </button>
       )}
 
-      <div className="private-call-build-note">Call screens are currently a local UI preview. Live call signalling, incoming-call delivery and Android background calling still need their backend/native integration.</div>
+      {callStage !== "idle" && <div className="private-call-build-note">UI preview only · Live calling and Android background support are not connected yet.</div>}
       {toast && <div className="private-chat-toast" role="status">{toast}</div>}
     </section>
   );
