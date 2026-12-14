@@ -43,6 +43,8 @@ type PrivateChatProps = {
   onBack: () => void;
   onOpenProfile: (person: ChatPerson) => void;
   onMessageSent: (text: string, time: string) => void;
+  contacts: ChatPerson[];
+  onForwardMessage: (recipient: ChatPerson, text: string, time: string) => void;
   ownProfileName: string;
   ownProfileAvatarUrl?: string | null;
 };
@@ -188,7 +190,7 @@ export function NewMessageScreen({
   );
 }
 
-export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfile, onMessageSent, ownProfileName, ownProfileAvatarUrl }: PrivateChatProps) {
+export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfile, onMessageSent, contacts, onForwardMessage, ownProfileName, ownProfileAvatarUrl }: PrivateChatProps) {
   const [showFirstContactIntro] = useState(() => !initialPreview);
   const [messages, setMessages] = useState<ChatMessage[]>(() => initialPreview ? [{
     id: "opening-message",
@@ -280,6 +282,12 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
   const [expiry, setExpiry] = useState("Off");
   const [selectedMessage, setSelectedMessage] = useState<string | null>(null);
   const [messageMenuMore, setMessageMenuMore] = useState(false);
+  const [forwardingMessage, setForwardingMessage] = useState<ChatMessage | null>(null);
+  const [translatingMessage, setTranslatingMessage] = useState<ChatMessage | null>(null);
+  const [translationTarget, setTranslationTarget] = useState("sw");
+  const [translationResult, setTranslationResult] = useState("");
+  const [translationBusy, setTranslationBusy] = useState(false);
+  const [translationError, setTranslationError] = useState("");
   const [messageReactions, setMessageReactions] = useState<Record<string, string>>({});
   const longPressTimerRef = useRef<number | null>(null);
   const suppressMessageClickRef = useRef(false);
@@ -774,7 +782,8 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     if (action === "Copy") void navigator.clipboard?.writeText(message.text).then(() => showToast("Message copied.")).catch(() => showToast("Copy unavailable here."));
     if (action === "Pin") setPinnedMessages(current => current.includes(message.id) ? current : [...current, message.id]);
     if (action === "Delete") setMessages(current => current.filter(item => item.id !== message.id));
-    if (action === "Forward") showToast("Choose a conversation to forward this message.");
+    if (action === "Forward") { setForwardingMessage(message); setSelectedMessage(null); setMessageMenuMore(false); }
+    if (action === "Translate") { setTranslatingMessage(message); setTranslationResult(""); setTranslationError(""); setSelectedMessage(null); setMessageMenuMore(false); }
     if (action === "Edit") {
       if (!message.fromMe) { showToast("You can only edit messages you sent."); setSelectedMessage(null); return; }
       const revised = window.prompt("Edit your message", message.text);
@@ -783,12 +792,34 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     if (action === "Save") showToast("Message saved to your collection.");
     if (action === "Select") showToast("Message selection mode is ready.");
     if (action === "Details") showToast("Sent at " + message.time + ". " + (message.fromMe ? "You sent this message." : "Received from " + person.name + "."));
-    if (action === "Translate") showToast("Translation will be available when language services are connected.");
     if (action === "Report") showToast("Report options will be connected with account safety settings.");
     setSelectedMessage(null);
     setMessageMenuMore(false);
   }
 
+  async function runMessageTranslation() {
+    if (!translatingMessage?.text.trim()) return;
+    setTranslationBusy(true); setTranslationError(""); setTranslationResult("");
+    try {
+      const query = new URLSearchParams({ q: translatingMessage.text.slice(0, 450), langpair: "autodetect|" + translationTarget });
+      const response = await fetch("https://api.mymemory.translated.net/get?" + query.toString());
+      if (!response.ok) throw new Error("Translation service is unavailable right now.");
+      const data = await response.json();
+      const translated = data?.responseData?.translatedText;
+      if (typeof translated !== "string" || !translated.trim()) throw new Error("No translation was returned. Try another language.");
+      setTranslationResult(translated);
+    } catch (error) { setTranslationError(error instanceof Error ? error.message : "Could not translate this message."); }
+    finally { setTranslationBusy(false); }
+  }
+
+  function confirmForward(recipient: ChatPerson) {
+    if (!forwardingMessage) return;
+    if (!forwardingMessage.text.trim()) { showToast("This message type cannot be forwarded yet."); setForwardingMessage(null); return; }
+    const time = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    onForwardMessage(recipient, forwardingMessage.text, time);
+    setForwardingMessage(null);
+    showToast("Message forwarded to " + recipient.name + ".");
+  }
   const menuItems = [
     { label: "Search conversation", icon: Search },
     { label: "Pinned messages", icon: Pin },
@@ -955,6 +986,32 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
         </div>;
       })()}
 
+      {forwardingMessage && (
+        <div className="private-message-tool-backdrop" onClick={() => setForwardingMessage(null)}>
+          <section className="private-message-tool-panel" role="dialog" aria-modal="true" aria-label="Forward message" onClick={event => event.stopPropagation()}>
+            <header><div><strong>Forward message</strong><small>Choose a Passogram conversation</small></div><button type="button" onClick={() => setForwardingMessage(null)} aria-label="Close"><X size={18}/></button></header>
+            <div className="private-forward-preview">{forwardingMessage.text}</div>
+            <div className="private-forward-list">
+              {contacts.filter(contact => contact.handle !== person.handle).map(contact => <button type="button" key={contact.handle} onClick={() => confirmForward(contact)}><TinyAvatar initials={contact.initials} tone={contact.tone} avatarUrl={contact.avatarUrl}/><span><strong>{contact.name}</strong><small>{contact.handle}</small></span><Forward size={16}/></button>)}
+              {!contacts.some(contact => contact.handle !== person.handle) && <p>No other conversations are available yet.</p>}
+            </div>
+          </section>
+        </div>
+      )}
+
+      {translatingMessage && (
+        <div className="private-message-tool-backdrop" onClick={() => setTranslatingMessage(null)}>
+          <section className="private-message-tool-panel" role="dialog" aria-modal="true" aria-label="Translate message" onClick={event => event.stopPropagation()}>
+            <header><div><strong>Translate message</strong><small>Choose a language for this message</small></div><button type="button" onClick={() => setTranslatingMessage(null)} aria-label="Close"><X size={18}/></button></header>
+            <div className="private-forward-preview">{translatingMessage.text}</div>
+            <label className="private-translation-language">Translate to<select value={translationTarget} onChange={event => { setTranslationTarget(event.target.value); setTranslationResult(""); setTranslationError(""); }}><option value="sw">Swahili</option><option value="en">English</option><option value="fr">French</option><option value="es">Spanish</option><option value="ar">Arabic</option><option value="de">German</option><option value="pt">Portuguese</option><option value="hi">Hindi</option><option value="ja">Japanese</option><option value="zh-CN">Chinese (Simplified)</option></select></label>
+            <button type="button" className="private-translation-submit" disabled={translationBusy || !translatingMessage.text.trim()} onClick={() => void runMessageTranslation()}>{translationBusy ? "Translating…" : "Translate"}</button>
+            {translationError && <p className="private-translation-error" role="alert">{translationError}</p>}
+            {translationResult && <div className="private-translation-result"><small>Translation</small><p>{translationResult}</p><button type="button" onClick={() => void navigator.clipboard?.writeText(translationResult).then(() => showToast("Translation copied.")).catch(() => showToast("Copy unavailable here."))}><Copy size={15}/> Copy translation</button></div>}
+            <p className="private-translation-privacy">The selected message text is sent to an external translation service to translate it.</p>
+          </section>
+        </div>
+      )}
       {attachmentOpen && (
         <>
           <button type="button" className="private-attachment-dismiss" onClick={closeAttachmentMenu} aria-label="Close attachments"/>
