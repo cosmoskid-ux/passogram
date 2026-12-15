@@ -102,7 +102,8 @@ button { color: inherit; cursor: pointer; }
 .avatar-plum { background: linear-gradient(145deg,#926eaa,#43345f); }
 .online-dot { position: absolute; right: 1px; bottom: 5px; width: 11px; height: 11px; border: 2px solid var(--night); border-radius: 50%; background: #4fca83; }
 .spotlight-star { position: absolute; left: -8px; bottom: 1px; display: grid; width: 32px; height: 32px; place-items: center; border: 0; border-radius: 0; color: #ffd700; background: transparent; font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; font-size: 1.55rem; line-height: 1; filter: drop-shadow(0 0 3px rgba(255,215,0,.75)) drop-shadow(0 0 8px rgba(255,190,35,.55)); }
-.add-profile-mark { position: absolute; right: -4px; bottom: 4px; display: grid; width: 19px; height: 19px; place-items: center; border: 2px solid var(--night); border-radius: 50%; color: #171326; background: var(--gold); }
+.profile-spotlight-add { position: absolute; right: -8px; bottom: 8px; display: grid; width: 34px; height: 34px; place-items: center; border: 2px solid var(--night); border-radius: 50%; color: #171326; background: var(--gold); box-shadow: 0 3px 12px rgba(0,0,0,.35); cursor: pointer; }
+.profile-spotlight-add:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
 .profile-name { max-width: 86px; overflow: hidden; color: #f0eff8; font-size: .68rem; font-weight: 800; text-overflow: ellipsis; white-space: nowrap; }
 
 .feed-section { padding-top: 0; }
