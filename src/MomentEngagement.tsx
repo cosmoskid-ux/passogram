@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { Heart, MessageCircle, Send, Share2, X, Trash2 } from "lucide-react";
+import { Heart, MessageCircle, Send, Share2, X, Trash2, Reply } from "lucide-react";
 import { supabase } from "./lib/supabase";
 import "./moment-engagement.css";
 
@@ -18,6 +18,7 @@ export function MomentEngagement({ mediaItemId, isOwner, caption }: {
   const [comments, setComments] = useState<MomentComment[]>([]);
   const [floating, setFloating] = useState<MomentComment[]>([]);
   const [draft, setDraft] = useState("");
+  const [replyingTo, setReplyingTo] = useState<MomentComment | null>(null);
   const [commentsOpen, setCommentsOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
@@ -67,7 +68,7 @@ export function MomentEngagement({ mediaItemId, isOwner, caption }: {
           if (!active || !comment) return;
           const next = { ...comment, username: profile?.username ?? "Passogram member", avatar_url: profile?.avatar_url ?? null };
           setComments(current => current.some(item => item.id === next.id) ? current : [...current, next]);
-          if (row.user_id !== id) setFloating(current => [...current, next].slice(-3));
+          setFloating(current => [...current, next].slice(-3));
           window.setTimeout(() => setFloating(current => current.filter(item => item.id !== row.id)), 5200);
         })
         .subscribe();
@@ -99,10 +100,10 @@ export function MomentEngagement({ mediaItemId, isOwner, caption }: {
     if (!content || !userId || busy) return;
     setBusy(true);
     const { error } = await supabase.from("moment_item_comments").insert({
-      media_item_id: mediaItemId, user_id: userId, content
+      media_item_id: mediaItemId, user_id: userId, content, parent_id: replyingTo?.id ?? null
     });
     if (error) setNotice("Your comment couldn't be sent. Please try again.");
-    else { setDraft(""); setNotice(""); await loadComments(); }
+    else { setDraft(""); setReplyingTo(null); setNotice(""); await loadComments(); }
     setBusy(false);
   }
 
@@ -151,13 +152,16 @@ export function MomentEngagement({ mediaItemId, isOwner, caption }: {
         <div className="moment-comments-list">
           {comments.map(comment => <article className="moment-comment" key={comment.id}>
             <span className="moment-comment-avatar">{comment.avatar_url ? <img src={comment.avatar_url} alt="" /> : comment.username.slice(0,1).toUpperCase()}</span>
-            <div className="moment-comment-copy"><strong>{comment.username}</strong><p>{comment.content}</p><time>{new Date(comment.created_at).toLocaleString()}</time></div>
+            <div className={comment.parent_id ? "moment-comment-copy is-reply" : "moment-comment-copy"}><strong>{comment.username}</strong><p>{comment.content}</p><time>{new Date(comment.created_at).toLocaleString()}</time><button className="moment-comment-reply" type="button" onClick={() => setReplyingTo(comment)}><Reply size={13}/> Reply</button></div>
             {(comment.user_id === userId || isOwner) && <button className="moment-comment-delete" type="button" aria-label="Delete comment" onClick={() => void removeComment(comment.id)}><Trash2 size={15}/></button>}
           </article>)}
           {!comments.length && <p className="moment-comments-empty">Start the conversation.</p>}
         </div>
         <form className="moment-comment-form" onSubmit={sendComment}>
-          <input value={draft} onChange={event => setDraft(event.target.value)} maxLength={2000} placeholder="Add a comment…" aria-label="Add a comment"/>
+          <div className="moment-comment-compose">
+            {replyingTo && <div className="moment-replying-to">Replying to {replyingTo.username}<button type="button" onClick={() => setReplyingTo(null)} aria-label="Cancel reply"><X size={13}/></button></div>}
+            <input value={draft} onChange={event => setDraft(event.target.value)} maxLength={2000} placeholder={replyingTo ? "Write a reply…" : "Add a comment…"} aria-label={replyingTo ? "Write a reply" : "Add a comment"}/>
+          </div>
           <button type="submit" disabled={!draft.trim() || busy} aria-label="Send comment"><Send size={19}/></button>
         </form>
       </section>
