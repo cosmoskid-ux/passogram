@@ -11,7 +11,8 @@ import {
   ArrowLeft, Bookmark, Heart, House, MessageCircle, MoreHorizontal, Plus,
   Repeat2, Search, Send, Share2, Star, UserRound, Video, Volume2, Gauge,
   ImagePlus, Clapperboard, Sparkles, Camera, Users, Gamepad2, DoorOpen,
-  GraduationCap, Pin, Paintbrush, Music2, Pencil, Eye, Check, BadgeCheck, Flame
+  GraduationCap, Pin, Paintbrush, Music2, Pencil, Eye, Check, BadgeCheck, Flame,
+  Download, FolderPlus, Flag, Trash2, Edit3, MessageSquare
 } from "lucide-react";
 
 const ProfileEditor = lazy(() => import("./ProfileEditor").then(module => ({ default: module.ProfileEditor })));
@@ -317,6 +318,7 @@ type FeedPost = {
   videoMuted?: boolean;
   track?: string;
   alt?: string;
+  ownerId?: string;
 };
 
 const posts: FeedPost[] = []; // Amara and Kai sample feed posts removed by request.
@@ -1836,6 +1838,8 @@ export default function App() {
   const [commentError, setCommentError] = useState("");
   const [sharePost, setSharePost] = useState<(typeof posts)[number] | null>(null);
   const [shareMessage, setShareMessage] = useState("");
+  const [postMenu, setPostMenu] = useState<(typeof posts)[number] | null>(null);
+  const [postMenuMessage, setPostMenuMessage] = useState("");
   const [spotlightPost, setSpotlightPost] = useState<(typeof posts)[number] | null>(null);
   const [postSpotlightId, setPostSpotlightId] = useState<string | null>(null);
   const [postSpotlightExpiry, setPostSpotlightExpiry] = useState<string | null>(null);
@@ -2639,6 +2643,60 @@ export default function App() {
     return url.toString();
   }
 
+  async function downloadSharedPost() {
+    if (!sharePost) return;
+    setShareMessage("Preparing download…");
+    try {
+      const response = await fetch(sharePost.image);
+      if (!response.ok) throw new Error("Media download failed.");
+      const blob = await response.blob();
+      const objectUrl = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      const extension = blob.type.includes("video") ? "mp4" : "jpg";
+      anchor.href = objectUrl;
+      anchor.download = `passogram-${sharePost.id}.${extension}`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
+      setShareMessage("Download started.");
+    } catch (error) {
+      console.error("Passogram could not download this post:", error);
+      setShareMessage("Download isn't available for this post.");
+    }
+  }
+
+  async function handlePostMenuAction(action: "save" | "delete" | "report" | "edit") {
+    if (!postMenu) return;
+    const target = postMenu;
+    if (action === "save") {
+      await togglePostSave(target.id);
+      setPostMenu(null);
+      return;
+    }
+    if (action === "delete") {
+      if (!window.confirm("Delete this post permanently?")) return;
+      try {
+        const { error } = await supabase.from("media_items").delete().eq("id", target.id).eq("owner_id", currentUserIdForFeed);
+        if (error) throw error;
+        setRemoteMedia(current => current.filter(item => item.id !== target.id));
+        setPostMenuMessage("Post deleted.");
+        setPostMenu(null);
+      } catch (error) {
+        console.error("Passogram could not delete this post:", error);
+        setPostMenuMessage("This post couldn't be deleted. Please try again.");
+      }
+      return;
+    }
+    if (action === "report") {
+      setPostMenuMessage("Reporting will be available when Passogram's reporting service is connected.");
+      setPostMenu(null);
+      return;
+    }
+    setPostMenuMessage("Post editing will be available from the post editor.");
+    setPostMenu(null);
+  }
+
   async function sharePostWithApps() {
     if (!sharePost) return;
     const shareData = {
@@ -3245,18 +3303,20 @@ export default function App() {
           <section className="feed-section" aria-label="Your feed">
             <div className="posts-list">
               {[...remoteMedia.filter(item => item.content_type === "Post").map(item => ({
-                id: item.id, name: item.owner_id === currentUserIdForFeed ? myProfileName : "Passogram Member",
+                id: item.id, ownerId: item.owner_id, name: item.owner_id === currentUserIdForFeed ? myProfileName : "Passogram Member",
                 handle: item.owner_id === currentUserIdForFeed ? myProfileHandle : "@member", initials: "P", tone: "violet",
                 location: item.location || "", image: item.mediaUrl, alt: item.caption || "Passogram post",
                 caption: item.caption, track: item.selected_track || "", mediaType: item.media_mime_type, videoMuted: item.video_muted,
                 trimStart: item.trim_start, trimEnd: item.trim_end
               })), ...posts].map(post => (
                 <article className="post-card" id={post.id} key={post.id}>
-                  <button className="post-author post-author-button" type="button" onClick={() => openProfile(profiles.find(profile => profile.name === post.name) ?? profiles[0])}>
-                    <Avatar profile={{ initials: post.initials ?? "P", tone: post.tone ?? "violet" }} />
-                    <span className="author-copy"><strong>{post.name}</strong><span>{post.handle} · {post.location}</span></span>
-                    <MoreHorizontal className="post-author-more" size={21} />
-                  </button>
+                  <div className="post-author-row">
+                    <button className="post-author post-author-button" type="button" onClick={() => openProfile(profiles.find(profile => profile.name === post.name) ?? profiles[0])}>
+                      <Avatar profile={{ initials: post.initials ?? "P", tone: post.tone ?? "violet" }} />
+                      <span className="author-copy"><strong>{post.name}</strong><span>{post.handle} · {post.location}</span></span>
+                    </button>
+                    <button className="post-more-trigger" type="button" aria-label="Post options" aria-haspopup="menu" onClick={() => { setPostMenu(post); setPostMenuMessage(""); }}><MoreHorizontal size={21} /></button>
+                  </div>
                   <div className="post-media">
                     {post.mediaType?.startsWith("video/") ? <PostVideo src={post.image} muted={post.videoMuted} label={post.alt} /> : <img src={post.image} alt={post.alt} loading="lazy" />}
                     <button className="sound-control" type="button" aria-label="Sound is off"><Volume2 size={17} /></button>
@@ -3358,12 +3418,34 @@ export default function App() {
               <img src={sharePost.image} alt="" loading="lazy" decoding="async" />
               <div><strong>{sharePost.name}</strong><p>{sharePost.caption}</p></div>
             </div>
-            <button className="share-option" type="button" onClick={sharePostWithApps}><Send size={19} /> Share with other apps</button>
-            <button className="share-option" type="button" onClick={copyPostLink}><Share2 size={19} /> Copy post link</button>
+            <div className="share-action-grid">
+              <button className="share-option" type="button" onClick={() => { setShareMessage("Open Messages to choose a Passogram conversation."); setActiveTab("Messages"); setSharePost(null); }}><MessageSquare size={19} /> Chats</button>
+              <button className="share-option" type="button" onClick={() => { setShareMessage("Choose Friends from your Passogram contacts to share."); }}><Users size={19} /> Friends</button>
+              <button className="share-option" type="button" onClick={copyPostLink}><Share2 size={19} /> Copy link</button>
+              <button className="share-option" type="button" onClick={sharePostWithApps}><Send size={19} /> More</button>
+              <button className="share-option" type="button" onClick={() => void downloadSharedPost()}><Download size={19} /> Download</button>
+            </div>
             {shareMessage && <p className="share-status" role="status">{shareMessage}</p>}
           </section>
         </div>
       )}
+
+      {postMenu && (
+        <div className="post-menu-backdrop" onClick={() => setPostMenu(null)}>
+          <section className="post-menu-sheet" role="menu" aria-label="Post options" onClick={event => event.stopPropagation()}>
+            <div className="post-menu-heading"><strong>Post options</strong><button type="button" className="comments-close" aria-label="Close post options" onClick={() => setPostMenu(null)}>×</button></div>
+            {(postMenu.ownerId === currentUserIdForFeed || postMenu.handle === myProfileHandle) ? <>
+              <button type="button" className="post-menu-option" role="menuitem" onClick={() => void handlePostMenuAction("edit")}><Edit3 size={18}/> Edit post</button>
+              <button type="button" className="post-menu-option" role="menuitem" onClick={() => void handlePostMenuAction("save")}><FolderPlus size={18}/> Add to collection</button>
+              <button type="button" className="post-menu-option is-danger" role="menuitem" onClick={() => void handlePostMenuAction("delete")}><Trash2 size={18}/> Delete post</button>
+            </> : <>
+              <button type="button" className="post-menu-option" role="menuitem" onClick={() => void handlePostMenuAction("save")}><FolderPlus size={18}/> Add to collection</button>
+              <button type="button" className="post-menu-option" role="menuitem" onClick={() => void handlePostMenuAction("report")}><Flag size={18}/> Report post</button>
+            </>}
+          </section>
+        </div>
+      )}
+      {postMenuMessage && <div className="post-action-toast" role="status">{postMenuMessage}<button type="button" onClick={() => setPostMenuMessage("")}>×</button></div>}
 
       {activeCommentPost && (
         <div className="comments-backdrop" onClick={() => setActiveCommentPost(null)}>
