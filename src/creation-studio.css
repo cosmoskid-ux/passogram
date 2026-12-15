@@ -280,3 +280,32 @@
   object-fit: contain;
   object-position: center;
 }
+
+
+/* InShot-style editable text box and touch-safe transform gestures. */
+.studio-direct-text-input {
+  box-sizing: border-box;
+  width: min(76vw, 360px);
+  min-width: 112px;
+  min-height: 48px;
+  padding: 8px 12px;
+  border: 1.5px dashed rgba(221, 205, 255, .95);
+  border-radius: 3px;
+  outline: none;
+  background: rgba(7, 10, 22, .12);
+  touch-action: none;
+  overscroll-behavior: contain;
+  -webkit-user-select: text;
+  user-select: text;
+  cursor: text;
+}
+.studio-direct-text-input:focus {
+  border-color: #e0c77f;
+  box-shadow: 0 0 0 1px rgba(224,199,127,.16);
+}
+.studio-direct-text-input::placeholder {
+  color: rgba(255,255,255,.88);
+  text-shadow: 0 2px 8px #000b;
+}
+.studio-text-layer-area { touch-action: none; overscroll-behavior: contain; }
+.studio-text-layer { touch-action: none; -webkit-user-select: none; user-select: none; }
