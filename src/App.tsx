@@ -343,6 +343,7 @@ type FeedPost = {
   track?: string;
   alt?: string;
   ownerId?: string;
+  processingStatus?: "processing" | "ready" | "failed";
 };
 
 const posts: FeedPost[] = []; // Amara and Kai sample feed posts removed by request.
