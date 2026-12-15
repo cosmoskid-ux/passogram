@@ -3936,3 +3936,45 @@ button:focus:not(:focus-visible) {
 @media (prefers-reduced-motion: reduce) {
   .reposters-sheet { animation: none; }
 }
+
+
+/* Floating, swipe-away repost markers on media corners. */
+.post-media { position: relative; }
+.reposters-preview {
+  gap: 7px;
+  min-height: 43px;
+  padding: 4px 10px 7px 7px;
+  border: 1px solid rgba(218,207,245,.2);
+  border-radius: 18px;
+  background: rgba(8,11,25,.76);
+  color: #f1edf9;
+  box-shadow: 0 5px 18px rgba(0,0,0,.24);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  touch-action: pan-y;
+  animation: reposters-float-in .28s ease both;
+}
+.reposter-pin-frame { width: 33px; height: 40px; }
+.reposter-pin-inner { font-size: 12px; }
+.post-reposters-float {
+  position: absolute;
+  z-index: 5;
+  top: 12px;
+  right: 12px;
+  max-width: calc(100% - 24px);
+}
+.reel-details { position: relative; }
+.reel-reposters-float {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 12px);
+  max-width: min(76vw, 310px);
+  margin: 0;
+}
+@keyframes reposters-float-in {
+  from { opacity: 0; transform: translateY(5px) scale(.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .reposters-preview { animation: none; }
+}
