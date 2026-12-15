@@ -3607,3 +3607,113 @@ button:focus:not(:focus-visible) {
   padding-top: 0;
   padding-bottom: 12px;
 }
+
+
+/* Passogram solid-metal 3D engagement controls — Posts and Reels. */
+.post-actions .action-button,
+.reel-actions .reel-action {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(226,218,255,.28);
+  color: #e8e5f1;
+  background: linear-gradient(145deg,#666477 0%,#343448 34%,#171a2b 68%,#090d1c 100%);
+  box-shadow:
+    inset 1px 1px 1px rgba(255,255,255,.38),
+    inset -2px -3px 5px rgba(0,0,0,.58),
+    0 3px 0 #080a14,
+    0 5px 9px rgba(0,0,0,.48);
+  transform: translateY(0);
+  transition: transform .16s cubic-bezier(.2,.8,.2,1), box-shadow .16s ease, color .18s ease, border-color .18s ease, filter .18s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.post-actions .action-button {
+  width: 38px;
+  height: 38px;
+  flex: 0 0 38px;
+  gap: 1px;
+  overflow: visible;
+  border-radius: 12px;
+}
+.reel-actions .reel-action {
+  width: 43px;
+  min-width: 43px;
+  height: 43px;
+  padding: 0;
+  gap: 0;
+  border-radius: 50%;
+  color: #eeeaf7;
+}
+.post-actions .action-button svg,
+.reel-actions .reel-action > svg {
+  width: 21px;
+  height: 21px;
+  stroke-width: 2.5;
+  filter: drop-shadow(0 1px 0 rgba(255,255,255,.24)) drop-shadow(0 2px 2px rgba(0,0,0,.65));
+  transition: transform .2s cubic-bezier(.2,.8,.2,1), filter .2s ease;
+}
+.post-actions .action-button .action-count {
+  position: absolute;
+  right: -4px;
+  bottom: -7px;
+  min-width: 15px;
+  padding: 1px 3px;
+  border: 1px solid rgba(220,210,255,.24);
+  border-radius: 7px;
+  color: #f2efff;
+  background: #17172a;
+  font-size: 9px;
+  line-height: 1.1;
+  text-align: center;
+  box-shadow: 0 2px 4px #0008;
+}
+.reel-actions .reel-action small { margin-top: 5px; text-shadow: 0 2px 5px #000; }
+.post-actions .action-button:active,
+.reel-actions .reel-action:active {
+  transform: translateY(2px) scale(.94);
+  box-shadow: inset 2px 3px 6px rgba(0,0,0,.65), 0 1px 0 #080a14, 0 2px 4px #0008;
+}
+.post-actions .action-button:active svg,
+.reel-actions .reel-action:active > svg { transform: scale(.9); }
+.post-actions .action-button.liked,
+.reel-actions .reel-action.is-liked {
+  color: #ff8ba8;
+  border-color: rgba(255,145,183,.72);
+  background: linear-gradient(145deg,#ffb2c7 0%,#bd426f 36%,#702047 72%,#351329 100%);
+  box-shadow: inset 1px 1px 1px rgba(255,255,255,.55), inset -2px -3px 5px #310d25aa, 0 3px 0 #260d20, 0 0 14px #ed5b9b55;
+}
+.post-actions .action-button.is-active,
+.reel-actions .reel-action.is-active {
+  color: #ffe5a0;
+  border-color: rgba(255,224,151,.78);
+  background: linear-gradient(145deg,#fff0bd 0%,#c49a4e 38%,#795322 72%,#38240f 100%);
+  box-shadow: inset 1px 1px 1px rgba(255,255,255,.6), inset -2px -3px 5px #38220aaa, 0 3px 0 #28190c, 0 0 13px #e5b95b55;
+}
+.post-actions .action-button.liked svg,
+.reel-actions .reel-action.is-liked > svg { fill: currentColor; animation: passogram-metal-heart .42s cubic-bezier(.2,1.5,.4,1) both; }
+.post-actions .action-button.is-active svg,
+.reel-actions .reel-action.is-active > svg { animation: passogram-metal-lock .38s cubic-bezier(.2,1.4,.4,1) both; }
+.post-actions .action-button:has(svg.lucide-repeat-2),
+.reel-actions .reel-action:has(svg.lucide-repeat-2) { transform-style: preserve-3d; }
+.post-actions .action-button:has(svg.lucide-repeat-2):active svg,
+.reel-actions .reel-action:has(svg.lucide-repeat-2):active svg { transform: rotateY(180deg) scale(.92); }
+.post-actions .action-button:disabled,
+.reel-actions .reel-action:disabled { opacity: .62; }
+@keyframes passogram-metal-heart {
+  0% { transform: scale(.55) rotate(-13deg); }
+  65% { transform: scale(1.28) rotate(5deg); }
+  100% { transform: scale(1) rotate(0); }
+}
+@keyframes passogram-metal-lock {
+  0% { transform: scale(.7) rotate(-8deg); }
+  60% { transform: scale(1.2) rotate(5deg); }
+  100% { transform: scale(1) rotate(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .post-actions .action-button, .reel-actions .reel-action,
+  .post-actions .action-button svg, .reel-actions .reel-action > svg {
+    transition: none;
+    animation: none !important;
+  }
+}
