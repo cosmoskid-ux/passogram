@@ -494,6 +494,103 @@ function PostVideo({ src, muted, label }: { src: string; muted?: boolean; label?
   );
 }
 
+type ReposterProfile = { id: string; username: string | null; full_name: string | null; avatar_url: string | null };
+
+function RepostersDisplay({ kind, itemId, count, className = "" }: {
+  kind: "post" | "reel"; itemId: string; count: number; className?: string;
+}) {
+  const [reposters, setReposters] = useState<ReposterProfile[]>([]);
+  const [open, setOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    async function loadReposters() {
+      if (!itemId || count <= 0) {
+        setReposters([]);
+        return;
+      }
+      setLoading(true);
+      setLoadError("");
+      try {
+        const column = kind === "post" ? "post_id" : "reel_id";
+        const table = kind === "post" ? "post_reposts" : "reel_reposts";
+        const { data: rows, error: repostError } = await supabase
+          .from(table)
+          .select("user_id, created_at")
+          .eq(column, itemId)
+          .order("created_at", { ascending: false });
+        if (repostError) throw repostError;
+        const userIds = [...new Set((rows ?? []).map(row => row.user_id))];
+        if (!userIds.length) {
+          if (active) setReposters([]);
+          return;
+        }
+        const { data: profiles, error: profileError } = await supabase
+          .from("profiles")
+          .select("id, username, full_name, avatar_url")
+          .in("id", userIds);
+        if (profileError) throw profileError;
+        const byId = new Map((profiles ?? []).map(profile => [profile.id, profile]));
+        const ordered = userIds.map(id => byId.get(id)).filter((profile): profile is NonNullable<typeof profile> => Boolean(profile));
+        if (active) setReposters(ordered);
+      } catch (error) {
+        console.warn("Passogram reposters could not be loaded:", error);
+        if (active) setLoadError("Reposters couldn't load right now.");
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+    void loadReposters();
+    return () => { active = false; };
+  }, [kind, itemId, count]);
+
+  if (count <= 0) return null;
+  const visible = reposters.slice(0, 3);
+  const label = count === 1 ? "1 person reposted" : count + " people reposted";
+  const avatarContent = (profile: ReposterProfile) => {
+    const initials = (profile.full_name?.trim() || profile.username || "?").replace(/^@/, "").slice(0, 1).toUpperCase();
+    return <span className="reposter-pin-frame"><span className="reposter-pin-inner">
+      {profile.avatar_url ? <img src={profile.avatar_url} alt="" loading="lazy" /> : <span>{initials}</span>}
+    </span></span>;
+  };
+
+  return (
+    <>
+      <button type="button" className={`reposters-preview ${className}`} onClick={() => setOpen(true)} aria-label={`View ${count} people who reposted this ${kind}`}>
+        <span className="reposters-avatars">
+          {visible.map(profile => <span className="reposters-avatar-slot" key={profile.id}>{avatarContent(profile)}</span>)}
+        </span>
+        <span className="reposters-label">{loading && !visible.length ? "Loading reposters…" : label}</span>
+        <Repeat2 className="reposters-mark" size={14} aria-hidden="true" />
+      </button>
+      {open && createPortal(
+        <div className="reposters-backdrop" onClick={() => setOpen(false)}>
+          <section className="reposters-sheet" role="dialog" aria-modal="true" aria-label="People who reposted" onClick={event => event.stopPropagation()}>
+            <div className="reposters-sheet-heading">
+              <div><span className="section-kicker">PASSOGRAM</span><h2>Reposted by <span>{count}</span></h2></div>
+              <button type="button" className="reposters-close" onClick={() => setOpen(false)} aria-label="Close reposters">×</button>
+            </div>
+            <div className="reposters-list">
+              {loading && !reposters.length ? <p className="reposters-empty">Loading people…</p> :
+                loadError ? <p className="reposters-empty">{loadError}</p> :
+                reposters.length ? reposters.map(profile => (
+                  <div className="reposters-person" key={profile.id}>
+                    {avatarContent(profile)}
+                    <span><strong>{profile.full_name || profile.username || "Passogram user"}</strong><small>@{(profile.username || "passogram").replace(/^@/, "")}</small></span>
+                    <Repeat2 size={15} aria-hidden="true" />
+                  </div>
+                )) : <p className="reposters-empty">No reposters to show yet.</p>}
+            </div>
+          </section>
+        </div>,
+        document.body
+      )}
+    </>
+  );
+}
+
 function ReelsScreen({ reels, creatorProfiles, onStartSpotlight, selectedReelId, onClose }: { reels: SharedMediaItem[]; creatorProfiles: Record<string, { username: string | null; full_name: string | null; avatar_url: string | null }>; onStartSpotlight: (sourceUrl: string, sourceName: string, caption: string) => void; selectedReelId?: string; onClose?: () => void }) {
   const currentReel = (selectedReelId ? reels.find(item => item.id === selectedReelId) : reels[0]) ?? null;
   const activeReelId = currentReel?.id ?? "demo-reel-001";
@@ -966,6 +1063,7 @@ function ReelsScreen({ reels, creatorProfiles, onStartSpotlight, selectedReelId,
         </div>
         {reelCaption && <p className="reel-caption">{reelCaption}</p>}
         <div className="reel-audio"><span className="reel-disc">♫</span><span>{currentReel?.selected_track || "Original audio · Passogram"}</span></div>
+        <RepostersDisplay kind="reel" itemId={activeReelId} count={repostCount} className="reel-reposters" />
       </div>
       <div className="reel-actions" aria-label="Reel actions">
         <button type="button" className={liked ? "reel-action is-liked" : "reel-action"} onClick={() => void toggleReelLike()} disabled={likeBusy} aria-pressed={liked} aria-label={liked ? "Unlike Reel" : "Like Reel"}><Heart fill={liked ? "currentColor" : "none"} /><small>{likeCount > 0 ? likeCount : "Like"}</small></button>
@@ -3391,6 +3489,7 @@ export default function App() {
                     </div>
                     {postActionNotice && <span className="post-action-notice" role="status">{postActionNotice}</span>}
                   </div>
+                  <RepostersDisplay kind="post" itemId={post.id} count={postEngagementCounts[post.id]?.reposts ?? 0} />
                 </article>
               ))}
             </div>
