@@ -121,6 +121,36 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
   const [stickerTransforms, setStickerTransforms] = useState<Record<number,StickerTransform>>({});
   const [selectedStickerIndex, setSelectedStickerIndex] = useState<number|null>(null);
   const [stickerLibraryOpen, setStickerLibraryOpen] = useState(false);
+  const [gifSearch, setGifSearch] = useState("");
+  const [gifResults, setGifResults] = useState<Array<{id:string;title:string;preview:string;url:string}>>([]);
+  const [gifLoading, setGifLoading] = useState(false);
+  const [gifError, setGifError] = useState("");
+  useEffect(() => {
+    if (tool !== "GIFs") return;
+    const apiKey = import.meta.env.VITE_GIPHY_API_KEY;
+    if (!apiKey) { setGifResults([]); setGifError("GIPHY is not configured yet."); return; }
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      const endpoint = gifSearch.trim() ? "search" : "trending";
+      const params = new URLSearchParams({api_key:apiKey,rating:"g",limit:"24"});
+      if (gifSearch.trim()) params.set("q",gifSearch.trim());
+      setGifLoading(true); setGifError("");
+      void fetch("https://api.giphy.com/v1/gifs/"+endpoint+"?"+params.toString(),{signal:controller.signal})
+        .then(response => { if (!response.ok) throw new Error("GIPHY request failed"); return response.json(); })
+        .then(payload => {
+          const results = (payload.data ?? []).flatMap((gif:{id:string;title?:string;images?:{fixed_width_small?:{url?:string};downsized_medium?:{url?:string};original?:{url?:string}}}) => {
+            const preview = gif.images?.fixed_width_small?.url ?? gif.images?.downsized_medium?.url;
+            const url = gif.images?.downsized_medium?.url ?? gif.images?.original?.url ?? preview;
+            return preview && url ? [{id:gif.id,title:gif.title || "GIF",preview,url}] : [];
+          });
+          setGifResults(results);
+          if (!results.length) setGifError("No GIFs found. Try another search.");
+        })
+        .catch(error => { if (!(error instanceof DOMException && error.name === "AbortError")) { setGifResults([]); setGifError("Could not load GIFs. Please try again."); } })
+        .finally(() => { if (!controller.signal.aborted) setGifLoading(false); });
+    }, gifSearch.trim() ? 350 : 0);
+    return () => { window.clearTimeout(timer); controller.abort(); };
+  }, [tool, gifSearch]);
   const [caption, setCaption] = useState(initialCaption ?? "");
   const [location, setLocation] = useState("");
   const [taggedPeople, setTaggedPeople] = useState("");
@@ -1316,11 +1346,17 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
           <button type="button" key={track.id} className={selectedTrack === track.id ? "studio-track selected" : "studio-track"} onClick={() => setSelectedTrack(track.id)}><span className="studio-track-art"><Music2/></span><span><strong>{track.title}</strong><small>{track.artist} · {track.duration}</small></span><span>{selectedTrack === track.id ? <Check/> : <Play size={17}/>}</span></button>)}
         {selectedTrack && <div className="studio-song-range"><strong>Choose song section</strong><div><label>Start <input type="range" min="0" max="150" value={musicStart} onChange={event => setMusicStart(Number(event.target.value))}/></label><label>End <input type="range" min="1" max="180" value={musicEnd} onChange={event => setMusicEnd(Number(event.target.value))}/></label></div><small>{musicStart}s – {Math.max(musicStart + 1, musicEnd)}s selected</small></div>}
       </div>}
-      {tool === "GIFs" && <div className="studio-panel-content"><p className="studio-muted">GIF Studio workspace is ready. GIF search, uploads and the creator will be added in Checkpoint 4.</p><label className="studio-search"><Search size={16}/><input placeholder="Search GIFs" disabled/></label><button type="button" className="studio-panel-action" disabled><ImagePlus size={16}/> Upload a GIF (coming in Checkpoint 4)</button></div>}
+      {tool === "GIFs" && <div className="studio-panel-content">
+        <label className="studio-search"><Search size={16}/><input value={gifSearch} onChange={event => setGifSearch(event.target.value)} placeholder="Search GIPHY GIFs"/></label>
+        <p className="studio-muted">Choose a GIF to place it on your media. Drag and pinch it to position and resize.</p>
+        {gifLoading && <p className="studio-muted">Loading GIFs…</p>}
+        {gifError && <p className="studio-muted">{gifError}</p>}
+        <div className="studio-gif-grid">{gifResults.map(item => <button type="button" key={item.id} title={item.title} onClick={() => {addSticker(item.url);showToast("GIF added to your media.");}}><img src={item.preview} alt={item.title} loading="lazy"/></button>)}</div>
+      </div>}
       {tool === "Stickers" && <div className="studio-panel-content">
-        <label className="studio-search"><Search size={16}/><input placeholder="Search stickers and GIFs" /></label>
+        <button type="button" className="studio-panel-action" onClick={() => setStickerLibraryOpen(true)}><Sticker size={16}/> Open Sticker Library</button>
         <div className="studio-sticker-grid">{stickerChoices.map(item => <button type="button" key={item} onClick={() => addSticker(item)}>{item}</button>)}</div>
-        <div className="studio-gif-note"><Sticker size={18}/><span>GIF search will connect to a licensed GIF catalogue. Stickers and emoji can be added now.</span></div>
+        <p className="studio-muted">Browse community stickers and active GIPHY stickers, or add an emoji above.</p>
       </div>}
       {tool === "Drawing" && <div className="studio-panel-content">
         <div className="studio-drawing-actions"><button type="button" className={!eraser ? "active" : ""} onClick={() => setEraser(false)}><Paintbrush size={16}/> Brush</button><button type="button" className={eraser ? "active" : ""} onClick={() => setEraser(true)}><Eraser size={16}/> Eraser</button><button type="button" onClick={undoDrawing} disabled={!drawHistory.current.length}><Undo2 size={16}/> Undo</button><button type="button" onClick={redoDrawing} disabled={!drawRedoHistory.current.length}><Redo2 size={16}/> Redo</button></div>
