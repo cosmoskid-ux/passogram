@@ -553,7 +553,6 @@ function RepostersDisplay({ kind, itemId, count, className = "" }: {
 
   if (count <= 0) return null;
   const visible = reposters.slice(0, 3);
-  const label = count === 1 ? "1 person reposted" : count + " people reposted";
   const avatarContent = (profile: ReposterProfile) => {
     const initials = (profile.full_name?.trim() || profile.username || "?").replace(/^@/, "").slice(0, 1).toUpperCase();
     return <span className="reposter-pin-frame"><span className="reposter-pin-inner">
@@ -565,10 +564,9 @@ function RepostersDisplay({ kind, itemId, count, className = "" }: {
     <>
       {!dismissed && <button type="button" className={`reposters-preview ${className}`} onPointerDown={event => { swipeStartX.current = event.clientX; }} onPointerUp={event => { if (swipeStartX.current !== null && Math.abs(event.clientX - swipeStartX.current) > 38) { suppressNextClick.current = true; setDismissed(true); } swipeStartX.current = null; }} onPointerCancel={() => { swipeStartX.current = null; }} onClick={() => { if (suppressNextClick.current) { suppressNextClick.current = false; return; } setOpen(true); }} aria-label={`View ${count} people who reposted this ${kind}. Swipe sideways to hide.`} title="Swipe sideways to hide">
         <span className="reposters-avatars">
-          {visible.map(profile => <span className="reposters-avatar-slot" key={profile.id}>{avatarContent(profile)}</span>)}
+          {visible[0] && avatarContent(visible[0])}
+          <span className="reposters-mark-badge"><Repeat2 size={14} aria-hidden="true" /></span>
         </span>
-        <span className="reposters-label">{loading && !visible.length ? "Loading reposters…" : label}</span>
-        <Repeat2 className="reposters-mark" size={14} aria-hidden="true" />
       </button>}
       {open && createPortal(
         <div className="reposters-backdrop" onClick={() => setOpen(false)}>
