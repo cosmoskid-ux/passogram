@@ -137,31 +137,37 @@ export function PhotoQuickEditor({ imageUrl, onCancel, onApply }: Props) {
   }
   function textPointerDown(event:PointerEvent<HTMLDivElement>) {
     const target=event.target;
-    if(!(target instanceof HTMLElement))return;
-    const textElement=target.closest<HTMLElement>("[data-text-id]");
-    const layerId=textElement?.dataset.textId;
+    const textElement=target instanceof HTMLElement?target.closest<HTMLElement>("[data-text-id]"):null;
+    // InShot-style: once text is selected, a second finger may land anywhere
+    // on the canvas stage and still join that text's transform gesture.
+    const layerId=textElement?.dataset.textId??selectedText;
     if(!layerId)return;
     const layer=textLayers.find(item=>item.id===layerId);
     if(!layer)return;
     const g=gestureRef.current;
     if(g.layerId&&g.layerId!==layerId)return;
     event.preventDefault();
-    event.stopPropagation();
     try{event.currentTarget.setPointerCapture(event.pointerId);}catch{}
-    g.points.set(event.pointerId,{x:event.clientX,y:event.clientY});
     g.layerId=layerId;
-    g.startX=event.clientX;
-    g.startY=event.clientY;
-    g.startSize=layer.size;
-    g.startLayerX=layer.x;
-    g.startLayerY=layer.y;
+    g.points.set(event.pointerId,{x:event.clientX,y:event.clientY});
     const pts=[...g.points.values()];
-    g.startDistance=pts.length>=2?Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y):0;
+    if(pts.length===1){
+      g.startX=event.clientX;
+      g.startY=event.clientY;
+      g.startLayerX=layer.x;
+      g.startLayerY=layer.y;
+      g.startSize=layer.size;
+      g.startDistance=0;
+    }else if(pts.length===2){
+      g.startSize=layer.size;
+      g.startDistance=Math.max(1,Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y));
+    }
     setSelectedText(layerId);
   }
   function textPointerMove(event:PointerEvent<HTMLDivElement>) {
     const g=gestureRef.current;
     if(!g.points.has(event.pointerId)||!g.layerId)return;
+    event.preventDefault();
     g.points.set(event.pointerId,{x:event.clientX,y:event.clientY});
     const pts=[...g.points.values()];
     const rect=event.currentTarget.getBoundingClientRect();
@@ -172,8 +178,8 @@ export function PhotoQuickEditor({ imageUrl, onCancel, onApply }: Props) {
       setTextLayers(current=>current.map(layer=>layer.id===g.layerId?{...layer,size}:layer));
       return;
     }
-    const x=Math.max(4,Math.min(96,g.startLayerX+(event.clientX-g.startX)/rect.width*100));
-    const y=Math.max(4,Math.min(96,g.startLayerY+(event.clientY-g.startY)/rect.height*100));
+    const x=Math.max(2,Math.min(98,g.startLayerX+(event.clientX-g.startX)/rect.width*100));
+    const y=Math.max(2,Math.min(98,g.startLayerY+(event.clientY-g.startY)/rect.height*100));
     setTextLayers(current=>current.map(layer=>layer.id===g.layerId?{...layer,x,y}:layer));
   }
   function textPointerUp(event:PointerEvent<HTMLDivElement>) {
@@ -183,6 +189,7 @@ export function PhotoQuickEditor({ imageUrl, onCancel, onApply }: Props) {
     if(!remaining.length){g.layerId=null;g.startDistance=0;return;}
     const layer=textLayers.find(item=>item.id===g.layerId);
     if(!layer)return;
+    // Rebase the remaining finger so it can continue dragging smoothly.
     g.startX=remaining[0].x;
     g.startY=remaining[0].y;
     g.startSize=layer.size;
@@ -245,7 +252,7 @@ export function PhotoQuickEditor({ imageUrl, onCancel, onApply }: Props) {
 
   return <div className="photo-quick-editor" role="dialog" aria-modal="true" aria-label="Edit photo">
     <header className="photo-editor-topbar"><button type="button" onClick={onCancel} aria-label="Close editor"><X size={21}/></button><strong>Edit photo</strong><div><button type="button" onClick={undo} disabled={!canUndo} aria-label="Undo"><Undo2 size={19}/></button><button type="button" onClick={redo} disabled={!canRedo} aria-label="Redo"><Redo2 size={19}/></button><button type="button" className="photo-editor-done" onClick={apply} disabled={!ready}><Check size={18}/> Done</button></div></header>
-    <div className="photo-editor-canvas-wrap"><div className="photo-editor-stage" onPointerDown={textPointerDown} onPointerMove={textPointerMove} onPointerUp={textPointerUp} onPointerCancel={textPointerUp}>{ready&&textLayers.map(layer=><span key={layer.id} data-text-id={layer.id} className={`photo-editor-text-layer ${selectedText===layer.id?"selected":""}`} style={{left:`${layer.x}%`,top:`${layer.y}%`,fontSize:`${layer.size}cqw`}}>{layer.text}</span>)}<canvas ref={canvasRef} onPointerDown={startDraw} onPointerMove={moveDraw} onPointerUp={endDraw} onPointerCancel={endDraw} className={tool==="Draw"?"is-drawing":""} style={{visibility:ready?"visible":"hidden"}}/></div>{!ready&&<span>{loadError?"This photo could not be opened. Please close the editor and try again.":"Loading photo…"}</span>}</div>
+    <div className="photo-editor-canvas-wrap"><div className={`photo-editor-stage ${tool==="Draw"?"is-drawing":""}`} onPointerDown={textPointerDown} onPointerMove={textPointerMove} onPointerUp={textPointerUp} onPointerCancel={textPointerUp}>{ready&&textLayers.map(layer=><span key={layer.id} data-text-id={layer.id} className={`photo-editor-text-layer ${selectedText===layer.id?"selected":""}`} style={{left:`${layer.x}%`,top:`${layer.y}%`,fontSize:`${layer.size}cqw`}}>{layer.text}</span>)}<canvas ref={canvasRef} onPointerDown={startDraw} onPointerMove={moveDraw} onPointerUp={endDraw} onPointerCancel={endDraw} className={tool==="Draw"?"is-drawing":""} style={{visibility:ready?"visible":"hidden"}}/></div>{!ready&&<span>{loadError?"This photo could not be opened. Please close the editor and try again.":"Loading photo…"}</span>}</div>
     <nav className="photo-editor-tools">{tools.map(item=><button type="button" key={item.name} className={tool===item.name?"active":""} onClick={()=>setTool(item.name)}><item.icon size={18}/><span>{item.name}</span></button>)}</nav>
     <div className="photo-editor-panel">
       {tool==="Crop"&&<div className="photo-editor-control-row"><button type="button" onClick={rotatePhoto}><RotateCw size={17}/> Rotate</button><button type="button" onClick={cropSquare}><Crop size={17}/> Square crop</button></div>}
