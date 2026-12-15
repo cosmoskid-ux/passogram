@@ -9,8 +9,8 @@ type MomentComment = {
   avatar_url: string | null;
 };
 
-export function MomentEngagement({ mediaItemId, isOwner, mediaUrl, caption }: {
-  mediaItemId: string; isOwner: boolean; mediaUrl: string; caption: string;
+export function MomentEngagement({ mediaItemId, isOwner, caption }: {
+  mediaItemId: string; isOwner: boolean; caption: string;
 }) {
   const [userId, setUserId] = useState("");
   const [liked, setLiked] = useState(false);
