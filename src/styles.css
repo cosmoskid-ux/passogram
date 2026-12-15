@@ -3717,3 +3717,95 @@ button:focus:not(:focus-visible) {
     animation: none !important;
   }
 }
+
+
+/* Clean Instagram-inspired engagement controls with a slightly bolder Passogram weight. */
+.post-actions .action-button,
+.reel-actions .reel-action {
+  border: 0;
+  color: #f4f2fb;
+  background: transparent;
+  box-shadow: none;
+  filter: none;
+  transform: none;
+  transition: color .14s ease, opacity .14s ease, transform .14s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.post-actions .action-button {
+  width: 40px;
+  height: 40px;
+  flex-basis: 40px;
+  border-radius: 10px;
+}
+.reel-actions .reel-action {
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  border-radius: 50%;
+}
+.post-actions .action-button svg,
+.reel-actions .reel-action > svg {
+  width: 23px;
+  height: 23px;
+  stroke-width: 2.7;
+  filter: none;
+  transition: transform .14s ease;
+}
+.post-actions .action-button .action-count {
+  border: 0;
+  color: #d8d5e2;
+  background: transparent;
+  box-shadow: none;
+  font-size: 10px;
+}
+.reel-actions .reel-action small {
+  color: #f0edf7;
+  font-weight: 600;
+  text-shadow: 0 1px 3px rgba(0,0,0,.7);
+}
+.post-actions .action-button.liked,
+.reel-actions .reel-action.is-liked {
+  color: #b99aff;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.post-actions .action-button.liked svg,
+.reel-actions .reel-action.is-liked > svg {
+  fill: currentColor;
+  animation: passogram-clean-like .22s ease-out;
+}
+.post-actions .action-button.is-active,
+.reel-actions .reel-action.is-active {
+  color: #d8bdff;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.post-actions .action-button.is-active svg,
+.reel-actions .reel-action.is-active > svg {
+  animation: passogram-clean-select .18s ease-out;
+}
+.post-actions .action-button:active,
+.reel-actions .reel-action:active {
+  transform: scale(.92);
+  box-shadow: none;
+}
+.post-actions .action-button:disabled,
+.reel-actions .reel-action:disabled { opacity: .62; }
+@keyframes passogram-clean-like {
+  0% { transform: scale(.78); }
+  70% { transform: scale(1.13); }
+  100% { transform: scale(1); }
+}
+@keyframes passogram-clean-select {
+  0% { transform: scale(.88); }
+  100% { transform: scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .post-actions .action-button, .reel-actions .reel-action,
+  .post-actions .action-button svg, .reel-actions .reel-action > svg {
+    transition: none;
+    animation: none !important;
+  }
+}
