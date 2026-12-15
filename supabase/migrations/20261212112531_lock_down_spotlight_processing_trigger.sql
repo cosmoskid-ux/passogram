@@ -1,0 +1,1 @@
+revoke execute on function public.enqueue_spotlight_video_processing() from public, anon, authenticated;
