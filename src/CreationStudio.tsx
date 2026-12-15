@@ -700,7 +700,25 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
         id: `${destination.toLowerCase()}-${Date.now()}`, type: destination, media, mediaName, caption,
         ...spotlightEdits, createdAt: Date.now()
       } satisfies PublishedItem);
-      window.dispatchEvent(new CustomEvent("passogram:creation-published", { detail: { type: destination, media, mediaName, caption, location, taggedPeople, audience, selectedTrack, ...spotlightEdits } }));
+      if (destination === "Moments") {
+        setPublishStatus("Preparing your Moment video…");
+        await new Promise<void>((resolve, reject) => {
+          const timeout = window.setTimeout(() => reject(new Error("The upload is taking longer than expected. Your Moment is still here; please try again.")), 15 * 60 * 1000);
+          window.dispatchEvent(new CustomEvent("passogram:creation-published", {
+            detail: {
+              type: destination, media, mediaName, caption, location, taggedPeople, audience, selectedTrack, ...spotlightEdits,
+              onProgress: (message: string) => setPublishStatus(message),
+              onComplete: (error?: Error) => {
+                window.clearTimeout(timeout);
+                if (error) reject(error);
+                else resolve();
+              }
+            }
+          }));
+        });
+      } else {
+        window.dispatchEvent(new CustomEvent("passogram:creation-published", { detail: { type: destination, media, mediaName, caption, location, taggedPeople, audience, selectedTrack, ...spotlightEdits } }));
+      }
       showToast(destination === "Spotlight" ? "Spotlight added to your profile." : "Moment added to your profile.");
       window.setTimeout(onClose, 650);
     } catch (error) {
@@ -1404,6 +1422,7 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
     </div>}
 
     {videoError && stage === "editor" && <div className="studio-save-warning" role="alert">{videoError}</div>}
+    {busy && destination === "Moments" && publishStatus && <div className="studio-upload-status" role="status">{publishStatus}</div>}
     {saveError && <div className="studio-save-warning" role="status">{saveError}</div>}
     {toast && <div className="studio-toast" role="status">{toast}</div>}
   </main>;
