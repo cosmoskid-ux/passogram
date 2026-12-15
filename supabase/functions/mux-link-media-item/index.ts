@@ -21,16 +21,16 @@ const handler = withSupabase({ auth: "user" }, async (req, ctx) => {
   const mediaItemId = String(body.mediaItemId ?? "");
   const uploadId = String(body.uploadId ?? "");
   if (!/^[0-9a-f-]{36}$/i.test(mediaItemId) || !uploadId || uploadId.length > 255) {
-    return json({ error: "Invalid Reel or upload reference." }, 400);
+    return json({ error: "Invalid media item or upload reference." }, 400);
   }
 
   const { data: media, error: mediaError } = await ctx.supabase
     .from("media_items")
     .select("id, owner_id, content_type, media_mime_type")
     .eq("id", mediaItemId).eq("owner_id", userId).maybeSingle();
-  if (mediaError || !media) return json({ error: "Reel not found or not owned by this account." }, 404);
-  if (!["Post", "Reel"].includes(media.content_type) || !String(media.media_mime_type).startsWith("video/")) {
-    return json({ error: "Only video Posts and Reels can use Mux streaming." }, 415);
+  if (mediaError || !media) return json({ error: "Media item not found or not owned by this account." }, 404);
+  if (!["Moments", "Post", "Reel"].includes(media.content_type) || !String(media.media_mime_type).startsWith("video/")) {
+    return json({ error: "Only video Moments, Posts and Reels can use Mux streaming." }, 415);
   }
 
   const { data: upload, error: uploadError } = await ctx.supabaseAdmin
@@ -39,7 +39,7 @@ const handler = withSupabase({ auth: "user" }, async (req, ctx) => {
     .eq("mux_upload_id", uploadId).eq("owner_id", userId).maybeSingle();
   if (uploadError || !upload) return json({ error: "Mux upload record not found." }, 404);
   if (upload.media_item_id && upload.media_item_id !== mediaItemId) {
-    return json({ error: "This upload is already linked to another Reel." }, 409);
+    return json({ error: "This upload is already linked to another media item." }, 409);
   }
   if (["errored", "cancelled", "timed_out"].includes(upload.status)) {
     return json({ error: "This Mux upload did not complete." }, 409);
@@ -50,12 +50,12 @@ const handler = withSupabase({ auth: "user" }, async (req, ctx) => {
     processing_error: null,
     updated_at: new Date().toISOString()
   }).eq("id", mediaItemId).eq("owner_id", userId);
-  if (processingError) return json({ error: "Could not mark this Reel as processing." }, 500);
+  if (processingError) return json({ error: "Could not mark this media item as processing." }, 500);
 
   const { error: linkError } = await ctx.supabaseAdmin.from("spotlight_mux_uploads")
     .update({ media_item_id: mediaItemId, updated_at: new Date().toISOString() })
     .eq("id", upload.id);
-  if (linkError) return json({ error: "Could not link the Mux upload to this Reel." }, 500);
+  if (linkError) return json({ error: "Could not link the Mux upload to this media item." }, 500);
 
   if (upload.status === "ready" && upload.mux_asset_id && upload.mux_playback_id) {
     const { error: readyError } = await ctx.supabaseAdmin.from("media_items").update({
@@ -66,7 +66,7 @@ const handler = withSupabase({ auth: "user" }, async (req, ctx) => {
       processing_error: null,
       updated_at: new Date().toISOString()
     }).eq("id", mediaItemId).eq("owner_id", userId);
-    if (readyError) return json({ error: "Mux is ready, but Reel playback metadata could not be saved." }, 500);
+    if (readyError) return json({ error: "Mux is ready, but media playback metadata could not be saved." }, 500);
   }
 
   return json({ linked: true, status: upload.status });
