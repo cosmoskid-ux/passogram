@@ -2269,7 +2269,12 @@ export default function App() {
         setSavedPostIds(current => current.filter(item => item !== id));
         setPostActionNotice("Removed from Saved.");
       } else {
-        const { error } = await supabase.from("post_saves").insert({ post_id: id, user_id: userId });
+        // Upsert makes Save safe if the initial collection load is still in flight
+        // or the same post was already saved in another open Passogram session.
+        const { error } = await supabase.from("post_saves").upsert(
+          { post_id: id, user_id: userId },
+          { onConflict: "post_id,user_id", ignoreDuplicates: true }
+        );
         if (error) throw error;
         setSavedPostIds(current => current.includes(id) ? current : [...current, id]);
         setPostActionNotice("Post saved to your profile.");
@@ -2295,7 +2300,11 @@ export default function App() {
         setRepostedPostIds(current => current.filter(item => item !== id));
         setPostActionNotice("Repost removed.");
       } else {
-        const { error } = await supabase.from("post_reposts").insert({ post_id: id, user_id: userId });
+        // Upsert prevents duplicate repost rows when local state is stale.
+        const { error } = await supabase.from("post_reposts").upsert(
+          { post_id: id, user_id: userId },
+          { onConflict: "post_id,user_id", ignoreDuplicates: true }
+        );
         if (error) throw error;
         setRepostedPostIds(current => current.includes(id) ? current : [...current, id]);
         setPostActionNotice("Post added to your Reposts.");
