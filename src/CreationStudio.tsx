@@ -694,6 +694,7 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
         transformStyle: String(previewStyle.transform ?? ""),
         textLayers: [...textLayers],
         stickers: [...stickers],
+        stickerTransforms: {...stickerTransforms},
         drawingDataUrl: drawingDataUrl && drawingDataUrl !== "data:," ? drawingDataUrl : undefined
       };
       await storeRecord(STORE_PUBLISHED, {
@@ -916,12 +917,10 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
   }
 
   function addSticker(sticker: string) {
-    setStickers(current => {
-      const index=current.length;
-      setStickerTransforms(transforms=>({...transforms,[index]:{x:22+(index%4)*18,y:28+Math.floor(index/4)*15,scale:1}}));
-      setSelectedStickerIndex(index);
-      return [...current,sticker];
-    });
+    const index=stickers.length;
+    setStickerTransforms(current=>({...current,[index]:{x:22+(index%4)*18,y:28+Math.floor(index/4)*15,scale:1}}));
+    setSelectedStickerIndex(index);
+    setStickers(current=>[...current,sticker]);
   }
 
   function startStickerGesture(event: PointerEvent<HTMLSpanElement>, index:number) {
@@ -955,12 +954,12 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
     setStickerTransforms(current=>({...current,[index]:{...(current[index]??{scale:1}),x,y}}));
   }
 
-  function endStickerGesture(event: PointerEvent<HTMLSpanElement>) {
+  function endStickerGesture(event: PointerEvent<HTMLSpanElement>, index:number) {
     const gesture=stickerGestureRef.current;
     gesture.points.delete(event.pointerId);
     const remaining=[...gesture.points.values()];
     if(!remaining.length){gesture.startDistance=0;return;}
-    const transform=stickerTransforms[selectedStickerIndex??-1]??{x:50,y:48,scale:1};
+    const transform=stickerTransforms[index]??{x:50,y:48,scale:1};
     gesture.startX=remaining[0].x;gesture.startY=remaining[0].y;gesture.startLayerX=transform.x;gesture.startLayerY=transform.y;gesture.startScale=transform.scale;gesture.startDistance=0;
   }
 
@@ -1187,7 +1186,7 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
           {textLayers.filter(layer => !(tool === "Text" && layer.id === activeTextId) && (mediaKind !== "video" || (previewTime >= (layer.start ?? 0) && previewTime <= (layer.end ?? videoDuration)))).map(layer => <button type="button" key={layer.id} className={`studio-text-layer ${activeTextId === layer.id ? "selected" : ""} ${layer.background ? "has-background" : ""} text-animation-${layer.animation ?? "none"}`}
             style={{ left: `${layer.x}%`, top: `${layer.y}%`, transform:`translate(-50%,-50%) rotate(${layer.rotation ?? 0}deg) scale(${layer.scale ?? 1})`, color: layer.gradient ? "transparent" : layer.color, fontFamily: layer.font, fontSize: `${layer.size}px`, textAlign: layer.align, fontWeight: layer.weight ?? "bold", fontStyle: layer.italic ? "italic" : "normal", textDecoration: layer.underline ? "underline" : "none", background: layer.background ? `${layer.backgroundColor ?? "#111827"}${Math.round((layer.backgroundOpacity ?? 72) * 2.55).toString(16).padStart(2,"0")}` : "transparent", backgroundImage: layer.gradient ?? (layer.backgroundGradient ? gradientWithOpacity(layer.backgroundGradient,layer.backgroundOpacity??72) : undefined), backgroundClip: layer.gradient ? "text" : undefined, WebkitBackgroundClip: layer.gradient ? "text" : undefined, WebkitTextFillColor: layer.gradient ? "transparent" : undefined, padding:layer.background?"6px 10px":undefined, borderRadius: `${layer.backgroundRadius ?? 12}px`, WebkitTextStroke: layer.outlineWidth && !layer.outlineGradient && (layer.outlineStyle??"solid")==="solid" ? `${layer.outlineWidth}px ${layer.outlineColor ?? "#161616"}` : "0 transparent", textShadow: getLayerTextShadow(layer) }}
             onClick={event => { event.stopPropagation(); setActiveTextId(layer.id); setTool("Text"); setTextAdvancedOpen(false); setFontDrawerOpen(false); }} onPointerDown={event => startTextDrag(event, layer)} onPointerMove={event => moveText(event, layer)} onPointerUp={endTextDrag} onPointerCancel={endTextDrag}>{renderTextLayerContent(layer)}</button>)}
-          {stickers.map((sticker, index) => { const transform=stickerTransforms[index]??{x:22+(index%4)*18,y:28+Math.floor(index/4)*15,scale:1}; return <span role="button" tabIndex={0} aria-label={`Sticker ${index+1}`} className={`studio-sticker-layer ${selectedStickerIndex===index?"selected":""}`} key={index} style={{ left:`${transform.x}%`,top:`${transform.y}%`,transform:`translate(-50%,-50%) scale(${transform.scale})` }} onPointerDown={event=>startStickerGesture(event,index)} onPointerMove={event=>moveStickerGesture(event,index)} onPointerUp={endStickerGesture} onPointerCancel={endStickerGesture} onClick={event=>{event.stopPropagation();setSelectedStickerIndex(index);}}>{sticker.startsWith("https://") ? <img src={sticker} alt="Sticker" /> : sticker}</span>; })}
+          {stickers.map((sticker, index) => { const transform=stickerTransforms[index]??{x:22+(index%4)*18,y:28+Math.floor(index/4)*15,scale:1}; return <span role="button" tabIndex={0} aria-label={`Sticker ${index+1}`} className={`studio-sticker-layer ${selectedStickerIndex===index?"selected":""}`} key={index} style={{ left:`${transform.x}%`,top:`${transform.y}%`,transform:`translate(-50%,-50%) scale(${transform.scale})` }} onPointerDown={event=>startStickerGesture(event,index)} onPointerMove={event=>moveStickerGesture(event,index)} onPointerUp={event=>endStickerGesture(event,index)} onPointerCancel={event=>endStickerGesture(event,index)} onClick={event=>{event.stopPropagation();setSelectedStickerIndex(index);}}>{sticker.startsWith("https://") ? <img src={sticker} alt="Sticker" /> : sticker}</span>; })}
         </div>
         <canvas ref={drawCanvasRef} data-history-version={historyVersion} className={tool === "Drawing" ? "studio-drawing-canvas is-active" : "studio-drawing-canvas"} width={900} height={1400}
           onPointerDown={drawStart} onPointerMove={drawMove} onPointerUp={drawEnd} onPointerCancel={drawEnd}/>
