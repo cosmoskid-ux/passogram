@@ -124,8 +124,10 @@ button { color: inherit; cursor: pointer; }
 .media-caption p { margin: 0 0 7px; color: white; font-size: .91rem; font-weight: 600; text-shadow: 0 1px 8px rgba(0,0,0,.4); }
 .media-caption span { color: rgba(255,255,255,.78); font-size: .68rem; }
 .post-actions { display: flex; align-items: center; justify-content: space-between; padding: 8px 12px 10px; background: #0b1024; }
-.post-actions-left { display: flex; gap: 13px; }
-.action-button { display: grid; width: 34px; height: 34px; place-items: center; border: 0; color: #e0e4f2; background: transparent; }
+.post-actions-left, .post-actions-right { display: flex; align-items: center; gap: 9px; }
+.action-button { display: inline-flex; min-width: 34px; height: 34px; align-items: center; justify-content: center; gap: 5px; padding: 0 2px; border: 0; color: #e0e4f2; background: transparent; }
+.action-button:disabled { opacity: .72; }
+.action-count { color: #aeb6cc; font-size: .68rem; font-variant-numeric: tabular-nums; line-height: 1; }
 .action-button.liked { color: #f07a91; }
 .dock { position: fixed; z-index: 5; right: 50%; bottom: max(12px, env(safe-area-inset-bottom)); display: flex; width: min(calc(100% - 20px), 570px); justify-content: space-around; gap: 2px; padding: 8px 6px; border: 1px solid rgba(188,177,255,.2); border-radius: 19px; background: rgba(15,20,43,.94); box-shadow: 0 12px 40px rgba(0,0,0,.42); backdrop-filter: blur(18px); transform: translateX(50%); }
 .dock-item { display: grid; min-width: 0; flex: 1; justify-items: center; gap: 4px; padding: 7px 2px; border: 0; border-radius: 12px; color: #aab3ca; background: transparent; font-size: .59rem; }
