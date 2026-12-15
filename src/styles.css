@@ -3512,3 +3512,19 @@ button:focus:not(:focus-visible) {
   .post-actions-left,.post-actions-right { gap:9px; }
   .post-actions .action-button { width:32px; flex-basis:32px; }
 }
+
+
+/* First-playback loading states shared by Posts and Reels. */
+.post-video-shell { position: relative; width: 100%; height: 100%; min-height: 180px; background: #080b16; }
+.post-video-shell > video { display: block; width: 100%; height: 100%; object-fit: contain; }
+.media-loading-overlay { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 22px; text-align: center; color: #fff; background: rgba(5,8,19,.78); backdrop-filter: blur(7px); pointer-events: none; }
+.media-loading-overlay > span:last-child { display: grid; gap: 5px; max-width: 260px; }
+.media-loading-overlay strong { font-size: 14px; font-weight: 700; }
+.media-loading-overlay small { color: rgba(255,255,255,.72); font-size: 11px; line-height: 1.45; }
+.media-loading-spinner { width: 27px; height: 27px; border: 2px solid rgba(255,255,255,.25); border-top-color: #c8a5ff; border-radius: 50%; animation: reel-buffer-spin .8s linear infinite; }
+.media-loading-error { pointer-events: auto; }
+.media-loading-error button { border: 1px solid rgba(199,164,255,.65); border-radius: 999px; padding: 8px 16px; color: #fff; background: rgba(126,78,190,.32); font: inherit; }
+.reel-buffering-intro { width: min(290px, calc(100vw - 56px)); height: auto; min-height: 112px; padding: 18px; gap: 9px; border: 1px solid rgba(190,157,255,.2); border-radius: 18px; background: rgba(8,13,32,.82); text-align: center; }
+.reel-buffering-intro strong { color: #fff; font-size: 13px; }
+.reel-buffering-intro small { color: rgba(255,255,255,.72); font-size: 10px; line-height: 1.4; }
+.reel-buffering-intro span { width: 20px; height: 20px; }
