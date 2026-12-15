@@ -3192,6 +3192,7 @@ export default function App() {
                     <div className="profile-hero-avatar">
                       {myProfileAvatarUrl ? <img className="profile-avatar-image" src={myProfileAvatarUrl} alt="Your profile"/> : <Avatar profile={selectedProfile} large />}
                       {mySpotlightActive && <span className="spotlight-star">⭐</span>}
+                      <button type="button" className="profile-spotlight-add" aria-label="Add a Spotlight" onClick={() => setStudioType("Spotlight")}><Plus size={17}/></button>
                     </div>
                     <h1>{myProfileName}</h1>
                     <p className="profile-handle">{myProfileHandle}</p>
@@ -3347,7 +3348,6 @@ export default function App() {
                         disabled={!isActive}
                         onClick={() => openSpotlightFor(profile, index)}
                       >★</button>
-                      {index === 0 && <span className="add-profile-mark"><Plus size={13} /></span>}
                     </span>
                     <span className="profile-name">{shownProfile.name}</span>
                   </div>
