@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "./lib/supabase";
-import { ArrowLeft, Search, Upload, Gift, X, BadgeCheck, ChartNoAxesCombined, ImagePlus, ChevronDown, Star, TrendingUp } from "lucide-react";
+import { ArrowLeft, Search, Upload, Gift, X, BadgeCheck, ChartNoAxesCombined, ImagePlus, ChevronDown, Star, TrendingUp, ShieldCheck } from "lucide-react";
 import "./sticker-library.css";
 
 type StickerRow = { id:string; name:string; storage_path:string; creator_id:string; pack_id:string; is_donation:boolean; sticker_packs?:{destinations?:string[];category?:string}|null };
 type Props = { mode:"editor"|"chat"; onSelect:(sticker:{id:string;name:string;url:string})=>void; onClose:()=>void };
 const categories=["Active","Community","Reactions","Love","Animals","Greetings","Art"];
 type Reward = {sticker_id:string;distinct_users:number;repeat_users:number};
-type Submission = {id:string;name:string;status:string;created_at:string;is_donation:boolean;sticker_packs?:{destinations?:string[]}|null};
+type Submission = {id:string;name:string;status:string;created_at:string;is_donation:boolean;review_note?:string|null;sticker_packs?:{destinations?:string[]}|null};
+type ModerationItem = {pack_id:string;sticker_id:string;pack_name:string;sticker_name:string;storage_path:string;mime_type:string;creator_id:string;creator_username:string|null;creator_avatar_url:string|null;destinations:string[];is_donation:boolean;submitted_at:string};
 type Analytics = {sticker_id:string;sticker_name:string;storage_path:string;destinations:string[];total_uses:number;distinct_users:number;repeat_users:number;has_star_watermark:boolean;has_verified_star:boolean};
 const formatCount=(value:number)=>new Intl.NumberFormat().format(value);
 
@@ -18,7 +19,7 @@ export function StickerLibrary({mode,onSelect,onClose}:Props) {
   const [activeError,setActiveError]=useState("");
   const [query,setQuery]=useState("");
   const [category,setCategory]=useState("Community");
-  const [screen,setScreen]=useState<"studio"|"upload"|"donate"|"track"|"destinations"|"submissions">("studio");
+  const [screen,setScreen]=useState<"studio"|"upload"|"donate"|"track"|"destinations"|"submissions"|"moderation">("studio");
   const [contributorMode,setContributorMode]=useState<"upload"|"donate">("upload");
   const [destinations,setDestinations]=useState<string[]>(["Community"]);
   const [selectedFile,setSelectedFile]=useState<File|null>(null);
@@ -30,17 +31,26 @@ export function StickerLibrary({mode,onSelect,onClose}:Props) {
   const [analytics,setAnalytics]=useState<Analytics[]>([]);
   const [submissions,setSubmissions]=useState<Submission[]>([]);
   const [submissionsLoading,setSubmissionsLoading]=useState(false);
+  const [isModerator,setIsModerator]=useState(false);
+  const [moderationItems,setModerationItems]=useState<ModerationItem[]>([]);
+  const [moderationLoading,setModerationLoading]=useState(false);
+  const [moderationBusyId,setModerationBusyId]=useState("");
+  const [reviewNote,setReviewNote]=useState("");
   const [categoryRewards,setCategoryRewards]=useState<Reward[]>([]);
   const [badge,setBadge]=useState(false);
   const fileRef=useRef<HTMLInputElement>(null);
-  const screenHistory=useRef<Array<"studio"|"upload"|"donate"|"track"|"destinations"|"submissions">>([]);
-  const navigate=(next:"studio"|"upload"|"donate"|"track"|"destinations"|"submissions")=>{screenHistory.current.push(screen);window.history.pushState({passogramSticker:true},"","#passogram-stickers");setScreen(next)};
+  const screenHistory=useRef<Array<"studio"|"upload"|"donate"|"track"|"destinations"|"submissions"|"moderation">>([]);
+  const navigate=(next:"studio"|"upload"|"donate"|"track"|"destinations"|"submissions"|"moderation")=>{screenHistory.current.push(screen);window.history.pushState({passogramSticker:true},"","#passogram-stickers");setScreen(next)};
   const previewUrl=useMemo(()=>selectedFile?URL.createObjectURL(selectedFile):"",[selectedFile]);
   useEffect(()=>()=>{if(previewUrl)URL.revokeObjectURL(previewUrl)},[previewUrl]);
 
   const load=async()=>{
     const {data:auth}=await supabase.auth.getUser();
     const uid=auth.user?.id??null;setUserId(uid);
+    if(uid){
+      const {data:moderator,error:moderatorError}=await supabase.rpc("is_sticker_moderator");
+      setIsModerator(!moderatorError&&moderator===true);
+    }else setIsModerator(false);
     if(uid){
       const {data:profile}=await supabase.from("profiles").select("username").eq("id",uid).maybeSingle();
       setUsername(profile?.username??"");
@@ -53,10 +63,29 @@ export function StickerLibrary({mode,onSelect,onClose}:Props) {
   const loadSubmissions=async()=>{
     if(!userId){setSubmissions([]);return}
     setSubmissionsLoading(true);
-    const {data,error}=await supabase.from("stickers").select("id,name,status,created_at,is_donation,sticker_packs(destinations)").eq("creator_id",userId).order("created_at",{ascending:false}).limit(50);
+    const {data,error}=await supabase.from("stickers").select("id,name,status,created_at,is_donation,review_note,sticker_packs(destinations)").eq("creator_id",userId).order("created_at",{ascending:false}).limit(50);
     if(error){setMessage("Submission status is temporarily unavailable. Please try again.");}
     else setSubmissions((data??[]) as Submission[]);
     setSubmissionsLoading(false);
+  };
+  const loadModeration=async()=>{
+    if(!isModerator){setModerationItems([]);return;}
+    setModerationLoading(true);
+    const {data,error}=await supabase.rpc("get_pending_sticker_moderation");
+    if(error){setMessage("The moderation queue could not be loaded. Please refresh and try again.");}
+    else setModerationItems((data??[]) as ModerationItem[]);
+    setModerationLoading(false);
+  };
+  const reviewSubmission=async(item:ModerationItem,decision:"approved"|"rejected")=>{
+    setModerationBusyId(item.pack_id);setMessage("");
+    const {error}=await supabase.rpc("review_sticker_submission",{target_pack_id:item.pack_id,decision,review_note:decision==="rejected"?reviewNote.trim():null});
+    if(error){setMessage(error.message||"This sticker could not be reviewed. Please try again.");}
+    else{
+      setMessage(decision==="approved"?"Sticker approved and added to its selected sections.":"Sticker rejected. The creator can see the review note.");
+      setReviewNote("");
+      await Promise.all([loadModeration(),load()]);
+    }
+    setModerationBusyId("");
   };
   const loadAnalytics=async()=>{
     const {data,error}=await supabase.rpc("get_my_sticker_analytics");
@@ -75,7 +104,7 @@ export function StickerLibrary({mode,onSelect,onClose}:Props) {
   },[]);
   useEffect(()=>{void load()},[]);
   useEffect(()=>{if(category==="Active")return;let alive=true;void supabase.rpc("get_category_sticker_rewards",{category_name:category}).then(({data,error})=>{if(!alive)return;if(error){console.warn("Sticker reward markers could not be loaded:",error.message);return}setCategoryRewards((data??[]) as Reward[])});return()=>{alive=false}},[category]);
-  useEffect(()=>{if(screen==="track")void loadAnalytics();if(screen==="submissions")void loadSubmissions()},[screen,userId]);
+  useEffect(()=>{if(screen==="track")void loadAnalytics();if(screen==="submissions")void loadSubmissions();if(screen==="moderation")void loadModeration()},[screen,userId,isModerator]);
   useEffect(()=>{
     if(category!=="Active")return;
     const apiKey=import.meta.env.VITE_GIPHY_API_KEY;
@@ -155,12 +184,23 @@ export function StickerLibrary({mode,onSelect,onClose}:Props) {
         {category!=="Active"&&!visible.length&&<p className="pg-sticker-empty">No approved stickers in this section yet.</p>}
         <div className="pg-sticker-actions"><button onClick={()=>openContributor(false)}><Upload size={17}/> Upload stickers</button><button onClick={()=>openContributor(true)}><Gift size={17}/> Donate stickers</button></div>
         <button className="pg-sticker-track-button" onClick={()=>{setMessage("");navigate("submissions")}}>View submission process</button>
+        {isModerator&&<button className="pg-sticker-track-button pg-sticker-moderation-entry" onClick={()=>{setMessage("");navigate("moderation")}}><ShieldCheck size={18}/> Moderation Centre</button>}
         <button className="pg-sticker-track-button" onClick={()=>{setMessage("");navigate("track")}}><ChartNoAxesCombined size={18}/> Track</button>
         {message&&<p className="pg-sticker-message">{message}</p>}
       </>:screen==="submissions"?<>
         <header><button className="pg-sticker-back" onClick={back} aria-label="Back"><ArrowLeft/></button><div><strong>Submission process</strong><small>Follow the progress of your stickers.</small></div><button onClick={()=>void loadSubmissions()} aria-label="Refresh status"><TrendingUp/></button></header>
         <div className="pg-sticker-submission-intro">Every sticker is checked before it appears publicly. Pending stickers stay private until approved.</div>
-        {submissionsLoading?<p className="pg-sticker-empty">Loading your submissions…</p>:!submissions.length?<p className="pg-sticker-empty">You have no sticker submissions yet.</p>:<div className="pg-sticker-submission-list">{submissions.map(item=>{const status=item.status.toLowerCase();const approved=status==="approved";const rejected=status==="rejected";return <article className="pg-sticker-submission-card" key={item.id}><div className="pg-sticker-submission-top"><strong>{item.name}</strong><span data-status={approved?"approved":rejected?"rejected":"pending"}>{approved?"Approved":rejected?"Not approved":"Under review"}</span></div><small>{item.is_donation?"Donation":"Upload"} · {(item.sticker_packs?.destinations??[]).join(", ")||"Community"} · {new Date(item.created_at).toLocaleDateString()}</small><div className="pg-sticker-process-steps"><div className="done"><i/> <span>Submitted</span></div><div className={approved||rejected?"done":"current"}><i/> <span>{rejected?"Review completed":approved?"Review approved":"Moderation review"}</span></div><div className={approved?"done":""}><i/> <span>{approved?"Published in selected section":"Appears after approval"}</span></div></div>{rejected&&<p className="pg-sticker-submission-note">This sticker was not approved. You can make changes and submit it again.</p>}</article>})}</div>}
+        {submissionsLoading?<p className="pg-sticker-empty">Loading your submissions…</p>:!submissions.length?<p className="pg-sticker-empty">You have no sticker submissions yet.</p>:<div className="pg-sticker-submission-list">{submissions.map(item=>{const status=item.status.toLowerCase();const approved=status==="approved";const rejected=status==="rejected";return <article className="pg-sticker-submission-card" key={item.id}><div className="pg-sticker-submission-top"><strong>{item.name}</strong><span data-status={approved?"approved":rejected?"rejected":"pending"}>{approved?"Approved":rejected?"Not approved":"Under review"}</span></div><small>{item.is_donation?"Donation":"Upload"} · {(item.sticker_packs?.destinations??[]).join(", ")||"Community"} · {new Date(item.created_at).toLocaleDateString()}</small><div className="pg-sticker-process-steps"><div className="done"><i/> <span>Submitted</span></div><div className={approved||rejected?"done":"current"}><i/> <span>{rejected?"Review completed":approved?"Review approved":"Moderation review"}</span></div><div className={approved?"done":""}><i/> <span>{approved?"Published in selected section":"Appears after approval"}</span></div></div>{rejected&&<p className="pg-sticker-submission-note">{item.review_note||"This sticker was not approved. You can make changes and submit it again."}</p>}</article>})}</div>}
+        {message&&<p className="pg-sticker-message">{message}</p>}
+      </>:screen==="moderation"?<>
+        <header><button className="pg-sticker-back" onClick={back} aria-label="Back"><ArrowLeft/></button><div><strong>Moderation Centre</strong><small>Review community sticker submissions.</small></div><button onClick={()=>void loadModeration()} aria-label="Refresh moderation queue"><TrendingUp/></button></header>
+        <div className="pg-sticker-submission-intro">Check each sticker before approving it. Approved stickers appear in the creator’s selected sections.</div>
+        {moderationLoading?<p className="pg-sticker-empty">Loading moderation queue…</p>:!moderationItems.length?<p className="pg-sticker-empty">No pending stickers. You’re all caught up.</p>:<div className="pg-sticker-moderation-list">{moderationItems.map(item=><article className="pg-sticker-moderation-card" key={item.pack_id}>
+          <div className="pg-sticker-moderation-preview"><img src={publicUrl(item.storage_path)} alt={item.sticker_name}/><div><strong>{item.pack_name}</strong><small>{item.sticker_name}</small><small>By @{item.creator_username||"Passogram member"} · {item.is_donation?"Donation":"Upload"}</small><small>{new Date(item.submitted_at).toLocaleString()}</small></div></div>
+          <div className="pg-sticker-tags">{(item.destinations??[]).map(tag=><span key={tag}>{tag}</span>)}</div>
+          <input className="pg-sticker-review-note" value={reviewNote} onChange={e=>setReviewNote(e.target.value)} placeholder="Optional note if rejecting"/>
+          <div className="pg-sticker-moderation-actions"><button disabled={!!moderationBusyId} onClick={()=>void reviewSubmission(item,"approved")}>Approve</button><button disabled={!!moderationBusyId} onClick={()=>void reviewSubmission(item,"rejected")}>Reject</button></div>
+        </article>)}</div>}
         {message&&<p className="pg-sticker-message">{message}</p>}
       </>:screen==="track"?<>
         <header><button className="pg-sticker-back" onClick={back} aria-label="Back"><ArrowLeft/></button><div><strong>Sticker Tracker</strong><small>See how far your stickers have travelled.</small></div><button onClick={onClose} aria-label="Close"><X/></button></header>
