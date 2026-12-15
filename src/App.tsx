@@ -64,7 +64,7 @@ async function uploadSpotlightToStorage(media: Blob, mediaPath: string, onProgre
   onProgress(1);
 }
 
-async function createMuxSpotlightUpload(media: Blob, onProgress: (value: number) => void = () => undefined): Promise<{ uploadId: string; uploadUrl: string }> {
+async function createMuxVideoUpload(media: Blob, onProgress: (value: number) => void = () => undefined): Promise<{ uploadId: string; uploadUrl: string }> {
   const { data, error } = await supabase.functions.invoke("mux-create-upload", { body: { mimeType: media.type, size: media.size } });
   if (error) throw error;
   if (!data?.uploadUrl || !data?.uploadId) throw new Error("Mux did not return an upload URL.");
@@ -92,7 +92,7 @@ async function getMuxSpotlightPlaybackUrl(spotlightId: string): Promise<string> 
 async function getMuxMediaItemPlaybackUrl(mediaItemId: string): Promise<string> {
   const { data, error } = await supabase.functions.invoke("mux-playback-token", { body: { mediaItemId } });
   if (error) throw error;
-  if (!data?.playbackUrl) throw new Error("Mux has not made this Reel ready for playback yet.");
+  if (!data?.playbackUrl) throw new Error("Mux has not made this video ready for playback yet.");
   return String(data.playbackUrl);
 }
 
@@ -166,11 +166,15 @@ async function uploadSharedMedia(detail: {
   const ownerId = await getOrCreatePassogramUserId();
   const mediaId = crypto.randomUUID();
   const safeName = (detail.mediaName || "passogram-media").replace(/[^a-zA-Z0-9._-]/g, "-").slice(-100);
-  const useMux = detail.type === "Reel" && detail.media.type.startsWith("video/");
+  // Route every newly uploaded video Post and Reel through Mux adaptive streaming.
+  // Moments remain on Storage; video Spotlights already use the dedicated Mux flow.
+  const useMux = (detail.type === "Post" || detail.type === "Reel") && detail.media.type.startsWith("video/");
   let muxUploadId: string | null = null;
   let mediaPath = `${ownerId}/${mediaId}-${safeName}`;
   if (useMux) {
-    const muxUpload = await createMuxSpotlightUpload(detail.media);
+    const muxUpload = await createMuxVideoUpload(detail.media, value => {
+      detail.onProgress?.("Uploading video to Passogram… " + Math.round(value * 100) + "%");
+    });
     muxUploadId = muxUpload.uploadId;
     mediaPath = `mux://upload/${muxUploadId}`;
   } else if (detail.media.type.startsWith("video/") && detail.media.size > 6 * 1024 * 1024) {
@@ -231,11 +235,11 @@ async function uploadSharedMedia(detail: {
         return { ...row, media_path: `mux://asset/${statusRow.mux_asset_id}`, mediaUrl: await getMuxMediaItemPlaybackUrl(mediaId) } as SharedMediaItem;
       }
       if (statusRow?.processing_status === "failed") {
-        throw new Error(statusRow.processing_error || "Mux could not process this Reel.");
+        throw new Error(statusRow.processing_error || "Mux could not process this video.");
       }
       await new Promise(resolve => window.setTimeout(resolve, 1500));
     }
-    throw new Error("Your Reel is uploaded and still processing. Please wait before trying to publish again.");
+    throw new Error("Your video is uploaded and still processing. Please wait a moment, then refresh your feed.");
   }
   detail.onProgress?.("Preparing your post for playback…");
   const { data: signed, error: signedError } = await supabase.storage.from("passogram-media").createSignedUrl(mediaPath, 24 * 60 * 60);
@@ -383,15 +387,55 @@ function claimFirstPlaybackNotice(): boolean {
 }
 
 function PostVideo({ src, muted, label }: { src: string; muted?: boolean; label?: string }) {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
   const [loading, setLoading] = useState(false);
   const [showFirstNotice, setShowFirstNotice] = useState(false);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || !src) return;
+    let hls: Hls | null = null;
+    const isHls = src.includes(".m3u8") || src.includes("stream.mux.com");
+    if (isHls && Hls.isSupported()) {
+      hls = new Hls({
+        enableWorker: true,
+        lowLatencyMode: false,
+        capLevelToPlayerSize: true,
+        backBufferLength: 20,
+        maxBufferLength: 18,
+        maxMaxBufferLength: 36
+      });
+      hls.attachMedia(video);
+      hls.on(Hls.Events.MEDIA_ATTACHED, () => hls?.loadSource(src));
+      hls.on(Hls.Events.ERROR, (_event, data) => {
+        if (!data.fatal || !hls) return;
+        if (data.type === Hls.ErrorTypes.NETWORK_ERROR) hls.startLoad();
+        else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) hls.recoverMediaError();
+        else {
+          hls.destroy();
+          hls = null;
+          setLoading(false);
+          setShowFirstNotice(false);
+          setFailed(true);
+        }
+      });
+    } else {
+      video.src = src;
+    }
+    return () => {
+      if (hls) hls.destroy();
+      video.pause();
+      video.removeAttribute("src");
+      video.load();
+    };
+  }, [src, attempt]);
+
   return (
     <div className="post-video-shell">
       <video
-        key={attempt}
-        src={src}
+        ref={videoRef}
         controls
         playsInline
         muted={muted}
@@ -408,11 +452,9 @@ function PostVideo({ src, muted, label }: { src: string; muted?: boolean; label?
         onError={() => { setLoading(false); setShowFirstNotice(false); setFailed(true); }}
       />
       {loading && (
-        <div className="media-loading-overlay" role="status">
+        <div className={showFirstNotice ? "media-loading-overlay" : "media-loading-overlay media-loading-subtle"} role="status" aria-label="Video buffering">
           <span className="media-loading-spinner" />
-          {showFirstNotice ? (
-            <span><strong>Getting your post ready…</strong><small>First playback may take a little longer while your media loads.</small></span>
-          ) : <span><strong>Loading post…</strong></span>}
+          {showFirstNotice && <span><strong>Getting your post ready…</strong><small>First playback may take a little longer while your media loads.</small></span>}
         </div>
       )}
       {failed && (
@@ -1818,7 +1860,7 @@ export default function App() {
       setSpotlightUploadStage("uploading");
       const preparation = (async () => {
         const userId = await getOrCreatePassogramUserId();
-        const muxUpload = await createMuxSpotlightUpload(detail.media, value => setSpotlightUploadProgress(Math.round(value * 90)));
+        const muxUpload = await createMuxVideoUpload(detail.media, value => setSpotlightUploadProgress(Math.round(value * 90)));
         const muxUploadId = muxUpload.uploadId;
         const mediaPath = `mux://upload/${muxUploadId}`;
         setSpotlightUploadProgress(92);
@@ -1870,7 +1912,7 @@ export default function App() {
                 spotlightPreparationsRef.current.delete(detail.media);
               } else {
                 userId = await getOrCreatePassogramUserId();
-                const muxUpload = await createMuxSpotlightUpload(detail.media, value => setSpotlightUploadProgress(Math.round(value * 90)));
+                const muxUpload = await createMuxVideoUpload(detail.media, value => setSpotlightUploadProgress(Math.round(value * 90)));
                 muxUploadId = muxUpload.uploadId;
                 mediaPath = `mux://upload/${muxUploadId}`;
                 setSpotlightUploadProgress(92);
