@@ -11,14 +11,15 @@ import { StickerLibrary } from "./StickerLibrary";
 type CreationType = "Spotlight" | "Moments" | "Post" | "Reel";
 export type StudioEntry = CreationType | "Drafts";
 type WordStyleRange = { start:number; end:number; color?:string; gradient?:string|null; weight?:"normal"|"bold"; italic?:boolean; underline?:boolean; size?:number; font?:string };
+type StickerTransform = { x:number; y:number; scale:number };
 type TextLayer = { id: string; wordStyles?: WordStyleRange[]; outlineStyle?:"solid"|"dashed"|"dotted"; shadowDirection?:number; backgroundGradient?:string|null; outlineGradient?:string|null; text: string; color: string; font: string; size: number; align: "left" | "center" | "right"; background: boolean; x: number; y: number; animation?: "none" | "fade" | "rise" | "pop" | "pulse"; weight?: "normal" | "bold"; italic?: boolean; underline?: boolean; locked?: boolean; backgroundColor?: string; backgroundOpacity?: number; backgroundRadius?: number; gradient?: string | null; outlineColor?: string; outlineWidth?: number; shadowColor?: string; shadowBlur?: number; shadowDistance?: number; rotation?: number; scale?: number; start?: number; end?: number };
 type SavedDraft = {
   id: string; type: "Post" | "Reel"; media: Blob; mediaName: string; mediaType: string;
-  caption: string; textLayers: TextLayer[]; stickers: string[]; filter: string; filterStrength: number;
+  caption: string; textLayers: TextLayer[]; stickers: string[]; stickerTransforms?: Record<number,StickerTransform>; filter: string; filterStrength: number;
   brightness: number; contrast: number; saturation: number; warmth: number; highlights: number; shadows: number; sharpness: number;
   trimStart: number; trimEnd: number; videoMuted?: boolean; cropZoom?: number; cropX?: number; cropY?: number; location?: string; taggedPeople?: string; audience?: string; selectedTrack?: string | null; musicStart?: number; musicEnd?: number; cropRatio?: string; rotation?: number; flipX?: boolean; flipY?: boolean; updatedAt: number;
 };
-type PublishedItem = { id: string; type: CreationType; media: Blob; mediaName: string; caption: string; location?: string; taggedPeople?: string; audience?: string; selectedTrack?: string | null; trimStart?: number; trimEnd?: number; videoMuted?: boolean; filterStyle?: string; transformStyle?: string; textLayers?: TextLayer[]; stickers?: string[]; drawingDataUrl?: string; createdAt: number };
+type PublishedItem = { id: string; type: CreationType; media: Blob; mediaName: string; caption: string; location?: string; taggedPeople?: string; audience?: string; selectedTrack?: string | null; trimStart?: number; trimEnd?: number; videoMuted?: boolean; filterStyle?: string; transformStyle?: string; textLayers?: TextLayer[]; stickers?: string[]; stickerTransforms?: Record<number,StickerTransform>; drawingDataUrl?: string; createdAt: number };
 
 const DB_NAME = "passogram-creation-studio";
 const DB_VERSION = 1;
@@ -117,6 +118,8 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
   const [textGradient, setTextGradient] = useState<string | null>(null);
   const [textBackground, setTextBackground] = useState(false);
   const [stickers, setStickers] = useState<string[]>([]);
+  const [stickerTransforms, setStickerTransforms] = useState<Record<number,StickerTransform>>({});
+  const [selectedStickerIndex, setSelectedStickerIndex] = useState<number|null>(null);
   const [stickerLibraryOpen, setStickerLibraryOpen] = useState(false);
   const [caption, setCaption] = useState(initialCaption ?? "");
   const [location, setLocation] = useState("");
@@ -189,6 +192,7 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
   const textInputRef = useRef<HTMLTextAreaElement>(null);
   const groupDragRef = useRef<{ pointerId:number; startX:number; startY:number; positions:Record<string,{x:number;y:number}> } | null>(null);
   const textGestureRef = useRef<{points:Map<number,{x:number;y:number}>;startX:number;startY:number;startDistance:number;startScale:number;startLayerX:number;startLayerY:number}>({points:new Map(),startX:0,startY:0,startDistance:0,startScale:1,startLayerX:50,startLayerY:48});
+  const stickerGestureRef = useRef<{points:Map<number,{x:number;y:number}>;startX:number;startY:number;startDistance:number;startScale:number;startLayerX:number;startLayerY:number}>({points:new Map(),startX:0,startY:0,startDistance:0,startScale:1,startLayerX:50,startLayerY:48});
   const trimVideoRef = useRef<HTMLVideoElement>(null);
   const trimHistoryRef = useRef<Array<{start:number;end:number}>>([]);
   const trimRedoRef = useRef<Array<{start:number;end:number}>>([]);
@@ -389,6 +393,8 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
     setCropY(draft.cropY ?? 0);
     setTextLayers(draft.textLayers ?? []);
     setStickers(draft.stickers ?? []);
+    setStickerTransforms(draft.stickerTransforms ?? {});
+    setSelectedStickerIndex(null);
     setFilter(draft.filter ?? "none");
     setFilterStrength(draft.filterStrength ?? 100);
     setBrightness(draft.brightness ?? 100);
@@ -624,7 +630,7 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
     try {
       const id = draftId ?? `draft-${Date.now()}`;
       const record: SavedDraft = {
-        id, type: destination, media, mediaName, mediaType: media.type, caption, textLayers, stickers,
+        id, type: destination, media, mediaName, mediaType: media.type, caption, textLayers, stickers, stickerTransforms,
         filter, filterStrength, brightness, contrast, saturation, warmth, highlights, shadows, sharpness,
         trimStart, trimEnd, videoMuted, cropZoom, cropX, cropY, location, taggedPeople, audience, selectedTrack, musicStart, musicEnd, cropRatio, rotation, flipX, flipY, updatedAt: Date.now()
       };
@@ -657,6 +663,7 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
         transformStyle: String(previewStyle.transform ?? ""),
         textLayers: [...textLayers],
         stickers: [...stickers],
+        stickerTransforms: {...stickerTransforms},
         drawingDataUrl: drawingDataUrl && drawingDataUrl !== "data:," ? drawingDataUrl : undefined
       };
       await storeRecord(STORE_PUBLISHED, {
@@ -908,7 +915,54 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
     setCustomColorOpen(false);
   }
 
-  function addSticker(sticker: string) { setStickers(current => [...current, sticker]); }
+  function addSticker(sticker: string) {
+    setStickers(current => {
+      const index=current.length;
+      setStickerTransforms(transforms=>({...transforms,[index]:{x:22+(index%4)*18,y:28+Math.floor(index/4)*15,scale:1}}));
+      setSelectedStickerIndex(index);
+      return [...current,sticker];
+    });
+  }
+
+  function startStickerGesture(event: PointerEvent<HTMLSpanElement>, index:number) {
+    event.stopPropagation();
+    setSelectedStickerIndex(index);
+    const gesture=stickerGestureRef.current;
+    gesture.points.set(event.pointerId,{x:event.clientX,y:event.clientY});
+    try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* capture may be unavailable */ }
+    const points=[...gesture.points.values()];
+    const transform=stickerTransforms[index]??{x:22+(index%4)*18,y:28+Math.floor(index/4)*15,scale:1};
+    if(points.length===1){gesture.startX=event.clientX;gesture.startY=event.clientY;gesture.startLayerX=transform.x;gesture.startLayerY=transform.y;gesture.startScale=transform.scale;gesture.startDistance=0;}
+    else if(points.length===2){event.preventDefault();gesture.startScale=transform.scale;gesture.startDistance=Math.max(1,Math.hypot(points[0].x-points[1].x,points[0].y-points[1].y));}
+  }
+
+  function moveStickerGesture(event: PointerEvent<HTMLSpanElement>, index:number) {
+    const gesture=stickerGestureRef.current;
+    if(!gesture.points.has(event.pointerId))return;
+    event.preventDefault();
+    gesture.points.set(event.pointerId,{x:event.clientX,y:event.clientY});
+    const points=[...gesture.points.values()];
+    const rect=previewRef.current?.getBoundingClientRect();
+    if(!rect?.width||!rect.height)return;
+    if(points.length>=2&&gesture.startDistance>0){
+      const distance=Math.hypot(points[0].x-points[1].x,points[0].y-points[1].y);
+      const scale=Math.max(.35,Math.min(4,gesture.startScale*distance/gesture.startDistance));
+      setStickerTransforms(current=>({...current,[index]:{...(current[index]??{x:gesture.startLayerX,y:gesture.startLayerY,scale:1}),scale}}));
+      return;
+    }
+    const x=Math.max(5,Math.min(95,gesture.startLayerX+(event.clientX-gesture.startX)/rect.width*100));
+    const y=Math.max(5,Math.min(95,gesture.startLayerY+(event.clientY-gesture.startY)/rect.height*100));
+    setStickerTransforms(current=>({...current,[index]:{...(current[index]??{scale:1}),x,y}}));
+  }
+
+  function endStickerGesture(event: PointerEvent<HTMLSpanElement>) {
+    const gesture=stickerGestureRef.current;
+    gesture.points.delete(event.pointerId);
+    const remaining=[...gesture.points.values()];
+    if(!remaining.length){gesture.startDistance=0;return;}
+    const transform=stickerTransforms[selectedStickerIndex??-1]??{x:50,y:48,scale:1};
+    gesture.startX=remaining[0].x;gesture.startY=remaining[0].y;gesture.startLayerX=transform.x;gesture.startLayerY=transform.y;gesture.startScale=transform.scale;gesture.startDistance=0;
+  }
 
   function closeStudio() {
     if (stage === "editor" && media && (destination === "Post" || destination === "Reel")) void saveDraft();
@@ -1133,7 +1187,7 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
           {textLayers.filter(layer => !(tool === "Text" && layer.id === activeTextId) && (mediaKind !== "video" || (previewTime >= (layer.start ?? 0) && previewTime <= (layer.end ?? videoDuration)))).map(layer => <button type="button" key={layer.id} className={`studio-text-layer ${activeTextId === layer.id ? "selected" : ""} ${layer.background ? "has-background" : ""} text-animation-${layer.animation ?? "none"}`}
             style={{ left: `${layer.x}%`, top: `${layer.y}%`, transform:`translate(-50%,-50%) rotate(${layer.rotation ?? 0}deg) scale(${layer.scale ?? 1})`, color: layer.gradient ? "transparent" : layer.color, fontFamily: layer.font, fontSize: `${layer.size}px`, textAlign: layer.align, fontWeight: layer.weight ?? "bold", fontStyle: layer.italic ? "italic" : "normal", textDecoration: layer.underline ? "underline" : "none", background: layer.background ? `${layer.backgroundColor ?? "#111827"}${Math.round((layer.backgroundOpacity ?? 72) * 2.55).toString(16).padStart(2,"0")}` : "transparent", backgroundImage: layer.gradient ?? (layer.backgroundGradient ? gradientWithOpacity(layer.backgroundGradient,layer.backgroundOpacity??72) : undefined), backgroundClip: layer.gradient ? "text" : undefined, WebkitBackgroundClip: layer.gradient ? "text" : undefined, WebkitTextFillColor: layer.gradient ? "transparent" : undefined, padding:layer.background?"6px 10px":undefined, borderRadius: `${layer.backgroundRadius ?? 12}px`, WebkitTextStroke: layer.outlineWidth && !layer.outlineGradient && (layer.outlineStyle??"solid")==="solid" ? `${layer.outlineWidth}px ${layer.outlineColor ?? "#161616"}` : "0 transparent", textShadow: getLayerTextShadow(layer) }}
             onClick={event => { event.stopPropagation(); setActiveTextId(layer.id); setTool("Text"); setTextAdvancedOpen(false); setFontDrawerOpen(false); }} onPointerDown={event => startTextDrag(event, layer)} onPointerMove={event => moveText(event, layer)} onPointerUp={endTextDrag} onPointerCancel={endTextDrag}>{renderTextLayerContent(layer)}</button>)}
-          {stickers.map((sticker, index) => <span className="studio-sticker-layer" key={index} style={{ left: `${22 + (index % 4) * 18}%`, top: `${28 + Math.floor(index / 4) * 15}%` }}>{sticker.startsWith("https://") ? <img src={sticker} alt="Sticker" /> : sticker}</span>)}
+          {stickers.map((sticker, index) => { const transform=stickerTransforms[index]??{x:22+(index%4)*18,y:28+Math.floor(index/4)*15,scale:1}; return <span role="button" tabIndex={0} aria-label={`Sticker ${index+1}`} className={`studio-sticker-layer ${selectedStickerIndex===index?"selected":""}`} key={index} style={{ left:`${transform.x}%`,top:`${transform.y}%`,transform:`translate(-50%,-50%) scale(${transform.scale})` }} onPointerDown={event=>startStickerGesture(event,index)} onPointerMove={event=>moveStickerGesture(event,index)} onPointerUp={endStickerGesture} onPointerCancel={endStickerGesture} onClick={event=>{event.stopPropagation();setSelectedStickerIndex(index);}}>{sticker.startsWith("https://") ? <img src={sticker} alt="Sticker" /> : sticker}</span>; })}
         </div>
         <canvas ref={drawCanvasRef} data-history-version={historyVersion} className={tool === "Drawing" ? "studio-drawing-canvas is-active" : "studio-drawing-canvas"} width={900} height={1400}
           onPointerDown={drawStart} onPointerMove={drawMove} onPointerUp={drawEnd} onPointerCancel={drawEnd}/>
