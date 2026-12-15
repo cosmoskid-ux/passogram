@@ -369,6 +369,62 @@ async function getOrCreatePassogramUserId() {
   return userId;
 }
 
+
+const FIRST_PLAYBACK_NOTICE_KEY = "passogram:first-playback-notice:v1";
+
+function claimFirstPlaybackNotice(): boolean {
+  try {
+    if (window.localStorage.getItem(FIRST_PLAYBACK_NOTICE_KEY) === "seen") return false;
+    window.localStorage.setItem(FIRST_PLAYBACK_NOTICE_KEY, "seen");
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function PostVideo({ src, muted, label }: { src: string; muted?: boolean; label?: string }) {
+  const [loading, setLoading] = useState(false);
+  const [showFirstNotice, setShowFirstNotice] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  return (
+    <div className="post-video-shell">
+      <video
+        key={attempt}
+        src={src}
+        controls
+        playsInline
+        muted={muted}
+        preload="metadata"
+        aria-label={label}
+        onLoadStart={() => {
+          setLoading(true);
+          setFailed(false);
+          if (claimFirstPlaybackNotice()) setShowFirstNotice(true);
+        }}
+        onWaiting={() => setLoading(true)}
+        onCanPlay={() => { setLoading(false); setShowFirstNotice(false); setFailed(false); }}
+        onPlaying={() => { setLoading(false); setShowFirstNotice(false); setFailed(false); }}
+        onError={() => { setLoading(false); setShowFirstNotice(false); setFailed(true); }}
+      />
+      {loading && (
+        <div className="media-loading-overlay" role="status">
+          <span className="media-loading-spinner" />
+          {showFirstNotice ? (
+            <span><strong>Getting your post ready…</strong><small>First playback may take a little longer while your media loads.</small></span>
+          ) : <span><strong>Loading post…</strong></span>}
+        </div>
+      )}
+      {failed && (
+        <div className="media-loading-overlay media-loading-error" role="alert">
+          <strong>This post couldn't load.</strong>
+          <button type="button" onClick={() => setAttempt(value => value + 1)}>Try again</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function ReelsScreen({ reels, creatorProfiles, onStartSpotlight, selectedReelId, onClose }: { reels: SharedMediaItem[]; creatorProfiles: Record<string, { username: string | null; full_name: string | null; avatar_url: string | null }>; onStartSpotlight: (sourceUrl: string, sourceName: string, caption: string) => void; selectedReelId?: string; onClose?: () => void }) {
   const currentReel = (selectedReelId ? reels.find(item => item.id === selectedReelId) : reels[0]) ?? null;
   const activeReelId = currentReel?.id ?? "demo-reel-001";
@@ -379,7 +435,7 @@ function ReelsScreen({ reels, creatorProfiles, onStartSpotlight, selectedReelId,
   const reelDisplayName = reelCreator?.full_name || "Passogram";
   const reelAvatar = reelCreator?.avatar_url || null;
   const [playing, setPlaying] = useState(true);
-  const [buffering, setBuffering] = useState(false);
+  const [buffering, setBuffering] = useState(false);\n  const [showFirstPlaybackNotice, setShowFirstPlaybackNotice] = useState(false);
   const [heartBurst, setHeartBurst] = useState<{ x: number; y: number; key: number } | null>(null);
   const [liked, setLiked] = useState(false);
   const [likeCount, setLikeCount] = useState(0);
@@ -812,8 +868,8 @@ function ReelsScreen({ reels, creatorProfiles, onStartSpotlight, selectedReelId,
         muted={muted}
         loop
         playsInline
-        onPlay={() => { setPlaying(true); setBuffering(false); }}
-        onPlaying={() => setBuffering(false)}
+        onLoadStart={() => { setBuffering(true); if (claimFirstPlaybackNotice()) setShowFirstPlaybackNotice(true); }}\n        onPlay={() => { setPlaying(true); setBuffering(false); setShowFirstPlaybackNotice(false); }}
+        onPlaying={() => { setBuffering(false); setShowFirstPlaybackNotice(false); }}
         onWaiting={() => setBuffering(true)}
         onCanPlay={handleReelCanPlay}
         onPause={() => setPlaying(false)}
@@ -823,7 +879,7 @@ function ReelsScreen({ reels, creatorProfiles, onStartSpotlight, selectedReelId,
         aria-label="Reel video. Tap to pause or resume; double-tap to like."
       />
       {heartBurst && <div key={heartBurst.key} className="reel-heart-burst" style={{ left: heartBurst.x, top: heartBurst.y }} aria-hidden="true"><span className="reel-galaxy-heart">♥</span><i>✦</i><b>✧</b></div>}
-      {buffering && <div className="reel-buffering" role="status" aria-label="Loading Reel"><span /></div>}
+      {buffering && <div className={showFirstPlaybackNotice ? "reel-buffering reel-buffering-intro" : "reel-buffering"} role="status" aria-label="Loading Reel"><span />{showFirstPlaybackNotice && <strong>Getting your Reel ready…</strong>}{showFirstPlaybackNotice && <small>First playback may take a little longer while your media loads.</small>}</div>}
       {!playing && !buffering && <button className="reel-play-indicator" type="button" onClick={togglePlayback} aria-label="Resume Reel">▶</button>}
       <div className="reel-topbar">
         {onClose && <button type="button" className="reel-collection-back" onClick={onClose} aria-label="Back to collection"><ArrowLeft size={21}/></button>}
@@ -3158,7 +3214,7 @@ export default function App() {
                     <MoreHorizontal className="post-author-more" size={21} />
                   </button>
                   <div className="post-media">
-                    {post.mediaType?.startsWith("video/") ? <video src={post.image} controls playsInline muted={post.videoMuted} preload="metadata" aria-label={post.alt} /> : <img src={post.image} alt={post.alt} loading="lazy" />}
+                    {post.mediaType?.startsWith("video/") ? <PostVideo src={post.image} muted={post.videoMuted} label={post.alt} /> : <img src={post.image} alt={post.alt} loading="lazy" />}
                     <button className="sound-control" type="button" aria-label="Sound is off"><Volume2 size={17} /></button>
                     <div className="media-caption"><p>{post.caption}</p><span>♫ {post.track}</span></div>
                   </div>
