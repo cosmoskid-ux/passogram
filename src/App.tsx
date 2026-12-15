@@ -3589,7 +3589,6 @@ export default function App() {
               <MomentEngagement
                 mediaItemId={activeProfileMoment.id}
                 isOwner={activeProfileMoment.owner === "@you"}
-                mediaUrl={activeProfileMoment.image}
                 caption={activeProfileMoment.caption}
               />
             )}
