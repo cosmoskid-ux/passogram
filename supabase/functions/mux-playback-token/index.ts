@@ -129,8 +129,8 @@ const handler = withSupabase({ auth: "user" }, async (req, ctx) => {
       .from("media_items").select("id, content_type, mux_playback_id, processing_status, media_mime_type")
       .eq("id", mediaItemId).maybeSingle();
     if (mediaError || !media) return json({ error: "Reel is unavailable." }, 404);
-    if (media.content_type !== "Reel" || !String(media.media_mime_type).startsWith("video/")) {
-      return json({ error: "This media item is not a video Reel." }, 415);
+    if (!["Post", "Reel"].includes(media.content_type) || !String(media.media_mime_type).startsWith("video/")) {
+      return json({ error: "This media item is not a video Post or Reel." }, 415);
     }
     if (media.processing_status !== "ready" || !media.mux_playback_id) {
       return json({ error: "Mux video is still processing." }, 409);
