@@ -3099,7 +3099,7 @@ export default function App() {
       ) : searchOpen ? (
         <section className="screen-section passogram-search-screen" aria-label={`${searchCategory} search`}>
           <button className="search-back-button" type="button" onClick={goBack} aria-label="Go back"><ArrowLeft size={22}/></button>
-          <div className="screen-heading"><div><div className="section-kicker">DISCOVER PASSOGRAM</div><h1>Search</h1></div></div>
+          <div className="screen-heading"><div><h1>Search</h1></div></div>
           <label className="passogram-search-field">
             <Search size={19}/>
             <input value={searchQuery} onChange={event => setSearchQuery(event.target.value)} autoFocus placeholder={searchCategory === "Accounts" ? "Search names or usernames" : searchCategory === "Reels" ? "Search Reels" : searchCategory === "Posts" ? "Search posts" : "Search verified users"} aria-label={`Search ${searchCategory}`}/>
