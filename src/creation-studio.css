@@ -312,3 +312,25 @@
 
 /* GIPHY picker: compact animated preview grid inside the editor drawer. */
 .studio-gif-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;max-height:190px;overflow:auto;padding:2px}.studio-gif-grid button{height:82px;min-width:0;overflow:hidden;border:1px solid #39415e;border-radius:9px;background:#202741;padding:0}.studio-gif-grid img{display:block;width:100%;height:100%;object-fit:cover}.studio-gif-grid button:active{transform:scale(.97)}
+
+/* Clear, compact upload status while a Moment video is being sent in chunks. */
+.studio-upload-status {
+  position: fixed;
+  z-index: 140;
+  left: 16px;
+  right: 16px;
+  bottom: calc(18px + env(safe-area-inset-bottom));
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 12px 15px;
+  border: 1px solid rgba(166, 139, 255, .28);
+  border-radius: 14px;
+  background: rgba(12, 15, 31, .94);
+  color: #f4f0ff;
+  box-shadow: 0 10px 34px rgba(0, 0, 0, .32);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  text-align: center;
+  font-size: 13px;
+  line-height: 1.45;
+}
