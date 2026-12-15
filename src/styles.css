@@ -1365,9 +1365,23 @@ button { color: inherit; cursor: pointer; }
 
 
 /* My Page profile layout */
-.profile-hero-own { padding: 14px 10px 18px; }
-.profile-hero-own .profile-hero-avatar { width: 104px; height: 104px; border: 1px solid rgba(190,169,255,.34); border-radius: 50%; }
-.profile-hero-own .profile-hero-avatar .avatar-large { width: 100%; height: 100%; border-radius: 50%; }
+.profile-hero-own { padding: 0 10px 18px; }
+.profile-hero-own .profile-hero-avatar {
+  width: 76px; height: 100px; padding: 2px;
+  border: 1px solid rgba(217,182,107,.72);
+  border-radius: 48% / 38%;
+  overflow: visible;
+}
+.profile-hero-own .profile-hero-avatar .avatar-large {
+  width: 100%; height: 100%; border-radius: inherit;
+}
+.profile-hero-own .profile-avatar-image { border-radius: inherit; object-fit: cover; }
+.profile-hero-own .profile-spotlight-add {
+  right: -13px; bottom: 5px; z-index: 2;
+  width: 32px; height: 32px;
+  border: 2px solid #0b1023;
+}
+.profile-hero-own .profile-theme-hero .profile-hero-avatar { overflow: visible; }
 .profile-hero-own h1 { margin: 11px 0 3px; }
 .profile-hero-own .profile-stats { width: min(100%,330px); justify-content: space-around; gap: 12px; margin: 13px 0 8px; }
 .profile-hero-own .profile-stats span { min-width: 65px; text-align: center; }
@@ -3586,5 +3600,10 @@ button:focus:not(:focus-visible) {
 /* Profile pages use a clean top edge: no global wordmark or search control,
    with extra breathing room above the profile's own back button. */
 .app-shell.profile-mode {
-  padding-top: max(28px, calc(env(safe-area-inset-top, 0px) + 18px));
+  padding-top: 0;
+}
+.profile-page > .back-button {
+  margin-top: 0;
+  padding-top: 0;
+  padding-bottom: 12px;
 }
