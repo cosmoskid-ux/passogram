@@ -3565,3 +3565,14 @@ button:focus:not(:focus-visible) {
 .reel-comments-sheet .comment-composer input,
 .reel-comments-sheet .comment-composer input:focus { border:1.5px solid #9870d8; box-shadow:none !important; }
 @media(max-width:380px) { .post-menu-sheet { padding:12px; } .share-action-grid { gap:7px; } }
+
+
+/* Search is a dedicated edge-to-edge screen; keep its existing category row untouched. */
+.app-shell.search-mode { padding-top: 0; }
+.passogram-search-screen { padding-top: max(8px, env(safe-area-inset-top)); }
+.search-back-button {
+  display: grid; width: 40px; height: 40px; place-items: center;
+  margin: 0 0 10px -7px; padding: 0; border: 0; border-radius: 50%;
+  color: #f4f1ff; background: transparent;
+}
+.search-back-button:active { background: rgba(255,255,255,.08); }
