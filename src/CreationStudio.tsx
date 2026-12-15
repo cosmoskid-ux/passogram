@@ -102,6 +102,9 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
   const [selectionMode, setSelectionMode] = useState(false);
   const [selectedTextIds, setSelectedTextIds] = useState<string[]>([]);
   const [textDraft, setTextDraft] = useState("");
+  const [draftTextX, setDraftTextX] = useState(50);
+  const [draftTextY, setDraftTextY] = useState(48);
+  const [draftTextScale, setDraftTextScale] = useState(1);
   const [textAdvancedOpen, setTextAdvancedOpen] = useState(false);
   const [previewTime, setPreviewTime] = useState(0);
   const [textColor, setTextColor] = useState("#FFFFFF");
@@ -185,6 +188,7 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textInputRef = useRef<HTMLTextAreaElement>(null);
   const groupDragRef = useRef<{ pointerId:number; startX:number; startY:number; positions:Record<string,{x:number;y:number}> } | null>(null);
+  const textGestureRef = useRef<{points:Map<number,{x:number;y:number}>;startX:number;startY:number;startDistance:number;startScale:number;startLayerX:number;startLayerY:number}>({points:new Map(),startX:0,startY:0,startDistance:0,startScale:1,startLayerX:50,startLayerY:48});
   const trimVideoRef = useRef<HTMLVideoElement>(null);
   const trimHistoryRef = useRef<Array<{start:number;end:number}>>([]);
   const trimRedoRef = useRef<Array<{start:number;end:number}>>([]);
@@ -200,7 +204,7 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
   const activeText = textLayers.find(layer => layer.id === activeTextId) ?? null;
   const editingTextLayer: TextLayer = activeText ?? {
     id: "draft-text", text: textDraft, color: textColor, font: textFont, size: textSize,
-    align: textAlign, background: textBackground, x: 50, y: 48, weight: textWeight,
+    align: textAlign, background: textBackground, x: draftTextX, y: draftTextY, scale: draftTextScale, weight: textWeight,
     italic: textItalic, underline: textUnderline, backgroundColor, backgroundOpacity,
     backgroundRadius, gradient: textGradient, outlineColor, outlineWidth, outlineStyle,
     shadowColor, shadowBlur, shadowDistance, shadowDirection, backgroundGradient, outlineGradient
@@ -716,9 +720,10 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
     const text = textDraft.trim();
     if (!text) return;
     const id = `text-${Date.now()}`;
-    recordTextChange([...textLayers, { id, text, color: textColor, font: textFont, size: textSize, align: textAlign, background: textBackground, backgroundColor, backgroundOpacity, backgroundRadius, gradient:textGradient, outlineColor, outlineWidth, shadowColor, shadowBlur, shadowDistance, shadowDirection, outlineStyle, backgroundGradient, outlineGradient, x: 50, y: 48, animation: "none", weight: textWeight, italic: textItalic, underline: textUnderline, start: 0, end: mediaKind === "video" ? videoDuration : 15 }]);
+    recordTextChange([...textLayers, { id, text, color: textColor, font: textFont, size: textSize, align: textAlign, background: textBackground, backgroundColor, backgroundOpacity, backgroundRadius, gradient:textGradient, outlineColor, outlineWidth, shadowColor, shadowBlur, shadowDistance, shadowDirection, outlineStyle, backgroundGradient, outlineGradient, x: draftTextX, y: draftTextY, scale: draftTextScale, animation: "none", weight: textWeight, italic: textItalic, underline: textUnderline, start: 0, end: mediaKind === "video" ? videoDuration : 15 }]);
     setActiveTextId(id);
     setTextDraft("");
+    setDraftTextX(50); setDraftTextY(48); setDraftTextScale(1);
   }
 
   function openFontDrawer() {
@@ -761,6 +766,64 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
   }
 
   function endTextDrag() { groupDragRef.current = null; }
+
+  // InShot-style direct text gestures: one finger moves the text box;
+  // two fingers pinch to resize it. The media stage itself never scales.
+  function startDirectTextGesture(event: PointerEvent<HTMLTextAreaElement>) {
+    if (activeText?.locked) return;
+    const gesture = textGestureRef.current;
+    gesture.points.set(event.pointerId, {x:event.clientX,y:event.clientY});
+    try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* capture may be unavailable */ }
+    const points = [...gesture.points.values()];
+    const layer = activeText ?? editingTextLayer;
+    if (points.length === 1) {
+      gesture.startX = event.clientX;
+      gesture.startY = event.clientY;
+      gesture.startLayerX = layer.x;
+      gesture.startLayerY = layer.y;
+      gesture.startScale = layer.scale ?? 1;
+      gesture.startDistance = 0;
+    } else if (points.length === 2) {
+      event.preventDefault();
+      gesture.startScale = layer.scale ?? 1;
+      gesture.startDistance = Math.max(1, Math.hypot(points[0].x-points[1].x, points[0].y-points[1].y));
+    }
+  }
+
+  function moveDirectTextGesture(event: PointerEvent<HTMLTextAreaElement>) {
+    const gesture = textGestureRef.current;
+    if (!gesture.points.has(event.pointerId)) return;
+    event.preventDefault();
+    gesture.points.set(event.pointerId,{x:event.clientX,y:event.clientY});
+    const points=[...gesture.points.values()];
+    const rect=previewRef.current?.getBoundingClientRect();
+    if (!rect?.width || !rect.height) return;
+    if (points.length >= 2 && gesture.startDistance > 0) {
+      const distance=Math.hypot(points[0].x-points[1].x,points[0].y-points[1].y);
+      const scale=Math.max(.45,Math.min(3,gesture.startScale*distance/gesture.startDistance));
+      if (activeText) updateActiveText({scale});
+      else setDraftTextScale(scale);
+      return;
+    }
+    const x=Math.max(5,Math.min(95,gesture.startLayerX+(event.clientX-gesture.startX)/rect.width*100));
+    const y=Math.max(5,Math.min(95,gesture.startLayerY+(event.clientY-gesture.startY)/rect.height*100));
+    if (activeText) updateActiveText({x,y});
+    else { setDraftTextX(x); setDraftTextY(y); }
+  }
+
+  function endDirectTextGesture(event: PointerEvent<HTMLTextAreaElement>) {
+    const gesture=textGestureRef.current;
+    gesture.points.delete(event.pointerId);
+    const remaining=[...gesture.points.values()];
+    if (!remaining.length) { gesture.startDistance=0; return; }
+    const layer=activeText ?? editingTextLayer;
+    gesture.startX=remaining[0].x;
+    gesture.startY=remaining[0].y;
+    gesture.startLayerX=layer.x;
+    gesture.startLayerY=layer.y;
+    gesture.startScale=layer.scale ?? 1;
+    gesture.startDistance=0;
+  }
 
   function drawStart(event: PointerEvent<HTMLCanvasElement>) {
     if (tool !== "Drawing" || !drawCanvasRef.current) return;
@@ -1035,6 +1098,10 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
             disabled={Boolean(activeText?.locked)}
             value={activeText ? activeText.text : textDraft}
             onClick={event => event.stopPropagation()}
+            onPointerDown={startDirectTextGesture}
+            onPointerMove={moveDirectTextGesture}
+            onPointerUp={endDirectTextGesture}
+            onPointerCancel={endDirectTextGesture}
             onChange={event => {
               const value = event.target.value;
               if (activeText) updateActiveText({text:value,wordStyles:value.length===activeText.text.length?activeText.wordStyles:[]});
