@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import * as tus from "tus-js-client";
+import * as UpChunk from "@mux/upchunk";
 import { createPortal } from "react-dom";
 import Hls from "hls.js";
 import { supabase, supabaseUrl, supabasePublishableKey } from "./lib/supabase";
@@ -89,20 +90,52 @@ async function uploadSpotlightToStorage(media: Blob, mediaPath: string, onProgre
   onProgress(1);
 }
 
-async function createMuxVideoUpload(media: Blob, onProgress: (value: number) => void = () => undefined): Promise<{ uploadId: string; uploadUrl: string }> {
+async function uploadMuxVideoResumable(media: Blob, uploadUrl: string, onProgress: (value: number) => void, fileName: string): Promise<void> {
+  const uploadFile = media instanceof File
+    ? media
+    : new File([media], fileName || "passogram-video", { type: media.type || "video/mp4" });
+  await new Promise<void>((resolve, reject) => {
+    const upload = UpChunk.createUpload({
+      endpoint: uploadUrl,
+      file: uploadFile,
+      chunkSize: 5120,
+      attempts: 5,
+      delayBeforeAttempt: 2
+    });
+    upload.on("progress", event => onProgress(Math.max(0, Math.min(1, Number(event.detail) / 100))));
+    upload.on("offline", () => onProgress(-1));
+    upload.on("online", () => onProgress(0));
+    upload.on("error", event => reject(new Error(event.detail?.message || "Mux could not finish uploading this video. Please retry.")));
+    upload.on("success", () => {
+      onProgress(1);
+      resolve();
+    });
+  });
+}
+
+async function createMuxVideoUpload(
+  media: Blob,
+  onProgress: (value: number) => void = () => undefined,
+  resumable = false,
+  fileName = "passogram-video"
+): Promise<{ uploadId: string; uploadUrl: string }> {
   const { data, error } = await supabase.functions.invoke("mux-create-upload", { body: { mimeType: media.type, size: media.size } });
   if (error) throw error;
   if (!data?.uploadUrl || !data?.uploadId) throw new Error("Mux did not return an upload URL.");
-  await new Promise<void>((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open("PUT", data.uploadUrl);
-    xhr.setRequestHeader("Content-Type", media.type || "application/octet-stream");
-    xhr.upload.onprogress = event => { if (event.lengthComputable) onProgress(event.loaded / event.total); };
-    xhr.onload = () => xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error("Mux upload failed with status " + xhr.status));
-    xhr.onerror = () => reject(new Error("Mux upload connection was interrupted."));
-    xhr.onabort = () => reject(new Error("Mux upload was cancelled."));
-    xhr.send(media);
-  });
+  if (resumable) {
+    await uploadMuxVideoResumable(media, String(data.uploadUrl), onProgress, fileName);
+  } else {
+    await new Promise<void>((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("PUT", data.uploadUrl);
+      xhr.setRequestHeader("Content-Type", media.type || "application/octet-stream");
+      xhr.upload.onprogress = event => { if (event.lengthComputable) onProgress(event.loaded / event.total); };
+      xhr.onload = () => xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error("Mux upload failed with status " + xhr.status));
+      xhr.onerror = () => reject(new Error("Mux upload connection was interrupted."));
+      xhr.onabort = () => reject(new Error("Mux upload was cancelled."));
+      xhr.send(media);
+    });
+  }
   onProgress(1);
   return { uploadId: String(data.uploadId), uploadUrl: String(data.uploadUrl) };
 }
@@ -234,8 +267,10 @@ async function uploadSharedMedia(detail: {
   let mediaPath = `${ownerId}/${mediaId}-${safeName}`;
   if (useMux) {
     const muxUpload = await createMuxVideoUpload(mediaToUpload, value => {
-      detail.onProgress?.("Uploading video to Passogram… " + Math.round(value * 100) + "%");
-    });
+      if (value < 0) detail.onProgress?.("Connection lost. Your Moment upload will retry when you're back online…");
+      else if (value === 0) detail.onProgress?.("Connection restored. Resuming your Moment upload…");
+      else detail.onProgress?.("Uploading video to Passogram… " + Math.round(value * 100) + "%");
+    }, detail.type === "Moments", safeName);
     muxUploadId = muxUpload.uploadId;
     mediaPath = `mux://upload/${muxUploadId}`;
   } else if (detail.media.type.startsWith("video/") && detail.media.size > 6 * 1024 * 1024) {
@@ -2081,7 +2116,7 @@ export default function App() {
 
   useEffect(() => {
     const handleCreationPublished = (event: Event) => {
-      const detail = (event as CustomEvent<{ type: "Spotlight" | "Moments" | "Post" | "Reel"; media: Blob; mediaName: string; caption: string; location?: string; taggedPeople?: string; audience?: string; selectedTrack?: string | null; trimStart?: number; trimEnd?: number; videoMuted?: boolean; filterStyle?: string; transformStyle?: string; textLayers?: NonNullable<SpotlightContent["textLayers"]>; stickers?: string[]; drawingDataUrl?: string; onComplete?: (error?: Error) => void }>).detail;
+      const detail = (event as CustomEvent<{ type: "Spotlight" | "Moments" | "Post" | "Reel"; media: Blob; mediaName: string; caption: string; location?: string; taggedPeople?: string; audience?: string; selectedTrack?: string | null; trimStart?: number; trimEnd?: number; videoMuted?: boolean; filterStyle?: string; transformStyle?: string; textLayers?: NonNullable<SpotlightContent["textLayers"]>; stickers?: string[]; drawingDataUrl?: string; onProgress?: (message: string) => void; onComplete?: (error?: Error) => void }>).detail;
       if (!detail?.media) return;
       if (detail.type === "Spotlight") {
         void (async () => {
@@ -2173,7 +2208,7 @@ export default function App() {
       if (detail.type === "Moments" || detail.type === "Post" || detail.type === "Reel") {
         void (async () => {
           try {
-            const mediaDetail = { ...detail, type: detail.type as "Moments" | "Post" | "Reel" };
+            const mediaDetail = { ...detail, type: detail.type as "Moments" | "Post" | "Reel", onProgress: detail.onProgress };
             const shared = await uploadSharedMedia(mediaDetail);
             setRemoteMedia(current => [shared, ...current.filter(item => item.id !== shared.id)]);
             if (detail.type === "Moments") {
