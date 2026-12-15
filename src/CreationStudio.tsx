@@ -934,8 +934,11 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
       return false;
     }
     if (tool) {
+      if (tool === "Text" && textDraft.trim()) addTextLayer();
       setTool(null);
       setActiveTextId(null);
+      setTextAdvancedOpen(false);
+      setFontDrawerOpen(false);
       return false;
     }
     if (timelineOpen) {
@@ -1135,7 +1138,7 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
         <canvas ref={drawCanvasRef} data-history-version={historyVersion} className={tool === "Drawing" ? "studio-drawing-canvas is-active" : "studio-drawing-canvas"} width={900} height={1400}
           onPointerDown={drawStart} onPointerMove={drawMove} onPointerUp={drawEnd} onPointerCancel={drawEnd}/>
       </div>
-      <button type="button" className={selectedTrack ? "studio-cosmic-music-button has-track" : "studio-cosmic-music-button"} onClick={() => { setTool("Music"); setWorkspace("Music"); }} aria-label="Open Cosmic Music">
+      <button type="button" className={selectedTrack ? "studio-cosmic-music-button has-track" : "studio-cosmic-music-button"} onClick={() => { if (tool === "Text" && textDraft.trim()) addTextLayer(); setTool("Music"); setWorkspace("Music"); }} aria-label="Open Cosmic Music">
         <Disc3 size={25}/><span>Music</span>
       </button>
       <button type="button" className="studio-timeline-toggle" aria-expanded={timelineOpen} onClick={() => setTimelineOpen(value => !value)}>
@@ -1170,7 +1173,7 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
     </div>}
     <aside className={expanded ? "studio-tool-rail expanded" : "studio-tool-rail"} aria-label="Editing tools">
       {[{name:"Text",icon:Type},{name:"Stickers",icon:Smile},{name:"GIFs",icon:ImageIcon},{name:"Drawing",icon:Paintbrush}].map(({name,icon:Icon}) =>
-        <button type="button" key={name} className={`${tool === name ? "studio-tool active" : "studio-tool"} ${name === "Music" && selectedTrack ? "music-selected" : ""}`} onClick={() => { setTool(name); setWorkspace(name === "GIFs" ? "GIF" : name === "Text" ? null : name); if (name === "Text") { setTextAdvancedOpen(false); setFontDrawerOpen(false); setActiveTextId(null); setTextDraft(""); } }} aria-label={name}><Icon/><span>{name}</span></button>)}
+        <button type="button" key={name} className={`${tool === name ? "studio-tool active" : "studio-tool"} ${name === "Music" && selectedTrack ? "music-selected" : ""}`} onClick={() => { if (tool === "Text" && name !== "Text" && textDraft.trim()) addTextLayer(); setTool(name); setWorkspace(name === "GIFs" ? "GIF" : name === "Text" ? null : name); if (name === "Text") { setTextAdvancedOpen(false); setFontDrawerOpen(false); setActiveTextId(null); setTextDraft(""); } }} aria-label={name}><Icon/><span>{name}</span></button>)}
       {expanded && [{name:"Filters",icon:Sparkles},{name:"Adjustments",icon:SlidersHorizontal},{name:"Crop",icon:Crop}].map(({name,icon:Icon}) =>
         <button type="button" key={name} className={tool === name ? "studio-tool active" : "studio-tool"} onClick={() => setTool(current => current === name ? null : name)} aria-label={name}><Icon/><span>{name}</span></button>)}
       <button type="button" className="studio-expand-tool" onClick={() => setExpanded(value => !value)} aria-label={expanded ? "Collapse editing tools" : "Show more editing tools"}>{expanded ? <ChevronDown/> : <ChevronUp/>}</button>
