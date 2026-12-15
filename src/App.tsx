@@ -503,6 +503,11 @@ function RepostersDisplay({ kind, itemId, count, className = "" }: {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState("");
+  const [dismissed, setDismissed] = useState(false);
+  const swipeStartX = useRef<number | null>(null);
+  const suppressNextClick = useRef(false);
+
+  useEffect(() => { setDismissed(false); }, [kind, itemId]);
 
   useEffect(() => {
     let active = true;
@@ -558,13 +563,13 @@ function RepostersDisplay({ kind, itemId, count, className = "" }: {
 
   return (
     <>
-      <button type="button" className={`reposters-preview ${className}`} onClick={() => setOpen(true)} aria-label={`View ${count} people who reposted this ${kind}`}>
+      {!dismissed && <button type="button" className={`reposters-preview ${className}`} onPointerDown={event => { swipeStartX.current = event.clientX; }} onPointerUp={event => { if (swipeStartX.current !== null && Math.abs(event.clientX - swipeStartX.current) > 38) { suppressNextClick.current = true; setDismissed(true); } swipeStartX.current = null; }} onPointerCancel={() => { swipeStartX.current = null; }} onClick={() => { if (suppressNextClick.current) { suppressNextClick.current = false; return; } setOpen(true); }} aria-label={`View ${count} people who reposted this ${kind}. Swipe sideways to hide.`} title="Swipe sideways to hide">
         <span className="reposters-avatars">
           {visible.map(profile => <span className="reposters-avatar-slot" key={profile.id}>{avatarContent(profile)}</span>)}
         </span>
         <span className="reposters-label">{loading && !visible.length ? "Loading reposters…" : label}</span>
         <Repeat2 className="reposters-mark" size={14} aria-hidden="true" />
-      </button>
+      </button>}
       {open && createPortal(
         <div className="reposters-backdrop" onClick={() => setOpen(false)}>
           <section className="reposters-sheet" role="dialog" aria-modal="true" aria-label="People who reposted" onClick={event => event.stopPropagation()}>
@@ -1063,7 +1068,7 @@ function ReelsScreen({ reels, creatorProfiles, onStartSpotlight, selectedReelId,
         </div>
         {reelCaption && <p className="reel-caption">{reelCaption}</p>}
         <div className="reel-audio"><span className="reel-disc">♫</span><span>{currentReel?.selected_track || "Original audio · Passogram"}</span></div>
-        <RepostersDisplay kind="reel" itemId={activeReelId} count={repostCount} className="reel-reposters" />
+        <RepostersDisplay kind="reel" itemId={activeReelId} count={repostCount} className="reel-reposters reel-reposters-float" />
       </div>
       <div className="reel-actions" aria-label="Reel actions">
         <button type="button" className={liked ? "reel-action is-liked" : "reel-action"} onClick={() => void toggleReelLike()} disabled={likeBusy} aria-pressed={liked} aria-label={liked ? "Unlike Reel" : "Like Reel"}><Heart fill={liked ? "currentColor" : "none"} /><small>{likeCount > 0 ? likeCount : "Like"}</small></button>
@@ -3475,6 +3480,7 @@ export default function App() {
                     {post.mediaType?.startsWith("video/") ? (post.image ? <PostVideo src={post.image} muted={post.videoMuted} label={post.alt} /> : <div className="post-video-preparing"><Video size={30}/><strong>{post.processingStatus === "failed" ? "Video needs attention" : "Preparing video…"}</strong><span>{post.processingStatus === "failed" ? "Your post is saved, but video processing failed." : "Your post is published. Playback will appear here when ready."}</span></div>) : <img src={post.image} alt={post.alt} loading="lazy" />}
                     {post.image && <button className="sound-control" type="button" aria-label="Sound is off"><Volume2 size={17} /></button>}
                     <div className="media-caption"><p>{post.caption}</p><span>♫ {post.track}</span></div>
+                    <RepostersDisplay kind="post" itemId={post.id} count={postEngagementCounts[post.id]?.reposts ?? 0} className="post-reposters-float" />
                   </div>
                   <div className="post-actions">
                     <div className="post-actions-left">
@@ -3489,7 +3495,6 @@ export default function App() {
                     </div>
                     {postActionNotice && <span className="post-action-notice" role="status">{postActionNotice}</span>}
                   </div>
-                  <RepostersDisplay kind="post" itemId={post.id} count={postEngagementCounts[post.id]?.reposts ?? 0} />
                 </article>
               ))}
             </div>
