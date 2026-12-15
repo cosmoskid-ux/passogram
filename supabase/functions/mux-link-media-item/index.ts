@@ -29,8 +29,8 @@ const handler = withSupabase({ auth: "user" }, async (req, ctx) => {
     .select("id, owner_id, content_type, media_mime_type")
     .eq("id", mediaItemId).eq("owner_id", userId).maybeSingle();
   if (mediaError || !media) return json({ error: "Reel not found or not owned by this account." }, 404);
-  if (media.content_type !== "Reel" || !String(media.media_mime_type).startsWith("video/")) {
-    return json({ error: "Only video Reels can use Mux streaming." }, 415);
+  if (!["Post", "Reel"].includes(media.content_type) || !String(media.media_mime_type).startsWith("video/")) {
+    return json({ error: "Only video Posts and Reels can use Mux streaming." }, 415);
   }
 
   const { data: upload, error: uploadError } = await ctx.supabaseAdmin
