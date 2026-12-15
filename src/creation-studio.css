@@ -309,3 +309,6 @@
 }
 .studio-text-layer-area { touch-action: none; overscroll-behavior: contain; }
 .studio-text-layer { touch-action: none; -webkit-user-select: none; user-select: none; }
+
+/* GIPHY picker: compact animated preview grid inside the editor drawer. */
+.studio-gif-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;max-height:190px;overflow:auto;padding:2px}.studio-gif-grid button{height:82px;min-width:0;overflow:hidden;border:1px solid #39415e;border-radius:9px;background:#202741;padding:0}.studio-gif-grid img{display:block;width:100%;height:100%;object-fit:cover}.studio-gif-grid button:active{transform:scale(.97)}
