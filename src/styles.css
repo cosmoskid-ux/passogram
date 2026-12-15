@@ -3954,20 +3954,20 @@ button:focus:not(:focus-visible) {
   touch-action: pan-y;
   animation: reposters-float-in .28s ease both;
 }
-.reposter-pin-frame { width: 33px; height: 40px; }
+.reposter-pin-frame { width: 36px; height: 44px; }
 .reposter-pin-inner { font-size: 12px; }
 .post-reposters-float {
   position: absolute;
   z-index: 5;
-  top: 12px;
-  right: 12px;
+  bottom: 14px;
+  left: 12px;
   max-width: calc(100% - 24px);
 }
-.reel-details { position: relative; }
 .reel-reposters-float {
   position: absolute;
-  right: 0;
-  bottom: calc(100% + 12px);
+  z-index: 5;
+  left: 12px;
+  bottom: calc(92px + env(safe-area-inset-bottom));
   max-width: min(76vw, 310px);
   margin: 0;
 }
