@@ -98,6 +98,7 @@ async function getMuxMediaItemPlaybackUrl(mediaItemId: string): Promise<string> 
 }
 
 async function getSharedMediaPlaybackUrl(row: Pick<SharedMediaItem, "id" | "media_path">): Promise<string> {
+  if (row.media_path.startsWith("mux://upload/")) return "";
   if (row.media_path.startsWith("mux://asset/")) return getMuxMediaItemPlaybackUrl(row.id);
   return createSharedMediaUrl(row.media_path);
 }
@@ -262,20 +263,8 @@ async function uploadSharedMedia(detail: {
       await supabase.functions.invoke("mux-cancel-upload", { body: { uploadId: muxUploadId } }).catch(() => undefined);
       throw linkError;
     }
-    for (let attempt = 0; attempt < 55; attempt++) {
-      const { data: statusRow, error: statusError } = await supabase.from("media_items")
-        .select("processing_status, processing_error, mux_asset_id")
-        .eq("id", mediaId).eq("owner_id", ownerId).maybeSingle();
-      if (statusError) throw statusError;
-      if (statusRow?.processing_status === "ready") {
-        return { ...row, media_path: `mux://asset/${statusRow.mux_asset_id}`, mediaUrl: await getMuxMediaItemPlaybackUrl(mediaId) } as SharedMediaItem;
-      }
-      if (statusRow?.processing_status === "failed") {
-        throw new Error(statusRow.processing_error || "Mux could not process this video.");
-      }
-      await new Promise(resolve => window.setTimeout(resolve, 1500));
-    }
-    throw new Error("Your video is uploaded and still processing. Please wait a moment, then refresh your feed.");
+    detail.onProgress?.("Post published. Preparing video in the background…");
+    return { ...row, mediaUrl: "", processing_status: "processing" } as SharedMediaItem;
   }
   detail.onProgress?.("Preparing your post for playback…");
   const { data: signed, error: signedError } = await supabase.storage.from("passogram-media").createSignedUrl(mediaPath, 24 * 60 * 60);
@@ -303,7 +292,7 @@ type SharedMediaItem = {
   selected_track: string | null; trim_start: number | null; trim_end: number | null;
   video_muted: boolean; filter_style: string | null; transform_style: string | null;
   text_layers: NonNullable<SpotlightContent["textLayers"]>; stickers: string[];
-  drawing_data_url: string | null; created_at: string; mediaUrl: string;
+  drawing_data_url: string | null; created_at: string; mediaUrl: string; processing_status?: "processing" | "ready" | "failed"; processing_error?: string | null; mux_asset_id?: string | null;
 };
 type MusicTrack = { id: string; title: string; artist: string; duration: number; category: "Popular" | "Suggested"; keywords: string; artwork: string; };
 
@@ -1725,6 +1714,37 @@ export default function App() {
     void loadSharedMedia();
     return () => { active = false; };
   }, []);
+  useEffect(() => {
+    const pending = remoteMedia.filter(item => item.media_mime_type.startsWith("video/") && (item.processing_status === "processing" || item.media_path.startsWith("mux://upload/")));
+    if (!pending.length) return;
+    let active = true;
+    const checkPendingVideos = async () => {
+      await Promise.all(pending.map(async item => {
+        try {
+          const { data, error } = await supabase.from("media_items")
+            .select("processing_status, processing_error, mux_asset_id, media_path")
+            .eq("id", item.id).maybeSingle();
+          if (error) throw error;
+          if (!active || !data) return;
+          if (data.processing_status === "ready") {
+            const playbackUrl = await getMuxMediaItemPlaybackUrl(item.id);
+            if (!active) return;
+            const readyItem = { ...item, media_path: data.media_path?.startsWith("mux://asset/") ? data.media_path : `mux://asset/${data.mux_asset_id}`, mediaUrl: playbackUrl, processing_status: "ready" as const };
+            setRemoteMedia(current => current.map(existing => existing.id === item.id ? readyItem : existing));
+            setMyCreations(current => current.map(creation => creation.id === item.id ? { ...creation, image: playbackUrl } : creation));
+          } else if (data.processing_status === "failed") {
+            const failedItem = { ...item, processing_status: "failed" as const, processing_error: data.processing_error || "Video preparation failed." };
+            setRemoteMedia(current => current.map(existing => existing.id === item.id ? failedItem : existing));
+          }
+        } catch (error) {
+          console.warn("Passogram is still checking video preparation:", item.id, error);
+        }
+      }));
+    };
+    void checkPendingVideos();
+    const timer = window.setInterval(() => { void checkPendingVideos(); }, 3000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [remoteMedia]);
   useEffect(() => {
     if (!currentUserIdForFeed) return;
     let active = true;
@@ -3342,7 +3362,7 @@ export default function App() {
                 handle: item.owner_id === currentUserIdForFeed ? myProfileHandle : "@member", initials: "P", tone: "violet",
                 location: item.location || "", image: item.mediaUrl, alt: item.caption || "Passogram post",
                 caption: item.caption, track: item.selected_track || "", mediaType: item.media_mime_type, videoMuted: item.video_muted,
-                trimStart: item.trim_start, trimEnd: item.trim_end
+                trimStart: item.trim_start, trimEnd: item.trim_end, processingStatus: item.processing_status
               })), ...posts].map(post => (
                 <article className="post-card" id={post.id} key={post.id}>
                   <div className="post-author-row">
@@ -3353,8 +3373,8 @@ export default function App() {
                     <button className="post-more-trigger" type="button" aria-label="Post options" aria-haspopup="menu" onClick={() => { setPostMenu(post); setPostMenuMessage(""); }}><MoreHorizontal size={21} /></button>
                   </div>
                   <div className="post-media">
-                    {post.mediaType?.startsWith("video/") ? <PostVideo src={post.image} muted={post.videoMuted} label={post.alt} /> : <img src={post.image} alt={post.alt} loading="lazy" />}
-                    <button className="sound-control" type="button" aria-label="Sound is off"><Volume2 size={17} /></button>
+                    {post.mediaType?.startsWith("video/") ? (post.image ? <PostVideo src={post.image} muted={post.videoMuted} label={post.alt} /> : <div className="post-video-preparing"><Video size={30}/><strong>{post.processingStatus === "failed" ? "Video needs attention" : "Preparing video…"}</strong><span>{post.processingStatus === "failed" ? "Your post is saved, but video processing failed." : "Your post is published. Playback will appear here when ready."}</span></div>) : <img src={post.image} alt={post.alt} loading="lazy" />}
+                    {post.image && <button className="sound-control" type="button" aria-label="Sound is off"><Volume2 size={17} /></button>}
                     <div className="media-caption"><p>{post.caption}</p><span>♫ {post.track}</span></div>
                   </div>
                   <div className="post-actions">
