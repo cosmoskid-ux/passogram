@@ -3043,7 +3043,7 @@ export default function App() {
   }} /></Suspense>;
 
   return (
-    <main className={`app-shell ${searchOpen ? "search-mode" : ""}`}>
+    <main className={`app-shell ${searchOpen ? "search-mode" : ""} ${selectedProfile ? "profile-mode" : ""}`}>
       {spotlightOpenError && (
         <div role="alert" style={{ position: "fixed", zIndex: 120, top: "calc(env(safe-area-inset-top, 0px) + 12px)", left: 16, right: 16, maxWidth: 520, margin: "0 auto", padding: "13px 16px", borderRadius: 14, background: "rgba(28, 24, 43, 0.97)", border: "1px solid rgba(217, 180, 95, 0.45)", color: "#F4EBDD", boxShadow: "0 12px 34px rgba(0,0,0,.35)", fontSize: 13, lineHeight: 1.45 }}>
           <strong style={{ display: "block", marginBottom: 4, color: "#E5C77D" }}>Spotlight couldn't open</strong>
@@ -3051,7 +3051,7 @@ export default function App() {
           <button type="button" onClick={() => setSpotlightOpenError("")} aria-label="Dismiss Spotlight error" style={{ float: "right", marginLeft: 12, border: 0, background: "transparent", color: "inherit", fontSize: 18, lineHeight: 1 }}>×</button>
         </div>
       )}
-      {!searchOpen && <header className="topbar">
+      {!searchOpen && !selectedProfile && <header className="topbar">
         <a className="wordmark" href="/passogram/" onClick={event => { event.preventDefault(); goHome(); }} aria-label="Passogram home">Passogram</a>
         <div className="top-actions">
           <button className={`icon-button search-icon-button ${searchOpen ? "icon-button-selected" : ""}`} type="button" aria-label={searchOpen ? "Close search" : "Search"} onClick={() => { if (searchOpen) { goBack(); setSearchQuery(""); } else { setSelectedProfile(null); setActiveTab("Home"); setSearchOpen(true); setSearchCategory("Accounts"); } }}><Search size={21} /></button>
