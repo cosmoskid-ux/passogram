@@ -25,6 +25,29 @@ const CreationStudio = lazy(() => import("./CreationStudio").then(module => ({ d
 const SpotlightViewer = lazy(() => import("./SpotlightViewer").then(module => ({ default: module.SpotlightViewer })));
 const ScreenLoading = () => <div className="screen-loading" role="status">Loading Passogram…</div>;
 
+function MomentVideoPlayer({ src, muted }: { src: string; muted: boolean }) {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || !src) return;
+    let hls: Hls | null = null;
+    const isMuxHls = /stream\\.mux\\.com/i.test(src) || /\\.m3u8(?:\\?|$)/i.test(src);
+    if (isMuxHls && Hls.isSupported()) {
+      hls = new Hls({ enableWorker: true, lowLatencyMode: false, backBufferLength: 30 });
+      hls.loadSource(src);
+      hls.attachMedia(video);
+    } else {
+      video.src = src;
+    }
+    return () => {
+      hls?.destroy();
+      video.removeAttribute("src");
+      video.load();
+    };
+  }, [src]);
+  return <video ref={videoRef} controls playsInline muted={muted} preload="metadata" />;
+}
+
 type CachedSpotlightUrl = { url: string; expiresAt: number };
 const spotlightSignedUrlCache = new Map<string, CachedSpotlightUrl>();
 
@@ -3555,7 +3578,7 @@ export default function App() {
       {activeProfileMoment && (
         <div className="profile-moment-viewer-backdrop" onClick={() => setActiveProfileMoment(null)}>
           <section className="profile-moment-viewer" role="dialog" aria-modal="true" aria-label="Moment" onClick={event => event.stopPropagation()}>
-            {activeProfileMoment.mediaType?.startsWith("video/") ? <video src={activeProfileMoment.image} controls playsInline muted={activeProfileMoment.videoMuted ?? false} preload="metadata" /> : <img src={activeProfileMoment.image} alt="Moment shared on Passogram" decoding="async"/>}
+            {activeProfileMoment.mediaType?.startsWith("video/") ? <MomentVideoPlayer src={activeProfileMoment.image} muted={activeProfileMoment.videoMuted ?? false} /> : <img src={activeProfileMoment.image} alt="Moment shared on Passogram" decoding="async"/>}
             <button className="profile-moment-viewer-close" type="button" onClick={() => setActiveProfileMoment(null)} aria-label="Close moment">×</button>
             <div className="profile-moment-viewer-meta">
               <span>{activeProfileMoment.owner === "@you" ? myProfileName : profiles.find(profile => profile.handle === activeProfileMoment.owner)?.name ?? "Passogram user"}</span>
