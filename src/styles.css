@@ -3812,13 +3812,13 @@ button:focus:not(:focus-visible) {
 
 
 /* Repost interaction: quick, restrained motion with a brief Passogram-purple accent. */
-.post-actions .action-button[aria-label*="repost"] svg,
-.reel-action[aria-label*="Repost"] svg {
+.post-actions .action-button[aria-pressed="true"] svg,
+.reel-action[aria-pressed="true"] svg {
   transform-origin: 50% 50%;
   transition: transform 220ms cubic-bezier(.2,.75,.25,1), filter 220ms ease, color 180ms ease;
 }
-.post-actions .action-button.is-active[aria-label*="repost"] svg,
-.reel-action.is-active[aria-label*="Repost"] svg {
+.post-actions .action-button.is-active[aria-pressed="true"] svg,
+.reel-action.is-active[aria-pressed="true"] svg {
   animation: passogram-repost-pop 360ms cubic-bezier(.2,.8,.25,1) both;
   color: #c7a0ff;
   filter: drop-shadow(0 0 5px rgba(166, 112, 255, .58));
@@ -3829,8 +3829,8 @@ button:focus:not(:focus-visible) {
   100% { transform: scale(1) rotate(0deg); filter: drop-shadow(0 0 4px rgba(166,112,255,.42)); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .post-actions .action-button[aria-label*="repost"] svg,
-  .reel-action[aria-label*="Repost"] svg {
+  .post-actions .action-button[aria-pressed="true"] svg,
+  .reel-action[aria-pressed="true"] svg {
     animation: none !important;
     transition: color 180ms ease, filter 180ms ease;
   }
