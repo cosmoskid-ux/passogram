@@ -4020,3 +4020,11 @@ button:focus:not(:focus-visible) {
 }
 .reposters-mark-badge svg { width: 12px; height: 12px; stroke-width: 2.5; }
 .reposters-preview:active { opacity: .82; }
+
+/* Editor overlays: movable, pinch-resizable text and GIPHY search. */
+.photo-editor-stage{position:relative;display:inline-block;max-width:100%;max-height:100%;container-type:inline-size;line-height:0;touch-action:pan-y;}
+.photo-editor-stage>canvas{display:block;max-width:100%;max-height:100%;width:auto;height:auto;}
+.photo-editor-text-layer{position:absolute;z-index:2;display:block;max-width:92%;line-height:1.15;color:#fff;font-weight:800;text-align:center;white-space:pre-wrap;overflow-wrap:anywhere;text-shadow:0 2px 5px rgba(0,0,0,.9),1px 0 2px rgba(0,0,0,.8);transform:translate(-50%,-50%);touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab;}
+.photo-editor-text-layer.selected{outline:1px dashed rgba(217,180,95,.9);outline-offset:7px;border-radius:3px;}
+.photo-editor-text-panel{display:grid;gap:5px}.photo-editor-text-panel>small,.photo-editor-giphy>small{color:#aeb6cc;font-size:.68rem}.photo-editor-remove-text{justify-self:end;border:0;border-radius:9px;padding:7px 10px;color:#f0dfff;background:#33234f;font-size:.7rem}
+.photo-editor-giphy{display:grid;gap:8px}.photo-editor-giphy>input{width:100%;height:38px;padding:0 11px;border:1px solid rgba(205,187,255,.18);border-radius:10px;color:#fff;background:#171d32;font:inherit;font-size:.78rem}.photo-editor-giphy-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;max-height:126px;overflow:auto}.photo-editor-giphy-grid button{height:72px;overflow:hidden;border:1px solid rgba(255,255,255,.1);border-radius:9px;background:#171d32}.photo-editor-giphy-grid img{width:100%;height:100%;object-fit:cover}
