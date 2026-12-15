@@ -124,13 +124,13 @@ const handler = withSupabase({ auth: "user" }, async (req, ctx) => {
   const spotlightId = String(body.spotlightId ?? "");
 
   if (mediaItemId) {
-    if (!/^[0-9a-f-]{36}$/i.test(mediaItemId)) return json({ error: "Invalid Reel reference." }, 400);
+    if (!/^[0-9a-f-]{36}$/i.test(mediaItemId)) return json({ error: "Invalid media item reference." }, 400);
     const { data: media, error: mediaError } = await ctx.supabase
       .from("media_items").select("id, content_type, mux_playback_id, processing_status, media_mime_type")
       .eq("id", mediaItemId).maybeSingle();
-    if (mediaError || !media) return json({ error: "Reel is unavailable." }, 404);
-    if (!["Post", "Reel"].includes(media.content_type) || !String(media.media_mime_type).startsWith("video/")) {
-      return json({ error: "This media item is not a video Post or Reel." }, 415);
+    if (mediaError || !media) return json({ error: "Media item is unavailable." }, 404);
+    if (!["Moments", "Post", "Reel"].includes(media.content_type) || !String(media.media_mime_type).startsWith("video/")) {
+      return json({ error: "This media item is not a video Moment, Post or Reel." }, 415);
     }
     if (media.processing_status !== "ready" || !media.mux_playback_id) {
       return json({ error: "Mux video is still processing." }, 409);
