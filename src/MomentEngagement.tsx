@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Heart, MessageCircle, Send, Share2, X, Trash2 } from "lucide-react";
 import { supabase } from "./lib/supabase";
 import "./moment-engagement.css";
@@ -93,7 +93,7 @@ export function MomentEngagement({ mediaItemId, isOwner, mediaUrl, caption }: {
     setBusy(false);
   }
 
-  async function sendComment(event: React.FormEvent) {
+  async function sendComment(event: FormEvent) {
     event.preventDefault();
     const content = draft.trim();
     if (!content || !userId || busy) return;
