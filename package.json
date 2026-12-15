@@ -26,6 +26,7 @@
     "vite-plugin-pwa": "^0.21.1"
   },
   "overrides": {
-    "rollup": "4.34.8"
+    "rollup": "4.34.8",
+    "@babel/helpers": "7.29.15"
   }
 }
