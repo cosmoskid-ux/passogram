@@ -1519,6 +1519,8 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileAvatarUrl }: 
 
 export default function App() {
   const [liked, setLiked] = useState<string[]>([]);
+  const [postLikeBusyIds, setPostLikeBusyIds] = useState<string[]>([]);
+  const [postEngagementCounts, setPostEngagementCounts] = useState<Record<string, { likes: number; comments: number; reposts: number }>>({});
   const [savedPostIds, setSavedPostIds] = useState<string[]>([]);
   const [savedReelIds, setSavedReelIds] = useState<string[]>([]);
   const [repostedPostIds, setRepostedPostIds] = useState<string[]>([]);
@@ -1611,6 +1613,54 @@ export default function App() {
     void loadProfileCollections();
     return () => { active = false; };
   }, [currentUserIdForFeed]);
+
+  useEffect(() => {
+    const postIds = [...new Set([
+      ...remoteMedia.filter(item => item.content_type === "Post").map(item => item.id),
+      ...posts.map(post => post.id)
+    ])];
+    if (!postIds.length) {
+      setPostEngagementCounts({});
+      setLiked([]);
+      return;
+    }
+    let active = true;
+    async function loadPostEngagementCounts() {
+      try {
+        const [likeRows, ...countRows] = await Promise.all([
+          supabase.from("post_likes").select("post_id").eq("user_id", currentUserIdForFeed).in("post_id", postIds),
+          ...postIds.map(postId => Promise.all([
+            supabase.from("post_likes").select("*", { count: "exact", head: true }).eq("post_id", postId),
+            supabase.from("comments").select("*", { count: "exact", head: true }).eq("post_id", postId),
+            supabase.from("post_reposts").select("*", { count: "exact", head: true }).eq("post_id", postId)
+          ]))
+        ]);
+        if (likeRows.error) throw likeRows.error;
+        const nextCounts: Record<string, { likes: number; comments: number; reposts: number }> = {};
+        postIds.forEach((postId, index) => {
+          const [likesResult, commentsResult, repostsResult] = countRows[index] as [
+            { count: number | null; error: { message: string } | null },
+            { count: number | null; error: { message: string } | null },
+            { count: number | null; error: { message: string } | null }
+          ];
+          const failure = likesResult.error || commentsResult.error || repostsResult.error;
+          if (failure) throw failure;
+          nextCounts[postId] = {
+            likes: likesResult.count ?? 0,
+            comments: commentsResult.count ?? 0,
+            reposts: repostsResult.count ?? 0
+          };
+        });
+        if (!active) return;
+        setPostEngagementCounts(nextCounts);
+        setLiked((likeRows.data ?? []).map(row => row.post_id));
+      } catch (error) {
+        console.error("Passogram post engagement counts could not be loaded:", error);
+      }
+    }
+    void loadPostEngagementCounts();
+    return () => { active = false; };
+  }, [remoteMedia, currentUserIdForFeed]);
 
   useEffect(() => {
     const ownerIds = [...new Set(remoteMedia.map(item => item.owner_id))];
@@ -2298,6 +2348,10 @@ export default function App() {
         const { error } = await supabase.from("post_reposts").delete().eq("post_id", id).eq("user_id", userId);
         if (error) throw error;
         setRepostedPostIds(current => current.filter(item => item !== id));
+        setPostEngagementCounts(current => ({
+          ...current,
+          [id]: { likes: current[id]?.likes ?? 0, comments: current[id]?.comments ?? 0, reposts: Math.max(0, (current[id]?.reposts ?? 0) - 1) }
+        }));
         setPostActionNotice("Repost removed.");
       } else {
         // Upsert prevents duplicate repost rows when local state is stale.
@@ -2307,6 +2361,10 @@ export default function App() {
         );
         if (error) throw error;
         setRepostedPostIds(current => current.includes(id) ? current : [...current, id]);
+        setPostEngagementCounts(current => ({
+          ...current,
+          [id]: { likes: current[id]?.likes ?? 0, comments: current[id]?.comments ?? 0, reposts: (current[id]?.reposts ?? 0) + 1 }
+        }));
         setPostActionNotice("Post added to your Reposts.");
       }
     } catch (error) {
@@ -2318,6 +2376,9 @@ export default function App() {
   }
 
   async function toggleLike(id: string) {
+    if (postLikeBusyIds.includes(id)) return;
+    const wasLiked = liked.includes(id);
+    setPostLikeBusyIds(current => [...current, id]);
     try {
       let { data: sessionData, error: sessionError } = await supabase.auth.getSession();
       if (sessionError) throw sessionError;
@@ -2345,8 +2406,18 @@ export default function App() {
         if (error) throw error;
         setLiked(current => current.includes(id) ? current : [...current, id]);
       }
+      setPostEngagementCounts(current => ({
+        ...current,
+        [id]: {
+          likes: Math.max(0, (current[id]?.likes ?? 0) + (wasLiked ? -1 : 1)),
+          comments: current[id]?.comments ?? 0,
+          reposts: current[id]?.reposts ?? 0
+        }
+      }));
     } catch (error) {
       console.error("Passogram could not save this like:", error);
+    } finally {
+      setPostLikeBusyIds(current => current.filter(item => item !== id));
     }
   }
 
@@ -2373,6 +2444,10 @@ export default function App() {
         .eq("post_id", post.id).order("created_at", { ascending: true });
       if (error) throw error;
       setComments((data ?? []) as Comment[]);
+      setPostEngagementCounts(current => ({
+        ...current,
+        [post.id]: { likes: current[post.id]?.likes ?? 0, comments: (data ?? []).length, reposts: current[post.id]?.reposts ?? 0 }
+      }));
     } catch (error) {
       console.error("Passogram could not load comments:", error);
       setCommentError("Comments could not be loaded. Please try again.");
@@ -2407,6 +2482,10 @@ export default function App() {
       }).select("id, post_id, user_id, parent_id, content, created_at").single();
       if (error) throw error;
       setComments(current => [...current, data as Comment]);
+      setPostEngagementCounts(current => ({
+        ...current,
+        [activeCommentPost.id]: { likes: current[activeCommentPost.id]?.likes ?? 0, comments: (current[activeCommentPost.id]?.comments ?? 0) + 1, reposts: current[activeCommentPost.id]?.reposts ?? 0 }
+      }));
       setCommentDraft("");
       setReplyTo(null);
     } catch (error) {
@@ -3085,9 +3164,9 @@ export default function App() {
                   </div>
                   <div className="post-actions">
                     <div className="post-actions-left">
-                      <button className={`action-button ${liked.includes(post.id) ? "liked" : ""}`} type="button" onClick={() => toggleLike(post.id)} aria-label={liked.includes(post.id) ? "Unlike post" : "Like post"}><Heart size={22} fill={liked.includes(post.id) ? "currentColor" : "none"} /></button>
-                      <button className="action-button" type="button" aria-label="Comments" onClick={() => openComments(post)}><MessageCircle size={22} /></button>
-                      <button className={repostedPostIds.includes(post.id) ? "action-button is-active" : "action-button"} type="button" aria-label={repostedPostIds.includes(post.id) ? "Undo repost" : "Repost post"} aria-pressed={repostedPostIds.includes(post.id)} aria-busy={postRepostBusyIds.includes(post.id)} disabled={postRepostBusyIds.includes(post.id)} onClick={() => void togglePostRepost(post.id)}><Repeat2 size={20}/></button>
+                      <button className={`action-button ${liked.includes(post.id) ? "liked" : ""}`} type="button" onClick={() => void toggleLike(post.id)} disabled={postLikeBusyIds.includes(post.id)} aria-label={`${liked.includes(post.id) ? "Unlike" : "Like"} post, ${postEngagementCounts[post.id]?.likes ?? 0} likes`}><Heart size={22} fill={liked.includes(post.id) ? "currentColor" : "none"} /><span className="action-count">{postEngagementCounts[post.id]?.likes ?? 0}</span></button>
+                      <button className="action-button" type="button" aria-label={`Comments, ${postEngagementCounts[post.id]?.comments ?? 0} comments`} onClick={() => openComments(post)}><MessageCircle size={22} /><span className="action-count">{postEngagementCounts[post.id]?.comments ?? 0}</span></button>
+                      <button className={repostedPostIds.includes(post.id) ? "action-button is-active" : "action-button"} type="button" aria-label={`${repostedPostIds.includes(post.id) ? "Undo repost" : "Repost post"}, ${postEngagementCounts[post.id]?.reposts ?? 0} reposts`} aria-pressed={repostedPostIds.includes(post.id)} aria-busy={postRepostBusyIds.includes(post.id)} disabled={postRepostBusyIds.includes(post.id)} onClick={() => void togglePostRepost(post.id)}><Repeat2 size={20}/><span className="action-count">{postEngagementCounts[post.id]?.reposts ?? 0}</span></button>
                       <button className="action-button" type="button" aria-label="Share post" onClick={() => { setSharePost(post); setShareMessage(""); }}><Send size={21} /></button>
                     </div>
                     <div className="post-actions-right">
