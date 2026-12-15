@@ -32,9 +32,21 @@ function MomentVideoPlayer({ src, muted }: { src: string; muted: boolean }) {
     const video = videoRef.current;
     if (!video || !src) return;
     let hls: Hls | null = null;
-    const isMuxHls = /stream\\.mux\\.com/i.test(src) || /\\.m3u8(?:\\?|$)/i.test(src);
+    const isMuxHls = /stream\.mux\.com/i.test(src) || /\.m3u8(?:\?|$)/i.test(src);
     if (isMuxHls && Hls.isSupported()) {
-      hls = new Hls({ enableWorker: true, lowLatencyMode: false, backBufferLength: 30 });
+      hls = new Hls({ enableWorker: true, lowLatencyMode: false, backBufferLength: 30, maxBufferLength: 30 });
+      hls.on(Hls.Events.ERROR, (_event, data) => {
+        if (!data.fatal) return;
+        if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+          hls?.startLoad();
+        } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+          hls?.recoverMediaError();
+        } else {
+          hls?.destroy();
+          hls = null;
+          video.src = src;
+        }
+      });
       hls.loadSource(src);
       hls.attachMedia(video);
     } else {
