@@ -3121,7 +3121,7 @@ export default function App() {
                 return (
                   <div className={`profile-item ${index === 0 ? "own-profile-item" : ""}`} key={profile.handle}>
                     <span className={`profile-frame ${index === 0 ? "own-profile-frame " : ""}${isActive ? (isViewed ? "spotlight-viewed" : "spotlight-unviewed") : "spotlight-inactive"}`}>
-                      <button className="profile-avatar-trigger" type="button" aria-label={`Open ${shownProfile.name} profile`} onClick={() => openProfile(shownProfile)}>
+                      <button className="profile-avatar-trigger" type="button" aria-label={isActive ? `Open ${shownProfile.name}'s Spotlight` : `Open ${shownProfile.name} profile`} onClick={() => isActive ? void openSpotlightFor(profile, index) : openProfile(shownProfile)}>
                         <Avatar profile={shownProfile} large />
                       </button>
                       {index === 0 && spotlightUploadProgress !== null && <span className="spotlight-upload-ring" style={{ "--upload-progress": spotlightUploadProgress + "%" } as React.CSSProperties} role="progressbar" aria-label={spotlightUploadStage === "uploading" ? "Uploading Spotlight" : "Preparing Spotlight"} aria-valuemin={0} aria-valuemax={100} aria-valuenow={spotlightUploadProgress} title={spotlightUploadStage === "uploading" ? "Uploading Spotlight: " + spotlightUploadProgress + "%" : "Preparing Spotlight for playback"}><span /></span>}
