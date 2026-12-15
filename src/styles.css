@@ -3576,3 +3576,8 @@ button:focus:not(:focus-visible) {
   color: #f4f1ff; background: transparent;
 }
 .search-back-button:active { background: rgba(255,255,255,.08); }
+
+/* Tighten Search's top stack after removing the Discover label. */
+.passogram-search-screen .search-back-button { margin-bottom: 0; }
+.passogram-search-screen .screen-heading { margin-top: 0; margin-bottom: 12px; }
+.passogram-search-screen .screen-heading h1 { margin-top: 0; }
