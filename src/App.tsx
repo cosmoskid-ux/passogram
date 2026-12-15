@@ -203,9 +203,9 @@ async function uploadSharedMedia(detail: {
     : detail.mediaName;
   const mediaId = crypto.randomUUID();
   const safeName = (uploadName || "passogram-media").replace(/[^a-zA-Z0-9._-]/g, "-").slice(-100);
-  // Route every newly uploaded video Post and Reel through Mux adaptive streaming.
-  // Moments remain on Storage; video Spotlights already use the dedicated Mux flow.
-  const useMux = (detail.type === "Post" || detail.type === "Reel") && mediaToUpload.type.startsWith("video/");
+  // Route every newly uploaded video Moment, Post and Reel through Mux adaptive streaming.
+  // Video Spotlights continue using their dedicated secure Mux flow.
+  const useMux = ["Moments", "Post", "Reel"].includes(detail.type) && mediaToUpload.type.startsWith("video/");
   let muxUploadId: string | null = null;
   let mediaPath = `${ownerId}/${mediaId}-${safeName}`;
   if (useMux) {
