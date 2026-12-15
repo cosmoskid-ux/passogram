@@ -435,7 +435,8 @@ function ReelsScreen({ reels, creatorProfiles, onStartSpotlight, selectedReelId,
   const reelDisplayName = reelCreator?.full_name || "Passogram";
   const reelAvatar = reelCreator?.avatar_url || null;
   const [playing, setPlaying] = useState(true);
-  const [buffering, setBuffering] = useState(false);\n  const [showFirstPlaybackNotice, setShowFirstPlaybackNotice] = useState(false);
+  const [buffering, setBuffering] = useState(false);
+  const [showFirstPlaybackNotice, setShowFirstPlaybackNotice] = useState(false);
   const [heartBurst, setHeartBurst] = useState<{ x: number; y: number; key: number } | null>(null);
   const [liked, setLiked] = useState(false);
   const [likeCount, setLikeCount] = useState(0);
@@ -868,7 +869,8 @@ function ReelsScreen({ reels, creatorProfiles, onStartSpotlight, selectedReelId,
         muted={muted}
         loop
         playsInline
-        onLoadStart={() => { setBuffering(true); if (claimFirstPlaybackNotice()) setShowFirstPlaybackNotice(true); }}\n        onPlay={() => { setPlaying(true); setBuffering(false); setShowFirstPlaybackNotice(false); }}
+        onLoadStart={() => { setBuffering(true); if (claimFirstPlaybackNotice()) setShowFirstPlaybackNotice(true); }}
+        onPlay={() => { setPlaying(true); setBuffering(false); setShowFirstPlaybackNotice(false); }}
         onPlaying={() => { setBuffering(false); setShowFirstPlaybackNotice(false); }}
         onWaiting={() => setBuffering(true)}
         onCanPlay={handleReelCanPlay}
