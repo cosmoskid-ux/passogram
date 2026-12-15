@@ -7,6 +7,7 @@ import { getProfileTheme } from "./profileThemes";
 import type { ChatPerson } from "./PrivateChat";
 import type { StudioEntry } from "./CreationStudio";
 import type { SpotlightContent } from "./SpotlightViewer";
+import { MomentEngagement } from "./MomentEngagement";
 import {
   ArrowLeft, Bookmark, Heart, House, MessageCircle, MoreHorizontal, Plus,
   Repeat2, Search, Send, Share2, Star, UserRound, Video, Volume2, Gauge,
@@ -3561,6 +3562,14 @@ export default function App() {
               <small>{activeProfileMoment.createdAt}</small>
               <p>{activeProfileMoment.caption}</p>
             </div>
+            { /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(activeProfileMoment.id) && (
+              <MomentEngagement
+                mediaItemId={activeProfileMoment.id}
+                isOwner={activeProfileMoment.owner === "@you"}
+                mediaUrl={activeProfileMoment.image}
+                caption={activeProfileMoment.caption}
+              />
+            )}
           </section>
         </div>
       )}
