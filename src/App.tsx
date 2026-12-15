@@ -157,6 +157,36 @@ async function uploadLargeVideoResumable(media: Blob, mediaPath: string, onProgr
   });
 }
 
+// Reduce oversized photo uploads on-device before sending them to Storage.
+// Keep transparency by skipping PNG compression; animated formats are also left untouched.
+async function compressPhotoForUpload(media: Blob): Promise<Blob> {
+  if (!media.type.startsWith("image/") || media.type === "image/gif" || media.type === "image/png" || media.size < 1.5 * 1024 * 1024) return media;
+  if (typeof createImageBitmap !== "function") return media;
+  let bitmap: ImageBitmap | null = null;
+  try {
+    bitmap = await createImageBitmap(media);
+    const maxDimension = 2048;
+    const scale = Math.min(1, maxDimension / Math.max(bitmap.width, bitmap.height));
+    const width = Math.max(1, Math.round(bitmap.width * scale));
+    const height = Math.max(1, Math.round(bitmap.height * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext("2d", { alpha: false });
+    if (!context) return media;
+    context.drawImage(bitmap, 0, 0, width, height);
+    const compressed = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, "image/jpeg", 0.86));
+    return compressed && compressed.size < media.size
+      ? compressed
+      : media;
+  } catch (error) {
+    console.warn("Passogram photo compression skipped:", error);
+    return media;
+  } finally {
+    bitmap?.close();
+  }
+}
+
 async function uploadSharedMedia(detail: {
   type: "Moments" | "Post" | "Reel"; media: Blob; mediaName: string; caption: string;
   location?: string; taggedPeople?: string; audience?: string; selectedTrack?: string | null;
@@ -165,26 +195,31 @@ async function uploadSharedMedia(detail: {
   stickers?: string[]; drawingDataUrl?: string; onProgress?: (message: string) => void;
 }): Promise<SharedMediaItem> {
   const ownerId = await getOrCreatePassogramUserId();
+  const mediaToUpload = detail.media.type.startsWith("image/") ? await compressPhotoForUpload(detail.media) : detail.media;
+  const mediaMimeType = mediaToUpload.type || detail.media.type || "application/octet-stream";
+  const uploadName = mediaToUpload !== detail.media && mediaMimeType === "image/jpeg"
+    ? (detail.mediaName || "passogram-photo").replace(/\\.[^.]+$/, "") + ".jpg"
+    : detail.mediaName;
   const mediaId = crypto.randomUUID();
-  const safeName = (detail.mediaName || "passogram-media").replace(/[^a-zA-Z0-9._-]/g, "-").slice(-100);
+  const safeName = (uploadName || "passogram-media").replace(/[^a-zA-Z0-9._-]/g, "-").slice(-100);
   // Route every newly uploaded video Post and Reel through Mux adaptive streaming.
   // Moments remain on Storage; video Spotlights already use the dedicated Mux flow.
-  const useMux = (detail.type === "Post" || detail.type === "Reel") && detail.media.type.startsWith("video/");
+  const useMux = (detail.type === "Post" || detail.type === "Reel") && mediaToUpload.type.startsWith("video/");
   let muxUploadId: string | null = null;
   let mediaPath = `${ownerId}/${mediaId}-${safeName}`;
   if (useMux) {
-    const muxUpload = await createMuxVideoUpload(detail.media, value => {
+    const muxUpload = await createMuxVideoUpload(mediaToUpload, value => {
       detail.onProgress?.("Uploading video to Passogram… " + Math.round(value * 100) + "%");
     });
     muxUploadId = muxUpload.uploadId;
     mediaPath = `mux://upload/${muxUploadId}`;
   } else if (detail.media.type.startsWith("video/") && detail.media.size > 6 * 1024 * 1024) {
     detail.onProgress?.("Starting a resumable video upload…");
-    await uploadLargeVideoResumable(detail.media, mediaPath, detail.onProgress);
+    await uploadLargeVideoResumable(mediaToUpload, mediaPath, detail.onProgress);
   } else {
     detail.onProgress?.("Uploading your media…");
-    const { error: uploadError } = await supabase.storage.from("passogram-media").upload(mediaPath, detail.media, {
-      contentType: detail.media.type || "application/octet-stream",
+    const { error: uploadError } = await supabase.storage.from("passogram-media").upload(mediaPath, mediaToUpload, {
+      contentType: mediaMimeType,
       cacheControl: "31536000",
       upsert: false
     });
@@ -197,7 +232,7 @@ async function uploadSharedMedia(detail: {
     content_type: detail.type,
     media_path: mediaPath,
     processing_status: useMux ? "processing" : "ready",
-    media_mime_type: detail.media.type || "application/octet-stream",
+    media_mime_type: mediaMimeType,
     media_name: safeName,
     caption: detail.caption ?? "",
     location: detail.location || null,
