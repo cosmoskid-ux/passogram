@@ -115,10 +115,81 @@ export function PhotoQuickEditor({ imageUrl, onCancel, onApply }: Props) {
   }
   function addText() { if(!textValue.trim())return;const layer:TextLayer={id:`text-${Date.now()}`,text:textValue.trim(),x:50,y:78,size:5.5};setTextLayers(current=>[...current,layer]);setSelectedText(layer.id);setTextValue(""); }
   function addSticker(value:string) { const canvas=canvasRef.current;if(!canvas)return;const ctx=canvas.getContext("2d");if(!ctx)return;ctx.font=`${Math.round(canvas.width*.16)}px Apple Color Emoji, Segoe UI Emoji, sans-serif`;ctx.textAlign="center";ctx.fillText(value,canvas.width/2,canvas.height/2);saveHistory(); }
-  function addGif(url:string) { const canvas=canvasRef.current;if(!canvas)return;const image=new Image();image.crossOrigin="anonymous";image.onload=()=>{const ctx=canvas.getContext("2d");if(!ctx)return;const max=canvas.width*.34,scale=Math.min(max/image.width,max/image.height),w=image.width*scale,h=image.height*scale;ctx.drawImage(image,(canvas.width-w)/2,(canvas.height-h)/2,w,h);saveHistory();};image.onerror=()=>setGifError("This GIF could not be added. Try another one.");image.src=url; }
-  function textPointerDown(event:PointerEvent<HTMLSpanElement>,layer:TextLayer) { event.preventDefault();event.stopPropagation();event.currentTarget.setPointerCapture(event.pointerId);const g=gestureRef.current;g.points.set(event.pointerId,{x:event.clientX,y:event.clientY});g.layerId=layer.id;g.startX=event.clientX;g.startY=event.clientY;g.startSize=layer.size;g.startLayerX=layer.x;g.startLayerY=layer.y;const pts=[...g.points.values()];g.startDistance=pts.length>1?Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y):0;setSelectedText(layer.id); }
-  function textPointerMove(event:PointerEvent<HTMLSpanElement>) { const g=gestureRef.current;if(!g.points.has(event.pointerId)||!g.layerId)return;g.points.set(event.pointerId,{x:event.clientX,y:event.clientY});const pts=[...g.points.values()];setTextLayers(current=>current.map(layer=>{if(layer.id!==g.layerId)return layer;if(pts.length>=2&&g.startDistance>0){const distance=Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y);return {...layer,size:Math.max(2.5,Math.min(18,g.startSize*distance/g.startDistance))};}const rect=event.currentTarget.parentElement!.getBoundingClientRect();return {...layer,x:Math.max(4,Math.min(96,g.startLayerX+(event.clientX-g.startX)/rect.width*100)),y:Math.max(4,Math.min(96,g.startLayerY+(event.clientY-g.startY)/rect.height*100))};})); }
-  function textPointerUp(event:PointerEvent<HTMLSpanElement>) { const g=gestureRef.current;g.points.delete(event.pointerId);if(!g.points.size)g.layerId=null; }
+  function addGif(url:string) {
+    const canvas=canvasRef.current;
+    if(!canvas)return;
+    const image=new Image();
+    image.crossOrigin="anonymous";
+    image.onload=()=>{
+      const ctx=canvas.getContext("2d");
+      if(!ctx)return;
+      const max=canvas.width*.38;
+      const scale=Math.min(max/image.naturalWidth,max/image.naturalHeight);
+      const w=image.naturalWidth*scale,h=image.naturalHeight*scale;
+      ctx.save();
+      ctx.drawImage(image,(canvas.width-w)/2,(canvas.height-h)/2,w,h);
+      ctx.restore();
+      setGifError("");
+      saveHistory();
+    };
+    image.onerror=()=>setGifError("GIPHY returned an image that this browser could not add. Try another sticker.");
+    image.src=url;
+  }
+  function textPointerDown(event:PointerEvent<HTMLDivElement>) {
+    const target=event.target;
+    if(!(target instanceof HTMLElement))return;
+    const textElement=target.closest<HTMLElement>("[data-text-id]");
+    const layerId=textElement?.dataset.textId;
+    if(!layerId)return;
+    const layer=textLayers.find(item=>item.id===layerId);
+    if(!layer)return;
+    const g=gestureRef.current;
+    if(g.layerId&&g.layerId!==layerId)return;
+    event.preventDefault();
+    event.stopPropagation();
+    try{event.currentTarget.setPointerCapture(event.pointerId);}catch{}
+    g.points.set(event.pointerId,{x:event.clientX,y:event.clientY});
+    g.layerId=layerId;
+    g.startX=event.clientX;
+    g.startY=event.clientY;
+    g.startSize=layer.size;
+    g.startLayerX=layer.x;
+    g.startLayerY=layer.y;
+    const pts=[...g.points.values()];
+    g.startDistance=pts.length>=2?Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y):0;
+    setSelectedText(layerId);
+  }
+  function textPointerMove(event:PointerEvent<HTMLDivElement>) {
+    const g=gestureRef.current;
+    if(!g.points.has(event.pointerId)||!g.layerId)return;
+    g.points.set(event.pointerId,{x:event.clientX,y:event.clientY});
+    const pts=[...g.points.values()];
+    const rect=event.currentTarget.getBoundingClientRect();
+    if(!rect.width||!rect.height)return;
+    if(pts.length>=2&&g.startDistance>0){
+      const distance=Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y);
+      const size=Math.max(2.5,Math.min(18,g.startSize*distance/g.startDistance));
+      setTextLayers(current=>current.map(layer=>layer.id===g.layerId?{...layer,size}:layer));
+      return;
+    }
+    const x=Math.max(4,Math.min(96,g.startLayerX+(event.clientX-g.startX)/rect.width*100));
+    const y=Math.max(4,Math.min(96,g.startLayerY+(event.clientY-g.startY)/rect.height*100));
+    setTextLayers(current=>current.map(layer=>layer.id===g.layerId?{...layer,x,y}:layer));
+  }
+  function textPointerUp(event:PointerEvent<HTMLDivElement>) {
+    const g=gestureRef.current;
+    g.points.delete(event.pointerId);
+    const remaining=[...g.points.values()];
+    if(!remaining.length){g.layerId=null;g.startDistance=0;return;}
+    const layer=textLayers.find(item=>item.id===g.layerId);
+    if(!layer)return;
+    g.startX=remaining[0].x;
+    g.startY=remaining[0].y;
+    g.startSize=layer.size;
+    g.startLayerX=layer.x;
+    g.startLayerY=layer.y;
+    g.startDistance=0;
+  }
   function applyTextLayers() { const canvas=canvasRef.current;if(!canvas)return;const ctx=canvas.getContext("2d");if(!ctx)return;textLayers.forEach(layer=>{const size=Math.round(canvas.width*layer.size/100);ctx.save();ctx.font=`700 ${size}px system-ui, sans-serif`;ctx.textAlign="center";ctx.textBaseline="middle";ctx.lineWidth=Math.max(3,size*.09);ctx.strokeStyle="rgba(0,0,0,.72)";ctx.fillStyle="#fff";ctx.strokeText(layer.text,canvas.width*layer.x/100,canvas.height*layer.y/100);ctx.fillText(layer.text,canvas.width*layer.x/100,canvas.height*layer.y/100);ctx.restore();}); }
   function point(event:PointerEvent<HTMLCanvasElement>) {
     const canvas=event.currentTarget;const rect=canvas.getBoundingClientRect();return {x:(event.clientX-rect.left)*canvas.width/rect.width,y:(event.clientY-rect.top)*canvas.height/rect.height};
@@ -131,12 +202,50 @@ export function PhotoQuickEditor({ imageUrl, onCancel, onApply }: Props) {
   function undo(){if(historyIndexRef.current>0)restoreSnapshot(historyIndexRef.current-1);}
   function redo(){if(historyIndexRef.current<historyRef.current.length-1)restoreSnapshot(historyIndexRef.current+1);}
   function apply(){const canvas=canvasRef.current;if(canvas){applyTextLayers();onApply(canvas.toDataURL("image/jpeg",.92));}}
-  useEffect(()=>{let alive=true;const controller=new AbortController();const key=import.meta.env.VITE_GIPHY_API_KEY;if(!key){setGifError("GIPHY is not configured for this build.");return;}const timer=window.setTimeout(async()=>{setGifLoading(true);setGifError("");try{const params=new URLSearchParams({api_key:key,rating:"g",limit:"24"});const endpoint=gifQuery.trim()?"search":"trending";if(gifQuery.trim())params.set("q",gifQuery.trim());const response=await fetch(`https://api.giphy.com/v1/stickers/${endpoint}?${params}`,{signal:controller.signal});if(!response.ok)throw new Error("GIPHY request failed");const payload=await response.json();const results=(payload.data??[]).flatMap((item:any)=>{const preview=item.images?.fixed_width_small?.url??item.images?.fixed_height?.url;const url=item.images?.downsized_medium?.url??item.images?.fixed_height?.url??preview;return preview&&url?[{id:item.id,title:item.title||"GIF sticker",preview,url}]:[];});if(alive){setGifResults(results);if(!results.length)setGifError("No GIFs found. Try another search.");}}catch(error){if(alive&&!(error instanceof DOMException&&error.name==="AbortError"))setGifError("Could not load GIFs. Please try again.");}finally{if(alive)setGifLoading(false);}},260);return()=>{alive=false;window.clearTimeout(timer);controller.abort();};},[gifQuery]);
+  useEffect(()=>{
+    let alive=true;
+    const controller=new AbortController();
+    const key=import.meta.env.VITE_GIPHY_API_KEY?.trim();
+    setGifLoading(false);
+    if(!key){
+      setGifResults([]);
+      setGifError("GIPHY API key is missing from the preview build. Add VITE_GIPHY_API_KEY to GitHub Actions secrets, then redeploy.");
+      return()=>{alive=false;controller.abort();};
+    }
+    const timer=window.setTimeout(async()=>{
+      setGifLoading(true);
+      setGifError("");
+      try{
+        const params=new URLSearchParams({api_key:key,rating:"g",limit:"24"});
+        const query=gifQuery.trim();
+        const endpoint=query?"search":"trending";
+        if(query)params.set("q",query);
+        const response=await fetch(`https://api.giphy.com/v1/stickers/${endpoint}?${params.toString()}`,{signal:controller.signal});
+        if(!response.ok){
+          if(response.status===401||response.status===403)throw new Error("GIPHY rejected the API key. Check the VITE_GIPHY_API_KEY GitHub secret.");
+          throw new Error(`GIPHY returned HTTP ${response.status}.`);
+        }
+        const payload=await response.json() as {data?:Array<{id:string;title?:string;images?:{fixed_width_small?:{url?:string};fixed_height?:{url?:string};downsized_medium?:{url?:string};original?:{url?:string}}}>};
+        const results=(payload.data??[]).flatMap(item=>{
+          const preview=item.images?.fixed_width_small?.url??item.images?.fixed_height?.url;
+          const url=item.images?.downsized_medium?.url??item.images?.original?.url??item.images?.fixed_height?.url??preview;
+          return preview&&url?[{id:item.id,title:item.title||"GIF sticker",preview,url}]:[];
+        });
+        if(alive){setGifResults(results);if(!results.length)setGifError("No GIF stickers found. Try another search.");}
+      }catch(error){
+        if(alive&&!(error instanceof DOMException&&error.name==="AbortError")){
+          setGifResults([]);
+          setGifError(error instanceof Error?error.message:"Could not load GIPHY stickers. Please try again.");
+        }
+      }finally{if(alive)setGifLoading(false);}
+    },220);
+    return()=>{alive=false;window.clearTimeout(timer);controller.abort();};
+  },[gifQuery]);
   const tools: {name:Tool;icon:typeof Crop}[]=[{name:"Crop",icon:Crop},{name:"Filters",icon:Sparkles},{name:"Adjust",icon:SlidersHorizontal},{name:"Text",icon:Type},{name:"Draw",icon:Pencil},{name:"Stickers",icon:Sticker}];
 
   return <div className="photo-quick-editor" role="dialog" aria-modal="true" aria-label="Edit photo">
     <header className="photo-editor-topbar"><button type="button" onClick={onCancel} aria-label="Close editor"><X size={21}/></button><strong>Edit photo</strong><div><button type="button" onClick={undo} disabled={!canUndo} aria-label="Undo"><Undo2 size={19}/></button><button type="button" onClick={redo} disabled={!canRedo} aria-label="Redo"><Redo2 size={19}/></button><button type="button" className="photo-editor-done" onClick={apply} disabled={!ready}><Check size={18}/> Done</button></div></header>
-    <div className="photo-editor-canvas-wrap"><div className="photo-editor-stage"><canvas ref={canvasRef} onPointerDown={startDraw} onPointerMove={moveDraw} onPointerUp={endDraw} onPointerCancel={endDraw} className={tool==="Draw"?"is-drawing":""} style={{visibility:ready?"visible":"hidden"}}/>{ready&&textLayers.map(layer=><span key={layer.id} className={`photo-editor-text-layer ${selectedText===layer.id?"selected":""}`} style={{left:`${layer.x}%`,top:`${layer.y}%`,fontSize:`${layer.size}cqw`}} onPointerDown={e=>textPointerDown(e,layer)} onPointerMove={textPointerMove} onPointerUp={textPointerUp} onPointerCancel={textPointerUp}>{layer.text}</span>)}</div>{!ready&&<span>{loadError?"This photo could not be opened. Please close the editor and try again.":"Loading photo…"}</span>}</div>
+    <div className="photo-editor-canvas-wrap"><div className="photo-editor-stage" onPointerDown={textPointerDown} onPointerMove={textPointerMove} onPointerUp={textPointerUp} onPointerCancel={textPointerUp}>{ready&&textLayers.map(layer=><span key={layer.id} data-text-id={layer.id} className={`photo-editor-text-layer ${selectedText===layer.id?"selected":""}`} style={{left:`${layer.x}%`,top:`${layer.y}%`,fontSize:`${layer.size}cqw`}}>{layer.text}</span>)}<canvas ref={canvasRef} onPointerDown={startDraw} onPointerMove={moveDraw} onPointerUp={endDraw} onPointerCancel={endDraw} className={tool==="Draw"?"is-drawing":""} style={{visibility:ready?"visible":"hidden"}}/></div>{!ready&&<span>{loadError?"This photo could not be opened. Please close the editor and try again.":"Loading photo…"}</span>}</div>
     <nav className="photo-editor-tools">{tools.map(item=><button type="button" key={item.name} className={tool===item.name?"active":""} onClick={()=>setTool(item.name)}><item.icon size={18}/><span>{item.name}</span></button>)}</nav>
     <div className="photo-editor-panel">
       {tool==="Crop"&&<div className="photo-editor-control-row"><button type="button" onClick={rotatePhoto}><RotateCw size={17}/> Rotate</button><button type="button" onClick={cropSquare}><Crop size={17}/> Square crop</button></div>}
