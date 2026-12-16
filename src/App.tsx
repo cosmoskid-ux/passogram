@@ -575,7 +575,7 @@ function claimFirstPlaybackNotice(): boolean {
   }
 }
 
-function PostVideo({ src, muted, label }: { src: string; muted?: boolean; label?: string }) {
+function PostVideo({ src, muted, label, autoPlay = false }: { src: string; muted?: boolean; label?: string; autoPlay?: boolean }) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [loading, setLoading] = useState(false);
   const [showFirstNotice, setShowFirstNotice] = useState(false);
@@ -626,6 +626,7 @@ function PostVideo({ src, muted, label }: { src: string; muted?: boolean; label?
       <video
         ref={videoRef}
         controls
+        autoPlay={autoPlay}
         playsInline
         muted={muted}
         preload="metadata"
@@ -4209,7 +4210,7 @@ export default function App() {
         <div className="profile-post-viewer-backdrop" onClick={() => setActiveProfilePost(null)}>
           <section className="profile-post-viewer" role="dialog" aria-modal="true" aria-label="Post" onClick={event => event.stopPropagation()}>
             <button type="button" className="profile-post-viewer-close" onClick={() => setActiveProfilePost(null)} aria-label="Close post">×</button>
-            {activeProfilePost.media_mime_type.startsWith("video/") ? <video src={activeProfilePost.mediaUrl} controls playsInline autoPlay /> : <img src={activeProfilePost.mediaUrl} alt={activeProfilePost.caption || "Post"} />}
+            {activeProfilePost.media_mime_type.startsWith("video/") ? <PostVideo src={activeProfilePost.mediaUrl} muted={activeProfilePost.video_muted} label={activeProfilePost.caption || "Original post video"} autoPlay /> : <img src={activeProfilePost.mediaUrl} alt={activeProfilePost.caption || "Post"} />}
             <div className="profile-post-viewer-caption"><strong>{activeProfilePost.owner_id === currentUserIdForFeed ? myProfileName : reelCreatorProfiles[activeProfilePost.owner_id]?.full_name || reelCreatorProfiles[activeProfilePost.owner_id]?.username || "Passogram Member"}</strong>{activeProfilePost.caption && <p>{activeProfilePost.caption}</p>}</div>
           </section>
         </div>
