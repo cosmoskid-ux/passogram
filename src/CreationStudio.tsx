@@ -527,7 +527,28 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
       setTrimStart(editMoment.trimStart ?? 0);
       setTrimEnd(editMoment.trimEnd ?? 30);
       setVideoMuted(editMoment.videoMuted ?? false);
-      setFilter(editMoment.filterStyle || "none");
+      const savedFilter = editMoment.filterStyle ?? "";
+      const matchingFilter = filterChoices.find(choice => choice.value !== "none" && savedFilter.includes(choice.value));
+      setFilter(matchingFilter?.value ?? "none");
+      const readCssNumber = (pattern: RegExp, fallback: number) => {
+        const match = savedFilter.match(pattern);
+        return match ? Number(match[1]) : fallback;
+      };
+      setBrightness(readCssNumber(/brightness\((-?[\d.]+)%\)/, 100));
+      setContrast(readCssNumber(/contrast\((-?[\d.]+)%\)/, 100));
+      const savedWarmth = readCssNumber(/sepia\(([\d.]+)\)/, 0) * 250;
+      setWarmth(savedWarmth);
+      setSaturation(readCssNumber(/saturate\(([\d.]+)%\)/, 100) - savedWarmth * 0.12);
+      const savedTransform = editMoment.transformStyle ?? "";
+      const translation = savedTransform.match(/translate\((-?[\d.]+)%,\s*(-?[\d.]+)%\)/);
+      const rotation = savedTransform.match(/rotate\((-?[\d.]+)deg\)/);
+      const scale = savedTransform.match(/scale\(([\d.]+)\)/);
+      setCropX(translation ? Number(translation[1]) : 0);
+      setCropY(translation ? Number(translation[2]) : 0);
+      setRotation(rotation ? Number(rotation[1]) : 0);
+      setCropZoom(scale ? Number(scale[1]) * 100 : 100);
+      setFlipX(/scaleX\(-1\)/.test(savedTransform));
+      setFlipY(/scaleY\(-1\)/.test(savedTransform));
       setTextLayers(editMoment.textLayers ?? []);
       setStickers(editMoment.stickers ?? []);
       setStage("editor");
@@ -537,6 +558,13 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
     // This studio instance owns one source; never reset user edits on rerender.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    if (!editMoment?.drawingDataUrl || stage !== "editor") return;
+    restoreDrawingSnapshot(editMoment.drawingDataUrl);
+    drawHistory.current = [];
+    drawRedoHistory.current = [];
+  }, [editMoment?.id, stage]);
 
   function rememberTrimChange() {
     trimHistoryRef.current = [...trimHistoryRef.current.slice(-39), { start: trimStart, end: trimEnd }];
@@ -725,7 +753,7 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
     setBusy(true);
     setSaveError("");
     try {
-      const drawingDataUrl = drawCanvasRef.current?.toDataURL("image/png");
+      const drawingDataUrl = drawHistory.current.length ? drawCanvasRef.current?.toDataURL("image/png") : undefined;
       await onSaveMoment({
         caption,
         trimStart: mediaKind === "video" ? trimStart : 0,
