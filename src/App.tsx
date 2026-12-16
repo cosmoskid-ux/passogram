@@ -3706,7 +3706,7 @@ export default function App() {
                       </button>
                       {myMomentCollections.map(collection => {
                         const items = myMoments.filter(moment => moment.collectionId === collection.id);
-                        const cover = myMoments.find(moment => moment.id === collection.cover_media_item_id) ?? items[0];
+                        const cover = collection.cover_media_item_id ? myMoments.find(moment => moment.id === collection.cover_media_item_id) : undefined;
                         return <button type="button" className="profile-moment-tile profile-moment-image profile-moment-collection-tile" key={collection.id}
                           onPointerDown={() => {
                             momentCollectionLongPressRef.current = false;
