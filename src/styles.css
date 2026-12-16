@@ -4261,3 +4261,13 @@ button:focus:not(:focus-visible) {
   z-index: 3;
   line-height: 1;
 }
+
+
+/* Moment collection long-press menu — global stylesheet so it is available outside the lazy editor. */
+.moment-collection-actions-backdrop{position:fixed;z-index:2147483000;inset:0;background:transparent;pointer-events:auto;-webkit-backdrop-filter:none;backdrop-filter:none}
+.moment-collection-actions{position:fixed;z-index:2147483001;box-sizing:border-box;width:min(250px,calc(100vw - 24px));display:grid;gap:2px;padding:6px;border:1px solid rgba(190,166,238,.28);border-radius:13px;color:#f5f1ff;background:#111528;box-shadow:0 10px 30px rgba(0,0,0,.58);animation:moment-menu-pop .13s ease-out both}
+.moment-collection-actions>button{display:flex!important;width:100%;min-height:46px;align-items:center;gap:9px;margin:0;padding:0 10px;border:0;border-radius:8px;color:#eee9f8!important;background:transparent!important;text-align:left;font:inherit;font-size:.78rem;font-weight:600;-webkit-tap-highlight-color:transparent;white-space:normal}
+.moment-collection-actions>button:active,.moment-collection-actions>button:focus-visible{outline:none;color:#fff!important;background:rgba(158,119,224,.2)!important}
+.moment-collection-actions>button.danger{color:#ff9eae!important}
+.moment-collection-actions>button svg{flex:0 0 auto;opacity:.95}
+@keyframes moment-menu-pop{from{opacity:0;transform:translateY(3px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}
