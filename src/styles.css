@@ -4349,3 +4349,11 @@ button:focus:not(:focus-visible) {
 .profile-empty-grid > span:nth-child(3n) {
   border-right: 0;
 }
+
+
+/* Profile surface below the bio stays true pitch black to the bottom edge. */
+.profile-page {
+  background: #000 !important;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
