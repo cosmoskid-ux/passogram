@@ -30,8 +30,9 @@ function MomentVideoPlayer({ src, muted, mediaItemId, trimStart = 0, trimEnd, on
   const videoRef = useRef<HTMLVideoElement>(null);
   const [resolvedSrc, setResolvedSrc] = useState(src);
   const [playbackMessage, setPlaybackMessage] = useState("");
-  const [trimProgress, setTrimProgress] = useState(0);
+  const [, setTrimProgress] = useState(0);
   const onProgressRef = useRef(onProgress);
+  const wasPlayingBeforeHoldRef = useRef(false);
   useEffect(() => { onProgressRef.current = onProgress; }, [onProgress]);
   const trimStartRef = useRef(Math.max(0, trimStart ?? 0));
   const trimEndRef = useRef(trimEnd ?? 0);
@@ -76,9 +77,14 @@ function MomentVideoPlayer({ src, muted, mediaItemId, trimStart = 0, trimEnd, on
   useEffect(() => {
     const video = videoRef.current;
     if (!video || !resolvedSrc) return;
-    if (paused) video.pause();
-    else void video.play().catch(() => undefined);
-  }, [paused, resolvedSrc]);
+    if (paused) {
+      wasPlayingBeforeHoldRef.current = !video.paused;
+      video.pause();
+    } else if (wasPlayingBeforeHoldRef.current) {
+      wasPlayingBeforeHoldRef.current = false;
+      void video.play().catch(() => undefined);
+    }
+  }, [paused]);
   useEffect(() => {
     const video = videoRef.current;
     if (!video || !resolvedSrc) return;
