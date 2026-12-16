@@ -108,6 +108,14 @@ Deno.serve(async (req) => {
     }).eq("id", upload.id);
     if (updateError) return Response.json({ error: "Could not mark upload ready." }, { status: 500 });
 
+    // Re-read after marking the upload ready. The upload-link request may have
+    // committed concurrently, so the earlier lookup can contain a stale null media_item_id.
+    const { data: refreshedUpload, error: refreshError } = await db.from("spotlight_mux_uploads")
+      .select("id, owner_id, spotlight_id, media_item_id")
+      .eq("id", upload.id).maybeSingle();
+    if (refreshError) return Response.json({ error: "Could not refresh linked upload state." }, { status: 500 });
+    upload = refreshedUpload;
+
     if (upload?.media_item_id) {
       const { error: mediaReadyError } = await db.from("media_items").update({
         media_path: `mux://asset/${data.id}`,
