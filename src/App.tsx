@@ -2612,6 +2612,8 @@ export default function App() {
   const [searchCategory, setSearchCategory] = useState<"Accounts" | "Reels" | "Posts" | "Verified users">("Accounts");
   const [selectedProfile, setSelectedProfile] = useState<Profile | null>(null);
   const [activeProfileMoment, setActiveProfileMoment] = useState<ProfileMoment | null>(null);
+  const [momentMenuOpen, setMomentMenuOpen] = useState(false);
+  const [momentActionMessage, setMomentActionMessage] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [appearance, setAppearance] = useState<UniversalAppearance>(() => {
     try {
@@ -2801,6 +2803,150 @@ export default function App() {
       console.error("Passogram could not save this like:", error);
     } finally {
       setPostLikeBusyIds(current => current.filter(item => item !== id));
+    }
+  }
+
+  function getActiveMomentSequence(moment: ProfileMoment) {
+    if (moment.collectionId) return myMoments.filter(item => item.collectionId === moment.collectionId);
+    return moment.owner === "@you"
+      ? myMoments.filter(item => !item.collectionId && !myMomentCollections.some(collection => collection.cover_media_item_id === item.id))
+      : profileMoments.filter(item => item.owner === moment.owner);
+  }
+
+  function advanceProfileMoment(direction: -1 | 1) {
+    if (!activeProfileMoment) return;
+    const sequence = getActiveMomentSequence(activeProfileMoment);
+    const index = sequence.findIndex(item => item.id === activeProfileMoment.id);
+    const next = sequence[index + direction];
+    if (next) {
+      setActiveProfileMoment(next);
+      setMomentMenuOpen(false);
+      setMomentActionMessage("");
+    }
+  }
+
+  async function handleMomentMenuAction(action: "edit" | "save" | "share" | "audience" | "delete") {
+    if (!activeProfileMoment) return;
+    const target = activeProfileMoment;
+    const isOwner = target.owner === "@you";
+    const isRemoteItem = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(target.id);
+
+    if (action === "save") {
+      try {
+        const userId = await getOrCreatePassogramUserId();
+        const wasSaved = savedPostIds.includes(target.id);
+        if (wasSaved) {
+          const { error } = await supabase.from("post_saves").delete().eq("post_id", target.id).eq("user_id", userId);
+          if (error) throw error;
+          setSavedPostIds(current => current.filter(id => id !== target.id));
+          setMomentActionMessage("Removed from Saved.");
+        } else {
+          const { error } = await supabase.from("post_saves").upsert({ post_id: target.id, user_id: userId }, { onConflict: "post_id,user_id", ignoreDuplicates: true });
+          if (error) throw error;
+          setSavedPostIds(current => current.includes(target.id) ? current : [...current, target.id]);
+          setMomentActionMessage("Moment saved.");
+        }
+      } catch (error) {
+        console.error("Passogram could not save this Moment:", error);
+        setMomentActionMessage("This Moment couldn't be saved. Please try again.");
+      }
+      setMomentMenuOpen(false);
+      return;
+    }
+
+    if (action === "share") {
+      const url = new URL(window.location.href);
+      url.hash = target.id;
+      try {
+        const share = Reflect.get(navigator, "share");
+        if (typeof share === "function") {
+          await share.call(navigator, { title: "Passogram Moment", text: target.caption || "A Moment on Passogram", url: url.toString() });
+          setMomentActionMessage("Share sheet opened.");
+        } else if (navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(url.toString());
+          setMomentActionMessage("Moment link copied.");
+        } else {
+          setMomentActionMessage("Sharing isn't available in this browser.");
+        }
+      } catch (error) {
+        if (error instanceof Error && error.name === "AbortError") return;
+        console.error("Passogram could not share this Moment:", error);
+        setMomentActionMessage("This Moment couldn't be shared.");
+      }
+      setMomentMenuOpen(false);
+      return;
+    }
+
+    if (!isOwner) {
+      setMomentActionMessage("Only the owner can change or delete this Moment.");
+      setMomentMenuOpen(false);
+      return;
+    }
+    if (!isRemoteItem) {
+      setMomentActionMessage("This Moment is not connected to your account yet.");
+      setMomentMenuOpen(false);
+      return;
+    }
+
+    if (action === "edit") {
+      const caption = window.prompt("Edit your Moment caption:", target.caption);
+      if (caption === null) return;
+      try {
+        const { error } = await supabase.from("media_items").update({ caption }).eq("id", target.id).eq("owner_id", currentUserIdForFeed);
+        if (error) throw error;
+        setMyMoments(current => current.map(item => item.id === target.id ? { ...item, caption } : item));
+        setRemoteMedia(current => current.map(item => item.id === target.id ? { ...item, caption } : item));
+        setActiveProfileMoment(current => current?.id === target.id ? { ...current, caption } : current);
+        setMomentActionMessage("Moment updated.");
+      } catch (error) {
+        console.error("Passogram could not edit this Moment:", error);
+        setMomentActionMessage("This Moment couldn't be updated. Please try again.");
+      }
+      setMomentMenuOpen(false);
+      return;
+    }
+
+    if (action === "audience") {
+      const audience = window.prompt("Who can see this Moment? Enter Everyone, Followers, or Only me:", "Everyone");
+      if (audience === null) return;
+      const normalized = ["Everyone", "Followers", "Only me"].find(value => value.toLowerCase() === audience.trim().toLowerCase());
+      if (!normalized) {
+        setMomentActionMessage("Choose Everyone, Followers, or Only me.");
+        setMomentMenuOpen(false);
+        return;
+      }
+      try {
+        const { error } = await supabase.from("media_items").update({ audience: normalized }).eq("id", target.id).eq("owner_id", currentUserIdForFeed);
+        if (error) throw error;
+        setMomentActionMessage("Moment audience updated.");
+      } catch (error) {
+        console.error("Passogram could not update Moment audience:", error);
+        setMomentActionMessage("Audience couldn't be updated. Please try again.");
+      }
+      setMomentMenuOpen(false);
+      return;
+    }
+
+    if (action === "delete") {
+      if (!window.confirm("Delete this Moment permanently? This cannot be undone.")) return;
+      try {
+        const media = remoteMedia.find(item => item.id === target.id);
+        const { error } = await supabase.from("media_items").delete().eq("id", target.id).eq("owner_id", currentUserIdForFeed);
+        if (error) throw error;
+        if (media && !media.media_path.startsWith("mux://")) {
+          const { error: storageError } = await supabase.storage.from("passogram-media").remove([media.media_path]);
+          if (storageError) console.warn("Moment row deleted, but its media file could not be removed:", storageError);
+        }
+        setMyMoments(current => current.filter(item => item.id !== target.id));
+        setRemoteMedia(current => current.filter(item => item.id !== target.id));
+        setActiveProfileMoment(null);
+        setMomentMenuOpen(false);
+        setMomentActionMessage("Moment deleted.");
+      } catch (error) {
+        console.error("Passogram could not delete this Moment:", error);
+        setMomentActionMessage("This Moment couldn't be deleted. Please try again.");
+        setMomentMenuOpen(false);
+      }
     }
   }
 
@@ -3703,10 +3849,35 @@ export default function App() {
       )}
 
       {activeProfileMoment && (
-        <div className="profile-moment-viewer-backdrop" onClick={() => setActiveProfileMoment(null)}>
-          <section className="profile-moment-viewer" role="dialog" aria-modal="true" aria-label="Moment" onClick={event => event.stopPropagation()}>
+        <div className="profile-moment-viewer-backdrop" onClick={() => { setActiveProfileMoment(null); setMomentMenuOpen(false); }}>
+          <section
+            className="profile-moment-viewer"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Moment"
+            onClick={event => event.stopPropagation()}
+            onTouchStart={event => { (event.currentTarget as HTMLElement).dataset.touchX = String(event.touches[0]?.clientX ?? 0); }}
+            onTouchEnd={event => {
+              const startX = Number((event.currentTarget as HTMLElement).dataset.touchX || 0);
+              const deltaX = event.changedTouches[0]?.clientX - startX;
+              if (deltaX < -55) advanceProfileMoment(1);
+              else if (deltaX > 55) advanceProfileMoment(-1);
+            }}
+          >
             {activeProfileMoment.mediaType?.startsWith("video/") ? <MomentVideoPlayer src={activeProfileMoment.image} muted={activeProfileMoment.videoMuted ?? false} /> : <img src={activeProfileMoment.image} alt="Moment shared on Passogram" decoding="async"/>}
-            <button className="profile-moment-viewer-close" type="button" onClick={() => setActiveProfileMoment(null)} aria-label="Close moment">×</button>
+            <button className="profile-moment-viewer-close" type="button" onClick={() => { setActiveProfileMoment(null); setMomentMenuOpen(false); }} aria-label="Close moment">×</button>
+            <button className="profile-moment-more-trigger" type="button" aria-label="Moment options" aria-haspopup="menu" aria-expanded={momentMenuOpen} onClick={() => setMomentMenuOpen(open => !open)}><MoreHorizontal size={23}/></button>
+            {momentMenuOpen && (
+              <div className="profile-moment-menu" role="menu" aria-label="Moment options" onClick={event => event.stopPropagation()}>
+                {activeProfileMoment.owner === "@you" && <>
+                  <button type="button" role="menuitem" onClick={() => void handleMomentMenuAction("edit")}><Edit3 size={17}/> Edit</button>
+                  <button type="button" role="menuitem" onClick={() => void handleMomentMenuAction("audience")}><Users size={17}/> Manage audience</button>
+                </>}
+                <button type="button" role="menuitem" onClick={() => void handleMomentMenuAction("save")}><Bookmark size={17}/> {savedPostIds.includes(activeProfileMoment.id) ? "Remove from Saved" : "Save"}</button>
+                <button type="button" role="menuitem" onClick={() => void handleMomentMenuAction("share")}><Share2 size={17}/> Share</button>
+                {activeProfileMoment.owner === "@you" && <button type="button" className="is-danger" role="menuitem" onClick={() => void handleMomentMenuAction("delete")}><Trash2 size={17}/> Delete</button>}
+              </div>
+            )}
             <div className="profile-moment-viewer-meta">
               <span>{activeProfileMoment.owner === "@you" ? myProfileName : profiles.find(profile => profile.handle === activeProfileMoment.owner)?.name ?? "Passogram user"}</span>
               <small>{activeProfileMoment.createdAt}</small>
@@ -3719,6 +3890,7 @@ export default function App() {
                 caption={activeProfileMoment.caption}
               />
             )}
+            {momentActionMessage && <div className="profile-moment-action-toast" role="status">{momentActionMessage}<button type="button" aria-label="Dismiss" onClick={() => setMomentActionMessage("")}>×</button></div>}
           </section>
         </div>
       )}
