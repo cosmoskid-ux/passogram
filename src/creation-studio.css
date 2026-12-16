@@ -334,3 +334,37 @@
   font-size: 13px;
   line-height: 1.45;
 }
+
+
+/* Moment collection creation and destination screens. */
+.moment-flow-stage { min-height: 100dvh; background: #080b18; color: #f6f3ff; }
+.moment-flow-content { width: min(100% - 36px, 520px); margin: 0 auto; padding: 30px 0 max(30px, env(safe-area-inset-bottom)); }
+.moment-flow-kicker { color: #b89af1; font-size: .68rem; font-weight: 800; letter-spacing: .16em; }
+.moment-flow-content h1 { margin: 9px 0 7px; font-size: clamp(1.55rem, 6vw, 2rem); letter-spacing: -.035em; }
+.moment-flow-content > p { margin: 0 0 25px; color: #aaa5bb; font-size: .86rem; line-height: 1.5; }
+.moment-flow-choice { display: flex; width: 100%; min-height: 82px; align-items: center; gap: 13px; margin: 12px 0; padding: 15px; border: 1px solid rgba(183,153,239,.2); border-radius: 17px; color: #f4efff; background: linear-gradient(135deg,rgba(120,85,177,.16),rgba(23,28,49,.8)); text-align: left; }
+.moment-flow-choice-icon { display: grid; width: 45px; height: 45px; flex: 0 0 45px; place-items: center; border-radius: 13px; color: #d4bcff; background: rgba(159,119,222,.15); }
+.moment-flow-choice > span:nth-child(2) { display: grid; gap: 5px; flex: 1; }
+.moment-flow-choice strong { font-size: .91rem; }
+.moment-flow-choice small,.moment-flow-collection small,.moment-cover-copy small { color: #aaa5bb; font-size: .72rem; }
+.moment-flow-chevron { color: #bba0ec; font-size: 1.6rem; }
+.moment-flow-collection-list { display: grid; gap: 9px; margin: 5px 0 22px; }
+.moment-flow-collection { display: flex; min-height: 68px; align-items: center; gap: 12px; padding: 10px 13px; border: 1px solid rgba(190,174,224,.13); border-radius: 14px; background: #11172a; }
+.moment-flow-collection.selected { border-color: #a981e8; background: rgba(125,86,184,.18); }
+.moment-flow-collection-art { display: grid; width: 42px; height: 42px; place-items: center; border-radius: 11px; color: #cbb4f4; background: #28203c; }
+.moment-flow-collection-name { display: grid; flex: 1; gap: 4px; }
+.moment-flow-collection-name strong { font-size: .85rem; }
+.moment-flow-collection input { width: 19px; height: 19px; accent-color: #a77ce3; }
+.moment-flow-empty { padding: 20px; border: 1px dashed rgba(190,174,224,.2); border-radius: 14px; color: #aaa5bb; font-size: .82rem; text-align: center; }
+.moment-flow-submit { position: sticky; bottom: max(12px,env(safe-area-inset-bottom)); width: 100%; margin-top: 16px; }
+.moment-cover-picker { display: flex; width: 100%; align-items: center; gap: 13px; margin: 18px 0 23px; padding: 12px; border: 1px solid rgba(190,174,224,.18); border-radius: 16px; color: #f4efff; background: #11172a; text-align: left; }
+.moment-cover-picker.selected { border-color: rgba(190,151,246,.7); }
+.moment-cover-preview { display: block; width: 66px; height: 78px; flex: 0 0 66px; overflow: hidden; border-radius: 10px; background: #20243a; }
+.moment-cover-preview img,.moment-cover-preview video { width: 100%; height: 100%; object-fit: cover; }
+.moment-cover-copy { display: grid; flex: 1; gap: 5px; }
+.moment-cover-copy strong { font-size: .84rem; }
+.moment-cover-check { color: #c5a2ff; }
+.moment-title-field { display: grid; gap: 9px; color: #e9e3f5; font-size: .8rem; font-weight: 700; }
+.moment-title-field input { width: 100%; min-height: 49px; padding: 0 14px; border: 1px solid rgba(190,174,224,.2); border-radius: 12px; outline: none; color: #fff; background: #11172a; font: inherit; font-size: .9rem; }
+.moment-title-field input:focus { border-color: #a981e8; }
+.moment-title-field small { justify-self: end; color: #8e899e; font-size: .68rem; font-weight: 500; }
