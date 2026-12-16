@@ -4624,3 +4624,17 @@ button:focus:not(:focus-visible) {
   .app-shell > .topbar .wordmark { font-size: 1.32rem; }
   .app-shell > .topbar .top-actions { gap: 6px; }
 }
+
+/* Segmented progress for the full-screen Moment viewer. */
+.profile-moment-progress-track {
+  position: absolute; z-index: 8; top: max(9px, env(safe-area-inset-top));
+  right: 12px; left: 12px; display: flex; gap: 4px; pointer-events: none;
+}
+.profile-moment-progress-segment {
+  display: block; height: 3px; min-width: 0; flex: 1 1 0; overflow: hidden;
+  border-radius: 999px; background: rgba(255,255,255,.34); box-shadow: 0 1px 4px rgba(0,0,0,.28);
+}
+.profile-moment-progress-segment i {
+  display: block; width: 100%; height: 100%; border-radius: inherit; background: #fff;
+  transform: scaleX(0); transform-origin: left center; transition: transform 50ms linear;
+}
