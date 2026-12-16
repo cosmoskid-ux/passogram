@@ -1840,6 +1840,8 @@ export default function App() {
   const [studioEditMoment, setStudioEditMoment] = useState<MomentEditData | null>(null);
   const [activeMomentCollection, setActiveMomentCollection] = useState<MomentCollection | null>(null);
   const [momentCollectionMenuPosition, setMomentCollectionMenuPosition] = useState<{ top: number; left: number } | null>(null);
+  const [coverEditCollection, setCoverEditCollection] = useState<MomentCollection | null>(null);
+  const momentCoverFileInputRef = useRef<HTMLInputElement>(null);
   const momentCollectionPressTimerRef = useRef<number | null>(null);
   const momentCollectionLongPressRef = useRef(false);
   const momentBackEntryRef = useRef(false);
@@ -2667,6 +2669,46 @@ export default function App() {
     const top = Math.max(12, Math.min(rect.top + rect.height / 2 - menuHeight / 2, window.innerHeight - menuHeight - 12));
     setMomentCollectionMenuPosition({ top, left });
     setActiveMomentCollection(collection);
+  }
+
+  function beginEditMomentCover(collection: MomentCollection) {
+    setCoverEditCollection(collection);
+    closeMomentCollectionActions();
+    window.setTimeout(() => momentCoverFileInputRef.current?.click(), 0);
+  }
+
+  async function handleMomentCoverFileChange(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.currentTarget.files?.[0];
+    const collection = coverEditCollection;
+    event.currentTarget.value = "";
+    if (!file || !collection) return;
+    try {
+      if (!file.type.startsWith("image/") && !file.type.startsWith("video/")) throw new Error("Choose an image or video for your Moment cover.");
+      const ownerId = await getOrCreatePassogramUserId();
+      const uploaded = await uploadSharedMedia({
+        type: "Moments", media: file, mediaName: file.name || "moment-cover",
+        caption: "", audience: collection.privacy, momentCollectionId: null
+      });
+      const { error } = await supabase.from("moment_collections")
+        .update({ cover_media_item_id: uploaded.id, updated_at: new Date().toISOString() })
+        .eq("id", collection.id).eq("owner_id", ownerId);
+      if (error) {
+        await supabase.from("media_items").delete().eq("id", uploaded.id).eq("owner_id", ownerId);
+        if (!uploaded.media_path.startsWith("mux://")) await supabase.storage.from("passogram-media").remove([uploaded.media_path]);
+        throw error;
+      }
+      const nextMoment: ProfileMoment = {
+        id: uploaded.id, owner: "@you", image: uploaded.mediaUrl, caption: "",
+        createdAt: "Cover", mediaType: uploaded.media_mime_type, collectionId: null
+      };
+      setRemoteMedia(current => [uploaded, ...current.filter(item => item.id !== uploaded.id)]);
+      setMyMoments(current => [nextMoment, ...current.filter(item => item.id !== uploaded.id)]);
+      setMyMomentCollections(current => current.map(item => item.id === collection.id ? { ...item, cover_media_item_id: uploaded.id } : item));
+      setCoverEditCollection(null);
+    } catch (error) {
+      console.error("Passogram could not update this Moment cover:", error);
+      window.alert(error instanceof Error ? error.message : "The Moment cover couldn't be updated. Please try again.");
+    }
   }
 
   function closeMomentCollectionActions() {
@@ -3977,6 +4019,8 @@ export default function App() {
         </div>
       )}
 
+      <input ref={momentCoverFileInputRef} type="file" accept="image/*,video/*" hidden onChange={handleMomentCoverFileChange} />
+
       {activeMomentCollection && momentCollectionMenuPosition && createPortal(
         <div className="moment-collection-actions-backdrop" onClick={closeMomentCollectionActions}>
           <section
@@ -3986,6 +4030,7 @@ export default function App() {
             style={{ top: momentCollectionMenuPosition.top, left: momentCollectionMenuPosition.left }}
             onClick={event => event.stopPropagation()}
           >
+            <button type="button" role="menuitem" onClick={() => beginEditMomentCover(activeMomentCollection)}><Edit3 size={17}/> Edit cover</button>
             <button type="button" role="menuitem" onClick={() => void deleteMomentCollection(activeMomentCollection, false)}><ImagePlus size={17}/> Delete cover only</button>
             <button type="button" role="menuitem" className="danger" onClick={() => void deleteMomentCollection(activeMomentCollection, true)}><Trash2 size={17}/> Delete cover and all contents</button>
           </section>
