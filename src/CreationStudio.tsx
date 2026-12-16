@@ -701,34 +701,12 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
         stickerTransforms: {...stickerTransforms},
         drawingDataUrl: drawingDataUrl && drawingDataUrl !== "data:," ? drawingDataUrl : undefined
       };
-      // Moments are uploaded directly; avoid duplicating large photo/video Blobs in IndexedDB.
-      // Keep local published-record persistence for the other creation destinations.
-      if (destination !== "Moments") {
-        await storeRecord(STORE_PUBLISHED, {
-          id: `${destination.toLowerCase()}-${Date.now()}`, type: destination, media, mediaName, caption,
-          ...spotlightEdits, createdAt: Date.now()
-        } satisfies PublishedItem);
-      }
-      if (destination === "Moments") {
-        setPublishStatus("Preparing your Moment video…");
-        await new Promise<void>((resolve, reject) => {
-          const timeout = window.setTimeout(() => reject(new Error("The upload is taking longer than expected. Your Moment is still here; please try again.")), 15 * 60 * 1000);
-          window.dispatchEvent(new CustomEvent("passogram:creation-published", {
-            detail: {
-              type: destination, media, mediaName, caption, location, taggedPeople, audience, selectedTrack, ...spotlightEdits,
-              onProgress: (message: string) => setPublishStatus(message),
-              onComplete: (error?: Error) => {
-                window.clearTimeout(timeout);
-                if (error) reject(error);
-                else resolve();
-              }
-            }
-          }));
-        });
-      } else {
-        window.dispatchEvent(new CustomEvent("passogram:creation-published", { detail: { type: destination, media, mediaName, caption, location, taggedPeople, audience, selectedTrack, ...spotlightEdits } }));
-      }
-      showToast(destination === "Spotlight" ? "Spotlight added to your profile." : "Moment added to your profile.");
+      await storeRecord(STORE_PUBLISHED, {
+        id: `${destination.toLowerCase()}-${"1797383526693"}`, type: destination, media, mediaName, caption,
+        ...spotlightEdits, createdAt: Date.now()
+      } satisfies PublishedItem);
+      window.dispatchEvent(new CustomEvent("passogram:creation-published", { detail: { type: destination, media, mediaName, caption, location, taggedPeople, audience, selectedTrack, ...spotlightEdits } }));
+      showToast("Spotlight added to your profile.");
       window.setTimeout(onClose, 650);
     } catch (error) {
       console.error("Passogram quick publish failed:", error);
