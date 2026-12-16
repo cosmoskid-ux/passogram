@@ -1839,6 +1839,7 @@ export default function App() {
   const [studioInitialCaption, setStudioInitialCaption] = useState("");
   const [studioEditMoment, setStudioEditMoment] = useState<MomentEditData | null>(null);
   const [activeMomentCollection, setActiveMomentCollection] = useState<MomentCollection | null>(null);
+  const [momentCollectionMenuPosition, setMomentCollectionMenuPosition] = useState<{ top: number; left: number } | null>(null);
   const momentCollectionPressTimerRef = useRef<number | null>(null);
   const momentCollectionLongPressRef = useRef(false);
   const momentBackEntryRef = useRef(false);
@@ -2655,8 +2656,22 @@ export default function App() {
     return () => window.removeEventListener("popstate", handleCollectionBack);
   }, [Boolean(activeMomentCollection)]);
 
+  function openMomentCollectionActions(collection: MomentCollection, tile: HTMLElement) {
+    const rect = tile.getBoundingClientRect();
+    const menuWidth = Math.min(250, window.innerWidth - 24);
+    const menuHeight = 112;
+    const rightSide = rect.right + 8;
+    const left = rightSide + menuWidth <= window.innerWidth - 12
+      ? rightSide
+      : Math.max(12, rect.left - menuWidth - 8);
+    const top = Math.max(12, Math.min(rect.top + rect.height / 2 - menuHeight / 2, window.innerHeight - menuHeight - 12));
+    setMomentCollectionMenuPosition({ top, left });
+    setActiveMomentCollection(collection);
+  }
+
   function closeMomentCollectionActions() {
     setActiveMomentCollection(null);
+    setMomentCollectionMenuPosition(null);
     if (momentCollectionBackEntryRef.current) {
       momentCollectionBackEntryRef.current = false;
       window.history.back();
@@ -3706,18 +3721,19 @@ export default function App() {
                         const items = myMoments.filter(moment => moment.collectionId === collection.id);
                         const cover = collection.cover_media_item_id ? myMoments.find(moment => moment.id === collection.cover_media_item_id) : undefined;
                         return <button type="button" className="profile-moment-tile profile-moment-image profile-moment-collection-tile" key={collection.id}
-                          onPointerDown={() => {
+                          onPointerDown={event => {
                             momentCollectionLongPressRef.current = false;
+                            const tile = event.currentTarget;
                             if (momentCollectionPressTimerRef.current !== null) window.clearTimeout(momentCollectionPressTimerRef.current);
                             momentCollectionPressTimerRef.current = window.setTimeout(() => {
                               momentCollectionLongPressRef.current = true;
-                              setActiveMomentCollection(collection);
+                              openMomentCollectionActions(collection, tile);
                             }, 550);
                           }}
                           onPointerUp={() => { if (momentCollectionPressTimerRef.current !== null) window.clearTimeout(momentCollectionPressTimerRef.current); momentCollectionPressTimerRef.current = null; }}
                           onPointerLeave={() => { if (momentCollectionPressTimerRef.current !== null) window.clearTimeout(momentCollectionPressTimerRef.current); momentCollectionPressTimerRef.current = null; }}
                           onPointerCancel={() => { if (momentCollectionPressTimerRef.current !== null) window.clearTimeout(momentCollectionPressTimerRef.current); momentCollectionPressTimerRef.current = null; }}
-                          onContextMenu={event => { event.preventDefault(); momentCollectionLongPressRef.current = true; setActiveMomentCollection(collection); }}
+                          onContextMenu={event => { event.preventDefault(); momentCollectionLongPressRef.current = true; openMomentCollectionActions(collection, event.currentTarget); }}
                           onClick={() => { if (momentCollectionLongPressRef.current) { momentCollectionLongPressRef.current = false; return; } if (items[0]) { setActiveProfileMoment(items[0]); setMomentMenuOpen(false); setMomentActionMessage(""); } }}
                           aria-label={"Open " + collection.title + " Moment. Long press for options."}>
                           {cover ? (cover.mediaType?.startsWith("video/") ? <video src={cover.image} muted playsInline preload="metadata"/> : <img src={cover.image} alt={collection.title} loading="lazy" decoding="async"/>) : <span className="profile-moment-cover-empty"><ImagePlus size={22}/></span>}
@@ -3961,12 +3977,17 @@ export default function App() {
         </div>
       )}
 
-      {activeMomentCollection && (
+      {activeMomentCollection && momentCollectionMenuPosition && (
         <div className="moment-collection-actions-backdrop" onClick={closeMomentCollectionActions}>
-          <section className="moment-collection-actions" role="dialog" aria-modal="true" aria-label={activeMomentCollection.title + " options"} onClick={event => event.stopPropagation()}>
-            <header><strong>{activeMomentCollection.title}</strong><button type="button" onClick={closeMomentCollectionActions} aria-label="Close options">×</button></header>
-            <button type="button" onClick={() => void deleteMomentCollection(activeMomentCollection, false)}><ImagePlus size={17}/> Delete cover only</button>
-            <button type="button" className="danger" onClick={() => void deleteMomentCollection(activeMomentCollection, true)}><Trash2 size={17}/> Delete cover and all contents</button>
+          <section
+            className="moment-collection-actions"
+            role="menu"
+            aria-label={activeMomentCollection.title + " actions"}
+            style={{ top: momentCollectionMenuPosition.top, left: momentCollectionMenuPosition.left }}
+            onClick={event => event.stopPropagation()}
+          >
+            <button type="button" role="menuitem" onClick={() => void deleteMomentCollection(activeMomentCollection, false)}><ImagePlus size={17}/> Delete cover only</button>
+            <button type="button" role="menuitem" className="danger" onClick={() => void deleteMomentCollection(activeMomentCollection, true)}><Trash2 size={17}/> Delete cover and all contents</button>
           </section>
         </div>
       )}
