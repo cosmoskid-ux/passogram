@@ -14,7 +14,7 @@ import {
   Repeat2, Search, Send, Share2, Star, UserRound, Video, Volume2, Gauge,
   ImagePlus, Clapperboard, Sparkles, Camera, Users, Gamepad2, DoorOpen,
   GraduationCap, Pin, Paintbrush, Music2, Pencil, Eye, Check, BadgeCheck, Flame,
-  Download, FolderPlus, Flag, Trash2, Edit3, MessageSquare, ChevronDown, Bell
+  Download, FolderPlus, Flag, Trash2, Edit3, MessageSquare, ChevronDown, Bell, Settings
 } from "lucide-react";
 
 const ProfileEditor = lazy(() => import("./ProfileEditor").then(module => ({ default: module.ProfileEditor })));
@@ -456,6 +456,12 @@ async function createSharedMediaUrl(mediaPath: string) {
 }
 
 type Comment = { id: string; post_id: string; user_id: string; parent_id: string | null; content: string; created_at: string; };
+type FollowRequestItem = {
+  id: string;
+  requester_id: string;
+  created_at: string;
+  requester: { username: string; full_name: string; avatar_url: string | null } | null;
+};
 type ActivityNotification = {
   id: string; recipient_id: string; actor_id: string | null; type: string;
   entity_type: string | null; entity_id: string | null; created_at: string;
@@ -2698,8 +2704,10 @@ export default function App() {
       bio?: string | null;
       avatar_url?: string | null;
       profile_theme_id?: string | null;
+      is_private?: boolean | null;
     }) => {
       if (!active) return;
+      setAccountIsPrivate(Boolean(data.is_private));
       setMyProfileName(data.full_name || "Your Name");
       setMyProfileHandle(data.username ? "@" + data.username : "@yourusername");
       setMyProfileBio(data.bio || "");
@@ -2714,7 +2722,7 @@ export default function App() {
         currentUserId = userId;
         const { data, error } = await supabase
           .from("profiles")
-          .select("full_name, username, bio, avatar_url, profile_theme_id")
+          .select("full_name, username, bio, avatar_url, profile_theme_id, is_private")
           .eq("id", userId)
           .maybeSingle();
         if (error) throw error;
@@ -2751,7 +2759,7 @@ export default function App() {
                     profile_theme_id: localProfile?.themeId ?? "midnight",
                     updated_at: new Date().toISOString()
                   }, { onConflict: "id" })
-                  .select("full_name, username, bio, avatar_url, profile_theme_id")
+                  .select("full_name, username, bio, avatar_url, profile_theme_id, is_private")
                   .single();
 
                 if (migrationError) throw migrationError;
@@ -2782,6 +2790,7 @@ export default function App() {
               bio?: string | null;
               avatar_url?: string | null;
               profile_theme_id?: string | null;
+              is_private?: boolean | null;
             }))
             .subscribe();
         }
@@ -2874,6 +2883,12 @@ export default function App() {
   const momentProgressRef = useRef(0);
   const [momentActionMessage, setMomentActionMessage] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [accountIsPrivate, setAccountIsPrivate] = useState(false);
+  const [privacyBusy, setPrivacyBusy] = useState(false);
+  const [privacyError, setPrivacyError] = useState("");
+  const [followRequests, setFollowRequests] = useState<FollowRequestItem[]>([]);
+  const [followRequestsLoading, setFollowRequestsLoading] = useState(false);
+  const [followRequestActionId, setFollowRequestActionId] = useState("");
   const [appearance, setAppearance] = useState<UniversalAppearance>(() => {
     try {
       const saved = localStorage.getItem("passogram-universal-appearance");
@@ -3044,6 +3059,82 @@ export default function App() {
       : "none");
     try { localStorage.setItem("passogram-universal-appearance", JSON.stringify(appearance)); } catch { /* Keep the current session appearance if storage is full. */ }
   }, [appearance, activeAppearanceTheme]);
+
+  async function loadFollowRequests() {
+    setFollowRequestsLoading(true);
+    try {
+      const userId = await getOrCreatePassogramUserId();
+      const { data: rows, error } = await supabase.from("follow_requests")
+        .select("id, requester_id, created_at")
+        .eq("recipient_id", userId).eq("status", "pending")
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      const requesterIds = [...new Set((rows ?? []).map(row => row.requester_id))];
+      let requesterMap = new Map<string, FollowRequestItem["requester"]>();
+      if (requesterIds.length) {
+        const { data: people, error: peopleError } = await supabase.from("profiles")
+          .select("id, username, full_name, avatar_url").in("id", requesterIds);
+        if (peopleError) throw peopleError;
+        requesterMap = new Map((people ?? []).map(person => [person.id, {
+          username: person.username, full_name: person.full_name, avatar_url: person.avatar_url
+        }]));
+      }
+      setFollowRequests((rows ?? []).map(row => ({
+        id: row.id, requester_id: row.requester_id, created_at: row.created_at,
+        requester: requesterMap.get(row.requester_id) ?? null
+      })));
+    } catch (error) {
+      setPrivacyError(error instanceof Error ? error.message : "Follow requests couldn't be loaded.");
+    } finally {
+      setFollowRequestsLoading(false);
+    }
+  }
+
+  async function updatePrivateAccount(nextPrivate: boolean) {
+    if (privacyBusy || nextPrivate === accountIsPrivate) return;
+    setPrivacyBusy(true);
+    setPrivacyError("");
+    try {
+      const userId = await getOrCreatePassogramUserId();
+      const { error } = await supabase.from("profiles")
+        .update({ is_private: nextPrivate, updated_at: new Date().toISOString() })
+        .eq("id", userId);
+      if (error) throw error;
+      setAccountIsPrivate(nextPrivate);
+      await loadFollowRequests();
+    } catch (error) {
+      setPrivacyError(error instanceof Error ? error.message : "Your privacy setting couldn't be changed.");
+    } finally {
+      setPrivacyBusy(false);
+    }
+  }
+
+  async function respondToFollowRequest(requestId: string, status: "accepted" | "declined") {
+    if (followRequestActionId) return;
+    setFollowRequestActionId(requestId);
+    setPrivacyError("");
+    try {
+      const userId = await getOrCreatePassogramUserId();
+      const { data, error } = await supabase.from("follow_requests")
+        .update({ status, updated_at: new Date().toISOString() })
+        .eq("id", requestId).eq("recipient_id", userId).eq("status", "pending")
+        .select("id").maybeSingle();
+      if (error) throw error;
+      if (!data) throw new Error("This request has already been handled.");
+      await loadFollowRequests();
+    } catch (error) {
+      setPrivacyError(error instanceof Error ? error.message : "The follow request couldn't be updated.");
+    } finally {
+      setFollowRequestActionId("");
+    }
+  }
+
+  useEffect(() => {
+    if (settingsOpen) {
+      setPrivacyError("");
+      void loadFollowRequests();
+    }
+  }, [settingsOpen]);
 
   const filteredProfiles = useMemo(() => profiles.filter(profile =>
     `${profile.name} ${profile.handle}`.toLowerCase().includes(searchQuery.trim().toLowerCase())
@@ -3949,8 +4040,37 @@ export default function App() {
       ) : settingsOpen ? (
         <section className="screen-section appearance-settings" aria-label="Universal appearance settings">
           <button className="back-button" type="button" onClick={goBack}><ArrowLeft size={19}/> Back to My Page</button>
-          <div className="screen-heading"><div><div className="section-kicker">YOUR PASSOGRAM</div><h1>Appearance</h1></div></div>
-          <p className="appearance-intro">Every new member starts with Midnight Elegance. Choose how Passogram looks on your device; your changes are personal to you.</p>
+          <div className="screen-heading"><div><div className="section-kicker">YOUR PASSOGRAM</div><h1>Settings</h1></div></div>
+          <div className="privacy-settings-card">
+            <div className="section-kicker">ACCOUNT &amp; PRIVACY</div>
+            <h2 className="appearance-section-title">Private account</h2>
+            <p className="appearance-intro">When your account is private, only approved followers can see your posts, Reels, Moments, Spotlights and Thoughts. Your name and profile details can still be discovered.</p>
+            <label className="privacy-toggle-row">
+              <span><strong>{accountIsPrivate ? "Private account is on" : "Private account is off"}</strong><small>{accountIsPrivate ? "New followers must request access." : "Anyone can follow you without approval."}</small></span>
+              <input type="checkbox" checked={accountIsPrivate} onChange={event => void updatePrivateAccount(event.target.checked)} disabled={privacyBusy}/>
+            </label>
+            {privacyBusy && <p className="privacy-status" role="status">Updating account privacy…</p>}
+            {privacyError && <p className="privacy-error" role="alert">{privacyError}</p>}
+          </div>
+          <div className="privacy-settings-card">
+            <div className="privacy-requests-heading"><div><div className="section-kicker">ACCOUNT ACTIVITY</div><h2 className="appearance-section-title">Follow requests</h2></div><span>{followRequests.length}</span></div>
+            {followRequestsLoading ? <p className="privacy-status">Loading requests…</p> : followRequests.length ? (
+              <div className="privacy-request-list">
+                {followRequests.map(request => {
+                  const personName = request.requester?.full_name || request.requester?.username || "Passogram member";
+                  const personHandle = request.requester?.username ? "@" + request.requester.username : "@member";
+                  return <div className="privacy-request-row" key={request.id}>
+                    <Avatar profile={{ name: personName, handle: personHandle, initials: personName.slice(0, 1).toUpperCase(), tone: "plum", bio: "" }} />
+                    <div className="privacy-request-person"><strong>{personName}</strong><small>{personHandle}</small></div>
+                    <button type="button" className="privacy-request-accept" onClick={() => void respondToFollowRequest(request.id, "accepted")} disabled={Boolean(followRequestActionId)}>{followRequestActionId === request.id ? "…" : "Accept"}</button>
+                    <button type="button" className="privacy-request-decline" onClick={() => void respondToFollowRequest(request.id, "declined")} disabled={Boolean(followRequestActionId)}>Decline</button>
+                  </div>;
+                })}
+              </div>
+            ) : <p className="privacy-status">No pending follow requests.</p>}
+          </div>
+          <h2 className="appearance-section-title">Appearance</h2>
+          <p className="appearance-intro">Choose how Passogram looks on your device; your changes are personal to you.</p>
           <h2 className="appearance-section-title">Choose a theme</h2>
           <div className="universal-theme-grid">
             {UNIVERSAL_THEMES.map(item => (
@@ -4094,6 +4214,7 @@ export default function App() {
                   <div className="profile-own-actions">
                     <button type="button" className="profile-edit-button" onClick={openProfileEditor}>Edit profile</button>
                     <button type="button" className="profile-share-button" onClick={() => void shareMyProfile()}>Share profile</button>
+                    <button type="button" className="appearance-settings-trigger" onClick={() => setSettingsOpen(true)}><Settings size={16}/> Settings</button>
                   </div>
                   <div className="profile-moments">
                     <div className="profile-moments-heading">Moments</div>
