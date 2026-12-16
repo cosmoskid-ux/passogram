@@ -57,11 +57,19 @@ const handler = withSupabase({ auth: "user" }, async (req, ctx) => {
     .eq("id", upload.id);
   if (linkError) return json({ error: "Could not link the Mux upload to this media item." }, 500);
 
-  if (upload.status === "ready" && upload.mux_asset_id && upload.mux_playback_id) {
+  // Re-read after linking. If Mux's asset-ready webhook completed at the same
+  // time as this request, the original upload snapshot may still say processing.
+  const { data: linkedUpload, error: linkedUploadError } = await ctx.supabaseAdmin
+    .from("spotlight_mux_uploads")
+    .select("status, mux_asset_id, mux_playback_id")
+    .eq("id", upload.id).maybeSingle();
+  if (linkedUploadError) return json({ error: "Could not refresh linked upload state." }, 500);
+
+  if (linkedUpload?.status === "ready" && linkedUpload.mux_asset_id && linkedUpload.mux_playback_id) {
     const { error: readyError } = await ctx.supabaseAdmin.from("media_items").update({
-      media_path: `mux://asset/${upload.mux_asset_id}`,
-      mux_asset_id: upload.mux_asset_id,
-      mux_playback_id: upload.mux_playback_id,
+      media_path: `mux://asset/${linkedUpload.mux_asset_id}`,
+      mux_asset_id: linkedUpload.mux_asset_id,
+      mux_playback_id: linkedUpload.mux_playback_id,
       processing_status: "ready",
       processing_error: null,
       updated_at: new Date().toISOString()
@@ -69,7 +77,7 @@ const handler = withSupabase({ auth: "user" }, async (req, ctx) => {
     if (readyError) return json({ error: "Mux is ready, but media playback metadata could not be saved." }, 500);
   }
 
-  return json({ linked: true, status: upload.status });
+  return json({ linked: true, status: linkedUpload?.status ?? upload.status });
 });
 
 Deno.serve((req) => {
