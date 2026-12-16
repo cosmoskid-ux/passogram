@@ -6,7 +6,7 @@ import Hls from "hls.js";
 import { supabase, supabaseUrl, supabasePublishableKey } from "./lib/supabase";
 import { getProfileTheme } from "./profileThemes";
 import type { ChatPerson } from "./PrivateChat";
-import type { StudioEntry } from "./CreationStudio";
+import type { StudioEntry, MomentEditData, MomentEditChanges } from "./CreationStudio";
 import type { SpotlightContent } from "./SpotlightViewer";
 import { MomentEngagement } from "./MomentEngagement";
 import {
@@ -1837,6 +1837,11 @@ export default function App() {
   const [studioInitialMedia, setStudioInitialMedia] = useState<Blob | null>(null);
   const [studioInitialMediaName, setStudioInitialMediaName] = useState("");
   const [studioInitialCaption, setStudioInitialCaption] = useState("");
+  const [studioEditMoment, setStudioEditMoment] = useState<MomentEditData | null>(null);
+  const [activeMomentCollection, setActiveMomentCollection] = useState<MomentCollection | null>(null);
+  const momentCollectionPressTimerRef = useRef<number | null>(null);
+  const momentCollectionLongPressRef = useRef(false);
+  const momentBackEntryRef = useRef(false);
   const spotlightReturnScrollRef = useRef<number | null>(null);
   const [myMoments, setMyMoments] = useState<ProfileMoment[]>([]);
   const [myMomentCollections, setMyMomentCollections] = useState<MomentCollection[]>([]);
@@ -2621,6 +2626,31 @@ export default function App() {
     } catch { return DEFAULT_APPEARANCE; }
   });
 
+  useEffect(() => {
+    if (!activeProfileMoment || momentBackEntryRef.current) return;
+    window.history.pushState({ ...(window.history.state ?? {}), passogramMomentViewer: true }, "", window.location.href);
+    momentBackEntryRef.current = true;
+    const handleMomentBack = () => {
+      if (!momentBackEntryRef.current) return;
+      momentBackEntryRef.current = false;
+      setActiveProfileMoment(null);
+      setMomentMenuOpen(false);
+      setMomentActionMessage("");
+    };
+    window.addEventListener("popstate", handleMomentBack);
+    return () => window.removeEventListener("popstate", handleMomentBack);
+  }, [Boolean(activeProfileMoment)]);
+
+  function closeProfileMomentViewer() {
+    setActiveProfileMoment(null);
+    setMomentMenuOpen(false);
+    setMomentActionMessage("");
+    if (momentBackEntryRef.current) {
+      momentBackEntryRef.current = false;
+      window.history.back();
+    }
+  }
+
   const activeAppearanceTheme = UNIVERSAL_THEMES.find(item => item.id === appearance.themeId) ?? UNIVERSAL_THEMES[0];
   const navigationDepthRef = useRef(0);
   const restoringNavigationRef = useRef(false);
@@ -2824,6 +2854,73 @@ export default function App() {
     }
   }
 
+  async function deleteMomentCollection(collection: MomentCollection, deleteContents: boolean) {
+    try {
+      const ownerId = await getOrCreatePassogramUserId();
+      const cover = remoteMedia.find(item => item.id === collection.cover_media_item_id);
+      const collectionItems = myMoments.filter(item => item.collectionId === collection.id);
+      const dedicatedCover = cover && !cover.moment_collection_id ? cover : null;
+      if (deleteContents) {
+        const ids = [...new Set([...collectionItems.map(item => item.id), ...(dedicatedCover ? [dedicatedCover.id] : [])])];
+        if (ids.length) {
+          const { error } = await supabase.from("media_items").delete().in("id", ids).eq("owner_id", ownerId);
+          if (error) throw error;
+        }
+        const { error: collectionError } = await supabase.from("moment_collections").delete().eq("id", collection.id).eq("owner_id", ownerId);
+        if (collectionError) throw collectionError;
+        const paths = [...new Set(ids.map(id => remoteMedia.find(item => item.id === id)).filter((item): item is SharedMediaItem => Boolean(item && !item.media_path.startsWith("mux://"))).map(item => item.media_path))];
+        if (paths.length) {
+          const { error: storageError } = await supabase.storage.from("passogram-media").remove(paths);
+          if (storageError) console.warn("Moment collection deleted, but some media files remain in storage:", storageError);
+        }
+        setMyMoments(current => current.filter(item => item.collectionId !== collection.id && (!dedicatedCover || item.id !== dedicatedCover.id)));
+        setRemoteMedia(current => current.filter(item => !ids.includes(item.id)));
+        setMyMomentCollections(current => current.filter(item => item.id !== collection.id));
+      } else {
+        const { error } = await supabase.from("moment_collections").update({ cover_media_item_id: null, updated_at: new Date().toISOString() }).eq("id", collection.id).eq("owner_id", ownerId);
+        if (error) throw error;
+        if (dedicatedCover) {
+          const { error: coverError } = await supabase.from("media_items").delete().eq("id", dedicatedCover.id).eq("owner_id", ownerId);
+          if (coverError) throw coverError;
+          if (!dedicatedCover.media_path.startsWith("mux://")) {
+            const { error: storageError } = await supabase.storage.from("passogram-media").remove([dedicatedCover.media_path]);
+            if (storageError) console.warn("Moment cover row deleted, but its media file remains:", storageError);
+          }
+          setMyMoments(current => current.filter(item => item.id !== dedicatedCover.id));
+          setRemoteMedia(current => current.filter(item => item.id !== dedicatedCover.id));
+        }
+        setMyMomentCollections(current => current.map(item => item.id === collection.id ? { ...item, cover_media_item_id: null } : item));
+      }
+      setActiveMomentCollection(null);
+    } catch (error) {
+      console.error("Passogram could not delete this Moment collection:", error);
+      window.alert(error instanceof Error ? error.message : "The Moment collection couldn't be deleted. Please try again.");
+    }
+  }
+
+  async function saveMomentEdits(changes: MomentEditChanges) {
+    if (!studioEditMoment) throw new Error("The Moment being edited is no longer available.");
+    const { error } = await supabase.from("media_items").update({
+      caption: changes.caption,
+      trim_start: changes.trimStart,
+      trim_end: changes.trimEnd,
+      video_muted: changes.videoMuted,
+      filter_style: changes.filterStyle,
+      transform_style: changes.transformStyle,
+      text_layers: changes.textLayers,
+      stickers: changes.stickers,
+      drawing_data_url: changes.drawingDataUrl ?? studioEditMoment.drawingDataUrl ?? null
+    }).eq("id", studioEditMoment.id).eq("owner_id", currentUserIdForFeed);
+    if (error) throw error;
+    setMyMoments(current => current.map(item => item.id === studioEditMoment.id ? { ...item, caption: changes.caption, trimStart: changes.trimStart, trimEnd: changes.trimEnd, videoMuted: changes.videoMuted } : item));
+    setRemoteMedia(current => current.map(item => item.id === studioEditMoment.id ? {
+      ...item, caption: changes.caption, trim_start: changes.trimStart, trim_end: changes.trimEnd,
+      video_muted: changes.videoMuted, filter_style: changes.filterStyle, transform_style: changes.transformStyle,
+      text_layers: changes.textLayers, stickers: changes.stickers, drawing_data_url: changes.drawingDataUrl ?? item.drawing_data_url
+    } : item));
+    setActiveProfileMoment(current => current?.id === studioEditMoment.id ? { ...current, caption: changes.caption, trimStart: changes.trimStart, trimEnd: changes.trimEnd, videoMuted: changes.videoMuted } : current);
+  }
+
   async function handleMomentMenuAction(action: "edit" | "save" | "share" | "audience" | "delete") {
     if (!activeProfileMoment) return;
     const target = activeProfileMoment;
@@ -2888,19 +2985,19 @@ export default function App() {
     }
 
     if (action === "edit") {
-      const caption = window.prompt("Edit your Moment caption:", target.caption);
-      if (caption === null) return;
-      try {
-        const { error } = await supabase.from("media_items").update({ caption }).eq("id", target.id).eq("owner_id", currentUserIdForFeed);
-        if (error) throw error;
-        setMyMoments(current => current.map(item => item.id === target.id ? { ...item, caption } : item));
-        setRemoteMedia(current => current.map(item => item.id === target.id ? { ...item, caption } : item));
-        setActiveProfileMoment(current => current?.id === target.id ? { ...current, caption } : current);
-        setMomentActionMessage("Moment updated.");
-      } catch (error) {
-        console.error("Passogram could not edit this Moment:", error);
-        setMomentActionMessage("This Moment couldn't be updated. Please try again.");
+      const media = remoteMedia.find(item => item.id === target.id);
+      if (!media) {
+        setMomentActionMessage("This Moment isn't ready to edit yet.");
+        setMomentMenuOpen(false);
+        return;
       }
+      setStudioEditMoment({
+        id: media.id, mediaUrl: media.mediaUrl, mediaType: media.media_mime_type, caption: media.caption,
+        trimStart: media.trim_start, trimEnd: media.trim_end, videoMuted: media.video_muted,
+        filterStyle: media.filter_style, transformStyle: media.transform_style,
+        textLayers: media.text_layers ?? [], stickers: media.stickers ?? [], drawingDataUrl: media.drawing_data_url
+      });
+      setStudioType("Moments");
       setMomentMenuOpen(false);
       return;
     }
@@ -2938,8 +3035,7 @@ export default function App() {
         }
         setMyMoments(current => current.filter(item => item.id !== target.id));
         setRemoteMedia(current => current.filter(item => item.id !== target.id));
-        setActiveProfileMoment(null);
-        setMomentMenuOpen(false);
+        closeProfileMomentViewer();
         setMomentActionMessage("Moment deleted.");
       } catch (error) {
         console.error("Passogram could not delete this Moment:", error);
@@ -3399,8 +3495,9 @@ export default function App() {
     }
   }
 
-  if (studioType) return <Suspense fallback={<ScreenLoading />}><CreationStudio momentCollections={myMomentCollections} initialType={studioType} initialMedia={studioInitialMedia} initialMediaName={studioInitialMediaName} initialCaption={studioInitialCaption} onClose={() => {
+  if (studioType) return <Suspense fallback={<ScreenLoading />}><CreationStudio momentCollections={myMomentCollections} initialType={studioType} initialMedia={studioInitialMedia} initialMediaName={studioInitialMediaName} initialCaption={studioInitialCaption} editMoment={studioEditMoment} onSaveMoment={studioEditMoment ? saveMomentEdits : undefined} onClose={() => {
     setStudioType(null);
+    setStudioEditMoment(null);
     setStudioInitialMedia(null);
     setStudioInitialMediaName("");
     setStudioInitialCaption("");
@@ -3584,7 +3681,21 @@ export default function App() {
                       {myMomentCollections.map(collection => {
                         const items = myMoments.filter(moment => moment.collectionId === collection.id);
                         const cover = myMoments.find(moment => moment.id === collection.cover_media_item_id) ?? items[0];
-                        return <button type="button" className="profile-moment-tile profile-moment-image profile-moment-collection-tile" key={collection.id} onClick={() => { if (items[0]) { setActiveProfileMoment(items[0]); setMomentMenuOpen(false); setMomentActionMessage(""); } }} aria-label={`Open ${collection.title} Moment`}>
+                        return <button type="button" className="profile-moment-tile profile-moment-image profile-moment-collection-tile" key={collection.id}
+                          onPointerDown={() => {
+                            momentCollectionLongPressRef.current = false;
+                            if (momentCollectionPressTimerRef.current !== null) window.clearTimeout(momentCollectionPressTimerRef.current);
+                            momentCollectionPressTimerRef.current = window.setTimeout(() => {
+                              momentCollectionLongPressRef.current = true;
+                              setActiveMomentCollection(collection);
+                            }, 550);
+                          }}
+                          onPointerUp={() => { if (momentCollectionPressTimerRef.current !== null) window.clearTimeout(momentCollectionPressTimerRef.current); momentCollectionPressTimerRef.current = null; }}
+                          onPointerLeave={() => { if (momentCollectionPressTimerRef.current !== null) window.clearTimeout(momentCollectionPressTimerRef.current); momentCollectionPressTimerRef.current = null; }}
+                          onPointerCancel={() => { if (momentCollectionPressTimerRef.current !== null) window.clearTimeout(momentCollectionPressTimerRef.current); momentCollectionPressTimerRef.current = null; }}
+                          onContextMenu={event => { event.preventDefault(); momentCollectionLongPressRef.current = true; setActiveMomentCollection(collection); }}
+                          onClick={() => { if (momentCollectionLongPressRef.current) { momentCollectionLongPressRef.current = false; return; } if (items[0]) { setActiveProfileMoment(items[0]); setMomentMenuOpen(false); setMomentActionMessage(""); } }}
+                          aria-label={"Open " + collection.title + " Moment. Long press for options."}>
                           {cover ? (cover.mediaType?.startsWith("video/") ? <video src={cover.image} muted playsInline preload="metadata"/> : <img src={cover.image} alt={collection.title} loading="lazy" decoding="async"/>) : <span className="profile-moment-cover-empty"><ImagePlus size={22}/></span>}
                           <span className="profile-moment-collection-title">{collection.title}</span><span className="profile-moment-view"><Eye size={14}/></span>
                         </button>;
@@ -3826,8 +3937,19 @@ export default function App() {
         </div>
       )}
 
+      {activeMomentCollection && (
+        <div className="moment-collection-actions-backdrop" onClick={() => setActiveMomentCollection(null)}>
+          <section className="moment-collection-actions" role="dialog" aria-modal="true" aria-label={activeMomentCollection.title + " options"} onClick={event => event.stopPropagation()}>
+            <header><strong>{activeMomentCollection.title}</strong><button type="button" onClick={() => setActiveMomentCollection(null)} aria-label="Close options">×</button></header>
+            <button type="button" onClick={() => void deleteMomentCollection(activeMomentCollection, false)}><ImagePlus size={17}/> Delete cover only</button>
+            <button type="button" className="danger" onClick={() => { if (window.confirm("Delete " + activeMomentCollection.title + ", its cover, and all Moments inside? This cannot be undone.")) void deleteMomentCollection(activeMomentCollection, true); }}><Trash2 size={17}/> Delete cover and all contents</button>
+            <p>Deleting the cover only keeps the Moments in this collection. Deleting everything removes the collection and its contents.</p>
+          </section>
+        </div>
+      )}
+
       {activeProfileMoment && (
-        <div className="profile-moment-viewer-backdrop" onClick={() => { setActiveProfileMoment(null); setMomentMenuOpen(false); }}>
+        <div className="profile-moment-viewer-backdrop" onClick={closeProfileMomentViewer}>
           <section
             className="profile-moment-viewer"
             role="dialog"
@@ -3844,7 +3966,7 @@ export default function App() {
             }}
           >
             {activeProfileMoment.mediaType?.startsWith("video/") ? <MomentVideoPlayer src={activeProfileMoment.image} muted={activeProfileMoment.videoMuted ?? false} /> : <img src={activeProfileMoment.image} alt="Moment shared on Passogram" decoding="async"/>}
-            <button className="profile-moment-viewer-close" type="button" onClick={() => { setActiveProfileMoment(null); setMomentMenuOpen(false); }} aria-label="Close moment">×</button>
+            <button className="profile-moment-viewer-close" type="button" onClick={closeProfileMomentViewer} aria-label="Close moment">×</button>
             <button className="profile-moment-more-trigger" type="button" aria-label="Moment options" aria-haspopup="menu" aria-expanded={momentMenuOpen} onClick={() => setMomentMenuOpen(open => !open)}><MoreHorizontal size={23}/></button>
             {momentMenuOpen && (
               <div className="profile-moment-menu" role="menu" aria-label="Moment options" onClick={event => event.stopPropagation()}>
