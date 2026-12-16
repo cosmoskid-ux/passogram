@@ -63,7 +63,7 @@ function MomentVideoPlayer({ src, muted, mediaItemId }: { src: string; muted: bo
     const video = videoRef.current;
     if (!video || !resolvedSrc) return;
     let hls: Hls | null = null;
-    const isMuxHls = /stream\\.mux\\.com/i.test(resolvedSrc) || /\\.m3u8(?:\\?|$)/i.test(resolvedSrc);
+    const isMuxHls = /stream\.mux\.com/i.test(resolvedSrc) || /\.m3u8(?:\?|$)/i.test(resolvedSrc);
     if (isMuxHls && Hls.isSupported()) {
       hls = new Hls({ enableWorker: true, lowLatencyMode: false, backBufferLength: 30, maxBufferLength: 30 });
       hls.on(Hls.Events.ERROR, (_event, data) => {
