@@ -262,7 +262,7 @@ async function uploadSharedMedia(detail: {
   location?: string; taggedPeople?: string; audience?: string; selectedTrack?: string | null;
   trimStart?: number; trimEnd?: number; videoMuted?: boolean; filterStyle?: string;
   transformStyle?: string; textLayers?: NonNullable<SpotlightContent["textLayers"]>;
-  stickers?: string[]; drawingDataUrl?: string; onProgress?: (message: string) => void;
+  stickers?: string[]; drawingDataUrl?: string; momentCollectionId?: string | null; onProgress?: (message: string) => void;
 }): Promise<SharedMediaItem> {
   const ownerId = await getOrCreatePassogramUserId();
   const mediaToUpload = detail.media.type.startsWith("image/") ? await compressPhotoForUpload(detail.media) : detail.media;
@@ -318,7 +318,8 @@ async function uploadSharedMedia(detail: {
     transform_style: detail.transformStyle || null,
     text_layers: detail.textLayers ?? [],
     stickers: detail.stickers ?? [],
-    drawing_data_url: detail.drawingDataUrl || null
+    drawing_data_url: detail.drawingDataUrl || null,
+    moment_collection_id: detail.momentCollectionId || null
   }).select("*").single();
   if (insertError || !row) {
     if (useMux && muxUploadId) await supabase.functions.invoke("mux-cancel-upload", { body: { uploadId: muxUploadId } }).catch(() => undefined);
@@ -355,7 +356,8 @@ async function createSharedMediaUrl(mediaPath: string) {
 
 type Comment = { id: string; post_id: string; user_id: string; parent_id: string | null; content: string; created_at: string; };
 type ThoughtEngagementMember = { user_id: string; username: string; avatar_url: string | null; created_at: string; viewed_at?: string; };
-type ProfileMoment = { id: string; owner: string; image: string; caption: string; createdAt: string; mediaType?: string; videoMuted?: boolean; trimStart?: number | null; trimEnd?: number | null; };
+type ProfileMoment = { id: string; owner: string; image: string; caption: string; createdAt: string; mediaType?: string; videoMuted?: boolean; trimStart?: number | null; trimEnd?: number | null; collectionId?: string | null; };
+type MomentCollection = { id: string; owner_id: string; title: string; cover_media_item_id: string | null; privacy: "Everyone" | "Followers" | "Only me"; sort_order: number; created_at: string; };
 type SharedMediaItem = {
   id: string; owner_id: string; content_type: "Moments" | "Post" | "Reel"; media_path: string;
   media_mime_type: string; media_name: string; caption: string; location: string | null;
@@ -363,7 +365,7 @@ type SharedMediaItem = {
   selected_track: string | null; trim_start: number | null; trim_end: number | null;
   video_muted: boolean; filter_style: string | null; transform_style: string | null;
   text_layers: NonNullable<SpotlightContent["textLayers"]>; stickers: string[];
-  drawing_data_url: string | null; created_at: string; mediaUrl: string; processing_status?: "processing" | "ready" | "failed"; processing_error?: string | null; mux_asset_id?: string | null;
+  drawing_data_url: string | null; created_at: string; mediaUrl: string; moment_collection_id?: string | null; processing_status?: "processing" | "ready" | "failed"; processing_error?: string | null; mux_asset_id?: string | null;
 };
 type MusicTrack = { id: string; title: string; artist: string; duration: number; category: "Popular" | "Suggested"; keywords: string; artwork: string; };
 
@@ -1836,6 +1838,8 @@ export default function App() {
   const [studioInitialCaption, setStudioInitialCaption] = useState("");
   const spotlightReturnScrollRef = useRef<number | null>(null);
   const [myMoments, setMyMoments] = useState<ProfileMoment[]>([]);
+  const [myMomentCollections, setMyMomentCollections] = useState<MomentCollection[]>([]);
+  const [activeMomentCollection, setActiveMomentCollection] = useState<MomentCollection | null>(null);
   const [remoteMedia, setRemoteMedia] = useState<SharedMediaItem[]>([]);
   const [currentUserIdForFeed, setCurrentUserIdForFeed] = useState("");
   const [reelCreatorProfiles, setReelCreatorProfiles] = useState<Record<string, { username: string | null; full_name: string | null; avatar_url: string | null }>>({});
@@ -1875,8 +1879,13 @@ export default function App() {
         setRemoteMedia(ready);
         const mine = ready.filter(item => item.owner_id === userId);
         setMyMoments(mine.filter(item => item.content_type === "Moments").map(item => ({
-          id: item.id, owner: "@you", image: item.mediaUrl, caption: item.caption, createdAt: new Date(item.created_at).toLocaleDateString(), mediaType: item.media_mime_type, videoMuted: item.video_muted, trimStart: item.trim_start, trimEnd: item.trim_end
+          id: item.id, owner: "@you", image: item.mediaUrl, caption: item.caption, createdAt: new Date(item.created_at).toLocaleDateString(), mediaType: item.media_mime_type, videoMuted: item.video_muted, trimStart: item.trim_start, trimEnd: item.trim_end, collectionId: item.moment_collection_id ?? null
         })));
+        const { data: collectionRows, error: collectionError } = await supabase.from("moment_collections")
+          .select("id, owner_id, title, cover_media_item_id, privacy, sort_order, created_at")
+          .eq("owner_id", userId).order("sort_order", { ascending: true }).order("created_at", { ascending: false });
+        if (collectionError) throw collectionError;
+        if (active) setMyMomentCollections((collectionRows ?? []) as MomentCollection[]);
         setMyCreations(mine.filter(item => item.content_type === "Post" || item.content_type === "Reel").map(item => ({
           id: item.id, type: item.content_type as "Post" | "Reel", image: item.mediaUrl, caption: item.caption, mediaType: item.media_mime_type
         })));
@@ -2128,7 +2137,7 @@ export default function App() {
 
   useEffect(() => {
     const handleCreationPublished = (event: Event) => {
-      const detail = (event as CustomEvent<{ type: "Spotlight" | "Moments" | "Post" | "Reel"; media: Blob; mediaName: string; caption: string; location?: string; taggedPeople?: string; audience?: string; selectedTrack?: string | null; trimStart?: number; trimEnd?: number; videoMuted?: boolean; filterStyle?: string; transformStyle?: string; textLayers?: NonNullable<SpotlightContent["textLayers"]>; stickers?: string[]; drawingDataUrl?: string; onProgress?: (message: string) => void; onComplete?: (error?: Error) => void }>).detail;
+      const detail = (event as CustomEvent<{ type: "Spotlight" | "Moments" | "Post" | "Reel"; media: Blob; mediaName: string; caption: string; location?: string; taggedPeople?: string; audience?: string; selectedTrack?: string | null; trimStart?: number; trimEnd?: number; videoMuted?: boolean; filterStyle?: string; transformStyle?: string; textLayers?: NonNullable<SpotlightContent["textLayers"]>; stickers?: string[]; drawingDataUrl?: string; momentCollectionId?: string; collectionTitle?: string; setAsCover?: boolean; onProgress?: (message: string) => void; onComplete?: (error?: Error) => void }>).detail;
       if (!detail?.media) return;
       if (detail.type === "Spotlight") {
         void (async () => {
@@ -2219,17 +2228,44 @@ export default function App() {
       }
       if (detail.type === "Moments" || detail.type === "Post" || detail.type === "Reel") {
         void (async () => {
+          let createdCollectionId: string | null = null;
           try {
-            const mediaDetail = { ...detail, type: detail.type as "Moments" | "Post" | "Reel", onProgress: detail.onProgress };
+            let collectionId = detail.momentCollectionId || null;
+            if (detail.type === "Moments" && detail.collectionTitle) {
+              const ownerId = await getOrCreatePassogramUserId();
+              const { data: collection, error: collectionInsertError } = await supabase.from("moment_collections")
+                .insert({ owner_id: ownerId, title: detail.collectionTitle.trim(), privacy: detail.audience || "Everyone" })
+                .select("id, owner_id, title, cover_media_item_id, privacy, sort_order, created_at").single();
+              if (collectionInsertError || !collection) throw collectionInsertError ?? new Error("Could not create your Moment collection.");
+              collectionId = collection.id;
+              createdCollectionId = collection.id;
+            }
+            if (detail.type === "Moments" && !collectionId) throw new Error("Choose a Moment collection before saving.");
+            const mediaDetail = { ...detail, momentCollectionId: collectionId, type: detail.type as "Moments" | "Post" | "Reel", onProgress: detail.onProgress };
             const shared = await uploadSharedMedia(mediaDetail);
+            if (detail.type === "Moments" && collectionId) {
+              const currentCollection = myMomentCollections.find(item => item.id === collectionId);
+              if (detail.setAsCover || createdCollectionId || !currentCollection?.cover_media_item_id) {
+                const { error: coverError } = await supabase.from("moment_collections").update({ cover_media_item_id: shared.id, updated_at: new Date().toISOString() }).eq("id", collectionId);
+                if (coverError) throw coverError;
+              }
+              setMyMomentCollections(current => {
+                const existing = current.find(item => item.id === collectionId);
+                const fresh: MomentCollection = existing
+                  ? { ...existing, cover_media_item_id: detail.setAsCover || !existing.cover_media_item_id ? shared.id : existing.cover_media_item_id }
+                  : { id: collectionId!, owner_id: shared.owner_id, title: detail.collectionTitle || "Moment", cover_media_item_id: shared.id, privacy: (detail.audience || "Everyone") as MomentCollection["privacy"], sort_order: current.length, created_at: new Date().toISOString() };
+                return existing ? current.map(item => item.id === collectionId ? fresh : item) : [fresh, ...current];
+              });
+            }
             setRemoteMedia(current => [shared, ...current.filter(item => item.id !== shared.id)]);
             if (detail.type === "Moments") {
-              setMyMoments(current => [{ id: shared.id, owner: "@you", image: shared.mediaUrl, caption: shared.caption, createdAt: "Just now", mediaType: shared.media_mime_type, videoMuted: shared.video_muted, trimStart: shared.trim_start, trimEnd: shared.trim_end }, ...current]);
+              setMyMoments(current => [{ id: shared.id, owner: "@you", image: shared.mediaUrl, caption: shared.caption, createdAt: "Just now", mediaType: shared.media_mime_type, videoMuted: shared.video_muted, trimStart: shared.trim_start, trimEnd: shared.trim_end, collectionId }, ...current]);
             } else {
               setMyCreations(current => [{ id: shared.id, type: detail.type as "Post" | "Reel", image: shared.mediaUrl, caption: shared.caption, mediaType: shared.media_mime_type }, ...current]);
             }
             detail.onComplete?.();
           } catch (error) {
+            if (createdCollectionId) await supabase.from("moment_collections").delete().eq("id", createdCollectionId);
             console.error("Passogram could not publish shared media:", error);
             detail.onComplete?.(error instanceof Error ? error : new Error("Your media couldn't sync to Passogram."));
             window.alert("Your media couldn't sync to Passogram. Please check your connection and try publishing again.");
@@ -3203,7 +3239,7 @@ export default function App() {
     }
   }
 
-  if (studioType) return <Suspense fallback={<ScreenLoading />}><CreationStudio initialType={studioType} initialMedia={studioInitialMedia} initialMediaName={studioInitialMediaName} initialCaption={studioInitialCaption} onClose={() => {
+  if (studioType) return <Suspense fallback={<ScreenLoading />}><CreationStudio momentCollections={myMomentCollections} initialType={studioType} initialMedia={studioInitialMedia} initialMediaName={studioInitialMediaName} initialCaption={studioInitialCaption} onClose={() => {
     setStudioType(null);
     setStudioInitialMedia(null);
     setStudioInitialMediaName("");
@@ -3385,8 +3421,16 @@ export default function App() {
                       <button type="button" className="profile-moment-tile profile-moment-add" onClick={() => setStudioType("Moments")}>
                         <Plus size={21}/><span>Add Moment</span>
                       </button>
-                      {myMoments.map(moment => <button type="button" className="profile-moment-tile profile-moment-image" key={moment.id} onClick={() => setActiveProfileMoment(moment)}>{moment.mediaType?.startsWith("video/") ? <video src={moment.image} muted playsInline preload="metadata" /> : <img src={moment.image} alt="Your Moment" loading="lazy" decoding="async"/>}<span className="profile-moment-view"><Eye size={14}/></span></button>)}
-                      {!myMoments.length && <div className="profile-moment-tile profile-moment-empty"><span>Your Moments</span></div>}
+                      {myMomentCollections.map(collection => {
+                        const items = myMoments.filter(moment => moment.collectionId === collection.id);
+                        const cover = items.find(moment => moment.id === collection.cover_media_item_id) ?? items[0];
+                        return <button type="button" className="profile-moment-tile profile-moment-image profile-moment-collection-tile" key={collection.id} onClick={() => setActiveMomentCollection(collection)} aria-label={`Open ${collection.title} collection`}>
+                          {cover ? (cover.mediaType?.startsWith("video/") ? <video src={cover.image} muted playsInline preload="metadata"/> : <img src={cover.image} alt={collection.title} loading="lazy" decoding="async"/>) : <span className="profile-moment-cover-empty"><ImagePlus size={22}/></span>}
+                          <span className="profile-moment-collection-title">{collection.title}</span><span className="profile-moment-view"><Eye size={14}/></span>
+                        </button>;
+                      })}
+                      {myMoments.filter(moment => !moment.collectionId).map(moment => <button type="button" className="profile-moment-tile profile-moment-image" key={moment.id} onClick={() => setActiveProfileMoment(moment)}>{moment.mediaType?.startsWith("video/") ? <video src={moment.image} muted playsInline preload="metadata" /> : <img src={moment.image} alt="Your Moment" loading="lazy" decoding="async"/>}<span className="profile-moment-view"><Eye size={14}/></span></button>)}
+                      {!myMomentCollections.length && !myMoments.length && <div className="profile-moment-tile profile-moment-empty"><span>Your Moments</span></div>}
                     </div>
                   </div>
                 </div>
@@ -3618,6 +3662,27 @@ export default function App() {
             <button type="button" className="create-drafts-option" onClick={() => { setCreateOpen(false); setStudioType("Drafts"); }}>
               <span className="create-option-icon"><ImagePlus size={23} strokeWidth={1.8} /></span><strong>Drafts</strong><span aria-hidden="true">›</span>
             </button>
+          </section>
+        </div>
+      )}
+
+      {activeMomentCollection && (
+        <div className="moment-collection-backdrop" onClick={() => setActiveMomentCollection(null)}>
+          <section className="moment-collection-screen" role="dialog" aria-modal="true" aria-label={activeMomentCollection.title} onClick={event => event.stopPropagation()}>
+            <header className="moment-collection-header">
+              <button type="button" className="moment-collection-back" onClick={() => setActiveMomentCollection(null)} aria-label="Back"><ArrowLeft size={21}/></button>
+              <div><span className="section-kicker">YOUR MEMORIES</span><h2>{activeMomentCollection.title}</h2><small>{myMoments.filter(moment => moment.collectionId === activeMomentCollection.id).length} moments</small></div>
+              <button type="button" className="moment-collection-close" onClick={() => setActiveMomentCollection(null)} aria-label="Close collection">×</button>
+            </header>
+            <div className="moment-collection-grid">
+              {myMoments.filter(moment => moment.collectionId === activeMomentCollection.id).map(moment => (
+                <button type="button" className="moment-collection-item" key={moment.id} onClick={() => setActiveProfileMoment(moment)}>
+                  {moment.mediaType?.startsWith("video/") ? <video src={moment.image} muted playsInline preload="metadata"/> : <img src={moment.image} alt={moment.caption || "Moment"} loading="lazy" decoding="async"/>}
+                  {moment.caption && <span>{moment.caption}</span>}
+                </button>
+              ))}
+              {!myMoments.some(moment => moment.collectionId === activeMomentCollection.id) && <p className="moment-collection-empty">Your collection is ready for its first memory.</p>}
+            </div>
           </section>
         </div>
       )}
