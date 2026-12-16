@@ -26,7 +26,7 @@ const CreationStudio = lazy(() => import("./CreationStudio").then(module => ({ d
 const SpotlightViewer = lazy(() => import("./SpotlightViewer").then(module => ({ default: module.SpotlightViewer })));
 const ScreenLoading = () => <div className="screen-loading" role="status">Loading Passogram…</div>;
 
-function MomentVideoPlayer({ src, muted, mediaItemId, trimStart = 0, trimEnd, onEnded }: { src: string; muted: boolean; mediaItemId?: string; trimStart?: number | null; trimEnd?: number | null; onEnded?: () => void }) {
+function MomentVideoPlayer({ src, muted, mediaItemId, trimStart = 0, trimEnd, onEnded, paused = false, onProgress }: { src: string; muted: boolean; mediaItemId?: string; trimStart?: number | null; trimEnd?: number | null; onEnded?: () => void; paused?: boolean; onProgress?: (progress: number) => void }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [resolvedSrc, setResolvedSrc] = useState(src);
   const [playbackMessage, setPlaybackMessage] = useState("");
@@ -74,6 +74,12 @@ function MomentVideoPlayer({ src, muted, mediaItemId, trimStart = 0, trimEnd, on
   useEffect(() => {
     const video = videoRef.current;
     if (!video || !resolvedSrc) return;
+    if (paused) video.pause();
+    else void video.play().catch(() => undefined);
+  }, [paused, resolvedSrc]);
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || !resolvedSrc) return;
     const getTrimEnd = () => trimEndRef.current > trimStartRef.current
       ? Math.min(trimEndRef.current, Number.isFinite(video.duration) ? video.duration : trimEndRef.current)
       : video.duration;
@@ -96,7 +102,9 @@ function MomentVideoPlayer({ src, muted, mediaItemId, trimStart = 0, trimEnd, on
         video.currentTime = end;
         if (!trimEndHandled) { trimEndHandled = true; onEnded?.(); }
       }
-      setTrimProgress(Math.max(0, Math.min(1, (Math.min(video.currentTime, end) - start) / (end - start))));
+      const nextProgress = Math.max(0, Math.min(1, (Math.min(video.currentTime, end) - start) / (end - start)));
+      setTrimProgress(nextProgress);
+      onProgress?.(nextProgress);
     };
     video.addEventListener("loadedmetadata", seekToTrimStart);
     video.addEventListener("durationchange", seekToTrimStart);
@@ -126,12 +134,9 @@ function MomentVideoPlayer({ src, muted, mediaItemId, trimStart = 0, trimEnd, on
       video.removeAttribute("src");
       video.load();
     };
-  }, [resolvedSrc]);
+  }, [resolvedSrc, onProgress]);
   return (
     <div className="profile-moment-video-stage">
-      <div className="profile-moment-trim-progress" role="progressbar" aria-label="Moment video progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(trimProgress * 100)}>
-        <span style={{ width: (trimProgress * 100) + "%" }} />
-      </div>
       <video
         ref={videoRef}
         controls={Boolean(resolvedSrc)}
@@ -2856,6 +2861,9 @@ export default function App() {
   const [selectedProfile, setSelectedProfile] = useState<Profile | null>(null);
   const [activeProfileMoment, setActiveProfileMoment] = useState<ProfileMoment | null>(null);
   const [momentMenuOpen, setMomentMenuOpen] = useState(false);
+  const [momentPaused, setMomentPaused] = useState(false);
+  const [momentProgress, setMomentProgress] = useState(0);
+  const momentProgressRef = useRef(0);
   const [momentActionMessage, setMomentActionMessage] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [appearance, setAppearance] = useState<UniversalAppearance>(() => {
@@ -2958,6 +2966,8 @@ export default function App() {
   function closeProfileMomentViewer() {
     setActiveProfileMoment(null);
     setMomentMenuOpen(false);
+    setMomentPaused(false);
+    updateMomentProgress(0);
     setMomentActionMessage("");
     if (momentBackEntryRef.current) {
       momentBackEntryRef.current = false;
@@ -3162,6 +3172,9 @@ export default function App() {
     const index = sequence.findIndex(item => item.id === activeProfileMoment.id);
     const next = sequence[index + direction];
     if (next) {
+      momentProgressRef.current = 0;
+      setMomentProgress(0);
+      setMomentPaused(false);
       setActiveProfileMoment(next);
       setMomentMenuOpen(false);
       setMomentActionMessage("");
@@ -3175,6 +3188,23 @@ export default function App() {
     if (sequence[index + 1]) advanceProfileMoment(1);
     else closeProfileMomentViewer();
   }
+
+  function updateMomentProgress(progress: number) {
+    const safeProgress = Math.max(0, Math.min(1, progress));
+    momentProgressRef.current = safeProgress;
+    setMomentProgress(safeProgress);
+  }
+
+  useEffect(() => {
+    if (!activeProfileMoment || activeProfileMoment.mediaType?.startsWith("video/") || momentPaused) return;
+    const startedAt = Date.now() - momentProgressRef.current * 5000;
+    const timer = window.setInterval(() => {
+      const progress = Math.min(1, (Date.now() - startedAt) / 5000);
+      updateMomentProgress(progress);
+      if (progress >= 1) handleProfileMomentVideoEnded();
+    }, 50);
+    return () => window.clearInterval(timer);
+  }, [activeProfileMoment?.id, momentPaused]);
 
   async function deleteMomentCollection(collection: MomentCollection, deleteContents: boolean) {
     closeMomentCollectionActions();
@@ -4364,6 +4394,10 @@ export default function App() {
             aria-modal="true"
             aria-label="Moment"
             onClick={event => event.stopPropagation()}
+            onPointerDown={event => { if (!(event.target as HTMLElement).closest("button,[role=menu]")) setMomentPaused(true); }}
+            onPointerUp={() => setMomentPaused(false)}
+            onPointerCancel={() => setMomentPaused(false)}
+            onPointerLeave={() => setMomentPaused(false)}
             onTouchStart={event => { (event.currentTarget as HTMLElement).dataset.touchX = String(event.touches[0]?.clientX ?? 0); }}
             onTouchEnd={event => {
               const startX = Number((event.currentTarget as HTMLElement).dataset.touchX || 0);
@@ -4373,7 +4407,14 @@ export default function App() {
               else if (deltaX > 55) advanceProfileMoment(-1);
             }}
           >
-            {activeProfileMoment.mediaType?.startsWith("video/") ? <MomentVideoPlayer src={activeProfileMoment.image} muted={activeProfileMoment.videoMuted ?? false} mediaItemId={activeProfileMoment.id} trimStart={activeProfileMoment.trimStart} trimEnd={activeProfileMoment.trimEnd} onEnded={handleProfileMomentVideoEnded} /> : <img src={activeProfileMoment.image} alt="Moment shared on Passogram" decoding="async"/>}
+            <div className="profile-moment-progress-track" aria-label="Moment progress" role="group">
+              {getActiveMomentSequence(activeProfileMoment).map((moment, index) => {
+                const activeIndex = getActiveMomentSequence(activeProfileMoment).findIndex(item => item.id === activeProfileMoment.id);
+                const fill = index < activeIndex ? 1 : index === activeIndex ? momentProgress : 0;
+                return <span className="profile-moment-progress-segment" key={moment.id}><i style={{ transform: `scaleX(${fill})` }} /></span>;
+              })}
+            </div>
+            {activeProfileMoment.mediaType?.startsWith("video/") ? <MomentVideoPlayer src={activeProfileMoment.image} muted={activeProfileMoment.videoMuted ?? false} mediaItemId={activeProfileMoment.id} trimStart={activeProfileMoment.trimStart} trimEnd={activeProfileMoment.trimEnd} onEnded={handleProfileMomentVideoEnded} paused={momentPaused} onProgress={updateMomentProgress} /> : <img src={activeProfileMoment.image} alt="Moment shared on Passogram" decoding="async"/>}
             <button className="profile-moment-viewer-close" type="button" onClick={closeProfileMomentViewer} aria-label="Close moment">×</button>
             <button className="profile-moment-more-trigger" type="button" aria-label="Moment options" aria-haspopup="menu" aria-expanded={momentMenuOpen} onClick={() => setMomentMenuOpen(open => !open)}><MoreHorizontal size={23}/></button>
             {momentMenuOpen && (
