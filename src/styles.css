@@ -4152,3 +4152,5 @@ button:focus:not(:focus-visible) {
 .moment-collection-item > span { position: absolute; right: 0; bottom: 0; left: 0; overflow: hidden; padding: 14px 7px 6px; color: #fff; background: linear-gradient(transparent,rgba(0,0,0,.78)); font-size: .65rem; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
 .moment-collection-empty { grid-column: 1/-1; padding: 35px 16px; color: #aaa5bb; text-align: center; font-size: .82rem; }
 @media (max-width:380px) { .moment-collection-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+
+/* Moment collection flow uses the shared Passogram editor theme. */
