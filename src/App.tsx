@@ -86,6 +86,7 @@ function MomentVideoPlayer({ src, muted, mediaItemId, trimStart = 0, trimEnd, on
       }
       setTrimProgress(0);
     };
+    let trimEndHandled = false;
     const updateTrimProgress = () => {
       const start = trimStartRef.current;
       const end = getTrimEnd();
@@ -93,6 +94,7 @@ function MomentVideoPlayer({ src, muted, mediaItemId, trimStart = 0, trimEnd, on
       if (video.currentTime >= end - 0.04) {
         video.pause();
         video.currentTime = end;
+        if (!trimEndHandled) { trimEndHandled = true; onEnded?.(); }
       }
       setTrimProgress(Math.max(0, Math.min(1, (Math.min(video.currentTime, end) - start) / (end - start))));
     };
