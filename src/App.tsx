@@ -83,9 +83,22 @@ function MomentVideoPlayer({ src, muted, mediaItemId }: { src: string; muted: bo
       video.load();
     };
   }, [resolvedSrc]);
-  return resolvedSrc
-    ? <video ref={videoRef} controls playsInline muted={muted} preload="metadata" />
-    : <div className="profile-moment-video-status" role="status">{playbackMessage || "Preparing your video…"}</div>;
+  return (
+    <div className="profile-moment-video-stage">
+      <video
+        ref={videoRef}
+        controls={Boolean(resolvedSrc)}
+        playsInline
+        muted={muted}
+        preload="auto"
+      />
+      {!resolvedSrc && (
+        <div className="profile-moment-video-status" role="status">
+          {playbackMessage || "Getting your video ready in the background…"}
+        </div>
+      )}
+    </div>
+  );
 }
 
 type CachedSpotlightUrl = { url: string; expiresAt: number };
