@@ -26,7 +26,7 @@ const CreationStudio = lazy(() => import("./CreationStudio").then(module => ({ d
 const SpotlightViewer = lazy(() => import("./SpotlightViewer").then(module => ({ default: module.SpotlightViewer })));
 const ScreenLoading = () => <div className="screen-loading" role="status">Loading Passogram…</div>;
 
-function MomentVideoPlayer({ src, muted, mediaItemId, trimStart = 0, trimEnd }: { src: string; muted: boolean; mediaItemId?: string; trimStart?: number | null; trimEnd?: number | null }) {
+function MomentVideoPlayer({ src, muted, mediaItemId, trimStart = 0, trimEnd, onEnded }: { src: string; muted: boolean; mediaItemId?: string; trimStart?: number | null; trimEnd?: number | null; onEnded?: () => void }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [resolvedSrc, setResolvedSrc] = useState(src);
   const [playbackMessage, setPlaybackMessage] = useState("");
@@ -136,6 +136,7 @@ function MomentVideoPlayer({ src, muted, mediaItemId, trimStart = 0, trimEnd }: 
         playsInline
         muted={muted}
         preload="auto"
+        onEnded={onEnded}
       />
       {!resolvedSrc && (
         <div className="profile-moment-video-status" role="status">
@@ -1913,6 +1914,7 @@ export default function App() {
   const [repostedPostIds, setRepostedPostIds] = useState<string[]>([]);
   const [repostedReelIds, setRepostedReelIds] = useState<string[]>([]);
   const [activeCollectionReel, setActiveCollectionReel] = useState<SharedMediaItem | null>(null);
+  const [activeProfilePost, setActiveProfilePost] = useState<SharedMediaItem | null>(null);
   const [postSaveBusyIds, setPostSaveBusyIds] = useState<string[]>([]);
   const [postRepostBusyIds, setPostRepostBusyIds] = useState<string[]>([]);
   const [postActionNotice, setPostActionNotice] = useState("");
@@ -3026,6 +3028,14 @@ export default function App() {
     }
   }
 
+  function handleProfileMomentVideoEnded() {
+    if (!activeProfileMoment) return;
+    const sequence = getActiveMomentSequence(activeProfileMoment);
+    const index = sequence.findIndex(item => item.id === activeProfileMoment.id);
+    if (sequence[index + 1]) advanceProfileMoment(1);
+    else closeProfileMomentViewer();
+  }
+
   async function deleteMomentCollection(collection: MomentCollection, deleteContents: boolean) {
     closeMomentCollectionActions();
     try {
@@ -3891,10 +3901,10 @@ export default function App() {
                   ))}
                 </div>
                 {profileContentTab === "Post" ? (
-                  myCreations.filter(item => item.type === "Post").length ? <div className="profile-post-grid">{myCreations.filter(item => item.type === "Post").map(item => item.mediaType.startsWith("video/") ? <video key={item.id} src={item.image} muted playsInline/> : <img key={item.id} src={item.image} alt={item.caption || "Your post"}/>)}</div> :
+                  myCreations.filter(item => item.type === "Post").length ? <div className="profile-post-grid">{myCreations.filter(item => item.type === "Post").map(item => { const media = remoteMedia.find(row => row.id === item.id && row.content_type === "Post"); return <button type="button" className="profile-grid-preview" key={item.id} onClick={() => media && setActiveProfilePost(media)} aria-label={"Open post: " + (item.caption || "Your post")}>{item.mediaType.startsWith("video/") ? <video src={item.image} muted playsInline/> : <img src={item.image} alt={item.caption || "Your post"}/>}</button>; })}</div> :
                     <div className="profile-empty-grid" aria-label="Empty posts grid">{Array.from({ length: 6 }, (_, index) => <span key={index}/>)}</div>
                 ) : profileContentTab === "Reels" ? (
-                  myCreations.filter(item => item.type === "Reel").length ? <div className="profile-post-grid">{myCreations.filter(item => item.type === "Reel").map(item => <div className="profile-reel-placeholder" key={item.id}>{item.mediaType.startsWith("video/") ? <video src={item.image} muted playsInline/> : <img src={item.image} alt={item.caption || "Your Reel"}/>}<Video size={20}/></div>)}</div> :
+                  myCreations.filter(item => item.type === "Reel").length ? <div className="profile-post-grid">{myCreations.filter(item => item.type === "Reel").map(item => { const media = remoteMedia.find(row => row.id === item.id && row.content_type === "Reel"); return <button type="button" className="profile-reel-placeholder profile-grid-preview" key={item.id} onClick={() => media && setActiveCollectionReel(media)} aria-label={"Open Reel: " + (item.caption || "Your Reel")}>{item.mediaType.startsWith("video/") ? <video src={item.image} muted playsInline/> : <img src={item.image} alt={item.caption || "Your Reel"}/>}<Video size={20}/></button>; })}</div> :
                     <div className="profile-empty-grid" aria-label="Empty Reels grid">{Array.from({ length: 6 }, (_, index) => <span key={index}/>)}</div>
                 ) : profileContentTab === "Saved" ? (
                   <>
@@ -3906,7 +3916,7 @@ export default function App() {
                       posts.filter(post => savedPostIds.includes(post.id)).length || remoteMedia.some(item => item.content_type === "Post" && savedPostIds.includes(item.id)) ? (
                         <div className="profile-post-grid profile-collection-grid">
                           {posts.filter(post => savedPostIds.includes(post.id)).map(post => <div className="profile-collection-thumb" key={post.id}><img src={post.image} alt={post.caption || "Saved post"} loading="lazy"/><span className="profile-collection-bookmark"><Bookmark size={13} fill="currentColor"/></span></div>)}
-                          {remoteMedia.filter(item => item.content_type === "Post" && savedPostIds.includes(item.id)).map(item => <div className="profile-collection-thumb" key={item.id}>{item.media_mime_type.startsWith("video/") ? <video src={item.mediaUrl} muted playsInline preload="metadata"/> : <img src={item.mediaUrl} alt={item.caption || "Saved post"} loading="lazy"/>}<span className="profile-collection-bookmark"><Bookmark size={13} fill="currentColor"/></span></div>)}
+                          {remoteMedia.filter(item => item.content_type === "Post" && savedPostIds.includes(item.id)).map(item => <button type="button" className="profile-collection-thumb profile-grid-preview" key={item.id} onClick={() => setActiveProfilePost(item)} aria-label={"Open saved post: " + (item.caption || item.media_name)}>{item.media_mime_type.startsWith("video/") ? <video src={item.mediaUrl} muted playsInline preload="metadata"/> : <img src={item.mediaUrl} alt={item.caption || "Saved post"} loading="lazy"/>}<span className="profile-collection-bookmark"><Bookmark size={13} fill="currentColor"/></span></button>)}
                         </div>
                       ) : <div className="profile-empty-grid" aria-label="No saved posts">{Array.from({ length: 6 }, (_, index) => <span key={index}/>)}</div>
                     ) : (
@@ -3933,7 +3943,7 @@ export default function App() {
                             const isMine = item.owner_id === currentUserIdForFeed;
                             const creatorName = isMine ? myProfileName : creator?.full_name || creator?.username || "Passogram Member";
                             const creatorHandle = isMine ? myProfileHandle : creator?.username ? "@" + creator.username : "@member";
-                            return <article className="profile-repost-tile" key={item.id}><div className="profile-repost-media">{item.media_mime_type.startsWith("video/") ? <video src={item.mediaUrl} muted playsInline preload="metadata"/> : <img src={item.mediaUrl} alt={item.caption || "Reposted post"} loading="lazy"/>}<span className="profile-repost-mark"><Repeat2 size={13}/></span></div><div className="profile-repost-creator"><Avatar profile={{initials: creatorName.slice(0,1).toUpperCase(), tone:"violet", avatarUrl: isMine ? myProfileAvatarUrl : creator?.avatar_url}}/><span><strong>{creatorName}</strong><small>{creatorHandle}</small></span></div></article>;
+                            return <article className="profile-repost-tile" key={item.id} role="button" tabIndex={0} onClick={() => setActiveProfilePost(item)} onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setActiveProfilePost(item); } }} aria-label={"Open reposted post by " + creatorName}><div className="profile-repost-media">{item.media_mime_type.startsWith("video/") ? <video src={item.mediaUrl} muted playsInline preload="metadata"/> : <img src={item.mediaUrl} alt={item.caption || "Reposted post"} loading="lazy"/>}<span className="profile-repost-mark"><Repeat2 size={13}/></span></div><div className="profile-repost-creator"><Avatar profile={{initials: creatorName.slice(0,1).toUpperCase(), tone:"violet", avatarUrl: isMine ? myProfileAvatarUrl : creator?.avatar_url}}/><span><strong>{creatorName}</strong><small>{creatorHandle}</small></span></div></article>;
                           })}
                         </div>
                       ) : <div className="profile-empty-grid" aria-label="No reposted posts">{Array.from({ length: 6 }, (_, index) => <span key={index}/>)}</div>
@@ -4162,7 +4172,7 @@ export default function App() {
               else if (deltaX > 55) advanceProfileMoment(-1);
             }}
           >
-            {activeProfileMoment.mediaType?.startsWith("video/") ? <MomentVideoPlayer src={activeProfileMoment.image} muted={activeProfileMoment.videoMuted ?? false} mediaItemId={activeProfileMoment.id} trimStart={activeProfileMoment.trimStart} trimEnd={activeProfileMoment.trimEnd} /> : <img src={activeProfileMoment.image} alt="Moment shared on Passogram" decoding="async"/>}
+            {activeProfileMoment.mediaType?.startsWith("video/") ? <MomentVideoPlayer src={activeProfileMoment.image} muted={activeProfileMoment.videoMuted ?? false} mediaItemId={activeProfileMoment.id} trimStart={activeProfileMoment.trimStart} trimEnd={activeProfileMoment.trimEnd} onEnded={handleProfileMomentVideoEnded} /> : <img src={activeProfileMoment.image} alt="Moment shared on Passogram" decoding="async"/>}
             <button className="profile-moment-viewer-close" type="button" onClick={closeProfileMomentViewer} aria-label="Close moment">×</button>
             <button className="profile-moment-more-trigger" type="button" aria-label="Moment options" aria-haspopup="menu" aria-expanded={momentMenuOpen} onClick={() => setMomentMenuOpen(open => !open)}><MoreHorizontal size={23}/></button>
             {momentMenuOpen && (
@@ -4189,6 +4199,16 @@ export default function App() {
               />
             )}
             {momentActionMessage && <div className="profile-moment-action-toast" role="status">{momentActionMessage}<button type="button" aria-label="Dismiss" onClick={() => setMomentActionMessage("")}>×</button></div>}
+          </section>
+        </div>
+      )}
+
+      {activeProfilePost && (
+        <div className="profile-post-viewer-backdrop" onClick={() => setActiveProfilePost(null)}>
+          <section className="profile-post-viewer" role="dialog" aria-modal="true" aria-label="Post" onClick={event => event.stopPropagation()}>
+            <button type="button" className="profile-post-viewer-close" onClick={() => setActiveProfilePost(null)} aria-label="Close post">×</button>
+            {activeProfilePost.media_mime_type.startsWith("video/") ? <video src={activeProfilePost.mediaUrl} controls playsInline autoPlay /> : <img src={activeProfilePost.mediaUrl} alt={activeProfilePost.caption || "Post"} />}
+            <div className="profile-post-viewer-caption"><strong>{activeProfilePost.owner_id === currentUserIdForFeed ? myProfileName : reelCreatorProfiles[activeProfilePost.owner_id]?.full_name || reelCreatorProfiles[activeProfilePost.owner_id]?.username || "Passogram Member"}</strong>{activeProfilePost.caption && <p>{activeProfilePost.caption}</p>}</div>
           </section>
         </div>
       )}
