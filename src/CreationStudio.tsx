@@ -696,10 +696,14 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
         stickerTransforms: {...stickerTransforms},
         drawingDataUrl: drawingDataUrl && drawingDataUrl !== "data:," ? drawingDataUrl : undefined
       };
-      await storeRecord(STORE_PUBLISHED, {
-        id: `${destination.toLowerCase()}-${Date.now()}`, type: destination, media, mediaName, caption,
-        ...spotlightEdits, createdAt: Date.now()
-      } satisfies PublishedItem);
+      // Moments are uploaded directly; avoid duplicating large photo/video Blobs in IndexedDB.
+      // Keep local published-record persistence for the other creation destinations.
+      if (destination !== "Moments") {
+        await storeRecord(STORE_PUBLISHED, {
+          id: `${destination.toLowerCase()}-${Date.now()}`, type: destination, media, mediaName, caption,
+          ...spotlightEdits, createdAt: Date.now()
+        } satisfies PublishedItem);
+      }
       if (destination === "Moments") {
         setPublishStatus("Preparing your Moment video…");
         await new Promise<void>((resolve, reject) => {
