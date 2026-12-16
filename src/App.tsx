@@ -2877,6 +2877,7 @@ export default function App() {
   }
 
   async function deleteMomentCollection(collection: MomentCollection, deleteContents: boolean) {
+    closeMomentCollectionActions();
     try {
       const ownerId = await getOrCreatePassogramUserId();
       const cover = remoteMedia.find(item => item.id === collection.cover_media_item_id);
@@ -2917,7 +2918,6 @@ export default function App() {
         }
         setMyMomentCollections(current => current.map(item => item.id === collection.id ? { ...item, cover_media_item_id: null } : item));
       }
-      closeMomentCollectionActions();
     } catch (error) {
       console.error("Passogram could not delete this Moment collection:", error);
       window.alert(error instanceof Error ? error.message : "The Moment collection couldn't be deleted. Please try again.");
@@ -3050,7 +3050,6 @@ export default function App() {
     }
 
     if (action === "delete") {
-      if (!window.confirm("Delete this Moment permanently? This cannot be undone.")) return;
       try {
         const media = remoteMedia.find(item => item.id === target.id);
         const { error } = await supabase.from("media_items").delete().eq("id", target.id).eq("owner_id", currentUserIdForFeed);
@@ -3221,7 +3220,6 @@ export default function App() {
       return;
     }
     if (action === "delete") {
-      if (!window.confirm("Delete this post permanently?")) return;
       try {
         const { error } = await supabase.from("media_items").delete().eq("id", target.id).eq("owner_id", currentUserIdForFeed);
         if (error) throw error;
@@ -3968,8 +3966,7 @@ export default function App() {
           <section className="moment-collection-actions" role="dialog" aria-modal="true" aria-label={activeMomentCollection.title + " options"} onClick={event => event.stopPropagation()}>
             <header><strong>{activeMomentCollection.title}</strong><button type="button" onClick={closeMomentCollectionActions} aria-label="Close options">×</button></header>
             <button type="button" onClick={() => void deleteMomentCollection(activeMomentCollection, false)}><ImagePlus size={17}/> Delete cover only</button>
-            <button type="button" className="danger" onClick={() => { if (window.confirm("Delete " + activeMomentCollection.title + ", its cover, and all Moments inside? This cannot be undone.")) void deleteMomentCollection(activeMomentCollection, true); }}><Trash2 size={17}/> Delete cover and all contents</button>
-            <p>Deleting the cover only keeps the Moments in this collection. Deleting everything removes the collection and its contents.</p>
+            <button type="button" className="danger" onClick={() => void deleteMomentCollection(activeMomentCollection, true)}><Trash2 size={17}/> Delete cover and all contents</button>
           </section>
         </div>
       )}
