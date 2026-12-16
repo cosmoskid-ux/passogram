@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import "./creation-studio.css";
 import { StickerLibrary } from "./StickerLibrary";
+import type { MomentCollection } from "./App";
 
 type CreationType = "Spotlight" | "Moments" | "Post" | "Reel";
 export type StudioEntry = CreationType | "Drafts";
@@ -87,9 +88,12 @@ const filterChoices = [
 ];
 const colours = ["#FFFFFF", "#161616", "#F04444", "#F28C28", "#F5D547", "#43B66A", "#35B9C8", "#477DE0", "#8B62D6", "#D65BAA", "#A66B48", "#A0A6B2"];
 
-export function CreationStudio({ initialType, onClose, initialMedia, initialMediaName, initialCaption }: { initialType: StudioEntry; onClose: () => void; initialMedia?: Blob | null; initialMediaName?: string; initialCaption?: string }) {
+export function CreationStudio({ initialType, onClose, initialMedia, initialMediaName, initialCaption, momentCollections = [] }: { initialType: StudioEntry; onClose: () => void; initialMedia?: Blob | null; initialMediaName?: string; initialCaption?: string; momentCollections?: MomentCollection[] }) {
   const [destination, setDestination] = useState<CreationType | null>(initialType === "Drafts" ? null : initialType);
-  const [stage, setStage] = useState<"select" | "trim" | "editor" | "publish" | "drafts">(initialType === "Drafts" ? "drafts" : "select");
+  const [stage, setStage] = useState<"select" | "trim" | "editor" | "publish" | "drafts" | "moment-destination" | "moment-existing" | "moment-create">(initialType === "Drafts" ? "drafts" : "select");
+  const [selectedMomentCollectionId, setSelectedMomentCollectionId] = useState("");
+  const [newMomentTitle, setNewMomentTitle] = useState("");
+  const [momentCoverSelected, setMomentCoverSelected] = useState(true);
   const [media, setMedia] = useState<Blob | null>(null);
   const [mediaName, setMediaName] = useState("");
   const [mediaUrl, setMediaUrl] = useState("");
@@ -681,6 +685,7 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
 
   async function finishDone() {
     if (!media || !destination) return;
+    if (destination === "Moments") { setSelectedMomentCollectionId(""); setNewMomentTitle(""); setMomentCoverSelected(true); setStage("moment-destination"); return; }
     setBusy(true);
     setSaveError("");
     try {
@@ -729,6 +734,46 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
       console.error("Passogram quick publish failed:", error);
       setSaveError("This wasn't added. Your media is still here; please try again.");
     } finally { setBusy(false); }
+  }
+
+  async function publishMomentToCollection(collectionId?: string, collectionTitle?: string) {
+    if (!media || destination !== "Moments" || busy) return;
+    if (!collectionId && !collectionTitle?.trim()) { setSaveError("Give your new Moment a title first."); return; }
+    setBusy(true);
+    setSaveError("");
+    setPublishStatus("Preparing your Moment…");
+    try {
+      const drawingDataUrl = drawCanvasRef.current?.toDataURL("image/png");
+      const edits = {
+        trimStart: mediaKind === "video" ? trimStart : 0,
+        trimEnd: mediaKind === "video" ? trimEnd : 0,
+        videoMuted,
+        filterStyle: String(previewStyle.filter ?? ""),
+        transformStyle: String(previewStyle.transform ?? ""),
+        textLayers: [...textLayers],
+        stickers: [...stickers],
+        stickerTransforms: {...stickerTransforms},
+        drawingDataUrl: drawingDataUrl && drawingDataUrl !== "data:," ? drawingDataUrl : undefined
+      };
+      await new Promise<void>((resolve, reject) => {
+        const timeout = window.setTimeout(() => reject(new Error("The upload is taking longer than expected. Your Moment is still here; please try again.")), 15 * 60 * 1000);
+        window.dispatchEvent(new CustomEvent("passogram:creation-published", {
+          detail: {
+            type: "Moments", media, mediaName, caption, location, taggedPeople, audience, selectedTrack, ...edits,
+            momentCollectionId: collectionId,
+            collectionTitle: collectionTitle?.trim(),
+            setAsCover: collectionTitle ? momentCoverSelected : false,
+            onProgress: (message: string) => setPublishStatus(message),
+            onComplete: (error?: Error) => { window.clearTimeout(timeout); if (error) reject(error); else resolve(); }
+          }
+        }));
+      });
+      showToast("Moment added to your collection.");
+      window.setTimeout(onClose, 650);
+    } catch (error) {
+      console.error("Passogram Moment save failed:", error);
+      setSaveError(error instanceof Error ? error.message : "Your Moment couldn't be saved. Please try again.");
+    } finally { setBusy(false); setPublishStatus(""); }
   }
 
   async function publishPostOrReel() {
@@ -1050,6 +1095,8 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
       setTimelineOpen(false);
       return false;
     }
+    if (stage === "moment-existing" || stage === "moment-create") { setStage("moment-destination"); return false; }
+    if (stage === "moment-destination") { setStage("editor"); return false; }
     if (stage === "publish") {
       setStage("editor");
       return false;
@@ -1111,6 +1158,62 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
           </button>
           <button type="button" className="studio-draft-delete" onClick={() => removeDraft(draft.id)} aria-label="Delete draft"><Trash2 size={17}/></button>
         </article>)}</div>}
+    </main>;
+  }
+
+  if (stage === "moment-destination") {
+    return <main className="creation-studio moment-flow-stage">
+      <header className="studio-topbar"><button type="button" className="studio-icon" onClick={handleStudioBack} aria-label="Back to editor"><ArrowLeft/></button><strong>Your Moments</strong><span/></header>
+      <div className="moment-flow-content">
+        <span className="moment-flow-kicker">SAVE YOUR MEMORY</span>
+        <h1>Where should this go?</h1>
+        <p>Choose an existing collection or create a new one.</p>
+        <button type="button" className="moment-flow-choice" onClick={() => { setSelectedMomentCollectionId(""); setStage("moment-existing"); }}>
+          <span className="moment-flow-choice-icon"><ImagePlus size={23}/></span><span><strong>Add to existing Moment</strong><small>Choose a collection you already have.</small></span><span className="moment-flow-chevron">›</span>
+        </button>
+        <button type="button" className="moment-flow-choice" onClick={() => { setNewMomentTitle(""); setMomentCoverSelected(true); setStage("moment-create"); }}>
+          <span className="moment-flow-choice-icon"><Plus size={23}/></span><span><strong>Create new Moment</strong><small>Start a new collection for these memories.</small></span><span className="moment-flow-chevron">›</span>
+        </button>
+      </div>
+    </main>;
+  }
+
+  if (stage === "moment-existing") {
+    return <main className="creation-studio moment-flow-stage">
+      <header className="studio-topbar"><button type="button" className="studio-icon" onClick={handleStudioBack} aria-label="Back"><ArrowLeft/></button><strong>Add to existing Moment</strong><span/></header>
+      <div className="moment-flow-content">
+        <span className="moment-flow-kicker">YOUR COLLECTIONS</span>
+        <h1>Choose a Moment</h1>
+        <p>Select the collection that should receive this photo or video.</p>
+        <div className="moment-flow-collection-list">
+          {momentCollections.map(collection => <label className={selectedMomentCollectionId === collection.id ? "moment-flow-collection selected" : "moment-flow-collection"} key={collection.id}>
+            <span className="moment-flow-collection-art"><ImagePlus size={20}/></span><span className="moment-flow-collection-name"><strong>{collection.title}</strong><small>{collection.privacy} · Moment collection</small></span>
+            <input type="checkbox" checked={selectedMomentCollectionId === collection.id} onChange={() => setSelectedMomentCollectionId(current => current === collection.id ? "" : collection.id)} aria-label={`Select ${collection.title}`}/>
+          </label>)}
+          {!momentCollections.length && <div className="moment-flow-empty">You don't have any collections yet. Create your first Moment collection instead.</div>}
+        </div>
+        {saveError && <p className="studio-error" role="alert">{saveError}</p>}
+        <button type="button" className="studio-primary-button moment-flow-submit" disabled={!selectedMomentCollectionId || busy} onClick={() => void publishMomentToCollection(selectedMomentCollectionId)}>{busy ? publishStatus || "Adding…" : "Add to Moment"}</button>
+      </div>
+    </main>;
+  }
+
+  if (stage === "moment-create") {
+    return <main className="creation-studio moment-flow-stage">
+      <header className="studio-topbar"><button type="button" className="studio-icon" onClick={handleStudioBack} aria-label="Back"><ArrowLeft/></button><strong>Create new Moment</strong><span/></header>
+      <div className="moment-flow-content">
+        <span className="moment-flow-kicker">NEW COLLECTION</span>
+        <h1>Give it a name</h1>
+        <p>Choose a cover and title for this collection.</p>
+        <button type="button" className={momentCoverSelected ? "moment-cover-picker selected" : "moment-cover-picker"} onClick={() => setMomentCoverSelected(value => !value)}>
+          <span className="moment-cover-preview">{mediaKind === "video" ? <video src={mediaUrl} muted playsInline preload="metadata"/> : <img src={mediaUrl} alt="Selected Moment cover"/>}</span>
+          <span className="moment-cover-copy"><strong>Add cover to Moments</strong><small>{momentCoverSelected ? "This edited media will be the collection cover." : "No cover selected yet. Tap to use this media as the cover."}</small></span>
+          <span className="moment-cover-check">{momentCoverSelected ? <Check size={18}/> : <Plus size={18}/>}</span>
+        </button>
+        <label className="moment-title-field"><span>Moment title</span><input value={newMomentTitle} maxLength={40} placeholder="e.g. Travel, Friends, Birthdays…" onChange={event => setNewMomentTitle(event.target.value)}/><small>{newMomentTitle.trim().length}/40</small></label>
+        {saveError && <p className="studio-error" role="alert">{saveError}</p>}
+        <button type="button" className="studio-primary-button moment-flow-submit" disabled={!newMomentTitle.trim() || busy} onClick={() => void publishMomentToCollection(undefined, newMomentTitle)}>{busy ? publishStatus || "Creating…" : "Create Moment"}</button>
+      </div>
     </main>;
   }
 
@@ -1183,9 +1286,9 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
         {workspace || fontDrawerOpen || textAdvancedOpen || tool || timelineOpen ? <ArrowLeft/> : <X/>}
       </button>
       <span className="studio-destination-label">{destination}</span>
-      {destination === "Spotlight" || destination === "Moments" ?
+      {destination === "Spotlight" ?
         <button type="button" className="studio-next-button" disabled={!media || busy} onClick={() => void finishDone()}>{busy ? "Saving…" : "Done"}</button> :
-        <button type="button" className="studio-next-button" disabled={!media} onClick={() => setStage("publish")}>Next</button>}
+        <button type="button" className="studio-next-button" disabled={!media || busy} onClick={() => destination === "Moments" ? void finishDone() : setStage("publish")}>Next</button>}
     </header>
 
     <div className="studio-preview-area" ref={previewRef} onClick={event => { const target = event.target as HTMLElement; if (target.closest(".studio-text-layer") || target.closest(".studio-direct-text-input, .studio-text-edit-dock, .text-advanced-drawer") || target.closest(".studio-tool-rail") || target.closest(".studio-tool-panel") || target.closest(".studio-cosmic-music-button, .studio-timeline-toggle, .studio-compact-timeline, .studio-audio-toggle")) return; setActiveTextId(null); setTool(null); }}>
