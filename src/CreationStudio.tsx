@@ -1143,6 +1143,7 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
       return false;
     }
     if (stage === "editor") {
+      if (editMoment) { closeStudio(); return true; }
       setStage(mediaKind === "video" ? "trim" : "select");
       return false;
     }
