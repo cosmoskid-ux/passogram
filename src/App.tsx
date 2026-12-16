@@ -3859,7 +3859,8 @@ export default function App() {
             onTouchStart={event => { (event.currentTarget as HTMLElement).dataset.touchX = String(event.touches[0]?.clientX ?? 0); }}
             onTouchEnd={event => {
               const startX = Number((event.currentTarget as HTMLElement).dataset.touchX || 0);
-              const deltaX = event.changedTouches[0]?.clientX - startX;
+              const endX = event.changedTouches[0]?.clientX ?? startX;
+              const deltaX = endX - startX;
               if (deltaX < -55) advanceProfileMoment(1);
               else if (deltaX > 55) advanceProfileMoment(-1);
             }}
