@@ -4313,3 +4313,39 @@ button:focus:not(:focus-visible) {
 .profile-repost-media {
   aspect-ratio: 3 / 5;
 }
+
+
+/* Profile grids: a subtle Instagram-style grid remains visible when empty. */
+.profile-post-grid,
+.profile-repost-grid,
+.profile-collection-grid {
+  gap: 1px !important;
+  align-content: start;
+}
+.profile-post-grid > img,
+.profile-post-grid > video,
+.profile-post-grid > .profile-reel-placeholder,
+.profile-post-grid > .profile-collection-thumb,
+.profile-collection-thumb,
+.profile-repost-media {
+  aspect-ratio: 3 / 4.7 !important;
+}
+.profile-empty-grid {
+  display: grid;
+  width: 100%;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0;
+  overflow: hidden;
+  background: rgba(205, 190, 235, .025);
+}
+.profile-empty-grid > span {
+  display: block;
+  min-width: 0;
+  aspect-ratio: 3 / 4.7;
+  border-right: 1px solid rgba(196, 181, 224, .13);
+  border-bottom: 1px solid rgba(196, 181, 224, .13);
+  background: rgba(255, 255, 255, .008);
+}
+.profile-empty-grid > span:nth-child(3n) {
+  border-right: 0;
+}
