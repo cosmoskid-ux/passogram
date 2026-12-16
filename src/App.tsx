@@ -31,6 +31,8 @@ function MomentVideoPlayer({ src, muted, mediaItemId, trimStart = 0, trimEnd, on
   const [resolvedSrc, setResolvedSrc] = useState(src);
   const [playbackMessage, setPlaybackMessage] = useState("");
   const [trimProgress, setTrimProgress] = useState(0);
+  const onProgressRef = useRef(onProgress);
+  useEffect(() => { onProgressRef.current = onProgress; }, [onProgress]);
   const trimStartRef = useRef(Math.max(0, trimStart ?? 0));
   const trimEndRef = useRef(trimEnd ?? 0);
   useEffect(() => {
@@ -104,7 +106,7 @@ function MomentVideoPlayer({ src, muted, mediaItemId, trimStart = 0, trimEnd, on
       }
       const nextProgress = Math.max(0, Math.min(1, (Math.min(video.currentTime, end) - start) / (end - start)));
       setTrimProgress(nextProgress);
-      onProgress?.(nextProgress);
+      onProgressRef.current?.(nextProgress);
     };
     video.addEventListener("loadedmetadata", seekToTrimStart);
     video.addEventListener("durationchange", seekToTrimStart);
@@ -134,7 +136,7 @@ function MomentVideoPlayer({ src, muted, mediaItemId, trimStart = 0, trimEnd, on
       video.removeAttribute("src");
       video.load();
     };
-  }, [resolvedSrc, onProgress]);
+  }, [resolvedSrc]);
   return (
     <div className="profile-moment-video-stage">
       <video
