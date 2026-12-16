@@ -4469,3 +4469,16 @@ button:focus:not(:focus-visible) {
   transition: max-height .35s cubic-bezier(.2,.75,.25,1), margin .35s ease, padding .35s ease, opacity .22s ease, transform .35s ease, visibility 0s linear .35s;
 }
 .profiles-section.is-open { visibility: visible; }
+
+
+/* Consistent profile preview sizing and tap-through viewer. */
+.profile-grid-preview { box-sizing: border-box; display: block; position: relative; width: 100%; min-width: 0; aspect-ratio: 3 / 4.7; overflow: hidden; padding: 0; border: 0; border-radius: 0; background: #101321; color: #fff; cursor: pointer; }
+.profile-grid-preview > img, .profile-grid-preview > video { display: block; width: 100%; height: 100%; object-fit: cover; }
+.profile-post-grid > .profile-grid-preview { aspect-ratio: 3 / 4.7 !important; }
+.profile-collection-grid > .profile-grid-preview, .profile-repost-media { aspect-ratio: 3 / 4.7 !important; }
+.profile-post-viewer-backdrop { position: fixed; z-index: 1200; inset: 0; display: grid; place-items: center; padding: max(12px,env(safe-area-inset-top)) 0 max(12px,env(safe-area-inset-bottom)); background: rgba(2,4,12,.97); }
+.profile-post-viewer { position: relative; display: flex; width: 100%; max-width: 760px; max-height: 100%; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: #f8f5ff; }
+.profile-post-viewer > img, .profile-post-viewer > video { display: block; width: 100%; max-height: 78dvh; object-fit: contain; background: #050711; }
+.profile-post-viewer-close { position: absolute; z-index: 2; top: 8px; right: 12px; display: grid; width: 40px; height: 40px; place-items: center; border: 1px solid rgba(255,255,255,.2); border-radius: 50%; color: #fff; background: rgba(5,7,17,.72); font-size: 27px; }
+.profile-post-viewer-caption { box-sizing: border-box; width: 100%; padding: 0 18px; font-size: .86rem; }
+.profile-post-viewer-caption p { margin: 5px 0 0; color: #d0c9df; }
