@@ -370,11 +370,40 @@
 .moment-title-field small { justify-self: end; color: #8e899e; font-size: .68rem; font-weight: 500; }
 
 
-/* Compact two-choice Moment cover menu. */
-.moment-collection-actions-backdrop{position:fixed;z-index:130;inset:0;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(2,4,13,.24);backdrop-filter:blur(3px)}
-.moment-collection-actions{width:min(100%,292px);padding:11px;border:1px solid rgba(205,187,244,.2);border-radius:17px;color:#f5f1ff;background:rgba(17,22,41,.97);box-shadow:0 14px 42px rgba(0,0,0,.38)}
-.moment-collection-actions header{display:flex;align-items:center;justify-content:space-between;padding:1px 3px 8px}
-.moment-collection-actions header strong{font-size:.82rem;font-weight:650}
-.moment-collection-actions header button{width:27px;height:27px;border:0;border-radius:50%;color:#fff;background:rgba(255,255,255,.08);font-size:19px;line-height:1}
-.moment-collection-actions>button{display:flex;width:100%;min-height:42px;align-items:center;gap:9px;margin-top:4px;padding:0 10px;border:1px solid rgba(205,187,244,.1);border-radius:10px;color:#f5f1ff;background:rgba(255,255,255,.045);text-align:left;font:inherit;font-size:.76rem}
-.moment-collection-actions>button.danger{color:#ff9ba6}
+/* Small anchored Moment actions: sits beside the long-pressed cover, never as a centered dialog. */
+.moment-collection-actions-backdrop{
+  position:fixed;z-index:130;inset:0;
+  background:transparent;
+  -webkit-backdrop-filter:none;backdrop-filter:none;
+}
+.moment-collection-actions{
+  position:fixed;
+  box-sizing:border-box;
+  width:min(250px,calc(100vw - 24px));
+  display:grid;gap:2px;
+  padding:6px;
+  border:1px solid rgba(190,166,238,.22);
+  border-radius:13px;
+  color:#f5f1ff;
+  background:#111528;
+  box-shadow:0 10px 30px rgba(0,0,0,.48);
+  animation:moment-menu-pop .13s ease-out both;
+}
+.moment-collection-actions>button{
+  display:flex;width:100%;min-height:44px;align-items:center;gap:9px;
+  margin:0;padding:0 10px;
+  border:0;border-radius:8px;
+  color:#eee9f8;background:transparent !important;
+  text-align:left;font:inherit;font-size:.77rem;font-weight:550;
+  -webkit-tap-highlight-color:transparent;
+}
+.moment-collection-actions>button:active,
+.moment-collection-actions>button:focus-visible{
+  outline:none;color:#fff;background:rgba(158,119,224,.18) !important;
+}
+.moment-collection-actions>button.danger{color:#f08d9b}
+.moment-collection-actions>button svg{flex:0 0 auto;opacity:.9}
+@keyframes moment-menu-pop{
+  from{opacity:0;transform:translateY(3px) scale(.98)}
+  to{opacity:1;transform:translateY(0) scale(1)}
+}
