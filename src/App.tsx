@@ -14,7 +14,7 @@ import {
   Repeat2, Search, Send, Share2, Star, UserRound, Video, Volume2, Gauge,
   ImagePlus, Clapperboard, Sparkles, Camera, Users, Gamepad2, DoorOpen,
   GraduationCap, Pin, Paintbrush, Music2, Pencil, Eye, Check, BadgeCheck, Flame,
-  Download, FolderPlus, Flag, Trash2, Edit3, MessageSquare
+  Download, FolderPlus, Flag, Trash2, Edit3, MessageSquare, ChevronDown
 } from "lucide-react";
 
 const ProfileEditor = lazy(() => import("./ProfileEditor").then(module => ({ default: module.ProfileEditor })));
@@ -1832,6 +1832,14 @@ export default function App() {
   const [postRepostBusyIds, setPostRepostBusyIds] = useState<string[]>([]);
   const [postActionNotice, setPostActionNotice] = useState("");
   const [activeTab, setActiveTab] = useState("Home");
+  const [profilesDashboardOpen, setProfilesDashboardOpen] = useState(() => {
+    try { return localStorage.getItem("passogram:profiles-dashboard-open:v1") === "true"; }
+    catch { return false; }
+  });
+  useEffect(() => {
+    try { localStorage.setItem("passogram:profiles-dashboard-open:v1", String(profilesDashboardOpen)); }
+    catch { /* Keep the control usable when local storage is unavailable. */ }
+  }, [profilesDashboardOpen]);
   const [createOpen, setCreateOpen] = useState(false);
   const [studioType, setStudioType] = useState<StudioEntry | null>(null);
   const [studioInitialMedia, setStudioInitialMedia] = useState<Blob | null>(null);
@@ -3894,7 +3902,21 @@ export default function App() {
         </>
       ) : (
         <>
-          <section className="profiles-section" aria-label="Profiles">
+          <div className="profiles-dashboard-control-wrap">
+            <button
+              className={`profiles-dashboard-toggle ${profilesDashboardOpen ? "is-open" : ""}`}
+              type="button"
+              aria-label={profilesDashboardOpen ? "Hide profiles" : "Show profiles"}
+              aria-expanded={profilesDashboardOpen}
+              aria-controls="home-profiles-dashboard"
+              onClick={() => setProfilesDashboardOpen(open => !open)}
+            >
+              <Avatar profile={{ ...profiles[0], name: myProfileName, handle: myProfileHandle, initials: myProfileName.trim().charAt(0).toUpperCase() || "Y", avatarUrl: myProfileAvatarUrl }} />
+              {!profilesDashboardOpen && <span>Profiles</span>}
+              <ChevronDown size={16} aria-hidden="true" />
+            </button>
+          </div>
+          <section id="home-profiles-dashboard" className={`profiles-section ${profilesDashboardOpen ? "is-open" : "is-collapsed"}`} aria-label="Profiles" aria-hidden={!profilesDashboardOpen}>
             <div className="profile-strip">
               {profiles.map((profile, index) => {
                 const shownProfile = index === 0
