@@ -4117,3 +4117,38 @@ button:focus:not(:focus-visible) {
   object-fit: contain;
   background: #050711;
 }
+
+
+/* Moment collection covers and the collection contents screen. */
+.profile-moment-collection-tile { position: relative; overflow: hidden; }
+.profile-moment-collection-tile > img,
+.profile-moment-collection-tile > video { width: 100%; height: 100%; object-fit: cover; }
+.profile-moment-cover-empty { display: grid; width: 100%; height: 100%; place-items: center; color: #c6a7fa; background: linear-gradient(145deg,#29213e,#101629); }
+.profile-moment-collection-title {
+  position: absolute; right: 5px; bottom: 6px; left: 5px; z-index: 2;
+  overflow: hidden; padding: 5px 6px; border-radius: 7px;
+  color: #fff; background: linear-gradient(transparent,rgba(4,5,14,.88));
+  font-size: .67rem; font-weight: 750; text-align: left; text-overflow: ellipsis; white-space: nowrap;
+}
+.moment-collection-backdrop {
+  position: fixed; z-index: 108; inset: 0; display: flex; justify-content: center;
+  padding: max(12px,env(safe-area-inset-top)) 12px max(12px,env(safe-area-inset-bottom));
+  background: rgba(3,5,15,.94); backdrop-filter: blur(16px);
+}
+.moment-collection-screen {
+  display: flex; width: min(100%,620px); min-height: 0; flex-direction: column;
+  overflow: hidden; border: 1px solid rgba(190,166,238,.13); border-radius: 22px;
+  color: #f4f0ff; background: #0c1122;
+}
+.moment-collection-header { display: flex; min-height: 76px; align-items: center; gap: 13px; padding: 13px 15px; border-bottom: 1px solid rgba(210,198,237,.1); }
+.moment-collection-header > div { display: grid; flex: 1; gap: 3px; }
+.moment-collection-header h2 { margin: 0; font-size: 1.05rem; }
+.moment-collection-header small { color: #a9a2b9; font-size: .7rem; }
+.moment-collection-back,.moment-collection-close { display: grid; width: 38px; height: 38px; flex: 0 0 38px; place-items: center; border: 0; border-radius: 50%; color: #f4efff; background: rgba(255,255,255,.07); }
+.moment-collection-close { font-size: 24px; }
+.moment-collection-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); align-content: start; gap: 7px; overflow-y: auto; padding: 12px; }
+.moment-collection-item { position: relative; min-width: 0; aspect-ratio: 1; overflow: hidden; padding: 0; border: 0; border-radius: 12px; background: #191e33; }
+.moment-collection-item img,.moment-collection-item video { width: 100%; height: 100%; object-fit: cover; }
+.moment-collection-item > span { position: absolute; right: 0; bottom: 0; left: 0; overflow: hidden; padding: 14px 7px 6px; color: #fff; background: linear-gradient(transparent,rgba(0,0,0,.78)); font-size: .65rem; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.moment-collection-empty { grid-column: 1/-1; padding: 35px 16px; color: #aaa5bb; text-align: center; font-size: .82rem; }
+@media (max-width:380px) { .moment-collection-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } }
