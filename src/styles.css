@@ -4154,3 +4154,5 @@ button:focus:not(:focus-visible) {
 @media (max-width:380px) { .moment-collection-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } }
 
 /* Moment collection flow uses the shared Passogram editor theme. */
+
+/* Custom collection cover uploads are displayed as collection artwork, not extra Moment tiles. */
