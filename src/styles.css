@@ -4156,3 +4156,41 @@ button:focus:not(:focus-visible) {
 /* Moment collection flow uses the shared Passogram editor theme. */
 
 /* Custom collection cover uploads are displayed as collection artwork, not extra Moment tiles. */
+
+
+/* Full-screen Moment actions and swipe navigation. */
+.profile-moment-viewer { touch-action: pan-y; }
+.profile-moment-more-trigger {
+  position: absolute; z-index: 4; top: 12px; right: 58px;
+  display: grid; width: 38px; height: 38px; place-items: center;
+  border: 1px solid rgba(255,255,255,.24); border-radius: 50%;
+  color: #fff; background: rgba(7,10,24,.58); cursor: pointer;
+  backdrop-filter: blur(12px);
+}
+.profile-moment-menu {
+  position: absolute; z-index: 5; top: 58px; right: 14px;
+  display: grid; min-width: 205px; gap: 3px; padding: 7px;
+  border: 1px solid rgba(205,187,244,.18); border-radius: 15px;
+  background: rgba(13,17,35,.96); box-shadow: 0 16px 42px rgba(0,0,0,.42);
+  backdrop-filter: blur(18px);
+}
+.profile-moment-menu button {
+  display: flex; min-height: 43px; align-items: center; gap: 11px;
+  padding: 0 11px; border: 0; border-radius: 9px;
+  color: #f5f1ff; background: transparent; text-align: left;
+  font: inherit; font-size: .86rem; cursor: pointer;
+}
+.profile-moment-menu button:active { background: rgba(177,139,255,.16); }
+.profile-moment-menu button.is-danger { color: #ff929d; }
+.profile-moment-action-toast {
+  position: absolute; z-index: 6; right: 16px; bottom: 90px; left: 16px;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 12px 14px; border: 1px solid rgba(205,187,244,.2); border-radius: 12px;
+  color: #f8f4ff; background: rgba(14,18,37,.94); box-shadow: 0 10px 28px rgba(0,0,0,.32);
+  font-size: .82rem;
+}
+.profile-moment-action-toast button {
+  display: grid; width: 26px; height: 26px; flex: 0 0 26px; place-items: center;
+  border: 0; border-radius: 50%; color: #fff; background: rgba(255,255,255,.1);
+  font-size: 19px;
+}
