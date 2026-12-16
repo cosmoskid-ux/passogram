@@ -1988,6 +1988,7 @@ export default function App() {
   const [notifications, setNotifications] = useState<ActivityNotification[]>([]);
   const [notificationsLoading, setNotificationsLoading] = useState(false);
   const [notificationsError, setNotificationsError] = useState("");
+  const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
   const [profilesDashboardOpen, setProfilesDashboardOpen] = useState(() => {
     try { return localStorage.getItem("passogram:profiles-dashboard-open:v1") === "true"; }
     catch { return false; }
@@ -2016,6 +2017,32 @@ export default function App() {
   const [remoteMedia, setRemoteMedia] = useState<SharedMediaItem[]>([]);
   const [currentUserIdForFeed, setCurrentUserIdForFeed] = useState("");
   const [reelCreatorProfiles, setReelCreatorProfiles] = useState<Record<string, { username: string | null; full_name: string | null; avatar_url: string | null }>>({});
+  useEffect(() => {
+    let active = true;
+    let channel: ReturnType<typeof supabase.channel> | null = null;
+    async function refreshUnreadCount() {
+      const userId = await getOrCreatePassogramUserId();
+      const { count, error } = await supabase.from("notifications")
+        .select("id", { count: "exact", head: true })
+        .eq("recipient_id", userId).is("read_at", null);
+      if (error) throw error;
+      if (active) setUnreadNotificationCount(count ?? 0);
+      return userId;
+    }
+    void refreshUnreadCount().then(userId => {
+      if (!active) return;
+      channel = supabase.channel("passogram-notification-badge-" + userId)
+        .on("postgres_changes", { event: "*", schema: "public", table: "notifications", filter: "recipient_id=eq." + userId }, () => {
+          void refreshUnreadCount().catch(error => console.warn("Notification badge refresh failed:", error));
+        }).subscribe();
+    }).catch(error => {
+      if (active) console.warn("Notification badge is unavailable:", error);
+    });
+    return () => {
+      active = false;
+      if (channel) void supabase.removeChannel(channel);
+    };
+  }, []);
   useEffect(() => {
     if (activeTab !== "Notifications") return;
     let active = true;
@@ -3570,6 +3597,7 @@ export default function App() {
     const { error } = await supabase.from("notifications").update({ read_at: readAt })
       .eq("id", id).eq("recipient_id", userId).is("read_at", null);
     if (error) { setNotificationsError(error.message); return; }
+    if (notifications.some(item => item.id === id && !item.read_at)) setUnreadNotificationCount(current => Math.max(0, current - 1));
     setNotifications(current => current.map(item => item.id === id ? { ...item, read_at: readAt } : item));
   }
 
@@ -3579,6 +3607,7 @@ export default function App() {
     const { error } = await supabase.from("notifications").update({ read_at: readAt })
       .eq("recipient_id", userId).is("read_at", null);
     if (error) { setNotificationsError(error.message); return; }
+    setUnreadNotificationCount(0);
     setNotifications(current => current.map(item => item.read_at ? item : { ...item, read_at: readAt }));
   }
 
@@ -3870,7 +3899,7 @@ export default function App() {
       {!searchOpen && !selectedProfile && <header className="topbar">
         <a className="wordmark" href="/passogram/" onClick={event => { event.preventDefault(); goHome(); }} aria-label="Passogram home">Passogram</a>
         <div className="top-actions">
-          <button className={`icon-button notifications-icon-button ${activeTab === "Notifications" ? "icon-button-selected" : ""}`} type="button" aria-label="Notifications" onClick={() => { setSelectedProfile(null); setSearchOpen(false); setActiveTab(activeTab === "Notifications" ? "Home" : "Notifications"); }}><Bell size={20}/>{notifications.some(item => !item.read_at) && <i className="notifications-badge" aria-label="Unread notifications">{notifications.filter(item => !item.read_at).length > 9 ? "9+" : notifications.filter(item => !item.read_at).length}</i>}</button>
+          <button className={`icon-button notifications-icon-button ${activeTab === "Notifications" ? "icon-button-selected" : ""}`} type="button" aria-label="Notifications" onClick={() => { setSelectedProfile(null); setSearchOpen(false); setActiveTab(activeTab === "Notifications" ? "Home" : "Notifications"); }}><Bell size={20}/>{unreadNotificationCount > 0 && <i className="notifications-badge" aria-label="Unread notifications">{unreadNotificationCount > 9 ? "9+" : unreadNotificationCount}</i>}</button>
           <button className={`icon-button search-icon-button ${searchOpen ? "icon-button-selected" : ""}`} type="button" aria-label={searchOpen ? "Close search" : "Search"} onClick={() => { if (searchOpen) { goBack(); setSearchQuery(""); } else { setSelectedProfile(null); setActiveTab("Home"); setSearchOpen(true); setSearchCategory("Accounts"); } }}><Search size={21} /></button>
         </div>
       </header>}
