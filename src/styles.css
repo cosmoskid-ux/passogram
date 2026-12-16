@@ -1346,6 +1346,36 @@ button { color: inherit; cursor: pointer; }
 .appearance-settings-trigger { display:inline-flex; align-items:center; justify-content:center; gap:8px; margin:4px 0 10px; padding:10px 15px; border:1px solid var(--line); border-radius:22px; color:var(--pearl); background:var(--passogram-surface); font-size:.74rem; }
 @media (max-width:380px) { .universal-theme-grid { gap:8px; } .universal-theme-card { padding:7px; } }
 
+
+/* Account privacy and follow-request settings */
+.privacy-settings-card { margin:0 0 14px; padding:14px; border:1px solid rgba(190,169,255,.14); border-radius:16px; background:rgba(255,255,255,.035); }
+.privacy-settings-card > .section-kicker { color:var(--passogram-muted); font-size:.62rem; font-weight:800; letter-spacing:.12em; }
+.privacy-settings-card .appearance-section-title { margin:8px 0 7px; }
+.privacy-settings-card .appearance-intro { margin:0 0 12px; font-size:.73rem; }
+.privacy-toggle-row { display:flex; min-height:58px; align-items:center; justify-content:space-between; gap:14px; padding:11px 12px; border:1px solid var(--line); border-radius:13px; background:rgba(7,11,27,.42); }
+.privacy-toggle-row > span { display:flex; flex:1; flex-direction:column; gap:4px; }
+.privacy-toggle-row strong { color:var(--pearl); font-size:.76rem; }
+.privacy-toggle-row small { color:var(--passogram-muted); font-size:.65rem; line-height:1.4; }
+.privacy-toggle-row input { width:21px; height:21px; flex:0 0 auto; accent-color:var(--passogram-accent); }
+.privacy-status { margin:10px 0 0; color:var(--passogram-muted); font-size:.7rem; }
+.privacy-error { margin:10px 0 0; color:#f1a6b1; font-size:.7rem; line-height:1.45; }
+.privacy-requests-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.privacy-requests-heading > span { display:grid; min-width:25px; height:25px; place-items:center; padding:0 7px; border-radius:20px; color:#eadfff; background:rgba(128,96,213,.18); font-size:.68rem; font-weight:800; }
+.privacy-request-list { display:flex; flex-direction:column; gap:9px; margin-top:10px; }
+.privacy-request-row { display:flex; min-width:0; align-items:center; gap:8px; padding:9px; border:1px solid var(--line); border-radius:13px; background:rgba(7,11,27,.35); }
+.privacy-request-row .avatar { width:36px; height:36px; flex:0 0 36px; }
+.privacy-request-person { display:flex; min-width:0; flex:1; flex-direction:column; gap:3px; }
+.privacy-request-person strong { overflow:hidden; color:var(--pearl); font-size:.69rem; text-overflow:ellipsis; white-space:nowrap; }
+.privacy-request-person small { color:var(--passogram-muted); font-size:.61rem; }
+.privacy-request-accept,.privacy-request-decline { min-height:31px; padding:0 9px; border-radius:9px; font-size:.62rem; font-weight:750; }
+.privacy-request-accept { border:1px solid rgba(177,143,255,.4); color:#f5edff; background:rgba(128,96,213,.22); }
+.privacy-request-decline { border:1px solid var(--line); color:var(--passogram-muted); background:transparent; }
+.privacy-request-accept:disabled,.privacy-request-decline:disabled { opacity:.55; }
+@media (max-width:380px) {
+  .privacy-request-row { gap:6px; padding:7px; }
+  .privacy-request-accept,.privacy-request-decline { padding:0 7px; }
+}
+
 /* First-time conversation profile introduction */
 .private-profile-intro-card {
   display:flex; width:min(100%,360px); flex-direction:column; align-items:center; gap:5px;
