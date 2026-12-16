@@ -357,7 +357,7 @@ async function createSharedMediaUrl(mediaPath: string) {
 type Comment = { id: string; post_id: string; user_id: string; parent_id: string | null; content: string; created_at: string; };
 type ThoughtEngagementMember = { user_id: string; username: string; avatar_url: string | null; created_at: string; viewed_at?: string; };
 type ProfileMoment = { id: string; owner: string; image: string; caption: string; createdAt: string; mediaType?: string; videoMuted?: boolean; trimStart?: number | null; trimEnd?: number | null; collectionId?: string | null; };
-type MomentCollection = { id: string; owner_id: string; title: string; cover_media_item_id: string | null; privacy: "Everyone" | "Followers" | "Only me"; sort_order: number; created_at: string; };
+export type MomentCollection = { id: string; owner_id: string; title: string; cover_media_item_id: string | null; privacy: "Everyone" | "Followers" | "Only me"; sort_order: number; created_at: string; };
 type SharedMediaItem = {
   id: string; owner_id: string; content_type: "Moments" | "Post" | "Reel"; media_path: string;
   media_mime_type: string; media_name: string; caption: string; location: string | null;
@@ -2245,7 +2245,7 @@ export default function App() {
             const shared = await uploadSharedMedia(mediaDetail);
             if (detail.type === "Moments" && collectionId) {
               const currentCollection = myMomentCollections.find(item => item.id === collectionId);
-              if (detail.setAsCover || createdCollectionId || !currentCollection?.cover_media_item_id) {
+              if (detail.setAsCover || (!createdCollectionId && !currentCollection?.cover_media_item_id)) {
                 const { error: coverError } = await supabase.from("moment_collections").update({ cover_media_item_id: shared.id, updated_at: new Date().toISOString() }).eq("id", collectionId);
                 if (coverError) throw coverError;
               }
@@ -2253,7 +2253,7 @@ export default function App() {
                 const existing = current.find(item => item.id === collectionId);
                 const fresh: MomentCollection = existing
                   ? { ...existing, cover_media_item_id: detail.setAsCover || !existing.cover_media_item_id ? shared.id : existing.cover_media_item_id }
-                  : { id: collectionId!, owner_id: shared.owner_id, title: detail.collectionTitle || "Moment", cover_media_item_id: shared.id, privacy: (detail.audience || "Everyone") as MomentCollection["privacy"], sort_order: current.length, created_at: new Date().toISOString() };
+                  : { id: collectionId!, owner_id: shared.owner_id, title: detail.collectionTitle || "Moment", cover_media_item_id: detail.setAsCover ? shared.id : null, privacy: (detail.audience || "Everyone") as MomentCollection["privacy"], sort_order: current.length, created_at: new Date().toISOString() };
                 return existing ? current.map(item => item.id === collectionId ? fresh : item) : [fresh, ...current];
               });
             }
@@ -2275,7 +2275,7 @@ export default function App() {
     };
     window.addEventListener("passogram:creation-published", handleCreationPublished);
     return () => window.removeEventListener("passogram:creation-published", handleCreationPublished);
-  }, [myProfileName, myProfileHandle, myProfileAvatarUrl]);
+  }, [myProfileName, myProfileHandle, myProfileAvatarUrl, myMomentCollections]);
 
 
   useEffect(() => {
