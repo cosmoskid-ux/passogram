@@ -1840,7 +1840,6 @@ export default function App() {
   const spotlightReturnScrollRef = useRef<number | null>(null);
   const [myMoments, setMyMoments] = useState<ProfileMoment[]>([]);
   const [myMomentCollections, setMyMomentCollections] = useState<MomentCollection[]>([]);
-  const [activeMomentCollection, setActiveMomentCollection] = useState<MomentCollection | null>(null);
   const [remoteMedia, setRemoteMedia] = useState<SharedMediaItem[]>([]);
   const [currentUserIdForFeed, setCurrentUserIdForFeed] = useState("");
   const [reelCreatorProfiles, setReelCreatorProfiles] = useState<Record<string, { username: string | null; full_name: string | null; avatar_url: string | null }>>({});
@@ -3585,7 +3584,7 @@ export default function App() {
                       {myMomentCollections.map(collection => {
                         const items = myMoments.filter(moment => moment.collectionId === collection.id);
                         const cover = myMoments.find(moment => moment.id === collection.cover_media_item_id) ?? items[0];
-                        return <button type="button" className="profile-moment-tile profile-moment-image profile-moment-collection-tile" key={collection.id} onClick={() => setActiveMomentCollection(collection)} aria-label={`Open ${collection.title} collection`}>
+                        return <button type="button" className="profile-moment-tile profile-moment-image profile-moment-collection-tile" key={collection.id} onClick={() => { if (items[0]) { setActiveProfileMoment(items[0]); setMomentMenuOpen(false); setMomentActionMessage(""); } }} aria-label={`Open ${collection.title} Moment`}>
                           {cover ? (cover.mediaType?.startsWith("video/") ? <video src={cover.image} muted playsInline preload="metadata"/> : <img src={cover.image} alt={collection.title} loading="lazy" decoding="async"/>) : <span className="profile-moment-cover-empty"><ImagePlus size={22}/></span>}
                           <span className="profile-moment-collection-title">{collection.title}</span><span className="profile-moment-view"><Eye size={14}/></span>
                         </button>;
@@ -3823,27 +3822,6 @@ export default function App() {
             <button type="button" className="create-drafts-option" onClick={() => { setCreateOpen(false); setStudioType("Drafts"); }}>
               <span className="create-option-icon"><ImagePlus size={23} strokeWidth={1.8} /></span><strong>Drafts</strong><span aria-hidden="true">›</span>
             </button>
-          </section>
-        </div>
-      )}
-
-      {activeMomentCollection && (
-        <div className="moment-collection-backdrop" onClick={() => setActiveMomentCollection(null)}>
-          <section className="moment-collection-screen" role="dialog" aria-modal="true" aria-label={activeMomentCollection.title} onClick={event => event.stopPropagation()}>
-            <header className="moment-collection-header">
-              <button type="button" className="moment-collection-back" onClick={() => setActiveMomentCollection(null)} aria-label="Back"><ArrowLeft size={21}/></button>
-              <div><span className="section-kicker">YOUR MEMORIES</span><h2>{activeMomentCollection.title}</h2><small>{myMoments.filter(moment => moment.collectionId === activeMomentCollection.id).length} moments</small></div>
-              <button type="button" className="moment-collection-close" onClick={() => setActiveMomentCollection(null)} aria-label="Close collection">×</button>
-            </header>
-            <div className="moment-collection-grid">
-              {myMoments.filter(moment => moment.collectionId === activeMomentCollection.id).map(moment => (
-                <button type="button" className="moment-collection-item" key={moment.id} onClick={() => setActiveProfileMoment(moment)}>
-                  {moment.mediaType?.startsWith("video/") ? <video src={moment.image} muted playsInline preload="metadata"/> : <img src={moment.image} alt={moment.caption || "Moment"} loading="lazy" decoding="async"/>}
-                  {moment.caption && <span>{moment.caption}</span>}
-                </button>
-              ))}
-              {!myMoments.some(moment => moment.collectionId === activeMomentCollection.id) && <p className="moment-collection-empty">Your collection is ready for its first memory.</p>}
-            </div>
           </section>
         </div>
       )}
