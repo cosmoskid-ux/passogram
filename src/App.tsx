@@ -26,10 +26,22 @@ const CreationStudio = lazy(() => import("./CreationStudio").then(module => ({ d
 const SpotlightViewer = lazy(() => import("./SpotlightViewer").then(module => ({ default: module.SpotlightViewer })));
 const ScreenLoading = () => <div className="screen-loading" role="status">Loading Passogram…</div>;
 
-function MomentVideoPlayer({ src, muted, mediaItemId }: { src: string; muted: boolean; mediaItemId?: string }) {
+function MomentVideoPlayer({ src, muted, mediaItemId, trimStart = 0, trimEnd }: { src: string; muted: boolean; mediaItemId?: string; trimStart?: number | null; trimEnd?: number | null }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [resolvedSrc, setResolvedSrc] = useState(src);
   const [playbackMessage, setPlaybackMessage] = useState("");
+  const [trimProgress, setTrimProgress] = useState(0);
+  const trimStartRef = useRef(Math.max(0, trimStart ?? 0));
+  const trimEndRef = useRef(trimEnd ?? 0);
+  useEffect(() => {
+    trimStartRef.current = Math.max(0, trimStart ?? 0);
+    trimEndRef.current = trimEnd ?? 0;
+    setTrimProgress(0);
+    const video = videoRef.current;
+    if (!video || !Number.isFinite(video.duration)) return;
+    const end = trimEndRef.current > trimStartRef.current ? Math.min(trimEndRef.current, video.duration) : video.duration;
+    if (video.currentTime < trimStartRef.current || video.currentTime >= end) video.currentTime = trimStartRef.current;
+  }, [trimStart, trimEnd, resolvedSrc]);
   useEffect(() => {
     let active = true;
     setResolvedSrc(src);
@@ -62,6 +74,32 @@ function MomentVideoPlayer({ src, muted, mediaItemId }: { src: string; muted: bo
   useEffect(() => {
     const video = videoRef.current;
     if (!video || !resolvedSrc) return;
+    const getTrimEnd = () => trimEndRef.current > trimStartRef.current
+      ? Math.min(trimEndRef.current, Number.isFinite(video.duration) ? video.duration : trimEndRef.current)
+      : video.duration;
+    const seekToTrimStart = () => {
+      if (!Number.isFinite(video.duration)) return;
+      const start = Math.min(trimStartRef.current, Math.max(0, video.duration - 0.05));
+      const end = getTrimEnd();
+      if (video.currentTime < start - 0.08 || (Number.isFinite(end) && video.currentTime >= end)) {
+        video.currentTime = start;
+      }
+      setTrimProgress(0);
+    };
+    const updateTrimProgress = () => {
+      const start = trimStartRef.current;
+      const end = getTrimEnd();
+      if (!Number.isFinite(end) || end <= start) return;
+      if (video.currentTime >= end - 0.04) {
+        video.pause();
+        video.currentTime = end;
+      }
+      setTrimProgress(Math.max(0, Math.min(1, (Math.min(video.currentTime, end) - start) / (end - start))));
+    };
+    video.addEventListener("loadedmetadata", seekToTrimStart);
+    video.addEventListener("durationchange", seekToTrimStart);
+    video.addEventListener("timeupdate", updateTrimProgress);
+    video.addEventListener("seeking", updateTrimProgress);
     let hls: Hls | null = null;
     const isMuxHls = /stream\.mux\.com/i.test(resolvedSrc) || /\.m3u8(?:\?|$)/i.test(resolvedSrc);
     if (isMuxHls && Hls.isSupported()) {
@@ -78,6 +116,10 @@ function MomentVideoPlayer({ src, muted, mediaItemId }: { src: string; muted: bo
       video.src = resolvedSrc;
     }
     return () => {
+      video.removeEventListener("loadedmetadata", seekToTrimStart);
+      video.removeEventListener("durationchange", seekToTrimStart);
+      video.removeEventListener("timeupdate", updateTrimProgress);
+      video.removeEventListener("seeking", updateTrimProgress);
       hls?.destroy();
       video.removeAttribute("src");
       video.load();
@@ -85,6 +127,9 @@ function MomentVideoPlayer({ src, muted, mediaItemId }: { src: string; muted: bo
   }, [resolvedSrc]);
   return (
     <div className="profile-moment-video-stage">
+      <div className="profile-moment-trim-progress" role="progressbar" aria-label="Moment video progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(trimProgress * 100)}>
+        <span style={{ width: (trimProgress * 100) + "%" }} />
+      </div>
       <video
         ref={videoRef}
         controls={Boolean(resolvedSrc)}
@@ -4117,7 +4162,7 @@ export default function App() {
               else if (deltaX > 55) advanceProfileMoment(-1);
             }}
           >
-            {activeProfileMoment.mediaType?.startsWith("video/") ? <MomentVideoPlayer src={activeProfileMoment.image} muted={activeProfileMoment.videoMuted ?? false} mediaItemId={activeProfileMoment.id} /> : <img src={activeProfileMoment.image} alt="Moment shared on Passogram" decoding="async"/>}
+            {activeProfileMoment.mediaType?.startsWith("video/") ? <MomentVideoPlayer src={activeProfileMoment.image} muted={activeProfileMoment.videoMuted ?? false} mediaItemId={activeProfileMoment.id} trimStart={activeProfileMoment.trimStart} trimEnd={activeProfileMoment.trimEnd} /> : <img src={activeProfileMoment.image} alt="Moment shared on Passogram" decoding="async"/>}
             <button className="profile-moment-viewer-close" type="button" onClick={closeProfileMomentViewer} aria-label="Close moment">×</button>
             <button className="profile-moment-more-trigger" type="button" aria-label="Moment options" aria-haspopup="menu" aria-expanded={momentMenuOpen} onClick={() => setMomentMenuOpen(open => !open)}><MoreHorizontal size={23}/></button>
             {momentMenuOpen && (
