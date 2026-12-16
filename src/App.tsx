@@ -3911,7 +3911,7 @@ export default function App() {
               aria-controls="home-profiles-dashboard"
               onClick={() => setProfilesDashboardOpen(open => !open)}
             >
-              <Avatar profile={{ ...profiles[0], name: myProfileName, handle: myProfileHandle, initials: myProfileName.trim().charAt(0).toUpperCase() || "Y", avatarUrl: myProfileAvatarUrl }} />
+              <Avatar profile={{ initials: myProfileName.trim().charAt(0).toUpperCase() || "Y", tone: profiles[0].tone, avatarUrl: myProfileAvatarUrl }} />
               {!profilesDashboardOpen && <span>Profiles</span>}
               <ChevronDown size={16} aria-hidden="true" />
             </button>
