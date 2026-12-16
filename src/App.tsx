@@ -14,7 +14,7 @@ import {
   Repeat2, Search, Send, Share2, Star, UserRound, Video, Volume2, Gauge,
   ImagePlus, Clapperboard, Sparkles, Camera, Users, Gamepad2, DoorOpen,
   GraduationCap, Pin, Paintbrush, Music2, Pencil, Eye, Check, BadgeCheck, Flame,
-  Download, FolderPlus, Flag, Trash2, Edit3, MessageSquare, ChevronDown
+  Download, FolderPlus, Flag, Trash2, Edit3, MessageSquare, ChevronDown, Bell
 } from "lucide-react";
 
 const ProfileEditor = lazy(() => import("./ProfileEditor").then(module => ({ default: module.ProfileEditor })));
@@ -443,6 +443,12 @@ async function createSharedMediaUrl(mediaPath: string) {
 }
 
 type Comment = { id: string; post_id: string; user_id: string; parent_id: string | null; content: string; created_at: string; };
+type ActivityNotification = {
+  id: string; recipient_id: string; actor_id: string | null; type: string;
+  entity_type: string | null; entity_id: string | null; created_at: string;
+  read_at: string | null;
+  actor?: { id: string; username: string | null; full_name: string | null; avatar_url: string | null } | null;
+};
 type ThoughtEngagementMember = { user_id: string; username: string; avatar_url: string | null; created_at: string; viewed_at?: string; };
 type ProfileMoment = { id: string; owner: string; image: string; caption: string; createdAt: string; mediaType?: string; videoMuted?: boolean; trimStart?: number | null; trimEnd?: number | null; collectionId?: string | null; };
 // A Moment collection groups multiple media items behind one profile cover.
@@ -520,6 +526,63 @@ const navigation = [
 
 function Avatar({ profile, large = false }: { profile: Pick<Profile, "initials" | "tone"> & { avatarUrl?: string | null }; large?: boolean }) {
   return <span className={`avatar avatar-${profile.tone} ${large ? "avatar-large" : ""}`}>{profile.avatarUrl ? <img className="avatar-photo" src={profile.avatarUrl} alt="" /> : profile.initials}</span>;
+}
+
+function notificationTime(value: string) {
+  const seconds = Math.max(0, Math.floor((Date.now() - new Date(value).getTime()) / 1000));
+  if (seconds < 60) return "Just now";
+  if (seconds < 3600) return Math.floor(seconds / 60) + "m ago";
+  if (seconds < 86400) return Math.floor(seconds / 3600) + "h ago";
+  if (seconds < 604800) return Math.floor(seconds / 86400) + "d ago";
+  return new Date(value).toLocaleDateString();
+}
+
+function NotificationsScreen({ items, loading, error, onBack, onMarkAllRead, onOpen }: {
+  items: ActivityNotification[]; loading: boolean; error: string;
+  onBack: () => void; onMarkAllRead: () => void; onOpen: (item: ActivityNotification) => void;
+}) {
+  const unreadCount = items.filter(item => !item.read_at).length;
+  const descriptions: Record<string, string> = {
+    follow: "started following you",
+    post_like: "liked your post",
+    reel_like: "liked your Reel",
+    moment_like: "liked your Moment",
+    spotlight_like: "liked your Spotlight",
+    post_comment: "commented on your post",
+    reel_comment: "commented on your Reel",
+    moment_comment: "commented on your Moment",
+    spotlight_comment: "replied to your Spotlight",
+    post_repost: "reposted your post",
+    reel_repost: "reposted your Reel"
+  };
+  return (
+    <section className="screen-section notifications-screen" aria-label="Notifications">
+      <header className="notifications-heading">
+        <button className="back-button" type="button" onClick={onBack}><ArrowLeft size={19}/> Back</button>
+        <div className="notifications-title-row">
+          <div><span className="section-kicker">YOUR PASSOGRAM</span><h1>Notifications</h1><p>Updates from your community.</p></div>
+          <button type="button" className="notifications-read-all" onClick={onMarkAllRead} disabled={unreadCount === 0}>Mark all read</button>
+        </div>
+      </header>
+      {loading ? <p className="notifications-status">Loading your notifications…</p> :
+        error ? <p className="notifications-status notifications-error">{error}</p> :
+        items.length === 0 ? <div className="notifications-empty"><Bell size={30}/><strong>You're all caught up</strong><span>When someone follows or interacts with you, you'll see it here.</span></div> :
+        <div className="notifications-list">
+          {items.map(item => {
+            const actorName = item.actor?.full_name || item.actor?.username || "A Passogram member";
+            const initials = actorName.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join("").toUpperCase() || "P";
+            return (
+              <button type="button" key={item.id} className={item.read_at ? "notification-item" : "notification-item is-unread"} onClick={() => onOpen(item)}>
+                <Avatar profile={{ initials, tone: "plum", avatarUrl: item.actor?.avatar_url ?? null }}/>
+                <span className="notification-copy"><strong>{actorName}</strong><span>{descriptions[item.type] || "interacted with you"}</span><small>{notificationTime(item.created_at)}</small></span>
+                {!item.read_at && <i className="notification-unread-dot" aria-label="Unread"/>}
+              </button>
+            );
+          })}
+        </div>
+      }
+    </section>
+  );
 }
 
 const MUSIC_TRACKS: MusicTrack[] = [
@@ -1922,6 +1985,9 @@ export default function App() {
   const [postRepostBusyIds, setPostRepostBusyIds] = useState<string[]>([]);
   const [postActionNotice, setPostActionNotice] = useState("");
   const [activeTab, setActiveTab] = useState("Home");
+  const [notifications, setNotifications] = useState<ActivityNotification[]>([]);
+  const [notificationsLoading, setNotificationsLoading] = useState(false);
+  const [notificationsError, setNotificationsError] = useState("");
   const [profilesDashboardOpen, setProfilesDashboardOpen] = useState(() => {
     try { return localStorage.getItem("passogram:profiles-dashboard-open:v1") === "true"; }
     catch { return false; }
@@ -1950,6 +2016,50 @@ export default function App() {
   const [remoteMedia, setRemoteMedia] = useState<SharedMediaItem[]>([]);
   const [currentUserIdForFeed, setCurrentUserIdForFeed] = useState("");
   const [reelCreatorProfiles, setReelCreatorProfiles] = useState<Record<string, { username: string | null; full_name: string | null; avatar_url: string | null }>>({});
+  useEffect(() => {
+    if (activeTab !== "Notifications") return;
+    let active = true;
+    let channel: ReturnType<typeof supabase.channel> | null = null;
+    async function refreshNotifications() {
+      try {
+        setNotificationsLoading(true);
+        setNotificationsError("");
+        const userId = await getOrCreatePassogramUserId();
+        const { data, error } = await supabase.from("notifications")
+          .select("id, recipient_id, actor_id, type, entity_type, entity_id, created_at, read_at")
+          .eq("recipient_id", userId).order("created_at", { ascending: false }).limit(100);
+        if (error) throw error;
+        const rows = (data ?? []) as Omit<ActivityNotification, "actor">[];
+        const actorIds = [...new Set(rows.map(row => row.actor_id).filter((id): id is string => Boolean(id)))];
+        let actorMap = new Map<string, NonNullable<ActivityNotification["actor"]>>();
+        if (actorIds.length) {
+          const { data: actors, error: actorError } = await supabase.from("profiles")
+            .select("id, username, full_name, avatar_url").in("id", actorIds);
+          if (actorError) throw actorError;
+          actorMap = new Map((actors ?? []).map(actor => [actor.id, actor]));
+        }
+        if (active) setNotifications(rows.map(row => ({ ...row, actor: row.actor_id ? actorMap.get(row.actor_id) ?? null : null })));
+      } catch (error) {
+        if (active) setNotificationsError(error instanceof Error ? error.message : "Notifications couldn't be loaded.");
+      } finally {
+        if (active) setNotificationsLoading(false);
+      }
+    }
+    void refreshNotifications();
+    void getOrCreatePassogramUserId().then(userId => {
+      if (!active) return;
+      channel = supabase.channel("passogram-notifications-" + userId)
+        .on("postgres_changes", { event: "*", schema: "public", table: "notifications", filter: "recipient_id=eq." + userId }, () => {
+          void refreshNotifications();
+        }).subscribe();
+    }).catch(error => {
+      if (active) setNotificationsError(error instanceof Error ? error.message : "Live notifications aren't available right now.");
+    });
+    return () => {
+      active = false;
+      if (channel) void supabase.removeChannel(channel);
+    };
+  }, [activeTab]);
   const [mySpotlightActive, setMySpotlightActive] = useState(false);
   const [mySpotlightContent, setMySpotlightContent] = useState<SpotlightContent | null>(null);
   const [activeSpotlight, setActiveSpotlight] = useState<SpotlightContent | null>(null);
@@ -3454,6 +3564,39 @@ export default function App() {
     reader.readAsDataURL(file);
   }
 
+  async function markNotificationRead(id: string) {
+    const userId = await getOrCreatePassogramUserId();
+    const readAt = new Date().toISOString();
+    const { error } = await supabase.from("notifications").update({ read_at: readAt })
+      .eq("id", id).eq("recipient_id", userId).is("read_at", null);
+    if (error) { setNotificationsError(error.message); return; }
+    setNotifications(current => current.map(item => item.id === id ? { ...item, read_at: readAt } : item));
+  }
+
+  async function markAllNotificationsRead() {
+    const userId = await getOrCreatePassogramUserId();
+    const readAt = new Date().toISOString();
+    const { error } = await supabase.from("notifications").update({ read_at: readAt })
+      .eq("recipient_id", userId).is("read_at", null);
+    if (error) { setNotificationsError(error.message); return; }
+    setNotifications(current => current.map(item => item.read_at ? item : { ...item, read_at: readAt }));
+  }
+
+  function openNotification(item: ActivityNotification) {
+    void markNotificationRead(item.id);
+    if (item.type === "follow" && item.actor) {
+      const actorName = item.actor.full_name || item.actor.username || "Passogram member";
+      const initials = actorName.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join("").toUpperCase() || "P";
+      setSelectedProfile({ name: actorName, initials, tone: "plum", handle: "@" + (item.actor.username || "member"), bio: "", avatarUrl: item.actor.avatar_url });
+      setActiveTab("My Page");
+      return;
+    }
+    setSelectedProfile(null);
+    if (item.entity_type === "Reel") setActiveTab("Reels");
+    else if (item.entity_type === "Post" && item.entity_id) openHomePostById(item.entity_id);
+    else setActiveTab("Home");
+  }
+
   function openProfile(profile: Profile) {
     setSelectedProfile(profile);
     setSearchOpen(false);
@@ -3727,11 +3870,16 @@ export default function App() {
       {!searchOpen && !selectedProfile && <header className="topbar">
         <a className="wordmark" href="/passogram/" onClick={event => { event.preventDefault(); goHome(); }} aria-label="Passogram home">Passogram</a>
         <div className="top-actions">
+          <button className={`icon-button notifications-icon-button ${activeTab === "Notifications" ? "icon-button-selected" : ""}`} type="button" aria-label="Notifications" onClick={() => { setSelectedProfile(null); setSearchOpen(false); setActiveTab(activeTab === "Notifications" ? "Home" : "Notifications"); }}><Bell size={20}/>{notifications.some(item => !item.read_at) && <i className="notifications-badge" aria-label="Unread notifications">{notifications.filter(item => !item.read_at).length > 9 ? "9+" : notifications.filter(item => !item.read_at).length}</i>}</button>
           <button className={`icon-button search-icon-button ${searchOpen ? "icon-button-selected" : ""}`} type="button" aria-label={searchOpen ? "Close search" : "Search"} onClick={() => { if (searchOpen) { goBack(); setSearchQuery(""); } else { setSelectedProfile(null); setActiveTab("Home"); setSearchOpen(true); setSearchCategory("Accounts"); } }}><Search size={21} /></button>
         </div>
       </header>}
 
-      {settingsOpen ? (
+      {activeTab === "Notifications" ? (
+        <NotificationsScreen items={notifications} loading={notificationsLoading} error={notificationsError}
+          onBack={() => setActiveTab("Home")} onMarkAllRead={() => void markAllNotificationsRead()}
+          onOpen={openNotification}/>
+      ) : settingsOpen ? (
         <section className="screen-section appearance-settings" aria-label="Universal appearance settings">
           <button className="back-button" type="button" onClick={goBack}><ArrowLeft size={19}/> Back to My Page</button>
           <div className="screen-heading"><div><div className="section-kicker">YOUR PASSOGRAM</div><h1>Appearance</h1></div></div>
