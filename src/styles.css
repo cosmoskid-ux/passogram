@@ -4451,3 +4451,10 @@ button:focus:not(:focus-visible) {
   }
   .profiles-section.is-open .profile-item { animation: none; }
 }
+
+/* Keep collapsed dashboard controls out of keyboard navigation while preserving the close animation. */
+.profiles-section.is-collapsed {
+  visibility: hidden;
+  transition: max-height .35s cubic-bezier(.2,.75,.25,1), margin .35s ease, padding .35s ease, opacity .22s ease, transform .35s ease, visibility 0s linear .35s;
+}
+.profiles-section.is-open { visibility: visible; }
