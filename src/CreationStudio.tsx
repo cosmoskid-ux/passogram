@@ -8,6 +8,7 @@ import {
 import "./creation-studio.css";
 import { StickerLibrary } from "./StickerLibrary";
 import type { MomentCollection } from "./App";
+// Moment collections are selected after editing, before any Moment upload begins.
 
 type CreationType = "Spotlight" | "Moments" | "Post" | "Reel";
 export type StudioEntry = CreationType | "Drafts";
