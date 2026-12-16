@@ -1917,7 +1917,6 @@ export default function App() {
   const [repostedPostIds, setRepostedPostIds] = useState<string[]>([]);
   const [repostedReelIds, setRepostedReelIds] = useState<string[]>([]);
   const [activeCollectionReel, setActiveCollectionReel] = useState<SharedMediaItem | null>(null);
-  const [activeProfilePost, setActiveProfilePost] = useState<SharedMediaItem | null>(null);
   const [pendingHomePostId, setPendingHomePostId] = useState<string | null>(null);
   const [postSaveBusyIds, setPostSaveBusyIds] = useState<string[]>([]);
   const [postRepostBusyIds, setPostRepostBusyIds] = useState<string[]>([]);
@@ -3462,7 +3461,6 @@ export default function App() {
   }
 
   function openHomePostById(postId: string) {
-    setActiveProfilePost(null);
     setActiveCollectionReel(null);
     setSelectedProfile(null);
     setSearchOpen(false);
