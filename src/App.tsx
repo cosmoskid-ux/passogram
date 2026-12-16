@@ -3799,10 +3799,10 @@ export default function App() {
                 </div>
                 {profileContentTab === "Post" ? (
                   myCreations.filter(item => item.type === "Post").length ? <div className="profile-post-grid">{myCreations.filter(item => item.type === "Post").map(item => item.mediaType.startsWith("video/") ? <video key={item.id} src={item.image} muted playsInline/> : <img key={item.id} src={item.image} alt={item.caption || "Your post"}/>)}</div> :
-                    <p className="empty-state profile-tab-empty">Your posts will appear here when you share them.</p>
+                    <div className="profile-empty-grid" aria-label="Empty posts grid">{Array.from({ length: 6 }, (_, index) => <span key={index}/>)}</div>
                 ) : profileContentTab === "Reels" ? (
                   myCreations.filter(item => item.type === "Reel").length ? <div className="profile-post-grid">{myCreations.filter(item => item.type === "Reel").map(item => <div className="profile-reel-placeholder" key={item.id}>{item.mediaType.startsWith("video/") ? <video src={item.image} muted playsInline/> : <img src={item.image} alt={item.caption || "Your Reel"}/>}<Video size={20}/></div>)}</div> :
-                    <p className="empty-state profile-tab-empty">Your Reels will appear here.</p>
+                    <div className="profile-empty-grid" aria-label="Empty Reels grid">{Array.from({ length: 6 }, (_, index) => <span key={index}/>)}</div>
                 ) : profileContentTab === "Saved" ? (
                   <>
                     <div className="profile-collection-switch" role="tablist" aria-label="Saved content type">
@@ -3815,11 +3815,11 @@ export default function App() {
                           {posts.filter(post => savedPostIds.includes(post.id)).map(post => <div className="profile-collection-thumb" key={post.id}><img src={post.image} alt={post.caption || "Saved post"} loading="lazy"/><span className="profile-collection-bookmark"><Bookmark size={13} fill="currentColor"/></span></div>)}
                           {remoteMedia.filter(item => item.content_type === "Post" && savedPostIds.includes(item.id)).map(item => <div className="profile-collection-thumb" key={item.id}>{item.media_mime_type.startsWith("video/") ? <video src={item.mediaUrl} muted playsInline preload="metadata"/> : <img src={item.mediaUrl} alt={item.caption || "Saved post"} loading="lazy"/>}<span className="profile-collection-bookmark"><Bookmark size={13} fill="currentColor"/></span></div>)}
                         </div>
-                      ) : <p className="empty-state profile-tab-empty">No saved Posts yet.</p>
+                      ) : <div className="profile-empty-grid" aria-label="No saved posts">{Array.from({ length: 6 }, (_, index) => <span key={index}/>)}</div>
                     ) : (
                       remoteMedia.some(item => item.content_type === "Reel" && savedReelIds.includes(item.id)) ? (
                         <div className="profile-post-grid profile-collection-grid">{remoteMedia.filter(item => item.content_type === "Reel" && savedReelIds.includes(item.id)).map(item => <button type="button" className="profile-collection-thumb profile-reel-placeholder" key={item.id} onClick={() => setActiveCollectionReel(item)} aria-label={`Open saved Reel: ${item.caption || item.media_name}`} >{item.media_mime_type.startsWith("video/") ? <video src={item.mediaUrl} muted playsInline preload="metadata"/> : <img src={item.mediaUrl} alt={item.caption || "Saved Reel"}/>}<Video size={20}/><span className="profile-collection-bookmark"><Bookmark size={13} fill="currentColor"/></span></button>)}</div>
-                      ) : <p className="empty-state profile-tab-empty">No saved Reels yet.</p>
+                      ) : <div className="profile-empty-grid" aria-label="No saved Reels">{Array.from({ length: 6 }, (_, index) => <span key={index}/>)}</div>
                     )}
                   </>
                 ) : (
@@ -3843,7 +3843,7 @@ export default function App() {
                             return <article className="profile-repost-tile" key={item.id}><div className="profile-repost-media">{item.media_mime_type.startsWith("video/") ? <video src={item.mediaUrl} muted playsInline preload="metadata"/> : <img src={item.mediaUrl} alt={item.caption || "Reposted post"} loading="lazy"/>}<span className="profile-repost-mark"><Repeat2 size={13}/></span></div><div className="profile-repost-creator"><Avatar profile={{initials: creatorName.slice(0,1).toUpperCase(), tone:"violet", avatarUrl: isMine ? myProfileAvatarUrl : creator?.avatar_url}}/><span><strong>{creatorName}</strong><small>{creatorHandle}</small></span></div></article>;
                           })}
                         </div>
-                      ) : <p className="empty-state profile-tab-empty">No reposted Posts yet.</p>
+                      ) : <div className="profile-empty-grid" aria-label="No reposted posts">{Array.from({ length: 6 }, (_, index) => <span key={index}/>)}</div>
                     ) : (
                       remoteMedia.some(item => item.content_type === "Reel" && repostedReelIds.includes(item.id)) ? (
                         <div className="profile-repost-grid">{remoteMedia.filter(item => item.content_type === "Reel" && repostedReelIds.includes(item.id)).map(item => {
@@ -3853,7 +3853,7 @@ export default function App() {
                           const creatorHandle = isMine ? myProfileHandle : creator?.username ? "@" + creator.username : "@member";
                           return <article className="profile-repost-tile" key={item.id} role="button" tabIndex={0} onClick={() => setActiveCollectionReel(item)} onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setActiveCollectionReel(item); } }} aria-label={`Open reposted Reel by ${creatorName}`}><div className="profile-repost-media">{item.media_mime_type.startsWith("video/") ? <video src={item.mediaUrl} muted playsInline preload="metadata"/> : <img src={item.mediaUrl} alt={item.caption || "Reposted Reel"}/>}<Video size={18}/><span className="profile-repost-mark"><Repeat2 size={13}/></span></div><div className="profile-repost-creator"><Avatar profile={{initials: creatorName.slice(0,1).toUpperCase(), tone:"violet", avatarUrl: isMine ? myProfileAvatarUrl : creator?.avatar_url}}/><span><strong>{creatorName}</strong><small>{creatorHandle}</small></span></div></article>;
                         })}</div>
-                      ) : <p className="empty-state profile-tab-empty">No reposted Reels yet.</p>
+                      ) : <div className="profile-empty-grid" aria-label="No reposted Reels">{Array.from({ length: 6 }, (_, index) => <span key={index}/>)}</div>
                     )}
                   </>
                 )}
