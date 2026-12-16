@@ -4060,7 +4060,7 @@ export default function App() {
                   const personName = request.requester?.full_name || request.requester?.username || "Passogram member";
                   const personHandle = request.requester?.username ? "@" + request.requester.username : "@member";
                   return <div className="privacy-request-row" key={request.id}>
-                    <Avatar profile={{ name: personName, handle: personHandle, initials: personName.slice(0, 1).toUpperCase(), tone: "plum", bio: "" }} />
+                    <Avatar profile={{ initials: personName.slice(0, 1).toUpperCase(), tone: "plum", avatarUrl: request.requester?.avatar_url }} />
                     <div className="privacy-request-person"><strong>{personName}</strong><small>{personHandle}</small></div>
                     <button type="button" className="privacy-request-accept" onClick={() => void respondToFollowRequest(request.id, "accepted")} disabled={Boolean(followRequestActionId)}>{followRequestActionId === request.id ? "…" : "Accept"}</button>
                     <button type="button" className="privacy-request-decline" onClick={() => void respondToFollowRequest(request.id, "declined")} disabled={Boolean(followRequestActionId)}>Decline</button>
