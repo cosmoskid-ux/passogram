@@ -1842,6 +1842,7 @@ export default function App() {
   const momentCollectionPressTimerRef = useRef<number | null>(null);
   const momentCollectionLongPressRef = useRef(false);
   const momentBackEntryRef = useRef(false);
+  const momentCollectionBackEntryRef = useRef(false);
   const spotlightReturnScrollRef = useRef<number | null>(null);
   const [myMoments, setMyMoments] = useState<ProfileMoment[]>([]);
   const [myMomentCollections, setMyMomentCollections] = useState<MomentCollection[]>([]);
@@ -2641,6 +2642,27 @@ export default function App() {
     return () => window.removeEventListener("popstate", handleMomentBack);
   }, [Boolean(activeProfileMoment)]);
 
+  useEffect(() => {
+    if (!activeMomentCollection || momentCollectionBackEntryRef.current) return;
+    window.history.pushState({ ...(window.history.state ?? {}), passogramMomentCollectionMenu: true }, "", window.location.href);
+    momentCollectionBackEntryRef.current = true;
+    const handleCollectionBack = () => {
+      if (!momentCollectionBackEntryRef.current) return;
+      momentCollectionBackEntryRef.current = false;
+      setActiveMomentCollection(null);
+    };
+    window.addEventListener("popstate", handleCollectionBack);
+    return () => window.removeEventListener("popstate", handleCollectionBack);
+  }, [Boolean(activeMomentCollection)]);
+
+  function closeMomentCollectionActions() {
+    setActiveMomentCollection(null);
+    if (momentCollectionBackEntryRef.current) {
+      momentCollectionBackEntryRef.current = false;
+      window.history.back();
+    }
+  }
+
   function closeProfileMomentViewer() {
     setActiveProfileMoment(null);
     setMomentMenuOpen(false);
@@ -2858,17 +2880,21 @@ export default function App() {
     try {
       const ownerId = await getOrCreatePassogramUserId();
       const cover = remoteMedia.find(item => item.id === collection.cover_media_item_id);
+      const { data: collectionRows, error: rowsError } = await supabase.from("media_items")
+        .select("id, media_path").eq("moment_collection_id", collection.id).eq("owner_id", ownerId);
+      if (rowsError) throw rowsError;
       const collectionItems = myMoments.filter(item => item.collectionId === collection.id);
       const dedicatedCover = cover && !cover.moment_collection_id ? cover : null;
       if (deleteContents) {
-        const ids = [...new Set([...collectionItems.map(item => item.id), ...(dedicatedCover ? [dedicatedCover.id] : [])])];
+        const ids = [...new Set([...(collectionRows ?? []).map(item => item.id), ...collectionItems.map(item => item.id), ...(dedicatedCover ? [dedicatedCover.id] : [])])];
         if (ids.length) {
           const { error } = await supabase.from("media_items").delete().in("id", ids).eq("owner_id", ownerId);
           if (error) throw error;
         }
         const { error: collectionError } = await supabase.from("moment_collections").delete().eq("id", collection.id).eq("owner_id", ownerId);
         if (collectionError) throw collectionError;
-        const paths = [...new Set(ids.map(id => remoteMedia.find(item => item.id === id)).filter((item): item is SharedMediaItem => Boolean(item && !item.media_path.startsWith("mux://"))).map(item => item.media_path))];
+        const pathById = new Map((collectionRows ?? []).map(item => [item.id, item.media_path]));
+        const paths = [...new Set(ids.map(id => remoteMedia.find(item => item.id === id)?.media_path ?? pathById.get(id)).filter((path): path is string => Boolean(path && !path.startsWith("mux://"))))];
         if (paths.length) {
           const { error: storageError } = await supabase.storage.from("passogram-media").remove(paths);
           if (storageError) console.warn("Moment collection deleted, but some media files remain in storage:", storageError);
@@ -2891,7 +2917,7 @@ export default function App() {
         }
         setMyMomentCollections(current => current.map(item => item.id === collection.id ? { ...item, cover_media_item_id: null } : item));
       }
-      setActiveMomentCollection(null);
+      closeMomentCollectionActions();
     } catch (error) {
       console.error("Passogram could not delete this Moment collection:", error);
       window.alert(error instanceof Error ? error.message : "The Moment collection couldn't be deleted. Please try again.");
@@ -3938,9 +3964,9 @@ export default function App() {
       )}
 
       {activeMomentCollection && (
-        <div className="moment-collection-actions-backdrop" onClick={() => setActiveMomentCollection(null)}>
+        <div className="moment-collection-actions-backdrop" onClick={closeMomentCollectionActions}>
           <section className="moment-collection-actions" role="dialog" aria-modal="true" aria-label={activeMomentCollection.title + " options"} onClick={event => event.stopPropagation()}>
-            <header><strong>{activeMomentCollection.title}</strong><button type="button" onClick={() => setActiveMomentCollection(null)} aria-label="Close options">×</button></header>
+            <header><strong>{activeMomentCollection.title}</strong><button type="button" onClick={closeMomentCollectionActions} aria-label="Close options">×</button></header>
             <button type="button" onClick={() => void deleteMomentCollection(activeMomentCollection, false)}><ImagePlus size={17}/> Delete cover only</button>
             <button type="button" className="danger" onClick={() => { if (window.confirm("Delete " + activeMomentCollection.title + ", its cover, and all Moments inside? This cannot be undone.")) void deleteMomentCollection(activeMomentCollection, true); }}><Trash2 size={17}/> Delete cover and all contents</button>
             <p>Deleting the cover only keeps the Moments in this collection. Deleting everything removes the collection and its contents.</p>
