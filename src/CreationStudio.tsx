@@ -94,7 +94,9 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
   const [stage, setStage] = useState<"select" | "trim" | "editor" | "publish" | "drafts" | "moment-destination" | "moment-existing" | "moment-create">(initialType === "Drafts" ? "drafts" : "select");
   const [selectedMomentCollectionId, setSelectedMomentCollectionId] = useState("");
   const [newMomentTitle, setNewMomentTitle] = useState("");
-  const [momentCoverSelected, setMomentCoverSelected] = useState(true);
+  const [momentCoverMedia, setMomentCoverMedia] = useState<Blob | null>(null);
+  const [momentCoverMediaName, setMomentCoverMediaName] = useState("");
+  const [momentCoverPreviewUrl, setMomentCoverPreviewUrl] = useState("");
   const [media, setMedia] = useState<Blob | null>(null);
   const [mediaName, setMediaName] = useState("");
   const [mediaUrl, setMediaUrl] = useState("");
@@ -224,7 +226,14 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
   const [publishing, setPublishing] = useState(false);
   const [publishStatus, setPublishStatus] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const momentCoverInputRef = useRef<HTMLInputElement>(null);
   const textInputRef = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (!momentCoverMedia) { setMomentCoverPreviewUrl(""); return; }
+    const url = URL.createObjectURL(momentCoverMedia);
+    setMomentCoverPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [momentCoverMedia]);
   const groupDragRef = useRef<{ pointerId:number; startX:number; startY:number; positions:Record<string,{x:number;y:number}> } | null>(null);
   const textGestureRef = useRef<{points:Map<number,{x:number;y:number}>;startX:number;startY:number;startDistance:number;startScale:number;startLayerX:number;startLayerY:number}>({points:new Map(),startX:0,startY:0,startDistance:0,startScale:1,startLayerX:50,startLayerY:48});
   const stickerGestureRef = useRef<{points:Map<number,{x:number;y:number}>;startX:number;startY:number;startDistance:number;startScale:number;startLayerX:number;startLayerY:number}>({points:new Map(),startX:0,startY:0,startDistance:0,startScale:1,startLayerX:50,startLayerY:48});
@@ -686,7 +695,7 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
 
   async function finishDone() {
     if (!media || !destination) return;
-    if (destination === "Moments") { setSelectedMomentCollectionId(""); setNewMomentTitle(""); setMomentCoverSelected(true); setStage("moment-destination"); return; }
+    if (destination === "Moments") { setSelectedMomentCollectionId(""); setNewMomentTitle(""); setMomentCoverMedia(null); setMomentCoverMediaName(""); setStage("moment-destination"); return; }
     setBusy(true);
     setSaveError("");
     try {
@@ -741,7 +750,9 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
             type: "Moments", media, mediaName, caption, location, taggedPeople, audience, selectedTrack, ...edits,
             momentCollectionId: collectionId,
             collectionTitle: collectionTitle?.trim(),
-            setAsCover: collectionTitle ? momentCoverSelected : false,
+            setAsCover: Boolean(collectionTitle),
+            coverMedia: collectionTitle ? momentCoverMedia ?? undefined : undefined,
+            coverMediaName: collectionTitle ? momentCoverMediaName : undefined,
             onProgress: (message: string) => setPublishStatus(message),
             onComplete: (error?: Error) => { window.clearTimeout(timeout); if (error) reject(error); else resolve(); }
           }
@@ -1150,7 +1161,7 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
         <button type="button" className="moment-flow-choice" onClick={() => { setSelectedMomentCollectionId(""); setStage("moment-existing"); }}>
           <span className="moment-flow-choice-icon"><ImagePlus size={23}/></span><span><strong>Add to existing Moment</strong><small>Choose a collection you already have.</small></span><span className="moment-flow-chevron">›</span>
         </button>
-        <button type="button" className="moment-flow-choice" onClick={() => { setNewMomentTitle(""); setMomentCoverSelected(true); setStage("moment-create"); }}>
+        <button type="button" className="moment-flow-choice" onClick={() => { setNewMomentTitle(""); setMomentCoverMedia(null); setMomentCoverMediaName(""); setStage("moment-create"); }}>
           <span className="moment-flow-choice-icon"><Plus size={23}/></span><span><strong>Create new Moment</strong><small>Start a new collection for these memories.</small></span><span className="moment-flow-chevron">›</span>
         </button>
       </div>
@@ -1184,11 +1195,18 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
         <span className="moment-flow-kicker">NEW COLLECTION</span>
         <h1>Give it a name</h1>
         <p>Choose a cover and title for this collection.</p>
-        <button type="button" className={momentCoverSelected ? "moment-cover-picker selected" : "moment-cover-picker"} onClick={() => setMomentCoverSelected(value => !value)}>
-          <span className="moment-cover-preview">{mediaKind === "video" ? <video src={mediaUrl} muted playsInline preload="metadata"/> : <img src={mediaUrl} alt="Selected Moment cover"/>}</span>
-          <span className="moment-cover-copy"><strong>Add cover to Moments</strong><small>{momentCoverSelected ? "This edited media will be the collection cover." : "No cover selected yet. Tap to use this media as the cover."}</small></span>
-          <span className="moment-cover-check">{momentCoverSelected ? <Check size={18}/> : <Plus size={18}/>}</span>
+        <button type="button" className="moment-cover-picker selected" onClick={() => momentCoverInputRef.current?.click()}>
+          <span className="moment-cover-preview">{momentCoverPreviewUrl ? <img src={momentCoverPreviewUrl} alt="Chosen collection cover"/> : mediaKind === "video" ? <video src={mediaUrl} muted playsInline preload="metadata"/> : <img src={mediaUrl} alt="Edited Moment cover preview"/>}</span>
+          <span className="moment-cover-copy"><strong>Add cover to Moments</strong><small>{momentCoverMedia ? momentCoverMediaName || "Custom cover selected" : "Choose a cover from your gallery. Otherwise, this edited media will be used."}</small></span>
+          <span className="moment-cover-check">{momentCoverMedia ? <Check size={18}/> : <ImagePlus size={18}/>}</span>
         </button>
+        <input ref={momentCoverInputRef} type="file" accept="image/*" hidden onChange={event => {
+          const file = event.target.files?.[0];
+          if (!file) return;
+          if (!file.type.startsWith("image/")) { setSaveError("Choose an image for your collection cover."); event.target.value = ""; return; }
+          setSaveError(""); setMomentCoverMedia(file); setMomentCoverMediaName(file.name);
+          event.target.value = "";
+        }}/>
         <label className="moment-title-field"><span>Moment title</span><input value={newMomentTitle} maxLength={40} placeholder="e.g. Travel, Friends, Birthdays…" onChange={event => setNewMomentTitle(event.target.value)}/><small>{newMomentTitle.trim().length}/40</small></label>
         {saveError && <p className="studio-error" role="alert">{saveError}</p>}
         <button type="button" className="studio-primary-button moment-flow-submit" disabled={!newMomentTitle.trim() || busy} onClick={() => void publishMomentToCollection(undefined, newMomentTitle)}>{busy ? publishStatus || "Creating…" : "Create Moment"}</button>
