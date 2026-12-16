@@ -12,9 +12,9 @@ import type { MomentCollection } from "./App";
 
 type CreationType = "Spotlight" | "Moments" | "Post" | "Reel";
 export type StudioEntry = CreationType | "Drafts";
-type WordStyleRange = { start:number; end:number; color?:string; gradient?:string|null; weight?:"normal"|"bold"; italic?:boolean; underline?:boolean; size?:number; font?:string };
+export type WordStyleRange = { start:number; end:number; color?:string; gradient?:string|null; weight?:"normal"|"bold"; italic?:boolean; underline?:boolean; size?:number; font?:string };
 type StickerTransform = { x:number; y:number; scale:number };
-type TextLayer = { id: string; wordStyles?: WordStyleRange[]; outlineStyle?:"solid"|"dashed"|"dotted"; shadowDirection?:number; backgroundGradient?:string|null; outlineGradient?:string|null; text: string; color: string; font: string; size: number; align: "left" | "center" | "right"; background: boolean; x: number; y: number; animation?: "none" | "fade" | "rise" | "pop" | "pulse"; weight?: "normal" | "bold"; italic?: boolean; underline?: boolean; locked?: boolean; backgroundColor?: string; backgroundOpacity?: number; backgroundRadius?: number; gradient?: string | null; outlineColor?: string; outlineWidth?: number; shadowColor?: string; shadowBlur?: number; shadowDistance?: number; rotation?: number; scale?: number; start?: number; end?: number };
+export type TextLayer = { id: string; wordStyles?: WordStyleRange[]; outlineStyle?:"solid"|"dashed"|"dotted"; shadowDirection?:number; backgroundGradient?:string|null; outlineGradient?:string|null; text: string; color: string; font: string; size: number; align: "left" | "center" | "right"; background: boolean; x: number; y: number; animation?: "none" | "fade" | "rise" | "pop" | "pulse"; weight?: "normal" | "bold"; italic?: boolean; underline?: boolean; locked?: boolean; backgroundColor?: string; backgroundOpacity?: number; backgroundRadius?: number; gradient?: string | null; outlineColor?: string; outlineWidth?: number; shadowColor?: string; shadowBlur?: number; shadowDistance?: number; rotation?: number; scale?: number; start?: number; end?: number };
 type SavedDraft = {
   id: string; type: "Post" | "Reel"; media: Blob; mediaName: string; mediaType: string;
   caption: string; textLayers: TextLayer[]; stickers: string[]; stickerTransforms?: Record<number,StickerTransform>; filter: string; filterStrength: number;
@@ -22,6 +22,18 @@ type SavedDraft = {
   trimStart: number; trimEnd: number; videoMuted?: boolean; cropZoom?: number; cropX?: number; cropY?: number; location?: string; taggedPeople?: string; audience?: string; selectedTrack?: string | null; musicStart?: number; musicEnd?: number; cropRatio?: string; rotation?: number; flipX?: boolean; flipY?: boolean; updatedAt: number;
 };
 type PublishedItem = { id: string; type: CreationType; media: Blob; mediaName: string; caption: string; location?: string; taggedPeople?: string; audience?: string; selectedTrack?: string | null; trimStart?: number; trimEnd?: number; videoMuted?: boolean; filterStyle?: string; transformStyle?: string; textLayers?: TextLayer[]; stickers?: string[]; stickerTransforms?: Record<number,StickerTransform>; drawingDataUrl?: string; createdAt: number };
+
+export type MomentEditData = {
+  id: string; mediaUrl: string; mediaType: string; caption: string;
+  trimStart?: number | null; trimEnd?: number | null; videoMuted?: boolean;
+  filterStyle?: string | null; transformStyle?: string | null;
+  textLayers?: TextLayer[]; stickers?: string[]; drawingDataUrl?: string | null;
+};
+export type MomentEditChanges = {
+  caption: string; trimStart: number; trimEnd: number; videoMuted: boolean;
+  filterStyle: string; transformStyle: string; textLayers: TextLayer[];
+  stickers: string[]; drawingDataUrl?: string;
+};
 
 const DB_NAME = "passogram-creation-studio";
 const DB_VERSION = 1;
@@ -89,7 +101,7 @@ const filterChoices = [
 ];
 const colours = ["#FFFFFF", "#161616", "#F04444", "#F28C28", "#F5D547", "#43B66A", "#35B9C8", "#477DE0", "#8B62D6", "#D65BAA", "#A66B48", "#A0A6B2"];
 
-export function CreationStudio({ initialType, onClose, initialMedia, initialMediaName, initialCaption, momentCollections = [] }: { initialType: StudioEntry; onClose: () => void; initialMedia?: Blob | null; initialMediaName?: string; initialCaption?: string; momentCollections?: MomentCollection[] }) {
+export function CreationStudio({ initialType, onClose, initialMedia, initialMediaName, initialCaption, momentCollections = [], editMoment, onSaveMoment }: { initialType: StudioEntry; onClose: () => void; initialMedia?: Blob | null; initialMediaName?: string; initialCaption?: string; momentCollections?: MomentCollection[]; editMoment?: MomentEditData | null; onSaveMoment?: (changes: MomentEditChanges) => Promise<void> }) {
   const [destination, setDestination] = useState<CreationType | null>(initialType === "Drafts" ? null : initialType);
   const [stage, setStage] = useState<"select" | "trim" | "editor" | "publish" | "drafts" | "moment-destination" | "moment-existing" | "moment-create">(initialType === "Drafts" ? "drafts" : "select");
   const [selectedMomentCollectionId, setSelectedMomentCollectionId] = useState("");
@@ -506,6 +518,21 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
   function chooseFile(file?: File) { if (file) void chooseMedia(file, file.name); }
 
   useEffect(() => {
+    if (editMoment) {
+      setDestination("Moments");
+      setMediaUrl(editMoment.mediaUrl);
+      setMediaName("moment-edit");
+      setMediaKind(editMoment.mediaType.startsWith("video/") ? "video" : "image");
+      setCaption(editMoment.caption);
+      setTrimStart(editMoment.trimStart ?? 0);
+      setTrimEnd(editMoment.trimEnd ?? 30);
+      setVideoMuted(editMoment.videoMuted ?? false);
+      setFilter(editMoment.filterStyle || "none");
+      setTextLayers(editMoment.textLayers ?? []);
+      setStickers(editMoment.stickers ?? []);
+      setStage("editor");
+      return;
+    }
     if (initialMedia) void chooseMedia(initialMedia, initialMediaName || "spotlight-source");
     // This studio instance owns one source; never reset user edits on rerender.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -692,6 +719,30 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
     const timer = window.setTimeout(() => { void saveDraft(); }, 700);
     return () => window.clearTimeout(timer);
   }, [stage, media, destination, caption, textLayers, stickers, filter, filterStrength, brightness, contrast, saturation, warmth, highlights, shadows, sharpness, trimStart, trimEnd, videoMuted]);
+
+  async function finishMomentEdit() {
+    if (!editMoment || !onSaveMoment || busy) return;
+    setBusy(true);
+    setSaveError("");
+    try {
+      const drawingDataUrl = drawCanvasRef.current?.toDataURL("image/png");
+      await onSaveMoment({
+        caption,
+        trimStart: mediaKind === "video" ? trimStart : 0,
+        trimEnd: mediaKind === "video" ? trimEnd : 0,
+        videoMuted,
+        filterStyle: String(previewStyle.filter ?? ""),
+        transformStyle: String(previewStyle.transform ?? ""),
+        textLayers: [...textLayers],
+        stickers: [...stickers],
+        drawingDataUrl: drawingDataUrl && drawingDataUrl !== "data:," ? drawingDataUrl : undefined
+      });
+      showToast("Moment changes saved.");
+      window.setTimeout(onClose, 350);
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : "Your Moment changes couldn't be saved. Please try again.");
+    } finally { setBusy(false); }
+  }
 
   async function finishDone() {
     if (!media || !destination) return;
@@ -1283,7 +1334,8 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
         {workspace || fontDrawerOpen || textAdvancedOpen || tool || timelineOpen ? <ArrowLeft/> : <X/>}
       </button>
       <span className="studio-destination-label">{destination}</span>
-      {destination === "Spotlight" ?
+      {editMoment ?
+        <button type="button" className="studio-next-button" disabled={busy} onClick={() => void finishMomentEdit()}>{busy ? "Saving…" : "Save changes"}</button> : destination === "Spotlight" ?
         <button type="button" className="studio-next-button" disabled={!media || busy} onClick={() => void finishDone()}>{busy ? "Saving…" : "Done"}</button> :
         <button type="button" className="studio-next-button" disabled={!media || busy} onClick={() => destination === "Moments" ? void finishDone() : setStage("publish")}>Next</button>}
     </header>
