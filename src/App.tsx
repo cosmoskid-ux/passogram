@@ -26,39 +26,66 @@ const CreationStudio = lazy(() => import("./CreationStudio").then(module => ({ d
 const SpotlightViewer = lazy(() => import("./SpotlightViewer").then(module => ({ default: module.SpotlightViewer })));
 const ScreenLoading = () => <div className="screen-loading" role="status">Loading Passogram…</div>;
 
-function MomentVideoPlayer({ src, muted }: { src: string; muted: boolean }) {
+function MomentVideoPlayer({ src, muted, mediaItemId }: { src: string; muted: boolean; mediaItemId?: string }) {
   const videoRef = useRef<HTMLVideoElement>(null);
+  const [resolvedSrc, setResolvedSrc] = useState(src);
+  const [playbackMessage, setPlaybackMessage] = useState("");
+  useEffect(() => {
+    let active = true;
+    setResolvedSrc(src);
+    setPlaybackMessage("");
+    if (src || !mediaItemId) return () => { active = false; };
+    setPlaybackMessage("Preparing your video…");
+    void (async () => {
+      try {
+        for (let attempt = 0; attempt < 60; attempt++) {
+          if (!active) return;
+          const { data, error } = await supabase.from("media_items")
+            .select("processing_status, processing_error, mux_playback_id")
+            .eq("id", mediaItemId).maybeSingle();
+          if (error) throw error;
+          if (data?.processing_status === "failed") throw new Error(data.processing_error || "This video couldn't be prepared for playback.");
+          if (data?.processing_status === "ready" && data.mux_playback_id) {
+            const playbackUrl = await getMuxMediaItemPlaybackUrl(mediaItemId);
+            if (active) setResolvedSrc(playbackUrl);
+            return;
+          }
+          await new Promise(resolve => window.setTimeout(resolve, 2000));
+        }
+        throw new Error("This video is taking longer than expected to prepare. Please close and reopen the Moment shortly.");
+      } catch (error) {
+        if (active) setPlaybackMessage(error instanceof Error ? error.message : "This video isn't ready to play yet.");
+      }
+    })();
+    return () => { active = false; };
+  }, [src, mediaItemId]);
   useEffect(() => {
     const video = videoRef.current;
-    if (!video || !src) return;
+    if (!video || !resolvedSrc) return;
     let hls: Hls | null = null;
-    const isMuxHls = /stream\.mux\.com/i.test(src) || /\.m3u8(?:\?|$)/i.test(src);
+    const isMuxHls = /stream\\.mux\\.com/i.test(resolvedSrc) || /\\.m3u8(?:\\?|$)/i.test(resolvedSrc);
     if (isMuxHls && Hls.isSupported()) {
       hls = new Hls({ enableWorker: true, lowLatencyMode: false, backBufferLength: 30, maxBufferLength: 30 });
       hls.on(Hls.Events.ERROR, (_event, data) => {
         if (!data.fatal) return;
-        if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
-          hls?.startLoad();
-        } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
-          hls?.recoverMediaError();
-        } else {
-          hls?.destroy();
-          hls = null;
-          video.src = src;
-        }
+        if (data.type === Hls.ErrorTypes.NETWORK_ERROR) hls?.startLoad();
+        else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) hls?.recoverMediaError();
+        else { hls?.destroy(); hls = null; video.src = resolvedSrc; }
       });
-      hls.loadSource(src);
+      hls.loadSource(resolvedSrc);
       hls.attachMedia(video);
     } else {
-      video.src = src;
+      video.src = resolvedSrc;
     }
     return () => {
       hls?.destroy();
       video.removeAttribute("src");
       video.load();
     };
-  }, [src]);
-  return <video ref={videoRef} controls playsInline muted={muted} preload="metadata" />;
+  }, [resolvedSrc]);
+  return resolvedSrc
+    ? <video ref={videoRef} controls playsInline muted={muted} preload="metadata" />
+    : <div className="profile-moment-video-status" role="status">{playbackMessage || "Preparing your video…"}</div>;
 }
 
 type CachedSpotlightUrl = { url: string; expiresAt: number };
@@ -4077,7 +4104,7 @@ export default function App() {
               else if (deltaX > 55) advanceProfileMoment(-1);
             }}
           >
-            {activeProfileMoment.mediaType?.startsWith("video/") ? <MomentVideoPlayer src={activeProfileMoment.image} muted={activeProfileMoment.videoMuted ?? false} /> : <img src={activeProfileMoment.image} alt="Moment shared on Passogram" decoding="async"/>}
+            {activeProfileMoment.mediaType?.startsWith("video/") ? <MomentVideoPlayer src={activeProfileMoment.image} muted={activeProfileMoment.videoMuted ?? false} mediaItemId={activeProfileMoment.id} /> : <img src={activeProfileMoment.image} alt="Moment shared on Passogram" decoding="async"/>}
             <button className="profile-moment-viewer-close" type="button" onClick={closeProfileMomentViewer} aria-label="Close moment">×</button>
             <button className="profile-moment-more-trigger" type="button" aria-label="Moment options" aria-haspopup="menu" aria-expanded={momentMenuOpen} onClick={() => setMomentMenuOpen(open => !open)}><MoreHorizontal size={23}/></button>
             {momentMenuOpen && (
