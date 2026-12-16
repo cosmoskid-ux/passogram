@@ -357,6 +357,7 @@ async function createSharedMediaUrl(mediaPath: string) {
 type Comment = { id: string; post_id: string; user_id: string; parent_id: string | null; content: string; created_at: string; };
 type ThoughtEngagementMember = { user_id: string; username: string; avatar_url: string | null; created_at: string; viewed_at?: string; };
 type ProfileMoment = { id: string; owner: string; image: string; caption: string; createdAt: string; mediaType?: string; videoMuted?: boolean; trimStart?: number | null; trimEnd?: number | null; collectionId?: string | null; };
+// A Moment collection groups multiple media items behind one profile cover.
 export type MomentCollection = { id: string; owner_id: string; title: string; cover_media_item_id: string | null; privacy: "Everyone" | "Followers" | "Only me"; sort_order: number; created_at: string; };
 type SharedMediaItem = {
   id: string; owner_id: string; content_type: "Moments" | "Post" | "Reel"; media_path: string;
