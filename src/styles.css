@@ -4218,3 +4218,46 @@ button:focus:not(:focus-visible) {
   border: 0; border-radius: 50%; color: #fff; background: rgba(255,255,255,.1);
   font-size: 19px;
 }
+
+
+/* Final override: profile collection covers stay square on every viewport. */
+.profile-moments-row > button.profile-moment-tile.profile-moment-image.profile-moment-collection-tile {
+  display: block !important;
+  box-sizing: border-box !important;
+  width: 76px !important;
+  min-width: 76px !important;
+  max-width: 76px !important;
+  height: 76px !important;
+  min-height: 76px !important;
+  max-height: 76px !important;
+  flex: 0 0 76px !important;
+  aspect-ratio: 1 / 1 !important;
+  align-self: flex-start !important;
+  padding: 0 !important;
+  border-radius: 16px !important;
+  overflow: hidden !important;
+  position: relative !important;
+  line-height: 0;
+}
+.profile-moments-row > button.profile-moment-tile.profile-moment-image.profile-moment-collection-tile > img,
+.profile-moments-row > button.profile-moment-tile.profile-moment-image.profile-moment-collection-tile > video,
+.profile-moments-row > button.profile-moment-tile.profile-moment-image.profile-moment-collection-tile > .profile-moment-cover-empty {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  min-height: 0;
+  object-fit: cover;
+}
+.profile-moments-row > button.profile-moment-tile.profile-moment-image.profile-moment-collection-tile > .profile-moment-collection-title {
+  position: absolute;
+  inset: auto 5px 6px;
+  z-index: 2;
+  line-height: 1.2;
+}
+.profile-moments-row > button.profile-moment-tile.profile-moment-image.profile-moment-collection-tile > .profile-moment-view {
+  z-index: 3;
+  line-height: 1;
+}
