@@ -3977,7 +3977,7 @@ export default function App() {
         </div>
       )}
 
-      {activeMomentCollection && momentCollectionMenuPosition && (
+      {activeMomentCollection && momentCollectionMenuPosition && createPortal(
         <div className="moment-collection-actions-backdrop" onClick={closeMomentCollectionActions}>
           <section
             className="moment-collection-actions"
@@ -3989,7 +3989,8 @@ export default function App() {
             <button type="button" role="menuitem" onClick={() => void deleteMomentCollection(activeMomentCollection, false)}><ImagePlus size={17}/> Delete cover only</button>
             <button type="button" role="menuitem" className="danger" onClick={() => void deleteMomentCollection(activeMomentCollection, true)}><Trash2 size={17}/> Delete cover and all contents</button>
           </section>
-        </div>
+        </div>,
+        document.body
       )}
 
       {activeProfileMoment && (
