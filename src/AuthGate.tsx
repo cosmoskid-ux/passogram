@@ -131,10 +131,11 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
     if (!acceptedTerms || !acceptedPrivacy) { setError("Please accept both the Terms of Service and Privacy Policy."); return; }
     if (new Date(dob).getTime() >= new Date(new Date().toDateString()).getTime()) { setError("Enter a valid date of birth."); return; }
     setBusy(true);
+    registrationFlowRef.current = true;
     try {
+      const currentSessionId = await ensureAnonymousSession();
       const { data: existing, error: lookupError } = await supabase.from("profiles").select("id").eq("username", cleanUsername).maybeSingle();
       if (lookupError) throw lookupError;
-      const currentSessionId = await ensureAnonymousSession();
       if (existing && existing.id !== currentSessionId) throw new Error("That username is already taken. Try another one.");
       const { data: current } = await supabase.auth.getSession();
       const { data: updated, error: updateError } = await supabase.auth.updateUser({
@@ -162,7 +163,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
       if (current.session?.user.id !== userId) throw new Error("Your account identity changed unexpectedly. Please contact support before continuing.");
     } catch (cause) {
       setError(messageFor(cause));
-    } finally { setBusy(false); }
+    } finally { setBusy(false); registrationFlowRef.current = false; }
   }
 
   async function resendVerification() {
