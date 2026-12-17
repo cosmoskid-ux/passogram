@@ -60,15 +60,12 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
       if (sessionError) { setError(messageFor(sessionError)); return; }
       if (!data.session) { setError("Your current Passogram session could not be found. Please refresh and try again."); return; }
       if (data.session.user.is_anonymous) {
-        setUpgradeEmail("");
-        setScreen("secureAccount");
+        await signInWithGoogle();
       } else if (data.session.user.email && data.session.user.email_confirmed_at) {
         setScreen("accountSecured");
       } else {
-        setError("This account already has an email sign-in in progress. Check your inbox to finish verification.");
-        setScreen("verify");
-        setPendingEmail(data.session.user.email ?? "");
-        setVerificationType("signup");
+        setError("This account needs to be connected to Google before it can be secured. Choose Continue with Google using the same email address.");
+        setScreen("welcome");
       }
       setHasAppSession(false);
       setForceAuthPreview(false);
@@ -87,17 +84,16 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
         setHasAppSession(false);
         setScreen("welcome");
       } else if (session.user.user_metadata?.passogram_registration_pending) {
-        setPendingEmail(session.user.email ?? "");
-        setVerificationType("email_change");
-        setScreen(session.user.email_confirmed_at ? "setPassword" : "verify");
+        setHasAppSession(false);
+        setScreen("welcome");
       } else if (session.user.is_anonymous) {
         // Existing anonymous Passogram accounts keep their original user ID and content.
         setHasAppSession(true);
       } else if (session.user.email && session.user.email_confirmed_at) {
         setHasAppSession(true);
       } else {
-        setPendingEmail(session.user.email ?? "");
-        setScreen("verify");
+        setHasAppSession(false);
+        setScreen("welcome");
       }
       setChecking(false);
     }).catch(() => { if (active) { setError("We couldn't connect to Passogram."); setChecking(false); } });
@@ -116,7 +112,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
       if (event === "PASSWORD_RECOVERY") {
         setRecoveryMode(true); setScreen("setPassword"); setHasAppSession(false); setChecking(false);
       } else if (session?.user.user_metadata?.passogram_registration_pending) {
-        setPendingEmail(session.user.email ?? ""); setVerificationType("email_change"); setScreen(session.user.email_confirmed_at ? "setPassword" : "verify"); setHasAppSession(false); setChecking(false);
+        setScreen("welcome"); setHasAppSession(false); setChecking(false);
       } else if (session?.user.is_anonymous && !registrationFlowRef.current) {
         setHasAppSession(true); setChecking(false);
       } else if (session?.user.email && session.user.email_confirmed_at && finishingRegistrationRef.current) {
@@ -125,10 +121,8 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
         setHasAppSession(true);
         setChecking(false);
       } else if (session?.user.email) {
-        setPendingEmail(session.user.email);
-        setVerificationType("signup");
         setHasAppSession(false);
-        setScreen("verify");
+        setScreen("welcome");
         setChecking(false);
       }
     });
