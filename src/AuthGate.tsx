@@ -3,7 +3,7 @@ import type { FormEvent } from "react";
 import { supabase } from "./lib/supabase";
 import { ArrowLeft, Eye, EyeOff, LockKeyhole, Mail, Sparkles, UserRound } from "lucide-react";
 
-type Screen = "welcome" | "login" | "register" | "verify" | "forgot" | "setPassword" | "welcomeComplete";
+type Screen = "welcome" | "login" | "register" | "verify" | "forgot" | "setPassword" | "welcomeComplete" | "secureAccount" | "accountSecured";
 const LAST_LOGIN_KEY = "passogram:last-login-identifier:v1";
 
 function messageFor(error: unknown) {
@@ -39,8 +39,32 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
   const [notice, setNotice] = useState("");
   const [pendingEmail, setPendingEmail] = useState("");
   const [recoveryMode, setRecoveryMode] = useState(false);
+  const [upgradeEmail, setUpgradeEmail] = useState("");
   const registrationFlowRef = useRef(false);
   const passwordStrength = password.length >= 12 && /[A-Z]/.test(password) && /[a-z]/.test(password) && /[0-9]/.test(password) && /[^A-Za-z0-9]/.test(password) ? "Strong" : password.length >= 8 && /[A-Za-z]/.test(password) && /[0-9]/.test(password) ? "Fair" : "Weak";
+
+  useEffect(() => {
+    const openUpgrade = async () => {
+      setError(""); setNotice("");
+      const { data, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError) { setError(messageFor(sessionError)); return; }
+      if (!data.session) { setError("Your current Passogram session could not be found. Please refresh and try again."); return; }
+      if (data.session.user.is_anonymous) {
+        setUpgradeEmail("");
+        setScreen("secureAccount");
+      } else if (data.session.user.email && data.session.user.email_confirmed_at) {
+        setScreen("accountSecured");
+      } else {
+        setError("This account already has an email sign-in in progress. Check your inbox to finish verification.");
+        setScreen("verify");
+        setPendingEmail(data.session.user.email ?? "");
+      }
+      setHasAppSession(false);
+      setForceAuthPreview(false);
+    };
+    window.addEventListener("passogram:secure-account", openUpgrade);
+    return () => window.removeEventListener("passogram:secure-account", openUpgrade);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -192,6 +216,41 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
     finally { setBusy(false); }
   }
 
+  async function submitAccountUpgrade(event: FormEvent) {
+    event.preventDefault();
+    if (busy) return;
+    const cleanEmail = upgradeEmail.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setError("Enter a valid email address."); return;
+    }
+    setBusy(true); setError(""); setNotice("");
+    registrationFlowRef.current = true;
+    try {
+      const { data: current, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError) throw sessionError;
+      if (!current.session?.user.is_anonymous) {
+        throw new Error("This upgrade is only for an existing guest account. Your account may already be secured.");
+      }
+      const { data: updated, error: updateError } = await supabase.auth.updateUser({
+        email: cleanEmail,
+        data: { ...current.session.user.user_metadata, passogram_registration_pending: true, passogram_account_upgrade: true }
+      }, { emailRedirectTo: window.location.origin + window.location.pathname });
+      if (updateError) throw updateError;
+      if (updated.user?.id !== current.session.user.id) {
+        throw new Error("Passogram could not confirm that your original account identity was preserved. Stop here and contact support.");
+      }
+      setPendingEmail(cleanEmail);
+      setScreen("verify");
+      setNotice("Verification sent. Your existing account ID and content remain in place. After verifying your email, you'll create its password.");
+      try { localStorage.setItem(LAST_LOGIN_KEY, cleanEmail); } catch { /* optional convenience */ }
+    } catch (cause) {
+      setError(messageFor(cause));
+    } finally {
+      setBusy(false);
+      registrationFlowRef.current = false;
+    }
+  }
+
   async function submitNewPassword(event: FormEvent) {
     event.preventDefault();
     if (busy) return;
@@ -257,18 +316,19 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
           <button className="auth-primary" onClick={() => { finishingRegistrationRef.current = false; setForceAuthPreview(false); setHasAppSession(true); }}>Enter Passogram</button>
         </>}
 
-        {screen === "welcomeComplete" && <>
-          <div className="auth-brand auth-complete-brand">
-            <img className="auth-logo-image" src={import.meta.env.BASE_URL + "passogram-logo.jpg"} alt="Passogram logo" />
-            <div className="auth-wordmark">Passogram</div>
-          </div>
-          <div className="auth-complete-copy">
-            <span className="auth-eyebrow">YOU'RE ALL SET</span>
-            <h1>Welcome to Passogram</h1>
-            {welcomeName && <h2>{welcomeName}</h2>}
-            <p>Your account is ready. Your next chapter starts here.</p>
-          </div>
-          <button className="auth-primary" onClick={() => { finishingRegistrationRef.current = false; setForceAuthPreview(false); setHasAppSession(true); }}>Enter Passogram</button>
+        {screen === "secureAccount" && <>
+          <div className="auth-intro"><span className="auth-eyebrow">KEEP YOUR PASSOGRAM</span><h1>Secure your account.</h1><p>Add an email and password to the account you're already using. Your profile, posts and connections stay with this account.</p></div>
+          <form className="auth-form" onSubmit={submitAccountUpgrade}>
+            <label>Email address<div className="auth-input-wrap"><Mail size={18}/><input type="email" autoComplete="email" value={upgradeEmail} onChange={event=>setUpgradeEmail(event.target.value)} placeholder="you@example.com" required/></div></label>
+            <button className="auth-primary" disabled={busy}>{busy ? "Sending verification…" : "Verify email"}</button>
+          </form>
+          <p className="auth-helper">We'll verify your email first. You'll create your password afterwards.</p>
+          <button className="auth-back-link" type="button" onClick={()=>{setHasAppSession(true);setScreen("welcome");}}>Cancel and return to Passogram</button>
+        </>}
+
+        {screen === "accountSecured" && <>
+          <div className="auth-intro"><span className="auth-eyebrow">ACCOUNT SECURITY</span><h1>Your account is already secured.</h1><p>This Passogram account already has permanent sign-in credentials.</p></div>
+          <button className="auth-primary" onClick={()=>setHasAppSession(true)}>Return to Passogram</button>
         </>}
 
         {screen === "welcome" && <>
