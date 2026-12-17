@@ -17,7 +17,10 @@ function messageFor(error: unknown) {
 
 export default function AuthGate({ children }: { children: React.ReactNode }) {
   const [screen, setScreen] = useState<Screen>("welcome");
-  const [checking, setChecking] = useState(true);\n  const [forceAuthPreview, setForceAuthPreview] = useState(() => new URLSearchParams(window.location.search).get("auth") === "preview");\n  const [welcomeName, setWelcomeName] = useState("");\n  const finishingRegistrationRef = useRef(false);
+  const [checking, setChecking] = useState(true);
+  const [forceAuthPreview, setForceAuthPreview] = useState(() => new URLSearchParams(window.location.search).get("auth") === "preview");
+  const [welcomeName, setWelcomeName] = useState("");
+  const finishingRegistrationRef = useRef(false);
   const [hasAppSession, setHasAppSession] = useState(false);
   const [identifier, setIdentifier] = useState(() => {
     try { return localStorage.getItem(LAST_LOGIN_KEY) ?? ""; } catch { return ""; }
@@ -230,11 +233,11 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
       <div className="auth-nebula auth-nebula-one" />
       <div className="auth-nebula auth-nebula-two" />
       <section className="auth-panel">
-        <div className="auth-brand">
+        {screen !== "welcomeComplete" && <div className="auth-brand">
           <img className="auth-logo-image" src={import.meta.env.BASE_URL + "passogram-logo.jpg"} alt="Passogram logo" />
           <div className="auth-wordmark">Passogram</div>
           <p>Share. Connect. Express.</p>
-        </div>
+        </div>}
 
         {screen === "welcomeComplete" && <>
           <div className="auth-brand auth-complete-brand">
