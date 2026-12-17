@@ -102,6 +102,16 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
     }).catch(() => { if (active) { setError("We couldn't connect to Passogram."); setChecking(false); } });
     const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
       if (!active) return;
+      if (event === "SIGNED_OUT") {
+        setHasAppSession(false);
+        setScreen("login");
+        setPassword("");
+        setConfirmPassword("");
+        setError("");
+        setNotice("");
+        setChecking(false);
+        return;
+      }
       if (event === "PASSWORD_RECOVERY") {
         setRecoveryMode(true); setScreen("setPassword"); setHasAppSession(false); setChecking(false);
       } else if (session?.user.user_metadata?.passogram_registration_pending) {
