@@ -4739,3 +4739,7 @@ button:focus:not(:focus-visible) {
 .auth-complete-copy h1{margin:11px 0 3px;color:#fff;font-size:1.75rem;letter-spacing:-.04em}
 .auth-complete-copy h2{margin:0 0 12px;color:#f2d18a;font-family:Georgia,serif;font-size:1.35rem}
 .auth-complete-copy p{margin:0;color:#b8abc9;font-size:.83rem;line-height:1.55}
+
+.account-security-action{width:100%;min-height:46px;border:1px solid rgba(190,126,255,.42);border-radius:14px;background:linear-gradient(110deg,rgba(111,47,170,.24),rgba(44,25,78,.48));color:#f2e8ff;font:600 .9rem/1.2 inherit;cursor:pointer;transition:border-color .18s ease,background .18s ease}
+.account-security-action:active{background:rgba(130,73,190,.34)}
+.account-security-card{border-color:rgba(172,112,236,.22)}
