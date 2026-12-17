@@ -14,7 +14,7 @@ import {
   Repeat2, Search, Send, Share2, Star, UserRound, Video, Volume2, Gauge,
   ImagePlus, Clapperboard, Sparkles, Camera, Users, Gamepad2, DoorOpen,
   GraduationCap, Pin, Paintbrush, Music2, Pencil, Eye, Check, BadgeCheck, Flame,
-  Download, FolderPlus, Flag, Trash2, Edit3, MessageSquare, ChevronDown, Bell, Settings
+  Download, FolderPlus, Flag, Trash2, Edit3, MessageSquare, ChevronDown, Bell, Settings, LogOut
 } from "lucide-react";
 
 const ProfileEditor = lazy(() => import("./ProfileEditor").then(module => ({ default: module.ProfileEditor })));
@@ -3060,6 +3060,23 @@ export default function App() {
     try { localStorage.setItem("passogram-universal-appearance", JSON.stringify(appearance)); } catch { /* Keep the current session appearance if storage is full. */ }
   }, [appearance, activeAppearanceTheme]);
 
+  async function logOutOfPassogram() {
+    const { data, error: sessionError } = await supabase.auth.getSession();
+    if (sessionError) {
+      window.alert("Passogram couldn't check your account. Please try again.");
+      return;
+    }
+    if (data.session?.user.is_anonymous) {
+      window.alert("Secure your account with an email and password before logging out, so you can sign back in and keep access to this account.");
+      return;
+    }
+    if (!window.confirm("Log out of Passogram on this device? Your profile, posts, messages and account will remain saved.")) return;
+    const { error } = await supabase.auth.signOut({ scope: "local" });
+    if (error) {
+      window.alert("Passogram couldn't log you out. Please try again.");
+    }
+  }
+
   async function loadFollowRequests() {
     setFollowRequestsLoading(true);
     try {
@@ -4108,6 +4125,14 @@ export default function App() {
             <strong>Midnight Elegance, your way</strong>
             <p>Your universal appearance follows you across Passogram screens.</p>
             <span className="appearance-preview-action">Preview accent</span>
+          </div>
+          <div className="privacy-settings-card settings-logout-card">
+            <div className="section-kicker">SESSION</div>
+            <h2 className="appearance-section-title">Log out</h2>
+            <p className="appearance-intro">Sign out of Passogram on this device. Your account and content will stay saved.</p>
+            <button type="button" className="settings-signout-action" onClick={() => void logOutOfPassogram()}>
+              <LogOut size={17}/> Log out
+            </button>
           </div>
         </section>
       ) : searchOpen ? (
