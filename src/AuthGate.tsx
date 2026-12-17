@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { supabase } from "./lib/supabase";
 import { ArrowLeft, Eye, EyeOff, LockKeyhole, Mail, Sparkles, UserRound } from "lucide-react";
 
@@ -35,6 +35,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
   const [notice, setNotice] = useState("");
   const [pendingEmail, setPendingEmail] = useState("");
   const [recoveryMode, setRecoveryMode] = useState(false);
+  const registrationFlowRef = useRef(false);
   const passwordStrength = password.length >= 12 && /[A-Z]/.test(password) && /[a-z]/.test(password) && /[0-9]/.test(password) && /[^A-Za-z0-9]/.test(password) ? "Strong" : password.length >= 8 && /[A-Za-z]/.test(password) && /[0-9]/.test(password) ? "Fair" : "Weak";
 
   useEffect(() => {
@@ -60,10 +61,10 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
       if (!active) return;
       if (event === "PASSWORD_RECOVERY") {
         setRecoveryMode(true); setScreen("setPassword"); setHasAppSession(false); setChecking(false);
-      } else if (session?.user.is_anonymous) {
+      } else if (session?.user.user_metadata?.passogram_registration_pending) {
+        setPendingEmail(session.user.email ?? ""); setScreen(session.user.email_confirmed_at ? "setPassword" : "verify"); setHasAppSession(false); setChecking(false);
+      } else if (session?.user.is_anonymous && !registrationFlowRef.current) {
         setHasAppSession(true); setChecking(false);
-      } else if (session?.user.email && session.user.email_confirmed_at && session.user.user_metadata?.passogram_registration_pending) {
-        setPendingEmail(session.user.email); setScreen("setPassword"); setHasAppSession(false); setChecking(false);
       } else if (session?.user.email && session.user.email_confirmed_at) {
         setHasAppSession(true);
         setChecking(false);
