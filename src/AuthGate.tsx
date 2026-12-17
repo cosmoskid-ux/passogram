@@ -85,6 +85,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
       const session = data.session;
       if (!session) {
         setHasAppSession(false);
+        setScreen("welcome");
       } else if (session.user.user_metadata?.passogram_registration_pending) {
         setPendingEmail(session.user.email ?? "");
         setVerificationType("email_change");
@@ -104,7 +105,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
       if (!active) return;
       if (event === "SIGNED_OUT") {
         setHasAppSession(false);
-        setScreen("login");
+        setScreen("welcome");
         setPassword("");
         setConfirmPassword("");
         setError("");
@@ -133,6 +134,31 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
     });
     return () => { active = false; listener.subscription.unsubscribe(); };
   }, []);
+
+  async function signInWithGoogle() {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const { data: current, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError) throw sessionError;
+      const redirectTo = window.location.origin + window.location.pathname;
+      const result = current.session?.user.is_anonymous
+        ? await supabase.auth.linkIdentity({ provider: "google", options: { redirectTo } })
+        : await supabase.auth.signInWithOAuth({
+            provider: "google",
+            options: {
+              redirectTo,
+              queryParams: { prompt: "select_account" }
+            }
+          });
+      if (result.error) throw result.error;
+    } catch (cause) {
+      setError(messageFor(cause));
+      setBusy(false);
+    }
+  }
 
   async function ensureAnonymousSession() {
     const { data, error: sessionError } = await supabase.auth.getSession();
@@ -387,8 +413,9 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
         {screen === "welcome" && <>
           <div className="auth-intro"><span className="auth-eyebrow">YOUR SPACE TO CONNECT</span><h1>Every moment has a story.</h1><p>Meet people, share what matters and keep the conversation moving.</p></div>
           <div className="auth-actions">
-            <button className="auth-primary" onClick={() => go("login")}>Log in</button>
-            <button className="auth-secondary" onClick={() => go("register")}>Create account</button>
+            <button className="auth-primary" onClick={signInWithGoogle} disabled={busy}>
+              {busy ? "Connecting…" : "Continue with Google"}
+            </button>
           </div>
           <div className="auth-footer">A little closer, wherever you are.</div>
         </>}
