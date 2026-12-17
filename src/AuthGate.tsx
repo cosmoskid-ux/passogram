@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { supabase } from "./lib/supabase";
-import { ArrowLeft, Eye, EyeOff, LockKeyhole, Mail, Sparkles, UserRound } from "lucide-react";
+import { ArrowLeft, Eye, EyeOff, KeyRound, LockKeyhole, Mail, Sparkles, UserRound } from "lucide-react";
 
 type Screen = "welcome" | "login" | "register" | "verify" | "forgot" | "setPassword" | "welcomeComplete" | "secureAccount" | "accountSecured";
 const LAST_LOGIN_KEY = "passogram:last-login-identifier:v1";
@@ -38,10 +38,19 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [pendingEmail, setPendingEmail] = useState("");
+  const [verificationCode, setVerificationCode] = useState("");
+  const [verificationType, setVerificationType] = useState<"signup" | "email_change">("email_change");
+  const [resendCooldown, setResendCooldown] = useState(0);
   const [recoveryMode, setRecoveryMode] = useState(false);
   const [upgradeEmail, setUpgradeEmail] = useState("");
   const registrationFlowRef = useRef(false);
   const passwordStrength = password.length >= 12 && /[A-Z]/.test(password) && /[a-z]/.test(password) && /[0-9]/.test(password) && /[^A-Za-z0-9]/.test(password) ? "Strong" : password.length >= 8 && /[A-Za-z]/.test(password) && /[0-9]/.test(password) ? "Fair" : "Weak";
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const timer = window.setTimeout(() => setResendCooldown(value => Math.max(0, value - 1)), 1000);
+    return () => window.clearTimeout(timer);
+  }, [resendCooldown]);
 
   useEffect(() => {
     const openUpgrade = async () => {
@@ -58,6 +67,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
         setError("This account already has an email sign-in in progress. Check your inbox to finish verification.");
         setScreen("verify");
         setPendingEmail(data.session.user.email ?? "");
+        setVerificationType("signup");
       }
       setHasAppSession(false);
       setForceAuthPreview(false);
@@ -76,6 +86,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
         setHasAppSession(false);
       } else if (session.user.user_metadata?.passogram_registration_pending) {
         setPendingEmail(session.user.email ?? "");
+        setVerificationType("email_change");
         setScreen(session.user.email_confirmed_at ? "setPassword" : "verify");
       } else if (session.user.is_anonymous) {
         // Existing anonymous Passogram accounts keep their original user ID and content.
@@ -93,7 +104,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
       if (event === "PASSWORD_RECOVERY") {
         setRecoveryMode(true); setScreen("setPassword"); setHasAppSession(false); setChecking(false);
       } else if (session?.user.user_metadata?.passogram_registration_pending) {
-        setPendingEmail(session.user.email ?? ""); setScreen(session.user.email_confirmed_at ? "setPassword" : "verify"); setHasAppSession(false); setChecking(false);
+        setPendingEmail(session.user.email ?? ""); setVerificationType("email_change"); setScreen(session.user.email_confirmed_at ? "setPassword" : "verify"); setHasAppSession(false); setChecking(false);
       } else if (session?.user.is_anonymous && !registrationFlowRef.current) {
         setHasAppSession(true); setChecking(false);
       } else if (session?.user.email && session.user.email_confirmed_at && finishingRegistrationRef.current) {
@@ -103,6 +114,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
         setChecking(false);
       } else if (session?.user.email) {
         setPendingEmail(session.user.email);
+        setVerificationType("signup");
         setHasAppSession(false);
         setScreen("verify");
         setChecking(false);
@@ -143,7 +155,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
       try { localStorage.setItem(LAST_LOGIN_KEY, cleanIdentifier); } catch { /* optional convenience */ }
       const { data: sessionData } = await supabase.auth.getSession();
       if (sessionData.session?.user.email && !sessionData.session.user.email_confirmed_at) {
-        setPendingEmail(sessionData.session.user.email); setScreen("verify");
+        setPendingEmail(sessionData.session.user.email); setVerificationType("signup"); setScreen("verify");
       } else setHasAppSession(true);
     } catch (cause) {
       setError(messageFor(cause));
@@ -197,6 +209,9 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
       if (privateDetailsError) throw privateDetailsError;
       try { localStorage.setItem(LAST_LOGIN_KEY, cleanEmail); } catch { /* optional convenience */ }
       setPendingEmail(cleanEmail);
+      setVerificationType("email_change");
+      setVerificationCode("");
+      setResendCooldown(60);
       setScreen("verify");
       setNotice("Your existing Passogram session and content stay attached while you verify your email. After verification, you will set your password.");
       if (current.session?.user.id !== userId) throw new Error("Your account identity changed unexpectedly. Please contact support before continuing.");
@@ -206,12 +221,36 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
   }
 
   async function resendVerification() {
-    if (!pendingEmail || busy) return;
+    if (!pendingEmail || busy || resendCooldown > 0) return;
     setBusy(true); setError(""); setNotice("");
     try {
-      const { error: resendError } = await supabase.auth.resend({ type: "email_change", email: pendingEmail });
+      const { error: resendError } = await supabase.auth.resend({ type: verificationType, email: pendingEmail });
       if (resendError) throw resendError;
-      setNotice("Verification email sent. Check your inbox and spam folder.");
+      setResendCooldown(60);
+      setNotice("A new six-digit code has been sent. Check your inbox and spam folder.");
+    } catch (cause) { setError(messageFor(cause)); }
+    finally { setBusy(false); }
+  }
+
+  async function submitVerification(event: FormEvent) {
+    event.preventDefault();
+    if (busy) return;
+    const token = verificationCode.replace(/\D/g, "").slice(0, 6);
+    if (!pendingEmail || !/^\d{6}$/.test(token)) {
+      setError("Enter the six-digit code from your email.");
+      return;
+    }
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const { error: verifyError } = await supabase.auth.verifyOtp({
+        email: pendingEmail,
+        token,
+        type: verificationType
+      });
+      if (verifyError) throw verifyError;
+      setVerificationCode("");
+      setScreen("setPassword");
+      setNotice("Email verified. Now choose a password for your Passogram account.");
     } catch (cause) { setError(messageFor(cause)); }
     finally { setBusy(false); }
   }
@@ -240,8 +279,11 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
         throw new Error("Passogram could not confirm that your original account identity was preserved. Stop here and contact support.");
       }
       setPendingEmail(cleanEmail);
+      setVerificationType("email_change");
+      setVerificationCode("");
+      setResendCooldown(60);
       setScreen("verify");
-      setNotice("Verification sent. Your existing account ID and content remain in place. After verifying your email, you'll create its password.");
+      setNotice("A six-digit code is on its way. Your existing account ID and content remain in place. After verification, you'll create its password.");
       try { localStorage.setItem(LAST_LOGIN_KEY, cleanEmail); } catch { /* optional convenience */ }
     } catch (cause) {
       setError(messageFor(cause));
@@ -370,9 +412,14 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
         </>}
 
         {screen === "verify" && <>
-          <div className="auth-verify-icon"><Mail size={27}/></div>
-          <div className="auth-heading"><span className="auth-eyebrow">ONE LAST STEP</span><h1>Verify your email</h1><p>We sent a confirmation link to <strong>{pendingEmail}</strong>. Your existing content stays safe while you verify.</p></div>
-          <button className="auth-primary" onClick={resendVerification} disabled={busy}>{busy?"Sending…":"Resend verification email"}</button>
+          <div className="auth-verify-icon"><KeyRound size={27}/></div>
+          <div className="auth-heading"><span className="auth-eyebrow">ONE LAST STEP</span><h1>Enter your code</h1><p>We sent a six-digit verification code to <strong>{pendingEmail}</strong>. Your existing Passogram content stays safe while you verify.</p></div>
+          <form className="auth-form auth-otp-form" onSubmit={submitVerification}>
+            <label htmlFor="passogram-email-code">Verification code</label>
+            <input id="passogram-email-code" className="auth-otp-input" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={verificationCode} onChange={event=>setVerificationCode(event.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="000000" aria-label="Six-digit email verification code" required />
+            <button className="auth-primary" disabled={busy || verificationCode.length !== 6}>{busy?"Verifying…":"Verify email"}</button>
+          </form>
+          <button className="auth-text-link auth-otp-resend" onClick={resendVerification} disabled={busy || resendCooldown > 0}>{busy?"Please wait…":resendCooldown > 0 ? "Resend code in " + resendCooldown + "s" : "Resend code"}</button>
           <button className="auth-secondary auth-verify-back" onClick={()=>go("login")}>Back to log in</button>
         </>}
 
