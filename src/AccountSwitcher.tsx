@@ -48,7 +48,7 @@ async function getCurrentAccount() {
   const username = profile?.username || session.user.email || session.user.user_metadata?.username || "Passogram account";
   return {
     userId: session.user.id,
-    username: profile?.full_name || username.startsWith("@") ? (profile?.full_name || username) : "@" + username,
+    username: profile?.username ? "@" + profile.username : (username.startsWith("@") ? username : "@" + username),
     avatarUrl: profile?.avatar_url ?? null,
     session: { access_token: session.access_token, refresh_token: session.refresh_token }
   };
@@ -58,6 +58,7 @@ export function AccountSwitcher() {
   const [accounts, setAccounts] = useState<SavedAccount[]>([]);
   const [activeUserId, setActiveUserId] = useState("");
   const [currentUsername, setCurrentUsername] = useState("This device");
+  const [currentAvatarUrl, setCurrentAvatarUrl] = useState<string | null>(null);
   const [vaultExists, setVaultExists] = useState(false);
   const [action, setAction] = useState<VaultAction>(null);
   const [targetUserId, setTargetUserId] = useState("");
@@ -74,6 +75,7 @@ export function AccountSwitcher() {
     void getCurrentAccount().then(current => {
       setActiveUserId(current.userId);
       setCurrentUsername(current.username);
+      setCurrentAvatarUrl(current.avatarUrl);
       if (localStorage.getItem(PENDING_ADD_KEY) === "1") {
         setAction("finish-add");
         setPinMode("verify");
@@ -112,6 +114,7 @@ export function AccountSwitcher() {
     setAccounts(nextAccounts);
     setActiveUserId(current.userId);
     setCurrentUsername(current.username);
+    setCurrentAvatarUrl(current.avatarUrl);
     setVaultExists(true);
     return vault;
   }
@@ -182,7 +185,7 @@ export function AccountSwitcher() {
     <div className="section-kicker">THIS DEVICE</div>
     <h2 className="appearance-section-title">Saved accounts</h2>
     <p className="appearance-intro">Keep separate Passogram accounts on this phone. Each switch requires your device PIN. Account data stays with its own sign-in.</p>
-    <div className="account-switcher-current"><span className="account-switcher-avatar"><UserRound size={18}/></span><span><strong>{currentUsername}</strong><small>Currently active</small></span>{currentIsSaved && <ShieldCheck size={17}/>}</div>
+    <div className="account-switcher-current"><span className="account-switcher-avatar">{currentAvatarUrl ? <img src={currentAvatarUrl} alt=""/> : <UserRound size={18}/>}</span><span><strong>{currentUsername}</strong><small>Currently active</small></span>{currentIsSaved && <ShieldCheck size={17}/>} {currentIsSaved && <button type="button" className="account-switcher-remove-current" onClick={() => begin("remove", activeUserId)} aria-label="Remove active account from this device"><Trash2 size={15}/></button>}</div>
     {accounts.filter(account => account.userId !== activeUserId).map(account => <div className="account-switcher-row" key={account.userId}>
       <span className="account-switcher-avatar">{account.avatarUrl ? <img src={account.avatarUrl} alt=""/> : <UserRound size={18}/>}</span>
       <span><strong>{account.username}</strong><small>Saved on this device</small></span>
