@@ -143,9 +143,6 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
         data: {
           username: cleanUsername,
           full_name: cleanName,
-          date_of_birth: dob,
-          terms_accepted_at: new Date().toISOString(),
-          privacy_accepted_at: new Date().toISOString(),
           passogram_registration_pending: true
         }
       });
@@ -156,6 +153,15 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
         { onConflict: "id" }
       );
       if (profileError) throw profileError;
+      const acceptedAt = new Date().toISOString();
+      const { error: privateDetailsError } = await supabase.from("account_private").upsert({
+        id: userId,
+        date_of_birth: dob,
+        terms_accepted_at: acceptedAt,
+        privacy_accepted_at: acceptedAt,
+        updated_at: acceptedAt
+      }, { onConflict: "id" });
+      if (privateDetailsError) throw privateDetailsError;
       try { localStorage.setItem(LAST_LOGIN_KEY, cleanEmail); } catch { /* optional convenience */ }
       setPendingEmail(cleanEmail);
       setScreen("verify");
