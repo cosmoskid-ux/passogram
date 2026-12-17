@@ -50,6 +50,9 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
       const session = data.session;
       if (!session) {
         setHasAppSession(false);
+      } else if (session.user.user_metadata?.passogram_registration_pending) {
+        setPendingEmail(session.user.email ?? "");
+        setScreen(session.user.email_confirmed_at ? "setPassword" : "verify");
       } else if (session.user.is_anonymous) {
         // Existing anonymous Passogram accounts keep their original user ID and content.
         setHasAppSession(true);
