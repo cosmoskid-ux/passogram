@@ -4041,6 +4041,12 @@ export default function App() {
         <section className="screen-section appearance-settings" aria-label="Universal appearance settings">
           <button className="back-button" type="button" onClick={goBack}><ArrowLeft size={19}/> Back to My Page</button>
           <div className="screen-heading"><div><div className="section-kicker">YOUR PASSOGRAM</div><h1>Settings</h1></div></div>
+          <div className="privacy-settings-card account-security-card">
+            <div className="section-kicker">ACCOUNT SECURITY</div>
+            <h2 className="appearance-section-title">Secure your account</h2>
+            <p className="appearance-intro">Add an email and password to this existing Passogram account. Keep your current profile, posts, followers and conversations—no new account needed.</p>
+            <button type="button" className="account-security-action" onClick={() => window.dispatchEvent(new Event("passogram:secure-account"))}>Secure my account</button>
+          </div>
           <div className="privacy-settings-card">
             <div className="section-kicker">ACCOUNT &amp; PRIVACY</div>
             <h2 className="appearance-section-title">Private account</h2>
