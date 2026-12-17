@@ -4724,3 +4724,5 @@ button:focus:not(:focus-visible) {
 .auth-bottom-note{position:absolute;bottom:max(10px,env(safe-area-inset-bottom));display:flex;align-items:center;gap:7px;color:#796b89;font-size:.65rem}
 @media(min-width:700px){.auth-shell{padding:48px 24px}.auth-panel{padding:34px 34px 28px}.auth-register-form{max-height:62vh}}
 @media(prefers-reduced-motion:reduce){.auth-orbit{animation:none}.auth-primary,.auth-secondary{transition:none}}
+
+.auth-logo-image{display:block;width:118px;height:118px;margin:0 auto 12px;object-fit:contain;border-radius:25px;filter:drop-shadow(0 0 22px rgba(169,70,255,.2))}
