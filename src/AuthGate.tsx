@@ -192,7 +192,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
       <div className="auth-nebula auth-nebula-two" />
       <section className="auth-panel">
         <div className="auth-brand">
-          <div className="auth-logo-placeholder" aria-label="Passogram logo"><span>p</span><i>✦</i></div>
+          <img className="auth-logo-image" src="/passogram-logo.jpg" alt="Passogram logo" />
           <div className="auth-wordmark">Passogram</div>
           <p>Share. Connect. Express.</p>
         </div>
