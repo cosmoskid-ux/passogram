@@ -4733,3 +4733,9 @@ button:focus:not(:focus-visible) {
 .auth-strength-weak>span:first-child{background:#e17b8d}
 .auth-strength-fair>span:nth-child(-n+2){background:#e3b45e}
 .auth-strength-strong>span{background:#7bc9a4}
+
+.auth-complete-brand{margin-bottom:30px}
+.auth-complete-copy{margin:10px 0 28px;text-align:center}
+.auth-complete-copy h1{margin:11px 0 3px;color:#fff;font-size:1.75rem;letter-spacing:-.04em}
+.auth-complete-copy h2{margin:0 0 12px;color:#f2d18a;font-family:Georgia,serif;font-size:1.35rem}
+.auth-complete-copy p{margin:0;color:#b8abc9;font-size:.83rem;line-height:1.55}
