@@ -4276,8 +4276,8 @@ export default function App() {
                       <span><strong>0</strong><small>Followers</small></span>
                       <span><strong>0</strong><small>Following</small></span>
                     </div>
-                    <p className="profile-bio profile-bio-centered">{myProfileBio || " "}</p>
                   </div>
+                  <p className="profile-bio profile-bio-centered">{myProfileBio || " "}</p>
                   <div className="profile-own-actions">
                     <button type="button" className="profile-edit-button" onClick={openProfileEditor}>Edit profile</button>
                     <button type="button" className="profile-share-button" onClick={() => void shareMyProfile()}>Share profile</button>
