@@ -3,7 +3,7 @@ import type { FormEvent } from "react";
 import { supabase } from "./lib/supabase";
 import { ArrowLeft, Eye, EyeOff, LockKeyhole, Mail, Sparkles, UserRound } from "lucide-react";
 
-type Screen = "welcome" | "login" | "register" | "verify" | "forgot" | "setPassword";
+type Screen = "welcome" | "login" | "register" | "verify" | "forgot" | "setPassword" | "welcomeComplete";
 const LAST_LOGIN_KEY = "passogram:last-login-identifier:v1";
 
 function messageFor(error: unknown) {
@@ -17,7 +17,7 @@ function messageFor(error: unknown) {
 
 export default function AuthGate({ children }: { children: React.ReactNode }) {
   const [screen, setScreen] = useState<Screen>("welcome");
-  const [checking, setChecking] = useState(true);
+  const [checking, setChecking] = useState(true);\n  const [forceAuthPreview, setForceAuthPreview] = useState(() => new URLSearchParams(window.location.search).get("auth") === "preview");\n  const [welcomeName, setWelcomeName] = useState("");\n  const finishingRegistrationRef = useRef(false);
   const [hasAppSession, setHasAppSession] = useState(false);
   const [identifier, setIdentifier] = useState(() => {
     try { return localStorage.getItem(LAST_LOGIN_KEY) ?? ""; } catch { return ""; }
@@ -222,7 +222,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
   }
 
   if (checking) return <div className="auth-loading"><span className="auth-orbit" />Opening Passogram…</div>;
-  if (hasAppSession) return <>{children}</>;
+  if (hasAppSession && !forceAuthPreview) return <>{children}</>;
 
   const go = (next: Screen) => { setError(""); setNotice(""); setScreen(next); };
   return (
@@ -235,6 +235,15 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
           <div className="auth-wordmark">Passogram</div>
           <p>Share. Connect. Express.</p>
         </div>
+
+        {screen === "welcomeComplete" && <>
+          <div className="auth-brand auth-complete-brand">
+            <img className="auth-logo-image" src={import.meta.env.BASE_URL + "passogram-logo.jpg"} alt="Passogram logo" />
+            <div className="auth-wordmark">Passogram</div>
+          </div>
+          <div className="auth-complete-copy"><span className="auth-eyebrow">YOU'RE ALL SET</span><h1>Welcome to Passogram{welcomeName ? "," : ""}</h1>{welcomeName && <h2>{welcomeName}</h2>}<p>Your account is ready. Your next chapter starts here.</p></div>
+          <button className="auth-primary" onClick={() => { finishingRegistrationRef.current = false; setForceAuthPreview(false); setHasAppSession(true); }}>Enter Passogram</button>
+        </>}
 
         {screen === "welcome" && <>
           <div className="auth-intro"><span className="auth-eyebrow">YOUR SPACE TO CONNECT</span><h1>Every moment has a story.</h1><p>Meet people, share what matters and keep the conversation moving.</p></div>
