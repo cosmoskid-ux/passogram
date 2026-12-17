@@ -72,6 +72,8 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
         setPendingEmail(session.user.email ?? ""); setScreen(session.user.email_confirmed_at ? "setPassword" : "verify"); setHasAppSession(false); setChecking(false);
       } else if (session?.user.is_anonymous && !registrationFlowRef.current) {
         setHasAppSession(true); setChecking(false);
+      } else if (session?.user.email && session.user.email_confirmed_at && finishingRegistrationRef.current) {
+        setScreen("welcomeComplete"); setHasAppSession(false); setChecking(false);
       } else if (session?.user.email && session.user.email_confirmed_at) {
         setHasAppSession(true);
         setChecking(false);
@@ -200,14 +202,18 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
       const { error: passwordError } = await supabase.auth.updateUser({ password });
       if (passwordError) throw passwordError;
       if (!recoveryMode) {
+        finishingRegistrationRef.current = true;
         const { data } = await supabase.auth.getUser();
         const metadata = data.user?.user_metadata ?? {};
         const { error: metadataError } = await supabase.auth.updateUser({
           data: { ...metadata, passogram_registration_pending: false }
         });
         if (metadataError) throw metadataError;
+        setWelcomeName(String(metadata.full_name ?? ""));
+        setPassword(""); setConfirmPassword(""); setScreen("welcomeComplete"); setHasAppSession(false);
+      } else {
+        setPassword(""); setConfirmPassword(""); setForceAuthPreview(false); setHasAppSession(true);
       }
-      setPassword(""); setConfirmPassword(""); setHasAppSession(true);
     } catch (cause) { setError(messageFor(cause)); }
     finally { setBusy(false); }
   }
@@ -248,6 +254,20 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
             <div className="auth-wordmark">Passogram</div>
           </div>
           <div className="auth-complete-copy"><span className="auth-eyebrow">YOU'RE ALL SET</span><h1>Welcome to Passogram{welcomeName ? "," : ""}</h1>{welcomeName && <h2>{welcomeName}</h2>}<p>Your account is ready. Your next chapter starts here.</p></div>
+          <button className="auth-primary" onClick={() => { finishingRegistrationRef.current = false; setForceAuthPreview(false); setHasAppSession(true); }}>Enter Passogram</button>
+        </>}
+
+        {screen === "welcomeComplete" && <>
+          <div className="auth-brand auth-complete-brand">
+            <img className="auth-logo-image" src={import.meta.env.BASE_URL + "passogram-logo.jpg"} alt="Passogram logo" />
+            <div className="auth-wordmark">Passogram</div>
+          </div>
+          <div className="auth-complete-copy">
+            <span className="auth-eyebrow">YOU'RE ALL SET</span>
+            <h1>Welcome to Passogram</h1>
+            {welcomeName && <h2>{welcomeName}</h2>}
+            <p>Your account is ready. Your next chapter starts here.</p>
+          </div>
           <button className="auth-primary" onClick={() => { finishingRegistrationRef.current = false; setForceAuthPreview(false); setHasAppSession(true); }}>Enter Passogram</button>
         </>}
 
