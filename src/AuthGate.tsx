@@ -34,6 +34,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [pendingEmail, setPendingEmail] = useState("");
+  const passwordStrength = password.length >= 12 && /[A-Z]/.test(password) && /[a-z]/.test(password) && /[0-9]/.test(password) && /[^A-Za-z0-9]/.test(password) ? "Strong" : password.length >= 8 && /[A-Za-z]/.test(password) && /[0-9]/.test(password) ? "Fair" : "Weak";
 
   useEffect(() => {
     let active = true;
@@ -192,7 +193,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
       <div className="auth-nebula auth-nebula-two" />
       <section className="auth-panel">
         <div className="auth-brand">
-          <img className="auth-logo-image" src="/passogram-logo.jpg" alt="Passogram logo" />
+          <img className="auth-logo-image" src={import.meta.env.BASE_URL + "passogram-logo.jpg"} alt="Passogram logo" />
           <div className="auth-wordmark">Passogram</div>
           <p>Share. Connect. Express.</p>
         </div>
@@ -226,10 +227,10 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
             <label>Username<div className="auth-input-wrap"><span className="auth-at">@</span><input autoComplete="username" value={username} onChange={e=>setUsername(e.target.value.toLowerCase())} placeholder="yourusername" minLength={3} maxLength={25} required /></div></label>
             <label>Display name<div className="auth-input-wrap"><UserRound size={18}/><input autoComplete="name" value={displayName} onChange={e=>setDisplayName(e.target.value)} placeholder="How people see you" maxLength={50} required /></div></label>
             <label>Date of birth<input className="auth-date" type="date" value={dob} onChange={e=>setDob(e.target.value)} required /></label>
-            <label>Password<div className="auth-input-wrap"><LockKeyhole size={18}/><input autoComplete="new-password" type={showPassword?"text":"password"} value={password} onChange={e=>setPassword(e.target.value)} placeholder="At least 8 characters" minLength={8} required/><button type="button" className="auth-eye" onClick={()=>setShowPassword(v=>!v)} aria-label={showPassword?"Hide password":"Show password"}>{showPassword?<EyeOff size={18}/>:<Eye size={18}/>}</button></div><small className="auth-helper">Use a unique password you don't use elsewhere.</small></label>
+            <label>Password<div className="auth-input-wrap"><LockKeyhole size={18}/><input autoComplete="new-password" type={showPassword?"text":"password"} value={password} onChange={e=>setPassword(e.target.value)} placeholder="At least 8 characters" minLength={8} required/><button type="button" className="auth-eye" onClick={()=>setShowPassword(v=>!v)} aria-label={showPassword?"Hide password":"Show password"}>{showPassword?<EyeOff size={18}/>:<Eye size={18}/>}</button></div><small className="auth-helper">Use a unique password you don't use elsewhere.</small><div className={"auth-strength auth-strength-" + passwordStrength.toLowerCase()}><span /><span /><span /><small>Password strength: {password ? passwordStrength : "Not entered"}</small></div></label>
             <label>Confirm password<div className="auth-input-wrap"><LockKeyhole size={18}/><input autoComplete="new-password" type={showPassword?"text":"password"} value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} placeholder="Enter password again" required/></div></label>
-            <label className="auth-consent"><input type="checkbox" checked={acceptedTerms} onChange={e=>setAcceptedTerms(e.target.checked)}/><span>I agree to the <a href="/terms" target="_blank" rel="noreferrer">Terms of Service</a>.</span></label>
-            <label className="auth-consent"><input type="checkbox" checked={acceptedPrivacy} onChange={e=>setAcceptedPrivacy(e.target.checked)}/><span>I have read the <a href="/privacy" target="_blank" rel="noreferrer">Privacy Policy</a>.</span></label>
+            <label className="auth-consent"><input type="checkbox" checked={acceptedTerms} onChange={e=>setAcceptedTerms(e.target.checked)}/><span>I agree to the <a href={import.meta.env.BASE_URL + "terms.html"} target="_blank" rel="noreferrer">Terms of Service</a>.</span></label>
+            <label className="auth-consent"><input type="checkbox" checked={acceptedPrivacy} onChange={e=>setAcceptedPrivacy(e.target.checked)}/><span>I have read the <a href={import.meta.env.BASE_URL + "privacy.html"} target="_blank" rel="noreferrer">Privacy Policy</a>.</span></label>
             <button className="auth-primary" disabled={busy}>{busy?"Creating account…":"Create account"}</button>
           </form>
           <div className="auth-switch">Already a member? <button onClick={()=>go("login")}>Log in</button></div>
