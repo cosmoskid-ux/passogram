@@ -2688,32 +2688,52 @@ export default function App() {
   }, [myProfileName, myProfileHandle, myProfileAvatarUrl]);
 
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem("passogram-my-profile");
-      if (saved) {
+    let active = true;
+    async function loadDeviceProfile() {
+      try {
+        const userId = await getOrCreatePassogramUserId();
+        const profileKey = "passogram-my-profile:" + userId;
+        const legacyOwnerKey = "passogram:legacy-profile-owner:v1";
+        let saved = localStorage.getItem(profileKey);
+        const legacyOwner = localStorage.getItem(legacyOwnerKey);
+        const legacySaved = localStorage.getItem("passogram-my-profile");
+        // Migrate the old single-account cache only once, to the first account
+        // that claims it. Never expose that cache to later added accounts.
+        if (!saved && !legacyOwner && legacySaved) {
+          localStorage.setItem(legacyOwnerKey, userId);
+          saved = legacySaved;
+        } else if (!legacyOwner) {
+          localStorage.setItem(legacyOwnerKey, userId);
+        } else if (!saved && legacyOwner === userId && legacySaved) {
+          saved = legacySaved;
+        }
+        if (!saved) return;
         const profile = JSON.parse(saved) as { name?: string; handle?: string; bio?: string; avatarUrl?: string | null; coverUrl?: string | null; themeId?: string };
+        if (!active) return;
         if (profile.name) setMyProfileName(profile.name);
         if (profile.handle) setMyProfileHandle(profile.handle);
-        if (profile.bio) setMyProfileBio(profile.bio);
-        if (profile.avatarUrl) setMyProfileAvatarUrl(profile.avatarUrl);
-        if (profile.coverUrl) setMyProfileCoverUrl(profile.coverUrl);
+        if (profile.bio !== undefined) setMyProfileBio(profile.bio);
+        if (profile.avatarUrl !== undefined) setMyProfileAvatarUrl(profile.avatarUrl);
+        if (profile.coverUrl !== undefined) setMyProfileCoverUrl(profile.coverUrl);
         if (profile.themeId) setMyProfileThemeId(profile.themeId);
+      } catch (error) {
+        console.warn("Passogram profile details could not be loaded:", error);
+      } finally {
+        if (active) setProfileStorageReady(true);
       }
-    } catch (error) {
-      console.warn("Passogram profile details could not be loaded:", error);
-    } finally {
-      // Do not let the initial default React state overwrite an older custom
-      // profile before the device's saved profile has been read.
-      setProfileStorageReady(true);
     }
+    void loadDeviceProfile();
+    return () => { active = false; };
   }, []);
 
   useEffect(() => {
     if (!profileStorageReady) return;
-    localStorage.setItem("passogram-my-profile", JSON.stringify({
-      name: myProfileName, handle: myProfileHandle, bio: myProfileBio, avatarUrl: myProfileAvatarUrl, coverUrl: myProfileCoverUrl, themeId: myProfileThemeId
-    }));
-  }, [myProfileName, myProfileHandle, myProfileBio, myProfileAvatarUrl, myProfileCoverUrl, myProfileThemeId]);
+    void getOrCreatePassogramUserId().then(userId => {
+      localStorage.setItem("passogram-my-profile:" + userId, JSON.stringify({
+        name: myProfileName, handle: myProfileHandle, bio: myProfileBio, avatarUrl: myProfileAvatarUrl, coverUrl: myProfileCoverUrl, themeId: myProfileThemeId
+      }));
+    }).catch(error => console.warn("Passogram could not save this device's profile cache:", error));
+  }, [profileStorageReady, myProfileName, myProfileHandle, myProfileBio, myProfileAvatarUrl, myProfileCoverUrl, myProfileThemeId]);
 
   useEffect(() => {
     let active = true;
@@ -2761,10 +2781,12 @@ export default function App() {
           // migrate those custom details instead of replacing them with defaults.
           if (isFallbackProfile) {
             try {
-              const saved = localStorage.getItem("passogram-my-profile");
+              const legacyOwner = localStorage.getItem("passogram:legacy-profile-owner:v1");
+              const saved = localStorage.getItem("passogram-my-profile:" + userId) ??
+                (legacyOwner === userId ? localStorage.getItem("passogram-my-profile") : null);
               const localProfile = saved ? JSON.parse(saved) as {
                 name?: string; handle?: string; bio?: string;
-                avatarUrl?: string | null; themeId?: string;
+                avatarUrl?: string | null; coverUrl?: string | null; themeId?: string;
               } : null;
               const localName = localProfile?.name?.trim() ?? "";
               const localUsername = localProfile?.handle?.trim().replace(/^@/, "").toLowerCase() ?? "";
@@ -2782,6 +2804,7 @@ export default function App() {
                     bio: localProfile?.bio ?? "",
                     avatar_url: localProfile?.avatarUrl ?? null,
                     profile_theme_id: localProfile?.themeId ?? "midnight",
+                    profile_cover_url: localProfile?.coverUrl ?? null,
                     updated_at: new Date().toISOString()
                   }, { onConflict: "id" })
                   .select("full_name, username, bio, avatar_url, profile_theme_id, profile_cover_url, is_private")
