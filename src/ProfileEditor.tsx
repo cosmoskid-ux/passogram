@@ -8,10 +8,11 @@ type Props = {
   handle: string;
   bio: string;
   avatarUrl: string | null;
+  coverUrl: string | null;
   themeId: string;
   onBack: () => void;
-  onDraftSaved?: (profile: { name: string; handle: string; bio: string; avatarUrl: string | null; themeId: string }) => void;
-  onSaved: (profile: { name: string; handle: string; bio: string; avatarUrl: string | null; themeId: string }) => void;
+  onDraftSaved?: (profile: { name: string; handle: string; bio: string; avatarUrl: string | null; coverUrl: string | null; themeId: string }) => void;
+  onSaved: (profile: { name: string; handle: string; bio: string; avatarUrl: string | null; coverUrl: string | null; themeId: string }) => void;
 };
 
 async function prepareAvatar(file: File): Promise<File> {
@@ -66,14 +67,18 @@ async function getUserId() {
   return userId;
 }
 
-export function ProfileEditor({ name, handle, bio, avatarUrl, themeId, onBack, onDraftSaved, onSaved }: Props) {
+export function ProfileEditor({ name, handle, bio, avatarUrl, coverUrl, themeId, onBack, onDraftSaved, onSaved }: Props) {
   const [editName, setEditName] = useState(name);
   const [editHandle, setEditHandle] = useState(handle.replace(/^@/, ""));
   const [editBio, setEditBio] = useState(bio);
   const [selectedTheme, setSelectedTheme] = useState(themeId);
   const [photo, setPhoto] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(avatarUrl);
+  const [coverPhoto, setCoverPhoto] = useState<File | null>(null);
+  const [coverPreviewUrl, setCoverPreviewUrl] = useState<string | null>(coverUrl);
+  const [removeCover, setRemoveCover] = useState(false);
   const [removePhoto, setRemovePhoto] = useState(false);
+  const coverGalleryRef = useRef<HTMLInputElement>(null);
   const [saving, setSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [premiumNotice, setPremiumNotice] = useState("");
@@ -126,6 +131,7 @@ export function ProfileEditor({ name, handle, bio, avatarUrl, themeId, onBack, o
       handle: "@" + cleanHandle,
       bio: editBio.trim().slice(0, 160),
       avatarUrl: detailsAvatarUrl,
+      coverUrl: coverUrl,
       themeId: selectedTheme
     };
     try {
@@ -137,6 +143,7 @@ export function ProfileEditor({ name, handle, bio, avatarUrl, themeId, onBack, o
         bio: savedProfile.bio,
         avatar_url: detailsAvatarUrl,
         profile_theme_id: selectedTheme,
+        profile_cover_url: removeCover ? null : coverUrl,
         updated_at: new Date().toISOString()
       };
 
@@ -206,7 +213,24 @@ export function ProfileEditor({ name, handle, bio, avatarUrl, themeId, onBack, o
         }
       }
 
-      onSaved({ ...savedProfile, avatarUrl: nextAvatarUrl });
+      let nextCoverUrl = removeCover ? null : coverUrl;
+      if (coverPhoto) {
+        const uploadFile = await prepareAvatar(coverPhoto);
+        const extension = avatarExtension(uploadFile.type);
+        const path = userId + "/cover." + extension;
+        const { error: coverUploadError } = await supabase.storage.from("profile-avatars").upload(path, uploadFile, {
+          upsert: true, contentType: uploadFile.type || "image/jpeg", cacheControl: "3600"
+        });
+        if (coverUploadError) throw new Error("Your profile details were saved, but the cover photo upload failed: " + coverUploadError.message);
+        const publicUrl = supabase.storage.from("profile-avatars").getPublicUrl(path).data.publicUrl;
+        nextCoverUrl = publicUrl + (publicUrl.includes("?") ? "&" : "?") + "v=" + Date.now();
+      }
+      if (removeCover || coverPhoto) {
+        const { error: coverLinkError } = await supabase.from("profiles")
+          .update({ profile_cover_url: nextCoverUrl, updated_at: new Date().toISOString() }).eq("id", userId);
+        if (coverLinkError) throw coverLinkError;
+      }
+      onSaved({ ...savedProfile, avatarUrl: nextAvatarUrl, coverUrl: nextCoverUrl });
     } catch (error) {
       console.error("Passogram profile could not be saved:", error);
       const message = error instanceof Error ? error.message : "Please try again.";
@@ -240,6 +264,25 @@ export function ProfileEditor({ name, handle, bio, avatarUrl, themeId, onBack, o
         </div>
         <input ref={galleryRef} type="file" accept="image/jpeg,image/png,image/webp,image/avif" onChange={event => choosePhoto(event.target.files?.[0])} hidden/>
         <input ref={cameraRef} type="file" accept="image/*" capture="environment" onChange={event => choosePhoto(event.target.files?.[0])} hidden/>
+      </div>
+      <div className="profile-editor-cover-area">
+        <div className="profile-editor-cover-preview" style={coverPreviewUrl ? { backgroundImage: `linear-gradient(rgba(5,7,18,.12),rgba(5,7,18,.62)),url("${coverPreviewUrl}")` } : {}}>
+          {!coverPreviewUrl && <span>Profile header preview</span>}
+        </div>
+        <strong>Profile background photo</strong>
+        <p>This image appears only in the header of your profile, above your bio. It won't change Passogram's overall background.</p>
+        <div className="profile-editor-photo-actions">
+          <button type="button" onClick={() => coverGalleryRef.current?.click()}><ImagePlus size={16}/> Choose cover</button>
+          {coverPreviewUrl && <button type="button" className="profile-editor-remove-photo" onClick={() => { setCoverPhoto(null); setCoverPreviewUrl(null); setRemoveCover(true); }}>Remove cover</button>}
+        </div>
+        <input ref={coverGalleryRef} type="file" accept="image/jpeg,image/png,image/webp,image/avif" onChange={event => {
+          const file = event.target.files?.[0];
+          if (!file) return;
+          if (!["image/jpeg","image/png","image/webp","image/avif"].includes(file.type) || file.size > 20 * 1024 * 1024) {
+            setErrorMessage("Choose a JPG, PNG, WebP or AVIF cover smaller than 20 MB."); return;
+          }
+          setCoverPhoto(file); setCoverPreviewUrl(URL.createObjectURL(file)); setRemoveCover(false); setErrorMessage("");
+        }} hidden/>
       </div>
       <div className="profile-editor-fields">
         <h2>Personal information</h2>
