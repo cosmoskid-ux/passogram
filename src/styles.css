@@ -4788,3 +4788,5 @@ button:focus:not(:focus-visible) {
 .account-pin-panel>div:last-child button { min-height:35px; padding:0 12px; border:1px solid rgba(205,187,255,.18); border-radius:9px; color:#e8e0f8; background:rgba(255,255,255,.05); font-size:.72rem; }
 .account-pin-panel>div:last-child button:last-child { border-color:rgba(217,182,107,.38); color:#f2dfae; background:rgba(217,182,107,.1); }
 .account-switcher-message { margin:0; color:#c7b9ec; font-size:.72rem; line-height:1.5; }
+
+.account-switcher-current .account-switcher-remove-current { display:grid; width:32px; height:32px; flex:0 0 32px; place-items:center; padding:0; border:1px solid rgba(205,87,115,.2); border-radius:9px; color:#e4a6b0; background:rgba(205,87,115,.08); }
