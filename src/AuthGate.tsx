@@ -2,7 +2,7 @@ import { FormEvent, useEffect, useState } from "react";
 import { supabase } from "./lib/supabase";
 import { ArrowLeft, Eye, EyeOff, LockKeyhole, Mail, Sparkles, UserRound } from "lucide-react";
 
-type Screen = "welcome" | "login" | "register" | "verify" | "forgot";
+type Screen = "welcome" | "login" | "register" | "verify" | "forgot" | "setPassword";
 const LAST_LOGIN_KEY = "passogram:last-login-identifier:v1";
 
 function messageFor(error: unknown) {
@@ -34,6 +34,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [pendingEmail, setPendingEmail] = useState("");
+  const [recoveryMode, setRecoveryMode] = useState(false);
   const passwordStrength = password.length >= 12 && /[A-Z]/.test(password) && /[a-z]/.test(password) && /[0-9]/.test(password) && /[^A-Za-z0-9]/.test(password) ? "Strong" : password.length >= 8 && /[A-Za-z]/.test(password) && /[0-9]/.test(password) ? "Fair" : "Weak";
 
   useEffect(() => {
@@ -55,9 +56,15 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
       }
       setChecking(false);
     }).catch(() => { if (active) { setError("We couldn't connect to Passogram."); setChecking(false); } });
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
       if (!active) return;
-      if (session?.user.is_anonymous || session?.user.email_confirmed_at) {
+      if (event === "PASSWORD_RECOVERY") {
+        setRecoveryMode(true); setScreen("setPassword"); setHasAppSession(false); setChecking(false);
+      } else if (session?.user.is_anonymous) {
+        setHasAppSession(true); setChecking(false);
+      } else if (session?.user.email && session.user.email_confirmed_at && session.user.user_metadata?.passogram_registration_pending) {
+        setPendingEmail(session.user.email); setScreen("setPassword"); setHasAppSession(false); setChecking(false);
+      } else if (session?.user.email && session.user.email_confirmed_at) {
         setHasAppSession(true);
         setChecking(false);
       } else if (session?.user.email) {
@@ -131,13 +138,13 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
       const { data: current } = await supabase.auth.getSession();
       const { data: updated, error: updateError } = await supabase.auth.updateUser({
         email: cleanEmail,
-        password,
         data: {
           username: cleanUsername,
           full_name: cleanName,
           date_of_birth: dob,
           terms_accepted_at: new Date().toISOString(),
-          privacy_accepted_at: new Date().toISOString()
+          privacy_accepted_at: new Date().toISOString(),
+          passogram_registration_pending: true
         }
       });
       if (updateError) throw updateError;
@@ -150,7 +157,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
       try { localStorage.setItem(LAST_LOGIN_KEY, cleanEmail); } catch { /* optional convenience */ }
       setPendingEmail(cleanEmail);
       setScreen("verify");
-      setNotice("Your existing Passogram session and content stay attached while you verify your email.");
+      setNotice("Your existing Passogram session and content stay attached while you verify your email. After verification, you will set your password.");
       if (current.session?.user.id !== userId) throw new Error("Your account identity changed unexpectedly. Please contact support before continuing.");
     } catch (cause) {
       setError(messageFor(cause));
@@ -161,9 +168,31 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
     if (!pendingEmail || busy) return;
     setBusy(true); setError(""); setNotice("");
     try {
-      const { error: resendError } = await supabase.auth.resend({ type: "signup", email: pendingEmail });
+      const { error: resendError } = await supabase.auth.resend({ type: "email_change", email: pendingEmail });
       if (resendError) throw resendError;
       setNotice("Verification email sent. Check your inbox and spam folder.");
+    } catch (cause) { setError(messageFor(cause)); }
+    finally { setBusy(false); }
+  }
+
+  async function submitNewPassword(event: FormEvent) {
+    event.preventDefault();
+    if (busy) return;
+    if (password.length < 8) { setError("Use a password with at least 8 characters."); return; }
+    if (password !== confirmPassword) { setError("Your passwords don't match."); return; }
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const { error: passwordError } = await supabase.auth.updateUser({ password });
+      if (passwordError) throw passwordError;
+      if (!recoveryMode) {
+        const { data } = await supabase.auth.getUser();
+        const metadata = data.user?.user_metadata ?? {};
+        const { error: metadataError } = await supabase.auth.updateUser({
+          data: { ...metadata, passogram_registration_pending: false }
+        });
+        if (metadataError) throw metadataError;
+      }
+      setPassword(""); setConfirmPassword(""); setHasAppSession(true);
     } catch (cause) { setError(messageFor(cause)); }
     finally { setBusy(false); }
   }
@@ -241,6 +270,16 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
           <div className="auth-heading"><span className="auth-eyebrow">ONE LAST STEP</span><h1>Verify your email</h1><p>We sent a confirmation link to <strong>{pendingEmail}</strong>. Your existing content stays safe while you verify.</p></div>
           <button className="auth-primary" onClick={resendVerification} disabled={busy}>{busy?"Sending…":"Resend verification email"}</button>
           <button className="auth-secondary auth-verify-back" onClick={()=>go("login")}>Back to log in</button>
+        </>}
+
+        {screen === "setPassword" && <>
+          <div className="auth-verify-icon"><LockKeyhole size={27}/></div>
+          <div className="auth-heading"><span className="auth-eyebrow">{recoveryMode ? "ACCOUNT RECOVERY" : "EMAIL VERIFIED"}</span><h1>{recoveryMode ? "Choose a new password" : "Secure your account"}</h1><p>{recoveryMode ? "Choose a new password for your Passogram account." : "Your email is verified. Set a password to finish creating your account."}</p></div>
+          <form className="auth-form" onSubmit={submitNewPassword}>
+            <label>New password<div className="auth-input-wrap"><LockKeyhole size={18}/><input autoComplete="new-password" type={showPassword?"text":"password"} value={password} onChange={e=>setPassword(e.target.value)} placeholder="At least 8 characters" minLength={8} required/><button type="button" className="auth-eye" onClick={()=>setShowPassword(v=>!v)} aria-label={showPassword?"Hide password":"Show password"}>{showPassword?<EyeOff size={18}/>:<Eye size={18}/>}</button></div></label>
+            <label>Confirm new password<div className="auth-input-wrap"><LockKeyhole size={18}/><input autoComplete="new-password" type={showPassword?"text":"password"} value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} required/></div></label>
+            <button className="auth-primary" disabled={busy}>{busy?"Saving…":"Save password"}</button>
+          </form>
         </>}
 
         {screen === "forgot" && <>
