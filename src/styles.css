@@ -4726,3 +4726,10 @@ button:focus:not(:focus-visible) {
 @media(prefers-reduced-motion:reduce){.auth-orbit{animation:none}.auth-primary,.auth-secondary{transition:none}}
 
 .auth-logo-image{display:block;width:118px;height:118px;margin:0 auto 12px;object-fit:contain;border-radius:25px;filter:drop-shadow(0 0 22px rgba(169,70,255,.2))}
+
+.auth-strength{display:grid;grid-template-columns:repeat(3,1fr) auto;align-items:center;gap:4px;margin-top:-2px}
+.auth-strength>span{height:4px;border-radius:5px;background:rgba(255,255,255,.1)}
+.auth-strength small{grid-column:1/-1;color:#93869f;font-size:.63rem;font-weight:500}
+.auth-strength-weak>span:first-child{background:#e17b8d}
+.auth-strength-fair>span:nth-child(-n+2){background:#e3b45e}
+.auth-strength-strong>span{background:#7bc9a4}
