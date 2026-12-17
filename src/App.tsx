@@ -556,9 +556,11 @@ function notificationTime(value: string) {
   return new Date(value).toLocaleDateString();
 }
 
-function NotificationsScreen({ items, loading, error, onBack, onMarkAllRead, onOpen }: {
+function NotificationsScreen({ items, loading, error, onBack, onMarkAllRead, onOpen, followRequests, followRequestsLoading, followRequestActionId, onRespondToFollowRequest }: {
   items: ActivityNotification[]; loading: boolean; error: string;
   onBack: () => void; onMarkAllRead: () => void; onOpen: (item: ActivityNotification) => void;
+  followRequests: FollowRequestItem[]; followRequestsLoading: boolean; followRequestActionId: string;
+  onRespondToFollowRequest: (id: string, status: "accepted" | "declined") => void;
 }) {
   const unreadCount = items.filter(item => !item.read_at).length;
   const descriptions: Record<string, string> = {
@@ -583,6 +585,23 @@ function NotificationsScreen({ items, loading, error, onBack, onMarkAllRead, onO
           <button type="button" className="notifications-read-all" onClick={onMarkAllRead} disabled={unreadCount === 0}>Mark all read</button>
         </div>
       </header>
+      <section className="notification-follow-requests" aria-label="Follow requests">
+        <div className="notification-follow-requests-heading"><div><span className="section-kicker">YOUR COMMUNITY</span><h2>Follow requests</h2></div><span>{followRequests.length}</span></div>
+        {followRequestsLoading ? <p className="notifications-status">Loading follow requests…</p> : followRequests.length ? (
+          <div className="privacy-request-list">
+            {followRequests.map(request => {
+              const personName = request.requester?.full_name || request.requester?.username || "Passogram member";
+              const personHandle = request.requester?.username ? "@" + request.requester.username : "@member";
+              return <div className="privacy-request-row" key={request.id}>
+                <Avatar profile={{ initials: personName.slice(0, 1).toUpperCase(), tone: "plum", avatarUrl: request.requester?.avatar_url }} />
+                <div className="privacy-request-person"><strong>{personName}</strong><small>{personHandle}</small></div>
+                <button type="button" className="privacy-request-accept" onClick={() => onRespondToFollowRequest(request.id, "accepted")} disabled={Boolean(followRequestActionId)}>{followRequestActionId === request.id ? "…" : "Accept"}</button>
+                <button type="button" className="privacy-request-decline" onClick={() => onRespondToFollowRequest(request.id, "declined")} disabled={Boolean(followRequestActionId)}>Decline</button>
+              </div>;
+            })}
+          </div>
+        ) : <p className="notifications-status">No pending follow requests.</p>}
+      </section>
       {loading ? <p className="notifications-status">Loading your notifications…</p> :
         error ? <p className="notifications-status notifications-error">{error}</p> :
         items.length === 0 ? <div className="notifications-empty"><Bell size={30}/><strong>You're all caught up</strong><span>When someone follows or interacts with you, you'll see it here.</span></div> :
@@ -2349,6 +2368,7 @@ export default function App() {
   const [myProfileHandle, setMyProfileHandle] = useState("@yourusername");
   const [myProfileBio, setMyProfileBio] = useState("A little introduction about yourself.");
   const [myProfileAvatarUrl, setMyProfileAvatarUrl] = useState<string | null>(null);
+  const [myProfileCoverUrl, setMyProfileCoverUrl] = useState<string | null>(null);
   const [myProfileThemeId, setMyProfileThemeId] = useState("midnight");
   const [profileStorageReady, setProfileStorageReady] = useState(false);
   const [profileEditOpen, setProfileEditOpen] = useState(false);
@@ -2704,6 +2724,7 @@ export default function App() {
       bio?: string | null;
       avatar_url?: string | null;
       profile_theme_id?: string | null;
+      profile_cover_url?: string | null;
       is_private?: boolean | null;
     }) => {
       if (!active) return;
@@ -2714,6 +2735,8 @@ export default function App() {
       // A missing cloud avatar must not erase a locally saved profile photo.
       if (typeof data.avatar_url === "string" && data.avatar_url.trim()) setMyProfileAvatarUrl(data.avatar_url);
       setMyProfileThemeId(data.profile_theme_id || "midnight");
+      if (typeof data.profile_cover_url === "string" && data.profile_cover_url.trim()) setMyProfileCoverUrl(data.profile_cover_url);
+      else setMyProfileCoverUrl(null);
     };
 
     async function loadCloudProfile() {
@@ -2722,7 +2745,7 @@ export default function App() {
         currentUserId = userId;
         const { data, error } = await supabase
           .from("profiles")
-          .select("full_name, username, bio, avatar_url, profile_theme_id, is_private")
+          .select("full_name, username, bio, avatar_url, profile_theme_id, profile_cover_url, is_private")
           .eq("id", userId)
           .maybeSingle();
         if (error) throw error;
@@ -2759,7 +2782,7 @@ export default function App() {
                     profile_theme_id: localProfile?.themeId ?? "midnight",
                     updated_at: new Date().toISOString()
                   }, { onConflict: "id" })
-                  .select("full_name, username, bio, avatar_url, profile_theme_id, is_private")
+                  .select("full_name, username, bio, avatar_url, profile_theme_id, profile_cover_url, is_private")
                   .single();
 
                 if (migrationError) throw migrationError;
@@ -3147,11 +3170,11 @@ export default function App() {
   }
 
   useEffect(() => {
-    if (settingsOpen) {
+    if (activeTab === "Notifications") {
       setPrivacyError("");
       void loadFollowRequests();
     }
-  }, [settingsOpen]);
+  }, [activeTab]);
 
   const filteredProfiles = useMemo(() => profiles.filter(profile =>
     `${profile.name} ${profile.handle}`.toLowerCase().includes(searchQuery.trim().toLowerCase())
@@ -4053,7 +4076,8 @@ export default function App() {
       {activeTab === "Notifications" ? (
         <NotificationsScreen items={notifications} loading={notificationsLoading} error={notificationsError}
           onBack={() => setActiveTab("Home")} onMarkAllRead={() => void markAllNotificationsRead()}
-          onOpen={openNotification}/>
+          onOpen={openNotification} followRequests={followRequests} followRequestsLoading={followRequestsLoading}
+          followRequestActionId={followRequestActionId} onRespondToFollowRequest={(id, status) => void respondToFollowRequest(id, status)}/>
       ) : settingsOpen ? (
         <section className="screen-section appearance-settings" aria-label="Universal appearance settings">
           <button className="back-button" type="button" onClick={goBack}><ArrowLeft size={19}/> Back to My Page</button>
@@ -4074,23 +4098,6 @@ export default function App() {
             </label>
             {privacyBusy && <p className="privacy-status" role="status">Updating account privacy…</p>}
             {privacyError && <p className="privacy-error" role="alert">{privacyError}</p>}
-          </div>
-          <div className="privacy-settings-card">
-            <div className="privacy-requests-heading"><div><div className="section-kicker">ACCOUNT ACTIVITY</div><h2 className="appearance-section-title">Follow requests</h2></div><span>{followRequests.length}</span></div>
-            {followRequestsLoading ? <p className="privacy-status">Loading requests…</p> : followRequests.length ? (
-              <div className="privacy-request-list">
-                {followRequests.map(request => {
-                  const personName = request.requester?.full_name || request.requester?.username || "Passogram member";
-                  const personHandle = request.requester?.username ? "@" + request.requester.username : "@member";
-                  return <div className="privacy-request-row" key={request.id}>
-                    <Avatar profile={{ initials: personName.slice(0, 1).toUpperCase(), tone: "plum", avatarUrl: request.requester?.avatar_url }} />
-                    <div className="privacy-request-person"><strong>{personName}</strong><small>{personHandle}</small></div>
-                    <button type="button" className="privacy-request-accept" onClick={() => void respondToFollowRequest(request.id, "accepted")} disabled={Boolean(followRequestActionId)}>{followRequestActionId === request.id ? "…" : "Accept"}</button>
-                    <button type="button" className="privacy-request-decline" onClick={() => void respondToFollowRequest(request.id, "declined")} disabled={Boolean(followRequestActionId)}>Decline</button>
-                  </div>;
-                })}
-              </div>
-            ) : <p className="privacy-status">No pending follow requests.</p>}
           </div>
           <h2 className="appearance-section-title">Appearance</h2>
           <p className="appearance-intro">Choose how Passogram looks on your device; your changes are personal to you.</p>
@@ -4206,6 +4213,7 @@ export default function App() {
                 handle={myProfileHandle}
                 bio={myProfileBio}
                 avatarUrl={myProfileAvatarUrl}
+                coverUrl={myProfileCoverUrl}
                 themeId={myProfileThemeId}
                 onBack={() => setProfileEditOpen(false)}
                 onDraftSaved={profile => {
@@ -4213,6 +4221,7 @@ export default function App() {
                   setMyProfileHandle(profile.handle);
                   setMyProfileBio(profile.bio);
                   setMyProfileAvatarUrl(profile.avatarUrl);
+                  setMyProfileCoverUrl(profile.coverUrl);
                   setMyProfileThemeId(profile.themeId);
                 }}
                 onSaved={profile => {
@@ -4220,6 +4229,7 @@ export default function App() {
                   setMyProfileHandle(profile.handle);
                   setMyProfileBio(profile.bio);
                   setMyProfileAvatarUrl(profile.avatarUrl);
+                  setMyProfileCoverUrl(profile.coverUrl);
                   setMyProfileThemeId(profile.themeId);
                   setProfileEditOpen(false);
                 }}
@@ -4227,7 +4237,7 @@ export default function App() {
             ) : (
               <>
                 <div className="profile-hero profile-hero-own">
-                  <div className="profile-theme-hero" style={{ background: getProfileTheme(myProfileThemeId).background }}>
+                  <div className="profile-theme-hero" style={{ background: getProfileTheme(myProfileThemeId).background, ...(myProfileCoverUrl ? { backgroundImage: `linear-gradient(rgba(5,7,18,.28),rgba(5,7,18,.74)),url("${myProfileCoverUrl}")`, backgroundSize: "cover", backgroundPosition: "center" } : {}) }}>
                     <div className="profile-hero-avatar">
                       {myProfileAvatarUrl ? <img className="profile-avatar-image" src={myProfileAvatarUrl} alt="Your profile"/> : <Avatar profile={selectedProfile} large />}
                       {mySpotlightActive && <span className="spotlight-star">⭐</span>}
