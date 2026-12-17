@@ -2690,11 +2690,12 @@ export default function App() {
     try {
       const saved = localStorage.getItem("passogram-my-profile");
       if (saved) {
-        const profile = JSON.parse(saved) as { name?: string; handle?: string; bio?: string; avatarUrl?: string | null; themeId?: string };
+        const profile = JSON.parse(saved) as { name?: string; handle?: string; bio?: string; avatarUrl?: string | null; coverUrl?: string | null; themeId?: string };
         if (profile.name) setMyProfileName(profile.name);
         if (profile.handle) setMyProfileHandle(profile.handle);
         if (profile.bio) setMyProfileBio(profile.bio);
         if (profile.avatarUrl) setMyProfileAvatarUrl(profile.avatarUrl);
+        if (profile.coverUrl) setMyProfileCoverUrl(profile.coverUrl);
         if (profile.themeId) setMyProfileThemeId(profile.themeId);
       }
     } catch (error) {
@@ -2709,9 +2710,9 @@ export default function App() {
   useEffect(() => {
     if (!profileStorageReady) return;
     localStorage.setItem("passogram-my-profile", JSON.stringify({
-      name: myProfileName, handle: myProfileHandle, bio: myProfileBio, avatarUrl: myProfileAvatarUrl, themeId: myProfileThemeId
+      name: myProfileName, handle: myProfileHandle, bio: myProfileBio, avatarUrl: myProfileAvatarUrl, coverUrl: myProfileCoverUrl, themeId: myProfileThemeId
     }));
-  }, [myProfileName, myProfileHandle, myProfileBio, myProfileAvatarUrl, myProfileThemeId]);
+  }, [myProfileName, myProfileHandle, myProfileBio, myProfileAvatarUrl, myProfileCoverUrl, myProfileThemeId]);
 
   useEffect(() => {
     let active = true;
