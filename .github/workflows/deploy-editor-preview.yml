@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/editor-foundation
+      - feature/account-management
 
 permissions:
   contents: read
@@ -24,10 +25,10 @@ jobs:
           ref: main
           path: production
 
-      - name: Check out editor source
+      - name: Check out preview source
         uses: actions/checkout@v4
         with:
-          ref: feature/editor-foundation
+          ref: ${{ github.ref_name }}
           path: editor
 
       - name: Set up Node.js
