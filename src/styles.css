@@ -4743,3 +4743,8 @@ button:focus:not(:focus-visible) {
 .account-security-action{width:100%;min-height:46px;border:1px solid rgba(190,126,255,.42);border-radius:14px;background:linear-gradient(110deg,rgba(111,47,170,.24),rgba(44,25,78,.48));color:#f2e8ff;font:600 .9rem/1.2 inherit;cursor:pointer;transition:border-color .18s ease,background .18s ease}
 .account-security-action:active{background:rgba(130,73,190,.34)}
 .account-security-card{border-color:rgba(172,112,236,.22)}
+
+
+.settings-logout-card{margin-top:22px;border-color:rgba(220,142,164,.2)}
+.settings-signout-action{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;min-height:46px;padding:0 16px;border:1px solid rgba(220,142,164,.34);border-radius:14px;background:rgba(120,45,75,.12);color:#f0c2ce;font:600 .9rem/1.2 inherit;cursor:pointer;transition:background .18s ease,border-color .18s ease}
+.settings-signout-action:active{background:rgba(145,54,86,.24);border-color:rgba(230,157,177,.55)}
