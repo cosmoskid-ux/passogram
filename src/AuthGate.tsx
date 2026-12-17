@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { supabase } from "./lib/supabase";
 import { ArrowLeft, Eye, EyeOff, KeyRound, LockKeyhole, Mail, Sparkles, UserRound } from "lucide-react";
+import "./auth-otp.css";
 
 type Screen = "welcome" | "login" | "register" | "verify" | "forgot" | "setPassword" | "welcomeComplete" | "secureAccount" | "accountSecured";
 const LAST_LOGIN_KEY = "passogram:last-login-identifier:v1";
