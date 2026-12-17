@@ -4748,3 +4748,18 @@ button:focus:not(:focus-visible) {
 .settings-logout-card{margin-top:22px;border-color:rgba(220,142,164,.2)}
 .settings-signout-action{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;min-height:46px;padding:0 16px;border:1px solid rgba(220,142,164,.34);border-radius:14px;background:rgba(120,45,75,.12);color:#f0c2ce;font:600 .9rem/1.2 inherit;cursor:pointer;transition:background .18s ease,border-color .18s ease}
 .settings-signout-action:active{background:rgba(145,54,86,.24);border-color:rgba(230,157,177,.55)}
+
+
+/* Profile cover photo: scoped only to the profile header, never the app wallpaper. */
+.profile-editor-cover-area { display:grid; gap:9px; margin:18px 0 22px; padding:14px; border:1px solid rgba(205,187,255,.14); border-radius:16px; background:rgba(255,255,255,.035); }
+.profile-editor-cover-preview { display:grid; min-height:142px; place-items:center; border:1px solid rgba(217,182,107,.2); border-radius:13px; color:#b8bfd3; background:linear-gradient(145deg,rgba(122,91,185,.22),rgba(7,11,27,.96)); background-size:cover; background-position:center; font-size:.78rem; }
+.profile-editor-cover-area>strong { color:#f3efff; font-size:.84rem; }
+.profile-editor-cover-area>p { margin:0; color:#aeb6cc; font-size:.73rem; line-height:1.5; }
+.profile-editor-cover-area input[type=file] { display:none; }
+.profile-editor-cover-area .profile-editor-photo-actions { margin-top:2px; }
+.profile-theme-hero { position:relative; overflow:hidden; background-size:cover; background-position:center; }
+.notification-follow-requests { margin:4px 0 20px; padding:14px; border:1px solid rgba(205,187,255,.14); border-radius:16px; background:rgba(255,255,255,.035); }
+.notification-follow-requests-heading { display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; }
+.notification-follow-requests-heading .section-kicker { padding:0; }
+.notification-follow-requests-heading h2 { margin:4px 0 0; font-size:1.05rem; }
+.notification-follow-requests-heading>span { display:grid; min-width:27px; height:27px; place-items:center; border-radius:50%; color:#e8d8ff; background:rgba(139,114,232,.18); font-size:.75rem; font-weight:800; }
