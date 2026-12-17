@@ -9,6 +9,7 @@ import type { ChatPerson } from "./PrivateChat";
 import type { StudioEntry, MomentEditData, MomentEditChanges } from "./CreationStudio";
 import type { SpotlightContent } from "./SpotlightViewer";
 import { MomentEngagement } from "./MomentEngagement";
+import { AccountSwitcher } from "./AccountSwitcher";
 import {
   ArrowLeft, Bookmark, Heart, House, MessageCircle, MoreHorizontal, Plus,
   Repeat2, Search, Send, Share2, Star, UserRound, Video, Volume2, Gauge,
@@ -4089,6 +4090,7 @@ export default function App() {
             <p className="appearance-intro">Add an email and password to this existing Passogram account. Keep your current profile, posts, followers and conversations—no new account needed.</p>
             <button type="button" className="account-security-action" onClick={() => window.dispatchEvent(new Event("passogram:secure-account"))}>Secure my account</button>
           </div>
+          <AccountSwitcher />
           <div className="privacy-settings-card">
             <div className="section-kicker">ACCOUNT &amp; PRIVACY</div>
             <h2 className="appearance-section-title">Private account</h2>
