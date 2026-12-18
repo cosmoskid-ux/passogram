@@ -5052,3 +5052,19 @@ button:focus:not(:focus-visible) {
     height: 112px;
   }
 }
+
+
+/* Welcome polish: let the logo artwork sit directly on the page background. */
+.auth-shell:has(.auth-welcome-actions) {
+  background:
+    radial-gradient(ellipse at 0% 44%, rgba(137, 79, 226, .20), transparent 43%),
+    radial-gradient(ellipse at 100% 58%, rgba(103, 76, 194, .18), transparent 42%),
+    radial-gradient(ellipse at 78% 92%, rgba(193, 132, 62, .085), transparent 34%),
+    linear-gradient(160deg, #05030b, #080311 52%, #030208);
+}
+.auth-shell:has(.auth-welcome-actions) .auth-logo-image {
+  border-radius: 0;
+  mix-blend-mode: screen;
+  filter: drop-shadow(0 0 20px rgba(169, 70, 255, .24))
+          drop-shadow(0 0 34px rgba(205, 145, 255, .10));
+}
