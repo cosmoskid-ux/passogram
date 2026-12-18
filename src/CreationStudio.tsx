@@ -794,12 +794,24 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
         id: `${destination.toLowerCase()}-${"1797383526693"}`, type: destination, media, mediaName, caption,
         ...spotlightEdits, createdAt: Date.now()
       } satisfies PublishedItem);
-      window.dispatchEvent(new CustomEvent("passogram:creation-published", { detail: { type: destination, media, mediaName, caption, location, taggedPeople, audience, selectedTrack, ...spotlightEdits } }));
+      await new Promise<void>((resolve, reject) => {
+        const timeout = window.setTimeout(() => reject(new Error("Spotlight upload is taking longer than expected. Your media is still here; please try again.")), 120000);
+        window.dispatchEvent(new CustomEvent("passogram:creation-published", {
+          detail: {
+            type: destination, media, mediaName, caption, location, taggedPeople, audience, selectedTrack, ...spotlightEdits,
+            onComplete: (error?: Error) => {
+              window.clearTimeout(timeout);
+              if (error) reject(error);
+              else resolve();
+            }
+          }
+        }));
+      });
       showToast("Spotlight added to your profile.");
       window.setTimeout(onClose, 650);
     } catch (error) {
       console.error("Passogram quick publish failed:", error);
-      setSaveError("This wasn't added. Your media is still here; please try again.");
+      setSaveError(error instanceof Error ? error.message : "This wasn't added. Your media is still here; please try again.");
     } finally { setBusy(false); }
   }
 
