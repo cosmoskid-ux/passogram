@@ -54,6 +54,24 @@ function avatarExtension(mimeType: string): string {
   }
 }
 
+function describeStorageError(error: unknown): string {
+  if (!error || typeof error !== "object") return String(error);
+  const detail = error as {
+    name?: unknown;
+    message?: unknown;
+    status?: unknown;
+    statusCode?: unknown;
+    error?: unknown;
+  };
+  return [
+    typeof detail.name === "string" ? "name=" + detail.name : "",
+    typeof detail.message === "string" ? "message=" + detail.message : "",
+    typeof detail.status === "number" || typeof detail.status === "string" ? "status=" + detail.status : "",
+    typeof detail.statusCode === "number" || typeof detail.statusCode === "string" ? "statusCode=" + detail.statusCode : "",
+    typeof detail.error === "string" ? "error=" + detail.error : ""
+  ].filter(Boolean).join("; ") || String(error);
+}
+
 async function getUserId() {
   const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
   if (sessionError) throw sessionError;
@@ -164,7 +182,8 @@ export function ProfileEditor({ name, handle, bio, avatarUrl, coverUrl, themeId,
           // Match Socialink's stable per-user avatar path and overwrite the
           // previous object instead of creating a new timestamped object.
           const path = userId + "/avatar." + extension;
-          let uploadError: Error | null = null;
+          let uploadError: unknown = null;
+          const uploadAttemptDiagnostics: string[] = [];
           // Retry transient mobile-network failures with a little more breathing room.
           for (let attempt = 0; attempt < 3; attempt += 1) {
             try {
@@ -178,8 +197,10 @@ export function ProfileEditor({ name, handle, bio, avatarUrl, coverUrl, themeId,
                 break;
               }
               uploadError = result.error;
+              uploadAttemptDiagnostics.push("attempt " + (attempt + 1) + ": " + describeStorageError(result.error));
             } catch (networkError) {
-              uploadError = networkError instanceof Error ? networkError : new Error(String(networkError));
+              uploadError = networkError;
+              uploadAttemptDiagnostics.push("attempt " + (attempt + 1) + ": " + describeStorageError(networkError));
             }
             if (attempt < 2) {
               const retryDelay = attempt === 0 ? 900 : 1800;
@@ -187,11 +208,26 @@ export function ProfileEditor({ name, handle, bio, avatarUrl, coverUrl, themeId,
             }
           }
           if (uploadError) {
-            const message = uploadError.message || String(uploadError);
+            const message = describeStorageError(uploadError);
+            const onlineState = typeof navigator !== "undefined" ? String(navigator.onLine) : "unknown";
+            const endpoint = new URL("/storage/v1/object/profile-avatars", supabaseUrl).toString();
+            const diagnostic = "Upload diagnostics: " + uploadAttemptDiagnostics.join(" | ")
+              + "; browserOnline=" + onlineState
+              + "; endpoint=" + endpoint
+              + "; fileType=" + (uploadFile.type || "unknown")
+              + "; fileSizeBytes=" + uploadFile.size;
+            console.error("Passogram profile avatar upload diagnostics:", {
+              attempts: uploadAttemptDiagnostics,
+              browserOnline: onlineState,
+              endpoint,
+              fileType: uploadFile.type || "unknown",
+              fileSizeBytes: uploadFile.size,
+              error: uploadError
+            });
             if (/failed to fetch|networkerror|network request failed/i.test(message)) {
-              throw new Error("Passogram couldn't reach image storage after 3 attempts. Your name and username were saved, but the photo wasn't uploaded. Check your connection and try the photo again.");
+              throw new Error("Passogram couldn't reach image storage after 3 attempts. Your profile details are safe. " + diagnostic);
             }
-            throw uploadError;
+            throw new Error(message + ". " + diagnostic);
           }
           const publicUrl = supabase.storage.from("profile-avatars").getPublicUrl(path).data.publicUrl;
           nextAvatarUrl = publicUrl + (publicUrl.includes("?") ? "&" : "?") + "v=" + Date.now();
