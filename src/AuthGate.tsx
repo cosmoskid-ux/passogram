@@ -578,13 +578,11 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
         </>}
 
         {screen === "welcome" && <>
-          <div className="auth-intro"><span className="auth-eyebrow">YOUR SPACE TO CONNECT</span><h1>Every moment has a story.</h1><p>Meet people, share what matters and keep the conversation moving.</p></div>
-          <div className="auth-actions">
+          <div className="auth-actions auth-welcome-actions">
             <button className="auth-primary" onClick={signInWithGoogle} disabled={busy}>
               {busy ? "Connecting…" : "Continue with Google"}
             </button>
           </div>
-          <div className="auth-footer">A little closer, wherever you are.</div>
         </>}
 
         {screen === "login" && <>
