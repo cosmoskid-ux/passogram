@@ -4913,3 +4913,56 @@ button:focus:not(:focus-visible) {
 .profile-connections-list small {
   color: var(--passogram-muted, #aeb6cc);
 }
+
+
+/* Borderless, full-screen authentication layout: remove the outer sign-in card. */
+.auth-shell {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: max(22px, env(safe-area-inset-top)) 20px max(18px, env(safe-area-inset-bottom));
+}
+.auth-panel {
+  width: min(100%, 440px);
+  margin: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.auth-brand { margin: 0 0 clamp(20px, 4vh, 30px); }
+.auth-logo-image {
+  width: clamp(76px, 22vw, 100px);
+  height: clamp(76px, 22vw, 100px);
+  margin-bottom: 9px;
+  border-radius: 20px;
+}
+.auth-wordmark { font-size: clamp(1.55rem, 7vw, 1.85rem); }
+.auth-intro { margin-bottom: clamp(18px, 3.5vh, 26px); }
+.auth-intro h1, .auth-heading h1 { font-size: clamp(1.45rem, 6vw, 1.9rem); }
+.auth-bottom-note {
+  position: static;
+  flex: 0 0 auto;
+  justify-content: center;
+  margin-top: clamp(18px, 4vh, 30px);
+  text-align: center;
+}
+@media (max-height: 700px) {
+  .auth-shell { justify-content: flex-start; padding-top: max(16px, env(safe-area-inset-top)); }
+  .auth-brand { margin-bottom: 16px; }
+  .auth-logo-image { width: 72px; height: 72px; margin-bottom: 6px; }
+  .auth-intro { margin-bottom: 16px; }
+  .auth-bottom-note { margin-top: 16px; }
+}
+@media (min-width: 700px) {
+  .auth-shell { padding: 34px 24px; }
+  .auth-panel { padding: 0; }
+}
