@@ -648,7 +648,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
         {error && <div className="auth-message auth-error" role="alert">{error}</div>}
         {notice && <div className="auth-message auth-notice" role="status">{notice}</div>}
       </section>
-      <div className="auth-bottom-note"><Sparkles size={14}/> Made for meaningful connections</div>
+      <div className="auth-bottom-note"><span>Made for meaningful connections</span><small>from waynova digital</small></div>
     </main>
   );
 }
