@@ -615,11 +615,14 @@ function NotificationsScreen({ items, loading, error, onBack, onMarkAllRead, onO
             const actorName = item.actor?.full_name || item.actor?.username || "A Passogram member";
             const initials = actorName.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join("").toUpperCase() || "P";
             return (
-              <button type="button" key={item.id} className={item.read_at ? "notification-item" : "notification-item is-unread"} onClick={() => onOpen(item)}>
-                <Avatar profile={{ initials, tone: "plum", avatarUrl: item.actor?.avatar_url ?? null }}/>
-                <span className="notification-copy"><strong>{actorName}</strong><span>{descriptions[item.type] || "interacted with you"}</span><small>{notificationTime(item.created_at)}</small></span>
-                {!item.read_at && <i className="notification-unread-dot" aria-label="Unread"/>}
-              </button>
+              <div key={item.id} className="notification-row-wrap">
+                <button type="button" className={item.read_at ? "notification-item" : "notification-item is-unread"} onClick={() => onOpen(item)}>
+                  <Avatar profile={{ initials, tone: "plum", avatarUrl: item.actor?.avatar_url ?? null }}/>
+                  <span className="notification-copy"><strong>{actorName}</strong><span>{descriptions[item.type] || "interacted with you"}</span><small>{notificationTime(item.created_at)}</small></span>
+                  {!item.read_at && <i className="notification-unread-dot" aria-label="Unread"/>}
+                </button>
+                {item.type === "follow" && item.actor && <button type="button" className="notification-follow-back" onClick={() => onFollowBack(item)} disabled={Boolean(item.followBackStatus) || followBackBusyIds.includes(item.actor.id)}>{item.followBackStatus === "following" ? "Following" : item.followBackStatus === "requested" ? "Requested" : followBackBusyIds.includes(item.actor.id) ? "…" : "Follow Back"}</button>}
+              </div>
             );
           })}
         </div>
