@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { supabase } from "./lib/supabase";
-import { ArrowLeft, Camera, Eye, EyeOff, KeyRound, LockKeyhole, Mail, Sparkles, UserRound } from "lucide-react";
+import { ArrowLeft, Camera, Eye, EyeOff, KeyRound, LockKeyhole, Mail, UserRound } from "lucide-react";
 import "./auth-otp.css";
 
 type Screen = "welcome" | "login" | "register" | "verify" | "forgot" | "setPassword" | "welcomeComplete" | "secureAccount" | "accountSecured" | "profileSetup" | "returning";
