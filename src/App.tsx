@@ -471,6 +471,7 @@ type ActivityNotification = {
   followBackStatus?: "following" | "requested";
 };
 type ProfileFollowStats = { followersCount: number; followingCount: number; isFollowing: boolean; followsYou: boolean; requestStatus: string | null };
+type ProfileConnectionItem = { id: string; username: string; full_name: string; avatar_url: string | null; is_private: boolean };
 type ThoughtEngagementMember = { user_id: string; username: string; avatar_url: string | null; created_at: string; viewed_at?: string; };
 type ProfileMoment = { id: string; owner: string; image: string; caption: string; createdAt: string; mediaType?: string; videoMuted?: boolean; trimStart?: number | null; trimEnd?: number | null; collectionId?: string | null; };
 // A Moment collection groups multiple media items behind one profile cover.
@@ -627,6 +628,35 @@ function NotificationsScreen({ items, loading, error, onBack, onMarkAllRead, onO
           })}
         </div>
       }
+    </section>
+  );
+}
+
+function ProfileConnectionsPanel({ kind, items, loading, error, onClose, onOpenProfile }: {
+  kind: "followers" | "following";
+  items: ProfileConnectionItem[];
+  loading: boolean;
+  error: string;
+  onClose: () => void;
+  onOpenProfile: (profile: Profile) => void;
+}) {
+  return (
+    <section className="profile-connections-panel" aria-label={kind === "followers" ? "Followers" : "Following"}>
+      <header><h2>{kind === "followers" ? "Followers" : "Following"}</h2><button type="button" onClick={onClose} aria-label="Close list"><icon /></button></header>
+      {loading ? <p className="empty-state">Loading {kind}…</p> : error ? <p className="empty-state">{error}</p> : items.length ? (
+        <div className="profile-connections-list">
+          {items.map(person => {
+            const name = person.full_name || person.username;
+            return <button type="button" key={person.id} onClick={() => onOpenProfile({
+              id: person.id, name, initials: name.slice(0, 1).toUpperCase(), tone: "violet",
+              handle: "@" + person.username, bio: "", avatarUrl: person.avatar_url, isPrivate: person.is_private
+            })}>
+              <Avatar profile={{ initials: name.slice(0, 1).toUpperCase(), tone: "violet", avatarUrl: person.avatar_url }}/>
+              <span><strong>{name}</strong><small>@{person.username}</small></span>
+            </button>;
+          })}
+        </div>
+      ) : <p className="empty-state">No {kind} yet.</p>}
     </section>
   );
 }
@@ -3044,6 +3074,11 @@ export default function App() {
   const [profileFollowBusy, setProfileFollowBusy] = useState(false);
   const [followBackBusyIds, setFollowBackBusyIds] = useState<string[]>([]);
   const [messageTarget, setMessageTarget] = useState<ChatPerson | null>(null);
+  const [profileConnectionsKind, setProfileConnectionsKind] = useState<"followers" | "following" | null>(null);
+  const [profileConnectionsOwnerId, setProfileConnectionsOwnerId] = useState("");
+  const [profileConnections, setProfileConnections] = useState<ProfileConnectionItem[]>([]);
+  const [profileConnectionsLoading, setProfileConnectionsLoading] = useState(false);
+  const [profileConnectionsError, setProfileConnectionsError] = useState("");
   const [appearance, setAppearance] = useState<UniversalAppearance>(() => {
     try {
       const saved = localStorage.getItem("passogram-universal-appearance");
@@ -3327,6 +3362,24 @@ export default function App() {
     } finally {
       setFollowBackBusyIds(current => current.filter(id => id !== item.actor?.id));
     }
+  }
+
+  async function openProfileConnections(kind: "followers" | "following", ownerId?: string) {
+    setProfileConnectionsKind(kind);
+    setProfileConnectionsLoading(true);
+    setProfileConnectionsError("");
+    setProfileConnections([]);
+    try {
+      const targetId = ownerId || selectedProfile?.id || await getOrCreatePassogramUserId();
+      setProfileConnectionsOwnerId(targetId);
+      const { data, error } = await supabase.rpc("get_profile_follow_list", {
+        p_profile_id: targetId, p_direction: kind
+      });
+      if (error) throw error;
+      setProfileConnections((data ?? []) as ProfileConnectionItem[]);
+    } catch (error) {
+      setProfileConnectionsError(error instanceof Error ? error.message : "This list couldn't be loaded.");
+    } finally { setProfileConnectionsLoading(false); }
   }
 
   function openMessageForProfile(profile: Profile) {
@@ -4570,8 +4623,8 @@ export default function App() {
                     <p className="profile-handle">{myProfileHandle}</p>
                     <div className="profile-stats">
                       <span><strong>{remoteMedia.filter(item => item.owner_id === currentUserIdForFeed && item.content_type === "Post").length}</strong><small>Posts</small></span>
-                      <span><strong>{myFollowStats?.followersCount ?? "—"}</strong><small>Followers</small></span>
-                      <span><strong>{myFollowStats?.followingCount ?? "—"}</strong><small>Following</small></span>
+                      <button type="button" onClick={() => void openProfileConnections("followers", currentUserIdForFeed)}><strong>{myFollowStats?.followersCount ?? "—"}</strong><small>Followers</small></button>
+                      <button type="button" onClick={() => void openProfileConnections("following", currentUserIdForFeed)}><strong>{myFollowStats?.followingCount ?? "—"}</strong><small>Following</small></button>
                     </div>
                   </div>
                   <p className="profile-bio profile-bio-centered">{myProfileBio || " "}</p>
@@ -4693,7 +4746,7 @@ export default function App() {
                 <h1>{selectedProfile.name}</h1>
                 <p className="profile-handle">{selectedProfile.handle}</p>
                 <p className="profile-bio">{selectedProfile.bio}</p>
-                <div className="profile-stats"><span><strong>{remoteMedia.filter(item => item.owner_id === selectedProfile.id && item.content_type === "Post").length}</strong> Posts</span><span><strong>{profileFollowStats?.followersCount ?? "—"}</strong> Followers</span><span><strong>{profileFollowStats?.followingCount ?? "—"}</strong> Following</span></div>
+                <div className="profile-stats"><span><strong>{remoteMedia.filter(item => item.owner_id === selectedProfile.id && item.content_type === "Post").length}</strong> Posts</span><button type="button" onClick={() => void openProfileConnections("followers", selectedProfile.id)}><strong>{profileFollowStats?.followersCount ?? "—"}</strong> Followers</button><button type="button" onClick={() => void openProfileConnections("following", selectedProfile.id)}><strong>{profileFollowStats?.followingCount ?? "—"}</strong> Following</button></div>
                 <div className="profile-social-actions">
                   <button className="follow-button" type="button" onClick={() => void toggleProfileFollow()} disabled={profileFollowBusy || !selectedProfile.id}>
                     {profileFollowBusy ? "Please wait…" : profileFollowStats?.isFollowing ? "Following" : profileFollowStats?.requestStatus === "pending" ? "Requested" : profileFollowStats?.followsYou ? "Follow Back" : "Follow"}
@@ -4722,6 +4775,7 @@ export default function App() {
               ) : <p className="empty-state">Posts will appear here when shared.</p>}
             </>
           )}
+          {profileConnectionsKind && <ProfileConnectionsPanel kind={profileConnectionsKind} items={profileConnections} loading={profileConnectionsLoading} error={profileConnectionsError} onClose={() => setProfileConnectionsKind(null)} onOpenProfile={profile => { setProfileConnectionsKind(null); openProfile(profile); }}/>}
         </section>
         </>
       ) : (
