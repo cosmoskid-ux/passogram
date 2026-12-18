@@ -561,9 +561,9 @@ function notificationTime(value: string) {
   return new Date(value).toLocaleDateString();
 }
 
-function NotificationsScreen({ items, loading, error, onBack, onMarkAllRead, onOpen, onFollowBack, followRequests, followRequestsLoading, followRequestActionId, onRespondToFollowRequest }: {
+function NotificationsScreen({ items, loading, error, onBack, onMarkAllRead, onOpen, onFollowBack, followBackBusyIds, followRequests, followRequestsLoading, followRequestActionId, onRespondToFollowRequest }: {
   items: ActivityNotification[]; loading: boolean; error: string;
-  onBack: () => void; onMarkAllRead: () => void; onOpen: (item: ActivityNotification) => void; onFollowBack: (item: ActivityNotification) => void;
+  onBack: () => void; onMarkAllRead: () => void; onOpen: (item: ActivityNotification) => void; onFollowBack: (item: ActivityNotification) => void; followBackBusyIds: string[];
   followRequests: FollowRequestItem[]; followRequestsLoading: boolean; followRequestActionId: string;
   onRespondToFollowRequest: (id: string, status: "accepted" | "declined") => void;
 }) {
@@ -2107,13 +2107,27 @@ export default function App() {
         const rows = (data ?? []) as Omit<ActivityNotification, "actor">[];
         const actorIds = [...new Set(rows.map(row => row.actor_id).filter((id): id is string => Boolean(id)))];
         let actorMap = new Map<string, NonNullable<ActivityNotification["actor"]>>();
+        const followedIds = new Set<string>();
+        const requestedIds = new Set<string>();
         if (actorIds.length) {
           const { data: actors, error: actorError } = await supabase.from("profiles")
-            .select("id, username, full_name, avatar_url").in("id", actorIds);
+            .select("id, username, full_name, avatar_url, is_private").in("id", actorIds);
           if (actorError) throw actorError;
           actorMap = new Map((actors ?? []).map(actor => [actor.id, actor]));
+          const { data: followed, error: followedError } = await supabase.from("follows")
+            .select("following_id").eq("follower_id", userId).in("following_id", actorIds);
+          if (followedError) throw followedError;
+          (followed ?? []).forEach(row => followedIds.add(row.following_id));
+          const { data: requests, error: requestError } = await supabase.from("follow_requests")
+            .select("recipient_id").eq("requester_id", userId).eq("status", "pending").in("recipient_id", actorIds);
+          if (requestError) throw requestError;
+          (requests ?? []).forEach(row => requestedIds.add(row.recipient_id));
         }
-        if (active) setNotifications(rows.map(row => ({ ...row, actor: row.actor_id ? actorMap.get(row.actor_id) ?? null : null })));
+        if (active) setNotifications(rows.map(row => ({
+          ...row,
+          actor: row.actor_id ? actorMap.get(row.actor_id) ?? null : null,
+          followBackStatus: row.actor_id && followedIds.has(row.actor_id) ? "following" : row.actor_id && requestedIds.has(row.actor_id) ? "requested" : undefined
+        })));
       } catch (error) {
         if (active) setNotificationsError(error instanceof Error ? error.message : "Notifications couldn't be loaded.");
       } finally {
@@ -2846,6 +2860,7 @@ export default function App() {
       try {
         const userId = currentUserId ?? await getOrCreatePassogramUserId();
         currentUserId = userId;
+        void refreshProfileFollowStats(userId).then(stats => { if (active) setMyFollowStats(stats); }).catch(error => console.warn("Your follow counts could not be loaded:", error));
         const { data, error } = await supabase
           .from("profiles")
           .select("full_name, username, bio, avatar_url, profile_theme_id, profile_cover_url, is_private")
@@ -3032,6 +3047,23 @@ export default function App() {
       return saved ? { ...DEFAULT_APPEARANCE, ...JSON.parse(saved) } : DEFAULT_APPEARANCE;
     } catch { return DEFAULT_APPEARANCE; }
   });
+
+  useEffect(() => {
+    if (!selectedProfile?.id) { setProfileFollowStats(null); return; }
+    let active = true;
+    const refresh = async () => {
+      try {
+        const stats = await refreshProfileFollowStats(selectedProfile.id!);
+        if (active) setProfileFollowStats(stats);
+      } catch (error) { console.warn("Profile follow details could not be loaded:", error); }
+    };
+    void refresh();
+    const channel = supabase.channel("profile-follows-" + selectedProfile.id)
+      .on("postgres_changes", { event: "*", schema: "public", table: "follows" }, () => void refresh())
+      .on("postgres_changes", { event: "*", schema: "public", table: "follow_requests" }, () => void refresh())
+      .subscribe();
+    return () => { active = false; void supabase.removeChannel(channel); };
+  }, [selectedProfile?.id]);
 
   useEffect(() => {
     if (!activeProfileMoment || momentBackEntryRef.current) return;
@@ -3253,7 +3285,7 @@ export default function App() {
     try {
       const userId = await getOrCreatePassogramUserId();
       if (profileFollowStats?.isFollowing) {
-        if (selectedProfile.isPrivate && profileFollowStats.requestStatus === "accepted") {
+        if (profileFollowStats.requestStatus === "accepted") {
           const { error } = await supabase.from("follow_requests").delete()
             .eq("requester_id", userId).eq("recipient_id", selectedProfile.id).eq("status", "accepted");
           if (error) throw error;
@@ -4363,7 +4395,7 @@ export default function App() {
       {activeTab === "Notifications" ? (
         <NotificationsScreen items={notifications} loading={notificationsLoading} error={notificationsError}
           onBack={() => setActiveTab("Home")} onMarkAllRead={() => void markAllNotificationsRead()}
-          onOpen={openNotification} onFollowBack={item => void followBackFromNotification(item)} followRequests={followRequests} followRequestsLoading={followRequestsLoading}
+          onOpen={openNotification} onFollowBack={item => void followBackFromNotification(item)} followBackBusyIds={followBackBusyIds} followRequests={followRequests} followRequestsLoading={followRequestsLoading}
           followRequestActionId={followRequestActionId} onRespondToFollowRequest={(id, status) => void respondToFollowRequest(id, status)}/>
       ) : settingsOpen ? (
         <section className="screen-section appearance-settings" aria-label="Universal appearance settings">
@@ -4534,9 +4566,9 @@ export default function App() {
                     <h1>{myProfileName}</h1>
                     <p className="profile-handle">{myProfileHandle}</p>
                     <div className="profile-stats">
-                      <span><strong>0</strong><small>Posts</small></span>
-                      <span><strong>0</strong><small>Followers</small></span>
-                      <span><strong>0</strong><small>Following</small></span>
+                      <span><strong>{remoteMedia.filter(item => item.owner_id === currentUserIdForFeed && item.content_type === "Post").length}</strong><small>Posts</small></span>
+                      <span><strong>{myFollowStats?.followersCount ?? "—"}</strong><small>Followers</small></span>
+                      <span><strong>{myFollowStats?.followingCount ?? "—"}</strong><small>Following</small></span>
                     </div>
                   </div>
                   <p className="profile-bio profile-bio-centered">{myProfileBio || " "}</p>
