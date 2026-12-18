@@ -4966,3 +4966,41 @@ button:focus:not(:focus-visible) {
   .auth-shell { padding: 34px 24px; }
   .auth-panel { padding: 0; }
 }
+
+
+/* Subtle cosmic side-light on the welcome screen, kept behind the controls. */
+.auth-shell::before,
+.auth-shell::after {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  top: 8%;
+  bottom: 8%;
+  width: min(30vw, 190px);
+  pointer-events: none;
+  filter: blur(42px);
+  opacity: .62;
+}
+.auth-shell::before {
+  left: -105px;
+  background: radial-gradient(ellipse at 0% 50%, rgba(151, 91, 255, .30), rgba(104, 65, 190, .12) 48%, transparent 76%);
+}
+.auth-shell::after {
+  right: -105px;
+  background: radial-gradient(ellipse at 100% 50%, rgba(128, 91, 232, .28), rgba(91, 63, 166, .11) 48%, transparent 76%);
+}
+.auth-panel,
+.auth-bottom-note {
+  position: relative;
+  z-index: 1;
+}
+.auth-welcome-actions {
+  margin-top: clamp(26px, 5vh, 42px);
+}
+@media (max-height: 700px) {
+  .auth-welcome-actions { margin-top: 22px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .auth-shell::before,
+  .auth-shell::after { filter: blur(32px); }
+}
