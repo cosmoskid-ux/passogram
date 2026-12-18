@@ -642,7 +642,7 @@ function ProfileConnectionsPanel({ kind, items, loading, error, onClose, onOpenP
 }) {
   return (
     <section className="profile-connections-panel" aria-label={kind === "followers" ? "Followers" : "Following"}>
-      <header><h2>{kind === "followers" ? "Followers" : "Following"}</h2><button type="button" onClick={onClose} aria-label="Close list"><icon /></button></header>
+      <header><h2>{kind === "followers" ? "Followers" : "Following"}</h2><button type="button" onClick={onClose} aria-label="Close list"><span aria-hidden="true">×</span></button></header>
       {loading ? <p className="empty-state">Loading {kind}…</p> : error ? <p className="empty-state">{error}</p> : items.length ? (
         <div className="profile-connections-list">
           {items.map(person => {
@@ -3075,7 +3075,6 @@ export default function App() {
   const [followBackBusyIds, setFollowBackBusyIds] = useState<string[]>([]);
   const [messageTarget, setMessageTarget] = useState<ChatPerson | null>(null);
   const [profileConnectionsKind, setProfileConnectionsKind] = useState<"followers" | "following" | null>(null);
-  const [profileConnectionsOwnerId, setProfileConnectionsOwnerId] = useState("");
   const [profileConnections, setProfileConnections] = useState<ProfileConnectionItem[]>([]);
   const [profileConnectionsLoading, setProfileConnectionsLoading] = useState(false);
   const [profileConnectionsError, setProfileConnectionsError] = useState("");
@@ -3371,7 +3370,6 @@ export default function App() {
     setProfileConnections([]);
     try {
       const targetId = ownerId || selectedProfile?.id || await getOrCreatePassogramUserId();
-      setProfileConnectionsOwnerId(targetId);
       const { data, error } = await supabase.rpc("get_profile_follow_list", {
         p_profile_id: targetId, p_direction: kind
       });
@@ -3462,10 +3460,21 @@ export default function App() {
   }
 
   useEffect(() => {
-    if (activeTab === "Notifications") {
-      setPrivacyError("");
-      void loadFollowRequests();
-    }
+    if (activeTab !== "Notifications") return;
+    let active = true;
+    let channel: ReturnType<typeof supabase.channel> | null = null;
+    setPrivacyError("");
+    void loadFollowRequests();
+    void getOrCreatePassogramUserId().then(userId => {
+      if (!active) return;
+      channel = supabase.channel("passogram-follow-requests-" + userId)
+        .on("postgres_changes", { event: "*", schema: "public", table: "follow_requests", filter: "recipient_id=eq." + userId }, () => {
+          void loadFollowRequests();
+        }).subscribe();
+    }).catch(error => {
+      if (active) setPrivacyError(error instanceof Error ? error.message : "Follow requests aren't updating live.");
+    });
+    return () => { active = false; if (channel) void supabase.removeChannel(channel); };
   }, [activeTab]);
 
 
