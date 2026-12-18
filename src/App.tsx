@@ -3303,7 +3303,7 @@ export default function App() {
         ]);
         if (usernameResult.error) throw usernameResult.error;
         if (nameResult.error) throw nameResult.error;
-        const unique = new Map<string, (typeof usernameResult.data)[number]>();
+        const unique = new Map<string, NonNullable<typeof usernameResult.data>[number]>();
         for (const profile of [...(usernameResult.data ?? []), ...(nameResult.data ?? [])]) {
           unique.set(profile.id, profile);
         }
