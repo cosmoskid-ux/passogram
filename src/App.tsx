@@ -209,6 +209,15 @@ async function uploadMuxVideoResumable(media: Blob, uploadUrl: string, onProgres
     ? media
     : new File([media], fileName || "passogram-video", { type: media.type || "video/mp4" });
   await new Promise<void>((resolve, reject) => {
+    let settled = false;
+    const timeout = window.setTimeout(() => finish(new Error("Spotlight video upload timed out. Your video is still in the editor; please try again.")), 15 * 60 * 1000);
+    const finish = (error?: Error) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timeout);
+      if (error) reject(error);
+      else resolve();
+    };
     const upload = UpChunk.createUpload({
       endpoint: uploadUrl,
       file: uploadFile,
@@ -219,10 +228,10 @@ async function uploadMuxVideoResumable(media: Blob, uploadUrl: string, onProgres
     upload.on("progress", event => onProgress(Math.max(0, Math.min(1, Number(event.detail) / 100))));
     upload.on("offline", () => onProgress(-1));
     upload.on("online", () => onProgress(0));
-    upload.on("error", event => reject(new Error(event.detail?.message || "Mux could not finish uploading this video. Please retry.")));
+    upload.on("error", event => finish(new Error(event.detail?.message || "Mux could not finish uploading this video. Please retry.")));
     upload.on("success", () => {
       onProgress(1);
-      resolve();
+      finish();
     });
   });
 }
@@ -2508,7 +2517,7 @@ export default function App() {
       setSpotlightUploadStage("uploading");
       const preparation = (async () => {
         const userId = await requirePassogramUserId();
-        const muxUpload = await createMuxVideoUpload(detail.media, value => setSpotlightUploadProgress(Math.round(value * 90)));
+        const muxUpload = await createMuxVideoUpload(detail.media, value => setSpotlightUploadProgress(Math.round(value * 90)), true, "spotlight-video");
         const muxUploadId = muxUpload.uploadId;
         const mediaPath = `mux://upload/${muxUploadId}`;
         setSpotlightUploadProgress(92);
@@ -2560,7 +2569,7 @@ export default function App() {
                 spotlightPreparationsRef.current.delete(detail.media);
               } else {
                 userId = await requirePassogramUserId();
-                const muxUpload = await createMuxVideoUpload(detail.media, value => setSpotlightUploadProgress(Math.round(value * 90)));
+                const muxUpload = await createMuxVideoUpload(detail.media, value => setSpotlightUploadProgress(Math.round(value * 90)), true, "spotlight-video");
                 muxUploadId = muxUpload.uploadId;
                 mediaPath = `mux://upload/${muxUploadId}`;
                 setSpotlightUploadProgress(92);
