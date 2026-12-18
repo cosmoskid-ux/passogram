@@ -2627,9 +2627,10 @@ export default function App() {
               localStorage.setItem("passogram-viewed-spotlights", JSON.stringify(next));
               return next;
             });
+            detail.onComplete?.();
           } catch (error) {
             console.error("Passogram could not publish Spotlight:", error);
-            window.alert("Spotlight couldn't be saved. Please check your connection and try again.");
+            detail.onComplete?.(error instanceof Error ? error : new Error(String(error)));
           }
         })();
       }
