@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { supabase } from "./lib/supabase";
-import { ArrowLeft, Camera, Check, Eye, EyeOff, KeyRound, LockKeyhole, Mail, Sparkles, UserRound } from "lucide-react";
+import { ArrowLeft, Camera, Eye, EyeOff, KeyRound, LockKeyhole, Mail, Sparkles, UserRound } from "lucide-react";
 import "./auth-otp.css";
 
 type Screen = "welcome" | "login" | "register" | "verify" | "forgot" | "setPassword" | "welcomeComplete" | "secureAccount" | "accountSecured" | "profileSetup" | "returning";
@@ -150,14 +150,6 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
     }).catch(() => { if (active) { setError("We couldn't connect to Passogram."); setChecking(false); } });
     const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
       if (!active) return;
-      if (event === "SIGNED_IN" && session) {
-        let oauthEntry = false;
-        try { oauthEntry = sessionStorage.getItem(OAUTH_ENTRY_KEY) === "1"; } catch { /* optional session marker */ }
-        if (oauthEntry) {
-          window.setTimeout(() => { if (active) void routeGoogleAccount(session.user); }, 0);
-          return;
-        }
-      }
       if (event === "SIGNED_OUT") {
         setHasAppSession(false);
         setScreen("welcome");
