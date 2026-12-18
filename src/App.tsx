@@ -2199,6 +2199,9 @@ export default function App() {
     channel = supabase.channel("passogram-active-spotlight-profiles")
       .on("postgres_changes", { event: "*", schema: "public", table: "spotlights" }, refresh)
       .subscribe();
+    const { data: authState } = supabase.auth.onAuthStateChange(() => {
+      window.setTimeout(refresh, 0);
+    });
     const onVisible = () => { if (document.visibilityState === "visible") refresh(); };
     window.addEventListener("focus", refresh);
     document.addEventListener("visibilitychange", onVisible);
@@ -2209,6 +2212,7 @@ export default function App() {
       window.removeEventListener("focus", refresh);
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("passogram:spotlights-changed", refresh);
+      authState.subscription.unsubscribe();
       if (channel) void supabase.removeChannel(channel);
     };
   }, []);
