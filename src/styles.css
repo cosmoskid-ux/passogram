@@ -4790,3 +4790,61 @@ button:focus:not(:focus-visible) {
 .account-switcher-message { margin:0; color:#c7b9ec; font-size:.72rem; line-height:1.5; }
 
 .account-switcher-current .account-switcher-remove-current { display:grid; width:32px; height:32px; flex:0 0 32px; place-items:center; padding:0; border:1px solid rgba(205,87,115,.2); border-radius:9px; color:#e4a6b0; background:rgba(205,87,115,.08); }
+
+
+/* Follow relationships and direct profile messaging */
+.profile-social-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  margin-top: 14px;
+}
+.profile-social-actions .follow-button {
+  flex: 1 1 0;
+  margin-top: 0;
+}
+.profile-message-button {
+  min-height: 42px;
+  flex: 1 1 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px solid rgba(151, 125, 218, .48);
+  border-radius: 13px;
+  background: rgba(111, 83, 171, .12);
+  color: var(--passogram-text, #f4f2ff);
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+.profile-message-button:disabled,
+.notification-follow-back:disabled {
+  opacity: .65;
+  cursor: default;
+}
+.notification-row-wrap {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+}
+.notification-row-wrap .notification-item {
+  min-width: 0;
+  width: 100%;
+}
+.notification-follow-back {
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid rgba(151, 125, 218, .5);
+  border-radius: 11px;
+  background: rgba(111, 83, 171, .14);
+  color: var(--passogram-text, #f4f2ff);
+  font: inherit;
+  font-size: .78rem;
+  font-weight: 650;
+  white-space: nowrap;
+  cursor: pointer;
+}
