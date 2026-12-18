@@ -784,11 +784,24 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
   }
 
   async function finishDone() {
-    if (!media || !destination) return;
-    if (destination === "Moments") { setSelectedMomentCollectionId(""); setNewMomentTitle(""); setMomentCoverMedia(null); setMomentCoverMediaName(""); setStage("moment-destination"); return; }
+    if (!destination) {
+      setSaveError("Choose where to publish this media first.");
+      return;
+    }
     setBusy(true);
     setSaveError("");
     try {
+      // Recover the original selected file from its object URL if the Blob state
+      // was lost during an Android browser/editor transition.
+      let publishMedia = media;
+      if (!publishMedia && mediaUrl) {
+        const response = await fetch(mediaUrl);
+        if (!response.ok) throw new Error("Your selected media could not be recovered. Please select it again.");
+        publishMedia = await response.blob();
+        setMedia(publishMedia);
+      }
+      if (!publishMedia) throw new Error("Please select a photo or video before publishing.");
+      if (destination === "Moments") { setSelectedMomentCollectionId(""); setNewMomentTitle(""); setMomentCoverMedia(null); setMomentCoverMediaName(""); setStage("moment-destination"); return; }
       const drawingDataUrl = drawCanvasRef.current?.toDataURL("image/png");
       const spotlightEdits = {
         trimStart: mediaKind === "video" ? trimStart : 0,
@@ -804,7 +817,7 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
       // Keep a local recovery copy, but never let IndexedDB block the real upload.
       // The remote publish event is authoritative; local storage is best-effort only.
       void storeRecord(STORE_PUBLISHED, {
-        id: `${destination.toLowerCase()}-${Date.now()}`, type: destination, media, mediaName, caption,
+        id: `${destination.toLowerCase()}-${Date.now()}`, type: destination, media: publishMedia, mediaName, caption,
         ...spotlightEdits, createdAt: Date.now()
       } satisfies PublishedItem).catch(error => {
         console.warn("Passogram could not cache the Spotlight locally:", error);
@@ -813,7 +826,7 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
         const timeout = window.setTimeout(() => reject(new Error("Spotlight upload is taking longer than expected. Your media is still here; please try again.")), 120000);
         window.dispatchEvent(new CustomEvent("passogram:creation-published", {
           detail: {
-            type: destination, media, mediaName, caption, location, taggedPeople, audience, selectedTrack, ...spotlightEdits,
+            type: destination, media: publishMedia, mediaName, caption, location, taggedPeople, audience, selectedTrack, ...spotlightEdits,
             onComplete: (error?: Error) => {
               window.clearTimeout(timeout);
               if (error) reject(error);
@@ -1392,7 +1405,7 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
       <span className="studio-destination-label">{destination}</span>
       {editMoment ?
         <button type="button" className="studio-next-button" disabled={busy} onClick={() => void finishMomentEdit()}>{busy ? "Saving…" : "Save changes"}</button> : destination === "Spotlight" ?
-        <button type="button" className="studio-next-button" disabled={!media || busy} onClick={() => void finishDone()}>{busy ? "Saving…" : "Done"}</button> :
+        <button type="button" className="studio-next-button" disabled={busy} onClick={() => void finishDone()}>{busy ? "Saving…" : "Done"}</button> :
         <button type="button" className="studio-next-button" disabled={!media || busy} onClick={() => destination === "Moments" ? void finishDone() : setStage("publish")}>Next</button>}
     </header>
 
