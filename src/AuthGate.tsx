@@ -137,7 +137,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
     try {
       const { data: current, error: sessionError } = await supabase.auth.getSession();
       if (sessionError) throw sessionError;
-      const redirectTo = window.location.origin + window.location.pathname;
+      const redirectTo = "https://cosmoskid-ux.github.io/passogram/preview/";
       const result = current.session?.user.is_anonymous
         ? await supabase.auth.linkIdentity({ provider: "google", options: { redirectTo } })
         : await supabase.auth.signInWithOAuth({
