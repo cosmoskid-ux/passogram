@@ -467,8 +467,10 @@ type ActivityNotification = {
   id: string; recipient_id: string; actor_id: string | null; type: string;
   entity_type: string | null; entity_id: string | null; created_at: string;
   read_at: string | null;
-  actor?: { id: string; username: string | null; full_name: string | null; avatar_url: string | null } | null;
+  actor?: { id: string; username: string | null; full_name: string | null; avatar_url: string | null; is_private?: boolean } | null;
+  followBackStatus?: "following" | "requested";
 };
+type ProfileFollowStats = { followersCount: number; followingCount: number; isFollowing: boolean; followsYou: boolean; requestStatus: string | null };
 type ThoughtEngagementMember = { user_id: string; username: string; avatar_url: string | null; created_at: string; viewed_at?: string; };
 type ProfileMoment = { id: string; owner: string; image: string; caption: string; createdAt: string; mediaType?: string; videoMuted?: boolean; trimStart?: number | null; trimEnd?: number | null; collectionId?: string | null; };
 // A Moment collection groups multiple media items behind one profile cover.
@@ -498,6 +500,7 @@ type Profile = {
   musicArtist?: string;
   musicLyrics?: string;
   avatarUrl?: string | null;
+  isPrivate?: boolean;
 };
 
 const profiles: Profile[] = [
@@ -558,9 +561,9 @@ function notificationTime(value: string) {
   return new Date(value).toLocaleDateString();
 }
 
-function NotificationsScreen({ items, loading, error, onBack, onMarkAllRead, onOpen, followRequests, followRequestsLoading, followRequestActionId, onRespondToFollowRequest }: {
+function NotificationsScreen({ items, loading, error, onBack, onMarkAllRead, onOpen, onFollowBack, followRequests, followRequestsLoading, followRequestActionId, onRespondToFollowRequest }: {
   items: ActivityNotification[]; loading: boolean; error: string;
-  onBack: () => void; onMarkAllRead: () => void; onOpen: (item: ActivityNotification) => void;
+  onBack: () => void; onMarkAllRead: () => void; onOpen: (item: ActivityNotification) => void; onFollowBack: (item: ActivityNotification) => void;
   followRequests: FollowRequestItem[]; followRequestsLoading: boolean; followRequestActionId: string;
   onRespondToFollowRequest: (id: string, status: "accepted" | "declined") => void;
 }) {
@@ -1402,9 +1405,14 @@ function ReelsScreen({ reels, creatorProfiles, onStartSpotlight, selectedReelId,
 }
 
 
-function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileAvatarUrl }: { onOpenProfile: (person: ChatPerson) => void; ownProfileName: string; ownProfileAvatarUrl: string | null }) {
+function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileAvatarUrl, initialPerson, onInitialPersonHandled }: { onOpenProfile: (person: ChatPerson) => void; ownProfileName: string; ownProfileAvatarUrl: string | null; initialPerson?: ChatPerson | null; onInitialPersonHandled?: () => void }) {
   const [query, setQuery] = useState("");
   const [activeChat, setActiveChat] = useState<{ person: ChatPerson; preview?: string; hasHistory: boolean } | null>(null);
+  useEffect(() => {
+    if (!initialPerson) return;
+    setActiveChat(current => current?.person.handle === initialPerson.handle ? current : { person: initialPerson, hasHistory: false });
+    onInitialPersonHandled?.();
+  }, [initialPerson?.handle]);
   const [groupsOpen, setGroupsOpen] = useState(false);
   const [newMessageOpen, setNewMessageOpen] = useState(false);
   const [thoughtOpen, setThoughtOpen] = useState(false);
@@ -3013,6 +3021,11 @@ export default function App() {
   const [followRequests, setFollowRequests] = useState<FollowRequestItem[]>([]);
   const [followRequestsLoading, setFollowRequestsLoading] = useState(false);
   const [followRequestActionId, setFollowRequestActionId] = useState("");
+  const [profileFollowStats, setProfileFollowStats] = useState<ProfileFollowStats | null>(null);
+  const [myFollowStats, setMyFollowStats] = useState<ProfileFollowStats | null>(null);
+  const [profileFollowBusy, setProfileFollowBusy] = useState(false);
+  const [followBackBusyIds, setFollowBackBusyIds] = useState<string[]>([]);
+  const [messageTarget, setMessageTarget] = useState<ChatPerson | null>(null);
   const [appearance, setAppearance] = useState<UniversalAppearance>(() => {
     try {
       const saved = localStorage.getItem("passogram-universal-appearance");
@@ -3201,6 +3214,96 @@ export default function App() {
     }
   }
 
+  async function refreshProfileFollowStats(profileId: string) {
+    const { data, error } = await supabase.rpc("get_profile_follow_stats", { p_profile_id: profileId });
+    if (error) throw error;
+    const row = Array.isArray(data) ? data[0] : data;
+    return row ? {
+      followersCount: Number(row.followers_count ?? 0), followingCount: Number(row.following_count ?? 0),
+      isFollowing: Boolean(row.is_following), followsYou: Boolean(row.follows_you), requestStatus: row.request_status ?? null
+    } as ProfileFollowStats : null;
+  }
+
+  async function sendFollowToAccount(targetId: string, isPrivate: boolean) {
+    const userId = await getOrCreatePassogramUserId();
+    if (isPrivate) {
+      const { data: pending, error: pendingError } = await supabase.from("follow_requests")
+        .select("id").eq("requester_id", userId).eq("recipient_id", targetId).eq("status", "pending").maybeSingle();
+      if (pendingError) throw pendingError;
+      if (!pending) {
+        const { error } = await supabase.from("follow_requests").insert({
+          requester_id: userId, recipient_id: targetId, status: "pending"
+        });
+        if (error) throw error;
+      }
+      return "requested" as const;
+    }
+    const { error } = await supabase.from("follows").upsert(
+      { follower_id: userId, following_id: targetId },
+      { onConflict: "follower_id,following_id", ignoreDuplicates: true }
+    );
+    if (error) throw error;
+    return "following" as const;
+  }
+
+  async function toggleProfileFollow() {
+    if (!selectedProfile?.id || profileFollowBusy) return;
+    setProfileFollowBusy(true);
+    setPrivacyError("");
+    try {
+      const userId = await getOrCreatePassogramUserId();
+      if (profileFollowStats?.isFollowing) {
+        if (selectedProfile.isPrivate && profileFollowStats.requestStatus === "accepted") {
+          const { error } = await supabase.from("follow_requests").delete()
+            .eq("requester_id", userId).eq("recipient_id", selectedProfile.id).eq("status", "accepted");
+          if (error) throw error;
+        } else {
+          const { error } = await supabase.from("follows").delete()
+            .eq("follower_id", userId).eq("following_id", selectedProfile.id);
+          if (error) throw error;
+        }
+      } else if (profileFollowStats?.requestStatus === "pending") {
+        const { error } = await supabase.from("follow_requests").delete()
+          .eq("requester_id", userId).eq("recipient_id", selectedProfile.id).eq("status", "pending");
+        if (error) throw error;
+      } else {
+        await sendFollowToAccount(selectedProfile.id, Boolean(selectedProfile.isPrivate));
+      }
+      const next = await refreshProfileFollowStats(selectedProfile.id);
+      setProfileFollowStats(next);
+      const ownId = await getOrCreatePassogramUserId();
+      setMyFollowStats(await refreshProfileFollowStats(ownId));
+    } catch (error) {
+      setPrivacyError(error instanceof Error ? error.message : "This follow action couldn't be completed.");
+    } finally { setProfileFollowBusy(false); }
+  }
+
+  async function followBackFromNotification(item: ActivityNotification) {
+    if (!item.actor?.id || followBackBusyIds.includes(item.actor.id)) return;
+    setFollowBackBusyIds(current => [...current, item.actor!.id]);
+    try {
+      const status = await sendFollowToAccount(item.actor.id, Boolean(item.actor.is_private));
+      setNotifications(current => current.map(notification => notification.id === item.id
+        ? { ...notification, followBackStatus: status } : notification));
+      const userId = await getOrCreatePassogramUserId();
+      setMyFollowStats(await refreshProfileFollowStats(userId));
+    } catch (error) {
+      setNotificationsError(error instanceof Error ? error.message : "Follow Back couldn't be completed.");
+    } finally {
+      setFollowBackBusyIds(current => current.filter(id => id !== item.actor?.id));
+    }
+  }
+
+  function openMessageForProfile(profile: Profile) {
+    const person: ChatPerson = {
+      name: profile.name, handle: profile.handle, initials: profile.initials, tone: profile.tone,
+      avatarUrl: profile.avatarUrl ?? null, bio: profile.bio
+    };
+    setMessageTarget(person);
+    setSelectedProfile(null);
+    setActiveTab("Messages");
+  }
+
   async function loadFollowRequests() {
     setFollowRequestsLoading(true);
     try {
@@ -3300,9 +3403,9 @@ export default function App() {
       try {
         const pattern = `%${term}%`;
         const [usernameResult, nameResult] = await Promise.all([
-          supabase.from("profiles").select("id, username, full_name, bio, avatar_url")
+          supabase.from("profiles").select("id, username, full_name, bio, avatar_url, is_private")
             .ilike("username", pattern).limit(30),
-          supabase.from("profiles").select("id, username, full_name, bio, avatar_url")
+          supabase.from("profiles").select("id, username, full_name, bio, avatar_url, is_private")
             .ilike("full_name", pattern).limit(30)
         ]);
         if (usernameResult.error) throw usernameResult.error;
@@ -3319,6 +3422,7 @@ export default function App() {
           handle: `@${profile.username}`,
           bio: profile.bio || "",
           avatarUrl: profile.avatar_url,
+          isPrivate: Boolean(profile.is_private),
           spotlight: activeSpotlightProfiles.some(item => item.id === profile.id)
         } satisfies Profile));
         if (active) setRemoteSearchProfiles(discovered);
@@ -3965,7 +4069,7 @@ export default function App() {
     if (item.type === "follow" && item.actor) {
       const actorName = item.actor.full_name || item.actor.username || "Passogram member";
       const initials = actorName.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join("").toUpperCase() || "P";
-      setSelectedProfile({ name: actorName, initials, tone: "plum", handle: "@" + (item.actor.username || "member"), bio: "", avatarUrl: item.actor.avatar_url });
+      setSelectedProfile({ id: item.actor.id, name: actorName, initials, tone: "plum", handle: "@" + (item.actor.username || "member"), bio: "", avatarUrl: item.actor.avatar_url, isPrivate: Boolean(item.actor.is_private) });
       setActiveTab("My Page");
       return;
     }
@@ -4259,7 +4363,7 @@ export default function App() {
       {activeTab === "Notifications" ? (
         <NotificationsScreen items={notifications} loading={notificationsLoading} error={notificationsError}
           onBack={() => setActiveTab("Home")} onMarkAllRead={() => void markAllNotificationsRead()}
-          onOpen={openNotification} followRequests={followRequests} followRequestsLoading={followRequestsLoading}
+          onOpen={openNotification} onFollowBack={item => void followBackFromNotification(item)} followRequests={followRequests} followRequestsLoading={followRequestsLoading}
           followRequestActionId={followRequestActionId} onRespondToFollowRequest={(id, status) => void respondToFollowRequest(id, status)}/>
       ) : settingsOpen ? (
         <section className="screen-section appearance-settings" aria-label="Universal appearance settings">
@@ -4385,7 +4489,7 @@ export default function App() {
       ) : activeTab === "Reels" ? (
         <ReelsScreen reels={remoteMedia.filter(item => item.content_type === "Reel" && item.media_mime_type.startsWith("video/"))} creatorProfiles={reelCreatorProfiles} onStartSpotlight={(url, name, caption) => void startSpotlightFromSource(url, name, caption)} />
       ) : activeTab === "Messages" ? (
-        <MessagesScreen ownProfileName={myProfileName} ownProfileAvatarUrl={myProfileAvatarUrl} onOpenProfile={person => openProfile(profiles.find(profile => profile.handle === person.handle) ?? profiles[0])} />
+        <MessagesScreen ownProfileName={myProfileName} ownProfileAvatarUrl={myProfileAvatarUrl} initialPerson={messageTarget} onInitialPersonHandled={() => setMessageTarget(null)} onOpenProfile={person => openProfile(profiles.find(profile => profile.handle === person.handle) ?? profiles[0])} />
       ) : selectedProfile ? (
         <>
         <section className="screen-section profile-page" aria-label={`${selectedProfile.name} profile`}>
@@ -4554,8 +4658,13 @@ export default function App() {
                 <h1>{selectedProfile.name}</h1>
                 <p className="profile-handle">{selectedProfile.handle}</p>
                 <p className="profile-bio">{selectedProfile.bio}</p>
-                <div className="profile-stats"><span><strong>2</strong> Posts</span><span><strong>0</strong> Followers</span><span><strong>0</strong> Following</span></div>
-                <button className="follow-button" type="button" onClick={event => { const button = event.currentTarget; const following = button.dataset.following === "true"; button.dataset.following = String(!following); button.textContent = following ? "Follow" : "Following"; }}>Follow</button>
+                <div className="profile-stats"><span><strong>{remoteMedia.filter(item => item.owner_id === selectedProfile.id && item.content_type === "Post").length}</strong> Posts</span><span><strong>{profileFollowStats?.followersCount ?? "—"}</strong> Followers</span><span><strong>{profileFollowStats?.followingCount ?? "—"}</strong> Following</span></div>
+                <div className="profile-social-actions">
+                  <button className="follow-button" type="button" onClick={() => void toggleProfileFollow()} disabled={profileFollowBusy || !selectedProfile.id}>
+                    {profileFollowBusy ? "Please wait…" : profileFollowStats?.isFollowing ? "Following" : profileFollowStats?.requestStatus === "pending" ? "Requested" : profileFollowStats?.followsYou ? "Follow Back" : "Follow"}
+                  </button>
+                  {profileFollowStats?.isFollowing && <button className="profile-message-button" type="button" onClick={() => openMessageForProfile(selectedProfile)}><MessageCircle size={16}/> Message</button>}
+                </div>
               </div>
               <div className="profile-moments profile-moments-other">
                 <div className="profile-moments-heading">Moments</div>
