@@ -182,6 +182,30 @@ export function ProfileEditor({ name, handle, bio, avatarUrl, coverUrl, themeId,
           // Match Socialink's stable per-user avatar path and overwrite the
           // previous object instead of creating a new timestamped object.
           const path = userId + "/avatar." + extension;
+          // Verify the authenticated user and the live Storage session immediately before upload.
+          // Never log the access token or any credential value.
+          const { data: verifiedUserData, error: verifiedUserError } = await supabase.auth.getUser();
+          const { data: uploadSessionData, error: uploadSessionError } = await supabase.auth.getSession();
+          const uploadSession = uploadSessionData.session;
+          const tokenPresent = Boolean(uploadSession?.access_token);
+          const sessionUserMatches = uploadSession?.user.id === userId;
+          const verifiedUserMatches = verifiedUserData.user?.id === userId;
+          const expiresAt = uploadSession?.expires_at ?? null;
+          const tokenExpired = typeof expiresAt === "number" ? expiresAt <= Math.floor(Date.now() / 1000) : null;
+          const authDiagnostics = {
+            tokenPresent,
+            sessionUserMatches,
+            verifiedUserMatches,
+            tokenExpired,
+            expiresAtKnown: typeof expiresAt === "number",
+            getUserSucceeded: !verifiedUserError,
+            getSessionSucceeded: !uploadSessionError
+          };
+          console.info("Passogram avatar upload auth diagnostics:", authDiagnostics);
+          if (verifiedUserError || uploadSessionError || !tokenPresent || !sessionUserMatches || !verifiedUserMatches || tokenExpired === true) {
+            throw new Error("The signed-in session could not be verified for this photo upload. Please refresh your Passogram session and try again. " + JSON.stringify(authDiagnostics));
+          }
+
           let uploadError: unknown = null;
           const uploadAttemptDiagnostics: string[] = [];
           // Retry transient mobile-network failures with a little more breathing room.
