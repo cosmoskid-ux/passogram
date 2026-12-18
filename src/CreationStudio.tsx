@@ -801,10 +801,14 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
         stickerTransforms: {...stickerTransforms},
         drawingDataUrl: drawingDataUrl && drawingDataUrl !== "data:," ? drawingDataUrl : undefined
       };
-      await storeRecord(STORE_PUBLISHED, {
-        id: `${destination.toLowerCase()}-${"1797383526693"}`, type: destination, media, mediaName, caption,
+      // Keep a local recovery copy, but never let IndexedDB block the real upload.
+      // The remote publish event is authoritative; local storage is best-effort only.
+      void storeRecord(STORE_PUBLISHED, {
+        id: `${destination.toLowerCase()}-${Date.now()}`, type: destination, media, mediaName, caption,
         ...spotlightEdits, createdAt: Date.now()
-      } satisfies PublishedItem);
+      } satisfies PublishedItem).catch(error => {
+        console.warn("Passogram could not cache the Spotlight locally:", error);
+      });
       await new Promise<void>((resolve, reject) => {
         const timeout = window.setTimeout(() => reject(new Error("Spotlight upload is taking longer than expected. Your media is still here; please try again.")), 120000);
         window.dispatchEvent(new CustomEvent("passogram:creation-published", {
