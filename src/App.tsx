@@ -485,6 +485,7 @@ type SharedMediaItem = {
 type MusicTrack = { id: string; title: string; artist: string; duration: number; category: "Popular" | "Suggested"; keywords: string; artwork: string; };
 
 type Profile = {
+  id?: string;
   name: string;
   initials: string;
   tone: string;
@@ -2127,6 +2128,7 @@ export default function App() {
     };
   }, [activeTab]);
   const [mySpotlightActive, setMySpotlightActive] = useState(false);
+  const [activeSpotlightProfiles, setActiveSpotlightProfiles] = useState<Profile[]>([]);
   const [mySpotlightContent, setMySpotlightContent] = useState<SpotlightContent | null>(null);
   const [activeSpotlight, setActiveSpotlight] = useState<SpotlightContent | null>(null);
   const [spotlightOpenError, setSpotlightOpenError] = useState("");
@@ -2143,6 +2145,73 @@ export default function App() {
     catch { return {}; }
   });
   const [myCreations, setMyCreations] = useState<Array<{ id: string; type: "Post" | "Reel"; image: string; caption: string; mediaType: string }>>([]);
+
+
+  useEffect(() => {
+    let active = true;
+    let channel: ReturnType<typeof supabase.channel> | null = null;
+
+    async function refreshActiveSpotlightProfiles() {
+      try {
+        const { data: spotlightRows, error: spotlightError } = await supabase
+          .from("spotlights")
+          .select("owner_id, created_at")
+          .gt("expires_at", new Date().toISOString())
+          .order("created_at", { ascending: false });
+        if (spotlightError) throw spotlightError;
+
+        const currentUserId = await getOrCreatePassogramUserId();
+        const ownerIds = [...new Set((spotlightRows ?? []).map(row => row.owner_id))]
+          .filter(ownerId => ownerId !== currentUserId);
+        if (!ownerIds.length) {
+          if (active) setActiveSpotlightProfiles([]);
+          return;
+        }
+
+        const { data: owners, error: ownersError } = await supabase
+          .from("profiles")
+          .select("id, username, full_name, bio, avatar_url")
+          .in("id", ownerIds);
+        if (ownersError) throw ownersError;
+
+        const ownerMap = new Map((owners ?? []).map(owner => [owner.id, owner]));
+        const discovered = ownerIds
+          .map(ownerId => ownerMap.get(ownerId))
+          .filter((owner): owner is NonNullable<typeof owner> => Boolean(owner?.username))
+          .map(owner => ({
+            id: owner.id,
+            name: owner.full_name?.trim() || owner.username,
+            initials: (owner.full_name?.trim() || owner.username).charAt(0).toUpperCase(),
+            tone: "violet",
+            handle: `@${owner.username}`,
+            bio: owner.bio || "",
+            avatarUrl: owner.avatar_url,
+            spotlight: true
+          } satisfies Profile));
+        if (active) setActiveSpotlightProfiles(discovered);
+      } catch (error) {
+        console.warn("Passogram could not refresh active Spotlight profiles:", error);
+      }
+    }
+
+    const refresh = () => { void refreshActiveSpotlightProfiles(); };
+    refresh();
+    channel = supabase.channel("passogram-active-spotlight-profiles")
+      .on("postgres_changes", { event: "*", schema: "public", table: "spotlights" }, refresh)
+      .subscribe();
+    const onVisible = () => { if (document.visibilityState === "visible") refresh(); };
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("passogram:spotlights-changed", refresh);
+
+    return () => {
+      active = false;
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("passogram:spotlights-changed", refresh);
+      if (channel) void supabase.removeChannel(channel);
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -2923,6 +2992,9 @@ export default function App() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchCategory, setSearchCategory] = useState<"Accounts" | "Reels" | "Posts" | "Verified users">("Accounts");
+  const [remoteSearchProfiles, setRemoteSearchProfiles] = useState<Profile[]>([]);
+  const [accountSearchLoading, setAccountSearchLoading] = useState(false);
+  const [accountSearchError, setAccountSearchError] = useState("");
   const [selectedProfile, setSelectedProfile] = useState<Profile | null>(null);
   const [activeProfileMoment, setActiveProfileMoment] = useState<ProfileMoment | null>(null);
   const [momentMenuOpen, setMomentMenuOpen] = useState(false);
@@ -3201,9 +3273,88 @@ export default function App() {
     }
   }, [activeTab]);
 
-  const filteredProfiles = useMemo(() => profiles.filter(profile =>
-    `${profile.name} ${profile.handle}`.toLowerCase().includes(searchQuery.trim().toLowerCase())
-  ), [searchQuery]);
+
+  useEffect(() => {
+    if (!searchOpen || searchCategory !== "Accounts") {
+      setRemoteSearchProfiles([]);
+      setAccountSearchError("");
+      setAccountSearchLoading(false);
+      return;
+    }
+    const term = searchQuery.trim().replace(/^@+/, "");
+    if (!term) {
+      setRemoteSearchProfiles([]);
+      setAccountSearchError("");
+      setAccountSearchLoading(false);
+      return;
+    }
+
+    let active = true;
+    setAccountSearchLoading(true);
+    setAccountSearchError("");
+    const timer = window.setTimeout(async () => {
+      try {
+        const pattern = `%${term}%`;
+        const [usernameResult, nameResult] = await Promise.all([
+          supabase.from("profiles").select("id, username, full_name, bio, avatar_url")
+            .ilike("username", pattern).limit(30),
+          supabase.from("profiles").select("id, username, full_name, bio, avatar_url")
+            .ilike("full_name", pattern).limit(30)
+        ]);
+        if (usernameResult.error) throw usernameResult.error;
+        if (nameResult.error) throw nameResult.error;
+        const unique = new Map<string, (typeof usernameResult.data)[number]>();
+        for (const profile of [...(usernameResult.data ?? []), ...(nameResult.data ?? [])]) {
+          unique.set(profile.id, profile);
+        }
+        const discovered = [...unique.values()].map(profile => ({
+          id: profile.id,
+          name: profile.full_name?.trim() || profile.username,
+          initials: (profile.full_name?.trim() || profile.username).charAt(0).toUpperCase(),
+          tone: "violet",
+          handle: `@${profile.username}`,
+          bio: profile.bio || "",
+          avatarUrl: profile.avatar_url,
+          spotlight: activeSpotlightProfiles.some(item => item.id === profile.id)
+        } satisfies Profile));
+        if (active) setRemoteSearchProfiles(discovered);
+      } catch (error) {
+        console.warn("Passogram account search failed:", error);
+        if (active) setAccountSearchError("Accounts couldn't be loaded right now. Please try again.");
+      } finally {
+        if (active) setAccountSearchLoading(false);
+      }
+    }, 220);
+
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [searchOpen, searchCategory, searchQuery, activeSpotlightProfiles]);
+
+  const filteredProfiles = useMemo(() => {
+    const combined = [...remoteSearchProfiles, ...profiles];
+    const seen = new Set<string>();
+    return combined.filter(profile => {
+      const key = profile.id || profile.handle.toLowerCase();
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return `${profile.name} ${profile.handle}`.toLowerCase().includes(searchQuery.trim().toLowerCase());
+    });
+  }, [searchQuery, remoteSearchProfiles]);
+
+  const homeProfiles = useMemo(() => {
+    const ownProfile: Profile = {
+      ...profiles[0],
+      name: myProfileName,
+      handle: myProfileHandle,
+      initials: myProfileName.trim().charAt(0).toUpperCase() || "Y",
+      avatarUrl: myProfileAvatarUrl
+    };
+    const discoveredHandles = new Set(activeSpotlightProfiles.map(profile => profile.handle.toLowerCase()));
+    const sampleProfiles = profiles.slice(1).filter(profile => !discoveredHandles.has(profile.handle.toLowerCase()));
+    return [ownProfile, ...activeSpotlightProfiles, ...sampleProfiles];
+  }, [myProfileName, myProfileHandle, myProfileAvatarUrl, activeSpotlightProfiles]);
   const filteredPosts = useMemo(() => posts.filter(post =>
     `${post.name} ${post.handle} ${post.caption} ${post.location}`.toLowerCase().includes(searchQuery.trim().toLowerCase())
   ), [searchQuery]);
@@ -3916,7 +4067,7 @@ export default function App() {
 
   async function openSpotlightFor(profile: Profile, index: number) {
     setSpotlightOpenError("");
-    const isMine = index === 0;
+    const isMine = profile.handle.toLowerCase() === myProfileHandle.toLowerCase();
     const isActive = isMine ? mySpotlightActive : Boolean(profile.spotlight);
     if (!isActive) return;
 
@@ -3985,6 +4136,9 @@ export default function App() {
           setSpotlightOpenError("Your Spotlight is saved, but it couldn't open. Check the Mux playback signing setup, then try again.");
         }
       }
+    } else if (profile.id) {
+      setSpotlightOpenError(`${profile.name}'s Spotlight couldn't be loaded. Please refresh and try again.`);
+      return;
     } else {
       const moment = profileMoments.find(item => item.owner === profile.handle);
       const post = posts.find(item => item.name === profile.name);
@@ -4188,7 +4342,7 @@ export default function App() {
             <div className="search-category-heading"><span className="section-kicker">SEARCHING IN</span><h2>{searchCategory}</h2></div>
             {searchCategory === "Accounts" ? (
               <div className="search-results">
-                {filteredProfiles.length ? filteredProfiles.map(profile => (
+                {accountSearchLoading ? <p className="empty-state">Searching accounts…</p> : accountSearchError ? <p className="empty-state">{accountSearchError}</p> : filteredProfiles.length ? filteredProfiles.map(profile => (
                   <button className="search-account" type="button" key={profile.handle} onClick={() => openProfile(profile)}>
                     <Avatar profile={profile}/>
                     <span className="search-account-copy"><strong>{profile.name}</strong><small>{profile.handle}</small></span>
@@ -4440,7 +4594,7 @@ export default function App() {
           </div>
           <section id="home-profiles-dashboard" className={`profiles-section ${profilesDashboardOpen ? "is-open" : "is-collapsed"}`} aria-label="Profiles" aria-hidden={!profilesDashboardOpen}>
             <div className="profile-strip">
-              {profiles.map((profile, index) => {
+              {homeProfiles.map((profile, index) => {
                 const shownProfile = index === 0
                   ? { ...profile, name: myProfileName, handle: myProfileHandle, initials: myProfileName.trim().charAt(0).toUpperCase() || "Y", avatarUrl: myProfileAvatarUrl }
                   : profile;
