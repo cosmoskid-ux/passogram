@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { supabase } from "./lib/supabase";
-import { ArrowLeft, Eye, EyeOff, KeyRound, LockKeyhole, Mail, Sparkles, UserRound } from "lucide-react";
+import { ArrowLeft, Camera, Check, Eye, EyeOff, KeyRound, LockKeyhole, Mail, Sparkles, UserRound } from "lucide-react";
 import "./auth-otp.css";
 
-type Screen = "welcome" | "login" | "register" | "verify" | "forgot" | "setPassword" | "welcomeComplete" | "secureAccount" | "accountSecured";
+type Screen = "welcome" | "login" | "register" | "verify" | "forgot" | "setPassword" | "welcomeComplete" | "secureAccount" | "accountSecured" | "profileSetup" | "returning";
+const OAUTH_ENTRY_KEY = "passogram:oauth-entry:v1";
 const LAST_LOGIN_KEY = "passogram:last-login-identifier:v1";
 
 function messageFor(error: unknown) {
@@ -44,6 +45,13 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
   const [resendCooldown, setResendCooldown] = useState(0);
   const [recoveryMode, setRecoveryMode] = useState(false);
   const [upgradeEmail, setUpgradeEmail] = useState("");
+  const [profileUsername, setProfileUsername] = useState("");
+  const [returningUsername, setReturningUsername] = useState("");
+  const [expectedUsername, setExpectedUsername] = useState("");
+  const [profileName, setProfileName] = useState("");
+  const [profilePhoto, setProfilePhoto] = useState<File | null>(null);
+  const [profilePhotoPreview, setProfilePhotoPreview] = useState("");
+  const oauthGateInProgressRef = useRef(false);
   const registrationFlowRef = useRef(false);
   const passwordStrength = password.length >= 12 && /[A-Z]/.test(password) && /[a-z]/.test(password) && /[0-9]/.test(password) && /[^A-Za-z0-9]/.test(password) ? "Strong" : password.length >= 8 && /[A-Za-z]/.test(password) && /[0-9]/.test(password) ? "Fair" : "Weak";
 
@@ -74,13 +82,56 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener("passogram:secure-account", openUpgrade);
   }, []);
 
+  async function routeGoogleAccount(user: { id: string; is_anonymous?: boolean; user_metadata?: Record<string, unknown> }) {
+    if (oauthGateInProgressRef.current) return;
+    oauthGateInProgressRef.current = true;
+    setChecking(true);
+    setHasAppSession(false);
+    setError("");
+    try {
+      if (user.is_anonymous) {
+        setHasAppSession(true);
+        return;
+      }
+      const { data: existingProfile, error: profileLookupError } = await supabase
+        .from("profiles")
+        .select("username")
+        .eq("id", user.id)
+        .maybeSingle();
+      if (profileLookupError) throw profileLookupError;
+      if (existingProfile?.username) {
+        setExpectedUsername(String(existingProfile.username).replace(/^@/, "").toLowerCase());
+        setReturningUsername("");
+        setScreen("returning");
+      } else {
+        const metadata = user.user_metadata ?? {};
+        setProfileName(String(metadata.full_name ?? metadata.name ?? ""));
+        setProfileUsername("");
+        setProfilePhoto(null);
+        setProfilePhotoPreview("");
+        setScreen("profileSetup");
+      }
+    } catch (cause) {
+      setError("Passogram couldn't check your profile yet. Please try again. " + messageFor(cause));
+      setScreen("welcome");
+    } finally {
+      try { sessionStorage.removeItem(OAUTH_ENTRY_KEY); } catch { /* optional session marker */ }
+      oauthGateInProgressRef.current = false;
+      setChecking(false);
+    }
+  }
+
   useEffect(() => {
     let active = true;
-    supabase.auth.getSession().then(({ data, error: sessionError }) => {
+    supabase.auth.getSession().then(async ({ data, error: sessionError }) => {
       if (!active) return;
       if (sessionError) setError("We couldn't restore your session. Please try again.");
       const session = data.session;
-      if (!session) {
+      let oauthEntry = false;
+      try { oauthEntry = sessionStorage.getItem(OAUTH_ENTRY_KEY) === "1"; } catch { /* optional session marker */ }
+      if (session && oauthEntry) {
+        await routeGoogleAccount(session.user);
+      } else if (!session) {
         setHasAppSession(false);
         setScreen("welcome");
       } else if (session.user.user_metadata?.passogram_registration_pending) {
@@ -99,6 +150,14 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
     }).catch(() => { if (active) { setError("We couldn't connect to Passogram."); setChecking(false); } });
     const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
       if (!active) return;
+      if (event === "SIGNED_IN" && session) {
+        let oauthEntry = false;
+        try { oauthEntry = sessionStorage.getItem(OAUTH_ENTRY_KEY) === "1"; } catch { /* optional session marker */ }
+        if (oauthEntry) {
+          window.setTimeout(() => { if (active) void routeGoogleAccount(session.user); }, 0);
+          return;
+        }
+      }
       if (event === "SIGNED_OUT") {
         setHasAppSession(false);
         setScreen("welcome");
@@ -138,6 +197,9 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
       const { data: current, error: sessionError } = await supabase.auth.getSession();
       if (sessionError) throw sessionError;
       const redirectTo = "https://cosmoskid-ux.github.io/passogram/preview/";
+      if (!current.session?.user.is_anonymous) {
+        try { sessionStorage.setItem(OAUTH_ENTRY_KEY, "1"); } catch { /* OAuth still works without the marker */ }
+      }
       const result = current.session?.user.is_anonymous
         ? await supabase.auth.linkIdentity({ provider: "google", options: { redirectTo } })
         : await supabase.auth.signInWithOAuth({
@@ -162,6 +224,100 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
     if (anonymousError) throw anonymousError;
     if (!anonymous.user) throw new Error("Passogram couldn't prepare your account. Please try again.");
     return anonymous.user.id;
+  }
+
+  function chooseOnboardingPhoto(file?: File) {
+    if (!file) return;
+    if (!["image/jpeg", "image/png", "image/webp", "image/avif"].includes(file.type)) {
+      setError("Choose a JPG, PNG, WebP or AVIF profile photo.");
+      return;
+    }
+    if (file.size > 20 * 1024 * 1024) {
+      setError("Choose a profile photo smaller than 20 MB.");
+      return;
+    }
+    setError("");
+    setProfilePhoto(file);
+    setProfilePhotoPreview(URL.createObjectURL(file));
+  }
+
+  async function submitReturningUsername(event: FormEvent) {
+    event.preventDefault();
+    if (busy) return;
+    const entered = returningUsername.trim().replace(/^@/, "").toLowerCase();
+    if (!entered) { setError("Enter your existing Passogram username."); return; }
+    if (entered !== expectedUsername) {
+      setError("That username doesn't match this Google account. Please try again.");
+      return;
+    }
+    setError("");
+    setHasAppSession(true);
+  }
+
+  async function submitProfileSetup(event: FormEvent) {
+    event.preventDefault();
+    if (busy) return;
+    const cleanUsername = profileUsername.trim().replace(/^@/, "").toLowerCase();
+    if (!/^[a-z0-9._]{3,25}$/.test(cleanUsername)) {
+      setError("Choose a username with 3–25 letters, numbers, dots or underscores.");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    let uploadedPath: string | null = null;
+    try {
+      const { data: userData, error: userError } = await supabase.auth.getUser();
+      if (userError) throw userError;
+      const userId = userData.user?.id;
+      if (!userId) throw new Error("Your sign-in session expired. Please sign in again.");
+
+      const { data: taken, error: usernameLookupError } = await supabase
+        .from("profiles").select("id").eq("username", cleanUsername).maybeSingle();
+      if (usernameLookupError) throw usernameLookupError;
+      if (taken && taken.id !== userId) throw new Error("That username is already taken. Please choose another.");
+
+      let avatarUrl: string | null = null;
+      if (profilePhoto) {
+        const extension = profilePhoto.type === "image/png" ? "png"
+          : profilePhoto.type === "image/webp" ? "webp"
+          : profilePhoto.type === "image/avif" ? "avif" : "jpg";
+        uploadedPath = userId + "/avatar." + extension;
+        const { error: uploadError } = await supabase.storage.from("profile-avatars").upload(uploadedPath, profilePhoto, {
+          upsert: true,
+          contentType: profilePhoto.type,
+          cacheControl: "3600"
+        });
+        if (uploadError) throw uploadError;
+        const { data: publicUrlData } = supabase.storage.from("profile-avatars").getPublicUrl(uploadedPath);
+        avatarUrl = publicUrlData.publicUrl;
+      }
+
+      const displayName = profileName.trim() || cleanUsername;
+      const { error: saveError } = await supabase.from("profiles").upsert({
+        id: userId,
+        username: cleanUsername,
+        full_name: displayName,
+        bio: "",
+        avatar_url: avatarUrl
+      }, { onConflict: "id" });
+      if (saveError) throw saveError;
+
+      await supabase.auth.updateUser({ data: {
+        ...((userData.user?.user_metadata ?? {}) as Record<string, unknown>),
+        username: cleanUsername,
+        full_name: displayName,
+        passogram_profile_setup_complete: true
+      } });
+      setExpectedUsername(cleanUsername);
+      setHasAppSession(true);
+    } catch (cause) {
+      if (uploadedPath) {
+        await supabase.storage.from("profile-avatars").remove([uploadedPath]).catch(() => undefined);
+      }
+      setError(messageFor(cause));
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function submitLogin(event: FormEvent) {
@@ -402,6 +558,31 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
         {screen === "accountSecured" && <>
           <div className="auth-intro"><span className="auth-eyebrow">ACCOUNT SECURITY</span><h1>Your account is already secured.</h1><p>This Passogram account already has permanent sign-in credentials.</p></div>
           <button className="auth-primary" onClick={()=>setHasAppSession(true)}>Return to Passogram</button>
+        </>}
+
+        {screen === "profileSetup" && <>
+          <div className="auth-intro"><span className="auth-eyebrow">MAKE IT YOURS</span><h1>Set up your profile.</h1><p>Add a photo and choose the username people will find you by.</p></div>
+          <form className="auth-form auth-profile-setup" onSubmit={submitProfileSetup}>
+            <label className="auth-profile-photo-picker">
+              <input type="file" accept="image/jpeg,image/png,image/webp,image/avif" onChange={event => chooseOnboardingPhoto(event.target.files?.[0])} />
+              <span className="auth-profile-photo-preview">
+                {profilePhotoPreview ? <img src={profilePhotoPreview} alt="Profile photo preview" /> : <Camera size={28} />}
+                <i><Camera size={15} /></i>
+              </span>
+              <strong>{profilePhoto ? "Change profile photo" : "Add profile photo"}</strong>
+              <small>JPG, PNG, WebP or AVIF · optional</small>
+            </label>
+            <label>Username<div className="auth-input-wrap"><span className="auth-at">@</span><input autoComplete="username" value={profileUsername} onChange={event => setProfileUsername(event.target.value.toLowerCase())} placeholder="yourusername" minLength={3} maxLength={25} required /></div></label>
+            <button className="auth-primary" disabled={busy || !profileUsername.trim()}>{busy ? "Setting up your profile…" : "Done"}</button>
+          </form>
+        </>}
+
+        {screen === "returning" && <>
+          <div className="auth-intro"><span className="auth-eyebrow">WELCOME BACK</span><h1>Good to have you back.</h1><p>Enter the username already linked to this Google account to continue.</p></div>
+          <form className="auth-form" onSubmit={submitReturningUsername}>
+            <label>Your username<div className="auth-input-wrap"><span className="auth-at">@</span><input autoComplete="username" value={returningUsername} onChange={event => setReturningUsername(event.target.value)} placeholder="yourusername" required /></div></label>
+            <button className="auth-primary" disabled={!returningUsername.trim()}>Continue</button>
+          </form>
         </>}
 
         {screen === "welcome" && <>
