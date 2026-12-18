@@ -366,7 +366,7 @@ async function uploadSharedMedia(detail: {
   transformStyle?: string; textLayers?: NonNullable<SpotlightContent["textLayers"]>;
   stickers?: string[]; drawingDataUrl?: string; momentCollectionId?: string | null; onProgress?: (message: string) => void;
 }): Promise<SharedMediaItem> {
-  const ownerId = await getOrCreatePassogramUserId();
+  const ownerId = await requirePassogramUserId();
   const mediaToUpload = detail.media.type.startsWith("image/") ? await compressPhotoForUpload(detail.media) : detail.media;
   const mediaMimeType = mediaToUpload.type || detail.media.type || "application/octet-stream";
   const uploadName = mediaToUpload !== detail.media && mediaMimeType === "image/jpeg"
@@ -677,16 +677,11 @@ const UNIVERSAL_THEMES = [
 ];
 const DEFAULT_APPEARANCE: UniversalAppearance = { themeId: "midnight", accent: "#8060D5", backgroundImage: "" };
 
-async function getOrCreatePassogramUserId() {
+async function requirePassogramUserId() {
   const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
   if (sessionError) throw sessionError;
-  let userId = sessionData.session?.user.id;
-  if (!userId) {
-    const { data, error } = await supabase.auth.signInAnonymously();
-    if (error) throw error;
-    userId = data.user?.id;
-  }
-  if (!userId) throw new Error("Passogram could not establish a user session.");
+  const userId = sessionData.session?.user.id;
+  if (!userId) throw new Error("Please sign in to use this Passogram feature.");
   // Every authenticated Passogram member gets a profile row, even before
   // opening Edit Profile. ignoreDuplicates protects any chosen username.
   const { error: profileError } = await supabase.from("profiles").upsert(
@@ -986,7 +981,7 @@ function ReelsScreen({ reels, creatorProfiles, onStartSpotlight, selectedReelId,
     let active = true;
     async function loadReelLikes() {
       try {
-        const userId = await getOrCreatePassogramUserId();
+        const userId = await requirePassogramUserId();
         const { data, error } = await supabase
           .from("reel_likes")
           .select("user_id")
@@ -1027,7 +1022,7 @@ function ReelsScreen({ reels, creatorProfiles, onStartSpotlight, selectedReelId,
     let active = true;
     async function loadReelReposts() {
       try {
-        const userId = await getOrCreatePassogramUserId();
+        const userId = await requirePassogramUserId();
         const { data, error } = await supabase
           .from("reel_reposts")
           .select("user_id")
@@ -1051,7 +1046,7 @@ function ReelsScreen({ reels, creatorProfiles, onStartSpotlight, selectedReelId,
     let active = true;
     async function loadReelSave() {
       try {
-        const userId = await getOrCreatePassogramUserId();
+        const userId = await requirePassogramUserId();
         const { data, error } = await supabase
           .from("reel_saves")
           .select("reel_id")
@@ -1076,7 +1071,7 @@ function ReelsScreen({ reels, creatorProfiles, onStartSpotlight, selectedReelId,
     setSpotlightBusy(true);
     setSpotlightError("");
     try {
-      const userId = await getOrCreatePassogramUserId();
+      const userId = await requirePassogramUserId();
       const { data, error } = await supabase
         .from("reel_spotlights")
         .insert({ reel_id: activeReelId, user_id: userId })
@@ -1118,7 +1113,7 @@ function ReelsScreen({ reels, creatorProfiles, onStartSpotlight, selectedReelId,
     setSaveBusy(true);
     setSaveError("");
     try {
-      const userId = await getOrCreatePassogramUserId();
+      const userId = await requirePassogramUserId();
       if (saved) {
         const { error } = await supabase
           .from("reel_saves")
@@ -1147,7 +1142,7 @@ function ReelsScreen({ reels, creatorProfiles, onStartSpotlight, selectedReelId,
     setRepostBusy(true);
     setRepostError("");
     try {
-      const userId = await getOrCreatePassogramUserId();
+      const userId = await requirePassogramUserId();
       if (reposted) {
         const { error } = await supabase
           .from("reel_reposts")
@@ -1178,7 +1173,7 @@ function ReelsScreen({ reels, creatorProfiles, onStartSpotlight, selectedReelId,
     setLikeBusy(true);
     setLikeError("");
     try {
-      const userId = await getOrCreatePassogramUserId();
+      const userId = await requirePassogramUserId();
       if (liked) {
         const { error } = await supabase
           .from("reel_likes")
@@ -1209,7 +1204,7 @@ function ReelsScreen({ reels, creatorProfiles, onStartSpotlight, selectedReelId,
     setCommentsLoading(true);
     setCommentError("");
     try {
-      const userId = await getOrCreatePassogramUserId();
+      const userId = await requirePassogramUserId();
       setCommentUserId(userId);
       const { data, error } = await supabase
         .from("comments")
@@ -1234,7 +1229,7 @@ function ReelsScreen({ reels, creatorProfiles, onStartSpotlight, selectedReelId,
     setCommentSending(true);
     setCommentError("");
     try {
-      const userId = commentUserId ?? await getOrCreatePassogramUserId();
+      const userId = commentUserId ?? await requirePassogramUserId();
       setCommentUserId(userId);
       const { data, error } = await supabase
         .from("comments")
@@ -1498,7 +1493,7 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileAvatarUrl, in
     let active = true;
     (async () => {
       try {
-        const userId = await getOrCreatePassogramUserId();
+        const userId = await requirePassogramUserId();
         const { data, error } = await supabase.from("thoughts")
           .select("id,user_id,content,song_title,song_artist,lyrics,song_start_seconds,song_end_seconds,created_at,expires_at,text_color,text_size,text_align,thought_background,font_style")
           .eq("user_id", userId).gt("expires_at", new Date().toISOString())
@@ -1528,7 +1523,7 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileAvatarUrl, in
     if (!content || thoughtBusy) return;
     setThoughtBusy(true); setThoughtError(""); setThoughtStatus("");
     try {
-      const userId = await getOrCreatePassogramUserId();
+      const userId = await requirePassogramUserId();
       const { error: expireError } = await supabase.from("thoughts")
         .delete().eq("user_id", userId);
       if (expireError) throw expireError;
@@ -1554,7 +1549,7 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileAvatarUrl, in
     setThoughtMenuOpen(false);
     setThoughtReplyError("");
     try {
-      const userId = await getOrCreatePassogramUserId();
+      const userId = await requirePassogramUserId();
       await supabase.from("thought_member_profiles").upsert(
         { user_id: userId, username: `member_${userId.replace(/-/g, "").slice(0, 8)}` },
         { onConflict: "user_id", ignoreDuplicates: true }
@@ -1665,7 +1660,7 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileAvatarUrl, in
     if (!ownThought || thoughtLikeBusy) return;
     setThoughtLikeBusy(true);
     try {
-      const userId = await getOrCreatePassogramUserId();
+      const userId = await requirePassogramUserId();
       if (thoughtLiked) {
         const { error } = await supabase.from("thought_likes").delete()
           .eq("thought_id", ownThought.id).eq("user_id", userId);
@@ -1691,7 +1686,7 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileAvatarUrl, in
     setThoughtReplyBusy(true);
     setThoughtReplyError("");
     try {
-      const userId = await getOrCreatePassogramUserId();
+      const userId = await requirePassogramUserId();
       const { data, error } = await supabase.from("thought_replies")
         .insert({ thought_id: ownThought.id, user_id: userId, content })
         .select("id,content,created_at").single();
@@ -2102,7 +2097,7 @@ export default function App() {
     let active = true;
     let channel: ReturnType<typeof supabase.channel> | null = null;
     async function refreshUnreadCount() {
-      const userId = await getOrCreatePassogramUserId();
+      const userId = await requirePassogramUserId();
       const { count, error } = await supabase.from("notifications")
         .select("id", { count: "exact", head: true })
         .eq("recipient_id", userId).is("read_at", null);
@@ -2132,7 +2127,7 @@ export default function App() {
       try {
         setNotificationsLoading(true);
         setNotificationsError("");
-        const userId = await getOrCreatePassogramUserId();
+        const userId = await requirePassogramUserId();
         const { data, error } = await supabase.from("notifications")
           .select("id, recipient_id, actor_id, type, entity_type, entity_id, created_at, read_at")
           .eq("recipient_id", userId).order("created_at", { ascending: false }).limit(100);
@@ -2168,7 +2163,7 @@ export default function App() {
       }
     }
     void refreshNotifications();
-    void getOrCreatePassogramUserId().then(userId => {
+    void requirePassogramUserId().then(userId => {
       if (!active) return;
       channel = supabase.channel("passogram-notifications-" + userId)
         .on("postgres_changes", { event: "*", schema: "public", table: "notifications", filter: "recipient_id=eq." + userId }, () => {
@@ -2215,7 +2210,7 @@ export default function App() {
           .order("created_at", { ascending: false });
         if (spotlightError) throw spotlightError;
 
-        const currentUserId = await getOrCreatePassogramUserId();
+        const currentUserId = await requirePassogramUserId();
         const ownerIds = [...new Set((spotlightRows ?? []).map(row => row.owner_id))]
           .filter(ownerId => ownerId !== currentUserId);
         if (!ownerIds.length) {
@@ -2276,7 +2271,7 @@ export default function App() {
     let active = true;
     async function loadSharedMedia() {
       try {
-        const userId = await getOrCreatePassogramUserId();
+        const userId = await requirePassogramUserId();
         if (active) setCurrentUserIdForFeed(userId);
         const { data, error } = await supabase.from("media_items").select("*").order("created_at", { ascending: false }).limit(100);
         if (error) throw error;
@@ -2442,7 +2437,7 @@ export default function App() {
     let active = true;
     async function refreshPublishedReels() {
       try {
-        const currentUserId = await getOrCreatePassogramUserId();
+        const currentUserId = await requirePassogramUserId();
         const { data, error } = await supabase.from("media_items")
           .select("*")
           .eq("content_type", "Reel")
@@ -2512,7 +2507,7 @@ export default function App() {
       setSpotlightUploadProgress(0);
       setSpotlightUploadStage("uploading");
       const preparation = (async () => {
-        const userId = await getOrCreatePassogramUserId();
+        const userId = await requirePassogramUserId();
         const muxUpload = await createMuxVideoUpload(detail.media, value => setSpotlightUploadProgress(Math.round(value * 90)));
         const muxUploadId = muxUpload.uploadId;
         const mediaPath = `mux://upload/${muxUploadId}`;
@@ -2564,7 +2559,7 @@ export default function App() {
                 ({ userId, mediaPath, muxUploadId } = await earlyPreparation);
                 spotlightPreparationsRef.current.delete(detail.media);
               } else {
-                userId = await getOrCreatePassogramUserId();
+                userId = await requirePassogramUserId();
                 const muxUpload = await createMuxVideoUpload(detail.media, value => setSpotlightUploadProgress(Math.round(value * 90)));
                 muxUploadId = muxUpload.uploadId;
                 mediaPath = `mux://upload/${muxUploadId}`;
@@ -2572,7 +2567,7 @@ export default function App() {
                 setSpotlightUploadStage("preparing");
               }
             } else {
-              userId = await getOrCreatePassogramUserId();
+              userId = await requirePassogramUserId();
               mediaPath = `${userId}/${crypto.randomUUID()}-${(detail.mediaName || "spotlight-photo").replace(/[^a-zA-Z0-9._-]/g, "-")}`;
               await uploadSpotlightToStorage(detail.media, mediaPath, value => setSpotlightUploadProgress(Math.round(value * 90)));
             }
@@ -2645,7 +2640,7 @@ export default function App() {
           try {
             let collectionId = detail.momentCollectionId || null;
             if (detail.type === "Moments" && detail.collectionTitle) {
-              const ownerId = await getOrCreatePassogramUserId();
+              const ownerId = await requirePassogramUserId();
               const { data: collection, error: collectionInsertError } = await supabase.from("moment_collections")
                 .insert({ owner_id: ownerId, title: detail.collectionTitle.trim(), privacy: detail.audience || "Everyone" })
                 .select("id, owner_id, title, cover_media_item_id, privacy, sort_order, created_at").single();
@@ -2752,7 +2747,7 @@ export default function App() {
     let active = true;
     async function restoreMySpotlight() {
       try {
-        const userId = await getOrCreatePassogramUserId();
+        const userId = await requirePassogramUserId();
         const { data, error } = await supabase.from("spotlights")
           .select("id, media_path, media_type, caption, trim_start, trim_end, video_muted, filter_style, transform_style, text_layers, stickers, drawing_data_url, expires_at, processing_status, playback_variants")
           .eq("owner_id", userId)
@@ -2819,7 +2814,7 @@ export default function App() {
     let active = true;
     async function loadDeviceProfile() {
       try {
-        const userId = await getOrCreatePassogramUserId();
+        const userId = await requirePassogramUserId();
         const profileKey = "passogram-my-profile:" + userId;
         const legacyOwnerKey = "passogram:legacy-profile-owner:v1";
         let saved = localStorage.getItem(profileKey);
@@ -2856,7 +2851,7 @@ export default function App() {
 
   useEffect(() => {
     if (!profileStorageReady) return;
-    void getOrCreatePassogramUserId().then(userId => {
+    void requirePassogramUserId().then(userId => {
       localStorage.setItem("passogram-my-profile:" + userId, JSON.stringify({
         name: myProfileName, handle: myProfileHandle, bio: myProfileBio, avatarUrl: myProfileAvatarUrl, coverUrl: myProfileCoverUrl, themeId: myProfileThemeId
       }));
@@ -2891,7 +2886,7 @@ export default function App() {
 
     async function loadCloudProfile() {
       try {
-        const userId = currentUserId ?? await getOrCreatePassogramUserId();
+        const userId = currentUserId ?? await requirePassogramUserId();
         currentUserId = userId;
         void refreshProfileFollowStats(userId).then(stats => { if (active) setMyFollowStats(stats); }).catch(error => console.warn("Your follow counts could not be loaded:", error));
         const { data, error } = await supabase
@@ -3017,16 +3012,7 @@ export default function App() {
     let active = true;
 
     async function loadSavedLikes() {
-      let { data: sessionData, error: sessionError } = await supabase.auth.getSession();
-      if (sessionError) throw sessionError;
-
-      let userId = sessionData.session?.user.id;
-      if (!userId) {
-        const { data, error } = await supabase.auth.signInAnonymously();
-        if (error) throw error;
-        userId = data.user?.id;
-      }
-      if (!userId) throw new Error("Passogram could not establish a user session.");
+      const userId = await requirePassogramUserId();
 
       const { data, error } = await supabase
         .from("post_likes")
@@ -3156,7 +3142,7 @@ export default function App() {
     if (!file || !collection) return;
     try {
       if (!file.type.startsWith("image/") && !file.type.startsWith("video/")) throw new Error("Choose an image or video for your Moment cover.");
-      const ownerId = await getOrCreatePassogramUserId();
+      const ownerId = await requirePassogramUserId();
       const uploaded = await uploadSharedMedia({
         type: "Moments", media: file, mediaName: file.name || "moment-cover",
         caption: "", audience: collection.privacy, momentCollectionId: null
@@ -3294,7 +3280,7 @@ export default function App() {
   }
 
   async function sendFollowToAccount(targetId: string, isPrivate: boolean) {
-    const userId = await getOrCreatePassogramUserId();
+    const userId = await requirePassogramUserId();
     if (isPrivate) {
       const { data: pending, error: pendingError } = await supabase.from("follow_requests")
         .select("id").eq("requester_id", userId).eq("recipient_id", targetId).eq("status", "pending").maybeSingle();
@@ -3320,7 +3306,7 @@ export default function App() {
     setProfileFollowBusy(true);
     setPrivacyError("");
     try {
-      const userId = await getOrCreatePassogramUserId();
+      const userId = await requirePassogramUserId();
       if (profileFollowStats?.isFollowing) {
         if (profileFollowStats.requestStatus === "accepted") {
           const { error } = await supabase.from("follow_requests").delete()
@@ -3340,7 +3326,7 @@ export default function App() {
       }
       const next = await refreshProfileFollowStats(selectedProfile.id);
       setProfileFollowStats(next);
-      const ownId = await getOrCreatePassogramUserId();
+      const ownId = await requirePassogramUserId();
       setMyFollowStats(await refreshProfileFollowStats(ownId));
     } catch (error) {
       setPrivacyError(error instanceof Error ? error.message : "This follow action couldn't be completed.");
@@ -3354,7 +3340,7 @@ export default function App() {
       const status = await sendFollowToAccount(item.actor.id, Boolean(item.actor.is_private));
       setNotifications(current => current.map(notification => notification.id === item.id
         ? { ...notification, followBackStatus: status } : notification));
-      const userId = await getOrCreatePassogramUserId();
+      const userId = await requirePassogramUserId();
       setMyFollowStats(await refreshProfileFollowStats(userId));
     } catch (error) {
       setNotificationsError(error instanceof Error ? error.message : "Follow Back couldn't be completed.");
@@ -3369,7 +3355,7 @@ export default function App() {
     setProfileConnectionsError("");
     setProfileConnections([]);
     try {
-      const targetId = ownerId || selectedProfile?.id || await getOrCreatePassogramUserId();
+      const targetId = ownerId || selectedProfile?.id || await requirePassogramUserId();
       const { data, error } = await supabase.rpc("get_profile_follow_list", {
         p_profile_id: targetId, p_direction: kind
       });
@@ -3393,7 +3379,7 @@ export default function App() {
   async function loadFollowRequests() {
     setFollowRequestsLoading(true);
     try {
-      const userId = await getOrCreatePassogramUserId();
+      const userId = await requirePassogramUserId();
       const { data: rows, error } = await supabase.from("follow_requests")
         .select("id, requester_id, created_at")
         .eq("recipient_id", userId).eq("status", "pending")
@@ -3425,7 +3411,7 @@ export default function App() {
     setPrivacyBusy(true);
     setPrivacyError("");
     try {
-      const userId = await getOrCreatePassogramUserId();
+      const userId = await requirePassogramUserId();
       const { error } = await supabase.from("profiles")
         .update({ is_private: nextPrivate, updated_at: new Date().toISOString() })
         .eq("id", userId);
@@ -3444,7 +3430,7 @@ export default function App() {
     setFollowRequestActionId(requestId);
     setPrivacyError("");
     try {
-      const userId = await getOrCreatePassogramUserId();
+      const userId = await requirePassogramUserId();
       const { data, error } = await supabase.from("follow_requests")
         .update({ status, updated_at: new Date().toISOString() })
         .eq("id", requestId).eq("recipient_id", userId).eq("status", "pending")
@@ -3465,7 +3451,7 @@ export default function App() {
     let channel: ReturnType<typeof supabase.channel> | null = null;
     setPrivacyError("");
     void loadFollowRequests();
-    void getOrCreatePassogramUserId().then(userId => {
+    void requirePassogramUserId().then(userId => {
       if (!active) return;
       channel = supabase.channel("passogram-follow-requests-" + userId)
         .on("postgres_changes", { event: "*", schema: "public", table: "follow_requests", filter: "recipient_id=eq." + userId }, () => {
@@ -3570,7 +3556,7 @@ export default function App() {
     setPostActionNotice("");
     setPostSaveBusyIds(current => [...current, id]);
     try {
-      const userId = await getOrCreatePassogramUserId();
+      const userId = await requirePassogramUserId();
       if (wasSaved) {
         const { error } = await supabase.from("post_saves").delete().eq("post_id", id).eq("user_id", userId);
         if (error) throw error;
@@ -3601,7 +3587,7 @@ export default function App() {
     setPostActionNotice("");
     setPostRepostBusyIds(current => [...current, id]);
     try {
-      const userId = await getOrCreatePassogramUserId();
+      const userId = await requirePassogramUserId();
       if (wasReposted) {
         const { error } = await supabase.from("post_reposts").delete().eq("post_id", id).eq("user_id", userId);
         if (error) throw error;
@@ -3638,16 +3624,7 @@ export default function App() {
     const wasLiked = liked.includes(id);
     setPostLikeBusyIds(current => [...current, id]);
     try {
-      let { data: sessionData, error: sessionError } = await supabase.auth.getSession();
-      if (sessionError) throw sessionError;
-
-      let userId = sessionData.session?.user.id;
-      if (!userId) {
-        const { data, error } = await supabase.auth.signInAnonymously();
-        if (error) throw error;
-        userId = data.user?.id;
-      }
-      if (!userId) throw new Error("Passogram could not establish a user session.");
+      const userId = await requirePassogramUserId();
 
       if (liked.includes(id)) {
         const { error } = await supabase
@@ -3729,7 +3706,7 @@ export default function App() {
   async function deleteMomentCollection(collection: MomentCollection, deleteContents: boolean) {
     closeMomentCollectionActions();
     try {
-      const ownerId = await getOrCreatePassogramUserId();
+      const ownerId = await requirePassogramUserId();
       const cover = remoteMedia.find(item => item.id === collection.cover_media_item_id);
       const { data: collectionRows, error: rowsError } = await supabase.from("media_items")
         .select("id, media_path").eq("moment_collection_id", collection.id).eq("owner_id", ownerId);
@@ -3805,7 +3782,7 @@ export default function App() {
 
     if (action === "save") {
       try {
-        const userId = await getOrCreatePassogramUserId();
+        const userId = await requirePassogramUserId();
         const wasSaved = savedPostIds.includes(target.id);
         if (wasSaved) {
           const { error } = await supabase.from("post_saves").delete().eq("post_id", target.id).eq("user_id", userId);
@@ -3928,15 +3905,7 @@ export default function App() {
     setCommentError("");
     setCommentsLoading(true);
     try {
-      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
-      if (sessionError) throw sessionError;
-      let userId = sessionData.session?.user.id;
-      if (!userId) {
-        const { data, error } = await supabase.auth.signInAnonymously();
-        if (error) throw error;
-        userId = data.user?.id;
-      }
-      if (!userId) throw new Error("Could not establish your Passogram session.");
+      const userId = await requirePassogramUserId();
       setCommentUserId(userId);
       const { data, error } = await supabase.from("comments")
         .select("id, post_id, user_id, parent_id, content, created_at")
@@ -3960,18 +3929,7 @@ export default function App() {
     const content = commentDraft.trim();
     if (!content || !activeCommentPost) return;
     try {
-      let userId = commentUserId;
-      if (!userId) {
-        const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
-        if (sessionError) throw sessionError;
-        userId = sessionData.session?.user.id ?? null;
-      }
-      if (!userId) {
-        const { data, error } = await supabase.auth.signInAnonymously();
-        if (error) throw error;
-        userId = data.user?.id ?? null;
-      }
-      if (!userId) throw new Error("Could not establish your Passogram session.");
+      const userId = await requirePassogramUserId();
       setCommentUserId(userId);
       const { data, error } = await supabase.from("comments").insert({
         post_id: activeCommentPost.id,
@@ -3998,7 +3956,7 @@ export default function App() {
     setPostSpotlightBusy(true);
     setPostSpotlightError("");
     try {
-      const userId = await getOrCreatePassogramUserId();
+      const userId = await requirePassogramUserId();
       const { data, error } = await supabase
         .from("post_spotlights")
         .insert({ post_id: spotlightPost.id, user_id: userId })
@@ -4142,7 +4100,7 @@ export default function App() {
   }
 
   async function markNotificationRead(id: string) {
-    const userId = await getOrCreatePassogramUserId();
+    const userId = await requirePassogramUserId();
     const readAt = new Date().toISOString();
     const { error } = await supabase.from("notifications").update({ read_at: readAt })
       .eq("id", id).eq("recipient_id", userId).is("read_at", null);
@@ -4152,7 +4110,7 @@ export default function App() {
   }
 
   async function markAllNotificationsRead() {
-    const userId = await getOrCreatePassogramUserId();
+    const userId = await requirePassogramUserId();
     const readAt = new Date().toISOString();
     const { error } = await supabase.from("notifications").update({ read_at: readAt })
       .eq("recipient_id", userId).is("read_at", null);
@@ -4224,7 +4182,7 @@ export default function App() {
     if (error) throw error;
     const rows = data ?? [];
     if (!rows.length) return [] as SpotlightContent[];
-    const currentUserId = await getOrCreatePassogramUserId();
+    const currentUserId = await requirePassogramUserId();
     const ownerIds = [...new Set(rows.map(row => row.owner_id))];
     const { data: owners, error: ownersError } = await supabase.from("profiles")
       .select("id, username, full_name, avatar_url").in("id", ownerIds);
@@ -4280,7 +4238,7 @@ export default function App() {
     let loadedQueue: SpotlightContent[] = [];
     try {
       loadedQueue = await loadActiveSpotlightQueue();
-      const currentUserId = isMine ? await getOrCreatePassogramUserId() : null;
+      const currentUserId = isMine ? await requirePassogramUserId() : null;
       const matchedIndex = loadedQueue.findIndex(item => isMine
         ? item.ownerId === currentUserId
         : item.handle.toLowerCase() === profile.handle.toLowerCase());
@@ -4298,7 +4256,7 @@ export default function App() {
       spotlight = mySpotlightContent;
       if (!spotlight) {
         try {
-          const userId = await getOrCreatePassogramUserId();
+          const userId = await requirePassogramUserId();
           const { data, error } = await supabase.from("spotlights")
             .select("id, media_path, media_type, caption, trim_start, trim_end, video_muted, filter_style, transform_style, text_layers, stickers, drawing_data_url, expires_at, processing_status, playback_variants")
             .eq("owner_id", userId).gt("expires_at", new Date().toISOString())
