@@ -232,6 +232,7 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
   const [trimThumbnails, setTrimThumbnails] = useState<string[]>([]);
   const [, setTrimHistoryVersion] = useState(0);
   const [videoError, setVideoError] = useState("");
+  const [videoPreviewUnsupported, setVideoPreviewUnsupported] = useState(false);
   const [videoMuted, setVideoMuted] = useState(false);
   const [draftId, setDraftId] = useState<string | null>(null);
   const [saveError, setSaveError] = useState("");
@@ -499,6 +500,8 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
     setMediaUrl(url);
     setMediaKind(isVideo ? "video" : "image");
     setVideoMuted(false);
+    setVideoPreviewUnsupported(false);
+    setVideoError("");
     setDestination(destination ?? "Post");
     setSaveError("");
     setDraftId(null);
@@ -683,6 +686,17 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
   }
 
   function continueFromTrim() {
+    if (videoPreviewUnsupported) {
+      if (trimVideoRef.current) trimVideoRef.current.pause();
+      // Preserve the original file and let the server-side video pipeline prepare playback.
+      // A zero-length trim range means "play the full source" in Passogram players.
+      setTrimStart(0);
+      setTrimEnd(0);
+      setPreviewTime(0);
+      setVideoError("This browser can't preview the video, but you can continue with the original file. Passogram will prepare it after upload.");
+      setStage("editor");
+      return;
+    }
     if (trimEnd <= trimStart) { showToast("Choose a valid video section first."); return; }
     if (trimVideoRef.current) trimVideoRef.current.pause();
     setVideoError("");
@@ -700,12 +714,9 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
       setVideoError("Passogram couldn't load this video from your device. Select the video again and retry.");
       return;
     }
-    if (code === 3) {
-      setVideoError("Your phone's browser received the video but couldn't decode it. Since it plays in Gallery, this may be a browser codec-compatibility issue. Try an MP4 (H.264) copy for this clip.");
-      return;
-    }
-    if (code === 4) {
-      setVideoError("Your phone's browser doesn't support this video's format or codec. Gallery playback can still work; the editor may need an MP4 (H.264) copy.");
+    if (code === 3 || code === 4) {
+      setVideoPreviewUnsupported(true);
+      setVideoError("This browser can't preview the video's format. You can still continue with the original video; Passogram will prepare it for playback after upload.");
       return;
     }
     setVideoError("Passogram couldn't open this video in the browser editor. Try selecting it again; if it still fails, the browser may not support its codec.");
@@ -1331,7 +1342,7 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
         <video ref={trimVideoRef} key={`trim-${mediaUrl}`} src={mediaUrl} className="trim-video" controls playsInline muted={videoMuted} autoPlay preload="auto" onVolumeChange={event => setVideoMuted(event.currentTarget.muted)} onLoadedMetadata={onVideoMetadata} onDurationChange={onVideoMetadata} onCanPlay={event => startVideoPreview(event.currentTarget)} onPlaying={() => setVideoError("")} onWaiting={() => setVideoError("Video playback is waiting for more data…")} onStalled={() => setVideoError("The browser has stopped loading this video. It may be having trouble decoding this file.")} onError={() => handleVideoError(trimVideoRef.current ?? undefined)} onTimeUpdate={event => { const video = event.currentTarget; setTrimPlayhead(video.currentTime); if (trimEnd > trimStart && video.currentTime >= trimEnd - 0.05) { video.currentTime = trimStart; setTrimPlayhead(trimStart); void video.play().catch(() => setVideoError("Video playback was blocked. Tap the preview to play it.")); } }}/>
       </div>
       {videoError && <p className="studio-error" role="alert">{videoError}</p>}
-      <section className="trim-controls">
+      {videoPreviewUnsupported ? <section className="trim-controls"><p className="studio-muted">Trimming isn't available for this file in your browser. The original video will be kept in full.</p></section> : <section className="trim-controls">
         <div className="trim-label-row"><strong>Trim your video</strong><span>{Math.max(0, trimEnd - trimStart).toFixed(1)} sec selected</span></div>
         <div className="trim-tools-row">
           <div className="trim-history-actions">
@@ -1360,7 +1371,7 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
           <button type="button" onClick={()=>stepTrimFrame(1)}>+ 1 frame</button>
         </div>
         <p className="studio-muted">Drag the gold handles to trim, or move the white playhead to inspect a frame. The preview loops inside your selection.</p>
-      </section>
+      </section>}
     </main>;
   }
 
@@ -1607,6 +1618,7 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
       <section className="studio-publish-sheet">
         <header><button type="button" className="studio-icon" onClick={() => setStage("editor")}><ArrowLeft/></button><strong>Publish {destination}</strong><button type="button" className="studio-next-button" onClick={() => void publishPostOrReel()} disabled={publishing || !media}>{publishing ? "Publishing…" : "Publish"}</button></header>
         <div className={`studio-publish-media ${mediaKind === "video" && mediaIsLandscape ? "is-landscape" : ""}`}>{mediaKind === "video" ? <video src={mediaUrl} muted playsInline onLoadedMetadata={event => { const video = event.currentTarget; setMediaIsLandscape(video.videoWidth > video.videoHeight * 1.08); }}/>: <img src={mediaUrl} alt="Your post preview"/>}</div>
+        {videoPreviewUnsupported && <p className="studio-muted" role="status">Your browser can't preview this format, but the original video will still be uploaded for processing.</p>}
         <label className="studio-caption-field"><span>Write a caption</span><textarea value={caption} onChange={event => setCaption(event.target.value)} placeholder="Share something with your audience…" rows={3}/></label>
         <label className="studio-publish-row"><span>Location</span><input value={location} onChange={event => setLocation(event.target.value)} placeholder="Add location"/></label>
         <label className="studio-publish-row"><span>Tag people</span><input value={taggedPeople} onChange={event => setTaggedPeople(event.target.value)} placeholder="Add usernames"/></label>
