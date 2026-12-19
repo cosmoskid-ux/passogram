@@ -92,7 +92,13 @@ async function rewriteVariantPlaylist(
   return rewritten.join("\n");
 }
 
-const handler = withSupabase({ auth: "user" }, async (req, ctx) => {
+export default {
+  fetch: withSupabase({ auth: ["user", "none"] }, async (req, ctx) => {
+  if (req.method === "OPTIONS") {
+    if (req.headers.get("origin") !== ALLOWED_ORIGIN) return new Response("forbidden", { status: 403 });
+    return new Response("ok", { headers: corsHeaders });
+  }
+  if (ctx.authMode !== "user") return json({ error: "Sign in first." }, 401);
   if (req.method !== "POST") return json({ error: "Method not allowed." }, 405);
   if (req.headers.get("origin") !== ALLOWED_ORIGIN) return json({ error: "Origin not allowed." }, 403);
   const viewerId = String(ctx.userClaims?.id ?? "");
@@ -193,14 +199,5 @@ const handler = withSupabase({ auth: "user" }, async (req, ctx) => {
     console.error("Passogram Engine playback authorization failed:", error);
     return json({ error: "Could not prepare a secure playback playlist." }, 500);
   }
-});
-
-export default {
-  fetch(req: Request) {
-    if (req.method === "OPTIONS") {
-      if (req.headers.get("origin") !== ALLOWED_ORIGIN) return new Response("forbidden", { status: 403 });
-      return new Response("ok", { headers: corsHeaders });
-    }
-    return handler(req);
-  }
+  })
 };
