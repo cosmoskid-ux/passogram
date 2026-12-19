@@ -229,6 +229,7 @@ set search_path = ''
 as $$
 declare
   v_job public.passogram_video_jobs%rowtype;
+  v_updated_rows integer;
 begin
   if coalesce(auth.jwt() ->> 'role', '') <> 'service_role' then
     raise exception 'Service role required';
@@ -247,10 +248,19 @@ begin
     update public.media_items set processing_status = 'ready',
       processing_error = null, playback_variants = p_playback_variants
     where id = v_job.target_id and owner_id = v_job.owner_id;
+    get diagnostics v_updated_rows = row_count;
+    if v_updated_rows <> 1 then
+      raise exception 'Target media record no longer available at completion';
+    end if;
   else
     update public.spotlights set processing_status = 'ready',
       processing_error = null, playback_variants = p_playback_variants
-    where id = v_job.target_id and owner_id = v_job.owner_id;
+    where id = v_job.target_id and owner_id = v_job.owner_id
+      and expires_at > now();
+    get diagnostics v_updated_rows = row_count;
+    if v_updated_rows <> 1 then
+      raise exception 'Spotlight expired or unavailable before completion';
+    end if;
   end if;
 
   update public.passogram_video_jobs set status = 'completed',
