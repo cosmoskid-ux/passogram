@@ -81,7 +81,7 @@ begin
   if v_owner is null or v_path is null then
     raise exception 'Video record not found';
   end if;
-  if (auth.jwt() ->> 'role') <> 'service_role' and auth.uid() is distinct from v_owner then
+  if coalesce(auth.jwt() ->> 'role', '') <> 'service_role' and auth.uid() is distinct from v_owner then
     raise exception 'Not allowed to enqueue another user''s video';
   end if;
   if not v_is_video or v_path like 'mux://%' then
@@ -142,7 +142,7 @@ as $$
 declare
   v_job public.passogram_video_jobs%rowtype;
 begin
-  if (auth.jwt() ->> 'role') <> 'service_role' then
+  if coalesce(auth.jwt() ->> 'role', '') <> 'service_role' then
     raise exception 'Service role required';
   end if;
 
@@ -204,7 +204,7 @@ security definer
 set search_path = public
 as $$
 begin
-  if (auth.jwt() ->> 'role') <> 'service_role' then
+  if coalesce(auth.jwt() ->> 'role', '') <> 'service_role' then
     raise exception 'Service role required';
   end if;
 
@@ -230,7 +230,7 @@ as $$
 declare
   v_job public.passogram_video_jobs%rowtype;
 begin
-  if (auth.jwt() ->> 'role') <> 'service_role' then
+  if coalesce(auth.jwt() ->> 'role', '') <> 'service_role' then
     raise exception 'Service role required';
   end if;
   if jsonb_typeof(p_playback_variants) <> 'object'
@@ -279,7 +279,7 @@ declare
   v_next_status text;
   v_message text := left(coalesce(p_error_message, 'Video processing failed.'), 1000);
 begin
-  if (auth.jwt() ->> 'role') <> 'service_role' then
+  if coalesce(auth.jwt() ->> 'role', '') <> 'service_role' then
     raise exception 'Service role required';
   end if;
 
