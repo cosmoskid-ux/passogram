@@ -5,8 +5,8 @@ Status: controlled Preview integration. The shared queue migration is applied to
 ## Current verified build
 
 - Branch: `passogram-engine-integration`
-- Latest verified integration commit before this documentation correction: `5d3c065f8b79ad8adea748b5e5dcf8ae399f5ab9`
-- GitHub Actions run: `50512270523` — passed for that commit.
+- Latest branch commit: `3485ea2528907d974ab48e39422bfd8bba89935e` (documentation-only; verification run queued at last check).
+- Latest code-change verification: commit `27c85204d71411eca430f2371801aa233f3cae59`, GitHub Actions run `50519790595` — passed.
 - Container: `engine/Dockerfile` installs FFmpeg and runs the Node worker as the unprivileged `node` user.
 - Existing Supabase project: `pghvjyxjamcybnsokfmj`; `passogram-media` and `spotlight-media` remain private.
 - Migration `add_shared_passogram_video_queue` is applied to Preview. `passogram-playback` is ACTIVE version 1 with JWT verification enabled.
