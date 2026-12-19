@@ -217,7 +217,7 @@ async function processOne() {
   } catch (error) {
     const message = String(error?.message || error).slice(0, 1000);
     if (job?.id && job?.claim_token) {
-      const permanent = /exceeds the configured size|duration is invalid|no video stream|expired before processing|invalid shared queue|invalid target type|invalid source bucket|do not match|invalid source storage path|belongs to another owner|record is unavailable|path changed after enqueue|record is not a video|target media record no longer available|spotlight expired or unavailable before completion/i.test(message);
+      const permanent = /exceed(?:s|ed) the configured size|duration is invalid|no video stream|expired before processing|invalid shared queue|invalid target type|invalid source bucket|do not match|invalid source storage path|belongs to another owner|record is unavailable|path changed after enqueue|record is not a video|target media record no longer available|spotlight expired or unavailable before completion/i.test(message);
       try {
         const { data: status, error: failError } = await db.rpc("fail_passogram_video_job", {
           p_job_id: job.id,
