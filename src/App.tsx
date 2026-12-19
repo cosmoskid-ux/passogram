@@ -2649,19 +2649,14 @@ export default function App() {
         setMySpotlightActive(true);
         const isVideo = String(data.media_type).startsWith("video/");
         let playbackUrl = "";
-        let muxReady = false;
         if (isVideo) {
-          const { data: muxAsset, error: muxAssetError } = await supabase.from("spotlight_mux_assets")
-            .select("status").eq("spotlight_id", data.id).maybeSingle();
-          if (muxAssetError) throw muxAssetError;
-          muxReady = muxAsset?.status === "ready";
-          if (muxReady) {
+          if (data.processing_status === "ready" && data.playback_variants?.hls_path) {
             playbackUrl = await getMuxSpotlightPlaybackUrl(data.id);
-          } else if (!String(data.media_path).startsWith("mux://")) {
-            const { error: migrationError } = await supabase.functions.invoke("mux-migrate-spotlight", {
-              body: { spotlightId: data.id }
-            });
-            if (migrationError) throw migrationError;
+          } else if (String(data.media_path).startsWith("mux://")) {
+            const { data: muxAsset, error: muxAssetError } = await supabase.from("spotlight_mux_assets")
+              .select("status").eq("spotlight_id", data.id).maybeSingle();
+            if (muxAssetError) throw muxAssetError;
+            if (muxAsset?.status === "ready") playbackUrl = await getMuxSpotlightPlaybackUrl(data.id);
           }
         } else {
           const remainingSeconds = Math.max(1, Math.floor((new Date(data.expires_at).getTime() - Date.now()) / 1000));
@@ -3858,18 +3853,16 @@ export default function App() {
       const isVideo = String(row.media_type).startsWith("video/");
       try {
         if (isVideo) {
-          const { data: muxAsset, error: muxError } = await supabase.from("spotlight_mux_assets")
-            .select("status").eq("spotlight_id", row.id).maybeSingle();
-          if (muxError || muxAsset?.status !== "ready") {
-            if (row.owner_id === currentUserId && !String(row.media_path).startsWith("mux://")) {
-              const { error: migrationError } = await supabase.functions.invoke("mux-migrate-spotlight", {
-                body: { spotlightId: row.id }
-              });
-              if (migrationError) throw migrationError;
-            }
+          if (row.processing_status === "ready" && row.playback_variants?.hls_path) {
+            playbackUrl = await getMuxSpotlightPlaybackUrl(row.id);
+          } else if (String(row.media_path).startsWith("mux://")) {
+            const { data: muxAsset, error: muxError } = await supabase.from("spotlight_mux_assets")
+              .select("status").eq("spotlight_id", row.id).maybeSingle();
+            if (muxError || muxAsset?.status !== "ready") return null;
+            playbackUrl = await getMuxSpotlightPlaybackUrl(row.id);
+          } else {
             return null;
           }
-          playbackUrl = await getMuxSpotlightPlaybackUrl(row.id);
         } else {
           const remainingSeconds = Math.max(1, Math.floor((new Date(row.expires_at).getTime() - Date.now()) / 1000));
           playbackUrl = await getSpotlightSignedUrl(row.media_path, remainingSeconds);
