@@ -278,7 +278,10 @@ export function SpotlightViewer({ spotlight, onClose, onNext, onPrevious, onDele
       hls.on(Hls.Events.MEDIA_ATTACHED, () => hls?.loadSource(playbackUrl));
       hls.on(Hls.Events.ERROR, async (_event, data) => {
         if (!data.fatal || !hls) return;
-        if (data.type === Hls.ErrorTypes.NETWORK_ERROR && !refreshed) {
+        if (data.type === Hls.ErrorTypes.NETWORK_ERROR && playbackUrl.startsWith("blob:")) {
+          hls.startLoad();
+          setVideoBuffering(false);
+        } else if (data.type === Hls.ErrorTypes.NETWORK_ERROR && !refreshed) {
           refreshed = true;
           try {
             const { data: tokenData, error } = await supabase.functions.invoke("mux-playback-token", {
