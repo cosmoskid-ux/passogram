@@ -2596,10 +2596,7 @@ export default function App() {
           .eq("id", pendingSpotlight.id).maybeSingle();
         if (error) throw error;
         if (!active || !data) return;
-        const { data: muxAsset, error: muxAssetError } = await supabase.from("spotlight_mux_assets")
-          .select("status").eq("spotlight_id", pendingSpotlight.id).maybeSingle();
-        if (muxAssetError) throw muxAssetError;
-        if (muxAsset?.status === "ready") {
+        if (data.processing_status === "ready" && data.playback_variants?.hls_path) {
           const playbackUrl = await getMuxSpotlightPlaybackUrl(pendingSpotlight.id);
           if (active) {
             setPendingSpotlightProgress(100);
