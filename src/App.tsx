@@ -2622,7 +2622,7 @@ export default function App() {
         };
         setMySpotlightContent(restored);
         setMySpotlightActive(true);
-        if (isVideo && !muxReady) {
+        if (isVideo && !isVideoReady) {
           setPendingSpotlight(restored);
           setPendingSpotlightProgress(0);
           setPendingSpotlightError("");
@@ -3791,7 +3791,6 @@ export default function App() {
     if (error) throw error;
     const rows = data ?? [];
     if (!rows.length) return [] as SpotlightContent[];
-    const currentUserId = await getOrCreatePassogramUserId();
     const ownerIds = [...new Set(rows.map(row => row.owner_id))];
     const { data: owners, error: ownersError } = await supabase.from("profiles")
       .select("id, username, full_name, avatar_url").in("id", ownerIds);
@@ -3872,25 +3871,23 @@ export default function App() {
           if (data) {
             const isVideo = String(data.media_type).startsWith("video/");
             let playbackUrl = "";
-            let muxReady = false;
+            let isVideoReady = false;
             if (isVideo) {
-              const { data: muxAsset, error: muxError } = await supabase.from("spotlight_mux_assets")
-                .select("status").eq("spotlight_id", data.id).maybeSingle();
-              if (muxError) throw muxError;
-              muxReady = muxAsset?.status === "ready";
-              if (muxReady) {
+              if (data.processing_status === "ready" && data.playback_variants?.hls_path) {
                 playbackUrl = await getMuxSpotlightPlaybackUrl(data.id);
-              } else if (!String(data.media_path).startsWith("mux://")) {
-                const { error: migrationError } = await supabase.functions.invoke("mux-migrate-spotlight", {
-                  body: { spotlightId: data.id }
-                });
-                if (migrationError) throw migrationError;
+                isVideoReady = true;
+              } else if (String(data.media_path).startsWith("mux://")) {
+                const { data: muxAsset, error: muxError } = await supabase.from("spotlight_mux_assets")
+                  .select("status").eq("spotlight_id", data.id).maybeSingle();
+                if (muxError) throw muxError;
+                isVideoReady = muxAsset?.status === "ready";
+                if (isVideoReady) playbackUrl = await getMuxSpotlightPlaybackUrl(data.id);
               }
             } else {
               const remainingSeconds = Math.max(1, Math.floor((new Date(data.expires_at).getTime() - Date.now()) / 1000));
               playbackUrl = await getSpotlightSignedUrl(data.media_path, remainingSeconds);
             }
-            spotlight = { id: data.id, mediaPath: data.media_path, ownerId: userId, owner: myProfileName, handle: myProfileHandle, image: playbackUrl, caption: data.caption, mediaType: data.media_type, trimStart: data.trim_start, trimEnd: data.trim_end, videoMuted: data.video_muted, filterStyle: data.filter_style, transformStyle: data.transform_style, textLayers: data.text_layers ?? [], stickers: data.stickers ?? [], drawingDataUrl: data.drawing_data_url, processingStatus: isVideo ? (muxReady ? "ready" : "processing") : "ready", playbackVariants: {}, expiresAt: data.expires_at, ownerAvatar: myProfileAvatarUrl };
+            spotlight = { id: data.id, mediaPath: data.media_path, ownerId: userId, owner: myProfileName, handle: myProfileHandle, image: playbackUrl, caption: data.caption, mediaType: data.media_type, trimStart: data.trim_start, trimEnd: data.trim_end, videoMuted: data.video_muted, filterStyle: data.filter_style, transformStyle: data.transform_style, textLayers: data.text_layers ?? [], stickers: data.stickers ?? [], drawingDataUrl: data.drawing_data_url, processingStatus: isVideo ? (isVideoReady ? "ready" : "processing") : "ready", playbackVariants: {}, expiresAt: data.expires_at, ownerAvatar: myProfileAvatarUrl };
             setMySpotlightContent(spotlight);
             setMySpotlightActive(true);
             if (isVideo && !muxReady) {
