@@ -1,15 +1,16 @@
 # Passogram Engine — private, free-first deployment plan
 
-Status: preparation only. Nothing in this document deploys a service, changes Supabase, enables billing, or makes a bucket public.
+Status: controlled Preview integration. The shared queue migration is applied to the existing Passogram Preview project, and the authenticated playback Edge Function is deployed there. The Cloud Run worker and Scheduler are NOT deployed. No Google Cloud billing was activated, no Cloud Run resources were created, and production `main` remains untouched.
 
 ## Current verified build
 
 - Branch: `passogram-engine-integration`
-- Latest verified commit: `3b161e8d866052a207e8b4a4c9ce85be01ef4db6`
-- GitHub Actions run: `50505386648` — passed (app build, worker syntax, playback-function type check, Docker build).
+- Latest verified integration commit before this documentation correction: `5d3c065f8b79ad8adea748b5e5dcf8ae399f5ab9`
+- GitHub Actions run: `50512270523` — passed for that commit.
 - Container: `engine/Dockerfile` installs FFmpeg and runs the Node worker as the unprivileged `node` user.
-- Existing Supabase project: `pghvjyxjamcybnsokfmj`; existing private buckets only.
-- The queue migration and playback Edge Function remain branch-only and are not deployed.
+- Existing Supabase project: `pghvjyxjamcybnsokfmj`; `passogram-media` and `spotlight-media` remain private.
+- Migration `add_shared_passogram_video_queue` is applied to Preview. `passogram-playback` is ACTIVE version 1 with JWT verification enabled.
+- The worker and Scheduler are not deployed. No billing activation or production rollout has occurred.
 
 ## Initial Cloud Run service profile
 
@@ -89,8 +90,8 @@ We must monitor compute, memory, storage, logs and network transfer. Do not assu
 - [ ] Create the runtime and scheduler service accounts with the narrow roles above.
 - [ ] Store the service-role key in Secret Manager.
 - [ ] Confirm the Cloud Run service is private and scaling/concurrency limits are set.
-- [ ] Apply the Supabase queue migration only after explicit approval; it has not been applied.
-- [ ] Deploy the authenticated playback Edge Function only after migration review.
+- [x] Apply and verify the Supabase queue migration on Passogram Preview (completed with explicit approval).
+- [x] Deploy and verify the authenticated `passogram-playback` Edge Function on Preview (ACTIVE version 1, JWT verification enabled).
 - [ ] Deploy worker and scheduler only after the cost review and explicit go-ahead.
 - [ ] Test one small video upload end-to-end, then verify HLS playback, audience privacy, retries and cleanup on Android.
 - [ ] Keep production `main` untouched until the integration branch passes real tests.
