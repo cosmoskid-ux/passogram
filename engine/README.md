@@ -26,7 +26,7 @@ Both existing private buckets currently have a 100 MiB object upload limit. The 
 - Heartbeat, completion and failure RPCs
 - A client enqueue RPC that verifies the authenticated owner, video MIME type, storage path and target bucket
 
-The migration is committed to this branch only. It has not been applied to Supabase.
+The migration has been applied to the existing Passogram Preview Supabase project and verified. It has not been applied to a production project.
 
 ## Playback endpoint foundation
 
@@ -34,7 +34,7 @@ The worker stores stable HLS object paths in `playback_variants`; it does not st
 
 A first playback endpoint now exists at `supabase/functions/passogram-playback/index.ts`. It uses the caller's JWT for the initial row lookup, so existing RLS policies enforce `can_view_media(owner_id, audience)` for media items and active-Spotlight/profile visibility for Spotlights. Only after that succeeds does it use the service role to read private HLS objects and mint short-lived signed URLs for each segment.
 
-The endpoint returns the master playlist plus rewritten variant playlist text. The app now assembles these into HLS.js-compatible blob playlists, with signed segment URLs inside each variant. The endpoint and app integration are branch-only and have not been deployed. Do not make either bucket public as a workaround.
+The endpoint returns the master playlist plus rewritten variant playlist text. The app now assembles these into HLS.js-compatible blob playlists, with signed segment URLs inside each variant. The authenticated `passogram-playback` Edge Function is deployed to Passogram Preview (ACTIVE version 1, JWT verification enabled). The app integration remains on this feature branch. Do not make either bucket public as a workaround.
 
 ## App integration now present on this branch
 
@@ -42,10 +42,14 @@ New video uploads for Posts, Reels and Moments are stored in the existing privat
 
 The app checks the Engine playback metadata and assembles the authorized playlists for HLS.js. Existing Mux assets retain their playback fallback; legacy Mux migration code is not used for new Engine uploads.
 
-Still required before production:
-- Apply and verify the shared queue migration.
-- Deploy the authenticated playback Edge Function.
-- Deploy the Cloud Run worker privately and configure a trusted queue dispatcher (for example, Cloud Scheduler with OIDC).
+Still required before a real Engine playback test:
+- Build and deploy the Cloud Run worker privately and configure a trusted queue dispatcher (for example, Cloud Scheduler with OIDC); this requires adult account-owner approval for any Google Cloud billing setup.
+- Run a real upload through processing and verify HLS playback and audience restrictions on Android.
+- Confirm retry behavior, partial-output cleanup, operational limits and actual costs.
+
+Preview foundation already completed:
+- Shared queue migration applied and verified.
+- Authenticated `passogram-playback` Edge Function deployed and active.
 - Test upload, processing, audience restrictions and playback on Android.
 - Confirm operational limits, retries, cleanup and actual costs.
 
@@ -54,6 +58,6 @@ Still required before production:
 - Do not deploy Cloud Run publicly; require authenticated invocation.
 - Keep `SUPABASE_SERVICE_ROLE_KEY` in Secret Manager.
 - Do not run the legacy Spotlight worker against the shared queue.
-- Do not apply the migration or enable billing as part of this foundation work.
-- Do not deploy until the playback endpoint and Android playback tests are complete.
+- Do not enable billing or create paid resources without explicit approval from the adult account owner.
+- Do not deploy the worker publicly. Keep `main` and production untouched until separately approved.
 - Cloud processing and video delivery are separate cost centres.
