@@ -5,6 +5,19 @@
 alter table public.media_items
   add column if not exists playback_variants jsonb not null default '{}'::jsonb;
 
+-- The Engine stores HLS playlists and MPEG-TS segments in the same private
+-- media buckets as their source uploads. Allow those generated object types.
+update storage.buckets
+set allowed_mime_types = array(
+  select distinct mime_type
+  from unnest(allowed_mime_types || array[
+    'application/vnd.apple.mpegurl',
+    'video/mp2t'
+  ]::text[]) as allowed(mime_type)
+  order by mime_type
+)
+where id = 'passogram-media';
+
 create table if not exists public.passogram_video_jobs (
   id uuid primary key default gen_random_uuid(),
   target_type text not null check (target_type in ('media_item', 'spotlight')),
