@@ -1,5 +1,5 @@
-import { withSupabase } from "npm:@supabase/server";
-import { createClient } from "npm:@supabase/supabase-js@2";
+import { withSupabase } from "npm:@supabase/server@1.10.0";
+import { createClient } from "npm:@supabase/supabase-js@2.120.0";
 
 const ALLOWED_ORIGIN = "https://cosmoskid-ux.github.io";
 const URL_TTL_SECONDS = 3600;
