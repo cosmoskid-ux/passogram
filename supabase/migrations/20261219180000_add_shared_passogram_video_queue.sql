@@ -53,7 +53,7 @@ create or replace function public.enqueue_passogram_video_job(
 returns uuid
 language plpgsql
 security definer
-set search_path = public, auth
+set search_path = ''
 as $$
 declare
   v_owner uuid;
@@ -137,7 +137,7 @@ create or replace function public.claim_passogram_video_job()
 returns setof public.passogram_video_jobs
 language plpgsql
 security definer
-set search_path = public
+set search_path = ''
 as $$
 declare
   v_job public.passogram_video_jobs%rowtype;
@@ -201,7 +201,7 @@ create or replace function public.heartbeat_passogram_video_job(p_job_id uuid, p
 returns boolean
 language plpgsql
 security definer
-set search_path = public
+set search_path = ''
 as $$
 begin
   if coalesce(auth.jwt() ->> 'role', '') <> 'service_role' then
@@ -225,7 +225,7 @@ create or replace function public.complete_passogram_video_job(
 returns boolean
 language plpgsql
 security definer
-set search_path = public
+set search_path = ''
 as $$
 declare
   v_job public.passogram_video_jobs%rowtype;
@@ -272,7 +272,7 @@ create or replace function public.fail_passogram_video_job(
 returns text
 language plpgsql
 security definer
-set search_path = public
+set search_path = ''
 as $$
 declare
   v_job public.passogram_video_jobs%rowtype;
