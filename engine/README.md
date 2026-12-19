@@ -1,44 +1,48 @@
-# Passogram Engine foundation
+# Passogram Engine integration foundation
 
-An isolated Cloud Run worker. This directory does not change the Passogram web app, Supabase schema, or existing Mux playback.
+The Engine is an isolated Cloud Run worker. This branch is based on `feature/editor-foundation`; the existing Mux upload and playback code remains in place and has not been rewritten.
 
-## Current scope
+## Shared worker
 
-- Private HTTP service: `GET /healthz` and `POST /process`.
-- Processes at most one queued Spotlight video per request.
-- FFmpeg creates HLS renditions with maximum-height targets of 426p, 720p and 1280p.
-- Output is written to the existing `spotlight-media` bucket.
-- The worker updates the existing `spotlights` and `spotlight_processing_jobs` tables.
+The worker now claims jobs from `public.passogram_video_jobs` using the database claim RPC. It supports both target types:
 
-## Required database contract
+- `media_item`: Posts, Reels and Moments, source bucket `passogram-media`
+- `spotlight`: Spotlights, source bucket `spotlight-media`
 
-The worker expects the Spotlight queue schema described in the earlier processing migrations. The current `main` branch does not include those migrations. Confirm the migration history, table columns, bucket and policies in the intended Supabase project before deployment. No migration is included or executed here.
+It validates source and target types, downloads through a short-lived signed source URL, checks file size and duration, runs FFprobe and FFmpeg, uploads HLS renditions, and completes/fails through lease-token-checked RPCs.
 
-## Initial guardrails
+## Verified limits
 
-Defaults: 250 MiB input and 10 minutes duration. These are initial limits for testing, not final product policy. The source is downloaded as a stream with a byte limiter, inspected with ffprobe, and processed in a temporary directory that is removed after the job.
+Both existing private buckets currently have a 100 MiB object upload limit. The worker default is therefore 100 MiB and it refuses a larger configured input limit. The 10-minute duration default is a provisional processing guardrail, not a user-facing product promise.
 
-## Private deployment requirements
+## Queue migration
 
-- Cloud Run must require authentication. Never deploy with `--allow-unauthenticated`.
-- Grant invocation only to a dedicated trusted service account.
-- Store `SUPABASE_SERVICE_ROLE_KEY` in Secret Manager; never expose it to the browser or commit it.
-- Set concurrency to 1, begin with one maximum instance, and set a request timeout appropriate to the configured duration.
-- Monitor CPU, memory, execution time, failures and storage use.
-- Do not deploy or enable billing until an adult account owner has reviewed and approved the cloud account and cost controls.
+`supabase/migrations/20261219180000_add_shared_passogram_video_queue.sql` adds:
 
-## Known issue before production
+- A shared queue for media items and Spotlights
+- Atomic job claims with `FOR UPDATE SKIP LOCKED`
+- Five-minute renewable leases
+- A five-attempt bound
+- Heartbeat, completion and failure RPCs
+- A client enqueue RPC that verifies the authenticated owner, video MIME type, storage path and target bucket
 
-The current queue schema has no lease/heartbeat. If a container is terminated after claiming a job, it may remain in `processing`. A reviewed lease and stale-job recovery migration plus bounded retry policy are required before production. Do not reset processing rows manually while a worker may still be running.
+The migration is committed to this branch only. It has not been applied to Supabase.
 
-## Local checks
+## Playback is not ready for cutover
 
-From this directory:
+The worker stores stable HLS object paths in `playback_variants`; it does not store expiring signed URLs. This is intentional. A signed master playlist alone does not authorize its relative child playlists and segments, and permanent signed URLs would expire.
 
-```sh
-npm install
-npm run check
-docker build -t passogram-engine .
-```
+A trusted playback endpoint still needs to check the viewer's audience/profile access, mint short-lived URLs for every HLS resource, and rewrite playlist references. The existing Storage policies currently authorize original media paths, not these derived HLS objects. Do not make either bucket public as a workaround.
 
-These commands do not deploy anything or change Supabase.
+## Not yet connected to new uploads
+
+The editor still creates Mux uploads for new videos. This branch has not changed that flow. The next integration step must update the upload and playback paths together, retain Mux fallback for old assets, and only enqueue after the original video has uploaded successfully to Supabase Storage.
+
+## Safety and deployment
+
+- Do not deploy Cloud Run publicly; require authenticated invocation.
+- Keep `SUPABASE_SERVICE_ROLE_KEY` in Secret Manager.
+- Do not run the legacy Spotlight worker against the shared queue.
+- Do not apply the migration or enable billing as part of this foundation work.
+- Do not deploy until the playback endpoint and Android playback tests are complete.
+- Cloud processing and video delivery are separate cost centres.
