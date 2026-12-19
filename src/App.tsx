@@ -373,19 +373,18 @@ async function uploadSharedMedia(detail: {
     : detail.mediaName;
   const mediaId = crypto.randomUUID();
   const safeName = (uploadName || "passogram-media").replace(/[^a-zA-Z0-9._-]/g, "-").slice(-100);
-  // Route every newly uploaded video Moment, Post and Reel through Mux adaptive streaming.
-  // Video Spotlights continue using their dedicated secure Mux flow.
-  const useMux = ["Moments", "Post", "Reel"].includes(detail.type) && mediaToUpload.type.startsWith("video/");
-  let muxUploadId: string | null = null;
-  let mediaPath = `${ownerId}/${mediaId}-${safeName}`;
-  if (useMux) {
-    const muxUpload = await createMuxVideoUpload(mediaToUpload, value => {
-      if (value < 0) detail.onProgress?.("Connection lost. Your Moment upload will retry when you're back online…");
-      else if (value === 0) detail.onProgress?.("Connection restored. Resuming your Moment upload…");
-      else detail.onProgress?.("Uploading video to Passogram… " + Math.round(value * 100) + "%");
-    }, detail.type === "Moments", safeName);
-    muxUploadId = muxUpload.uploadId;
-    mediaPath = `mux://upload/${muxUploadId}`;
+  // New videos are stored in Passogram and queued for the shared Engine.
+  const useEngine = ["Moments", "Post", "Reel"].includes(detail.type) && mediaToUpload.type.startsWith("video/");
+  const mediaPath = ownerId + "/" + mediaId + "-" + safeName;
+  if (useEngine && mediaToUpload.size > 6 * 1024 * 1024) {
+    detail.onProgress?.("Uploading video to Passogram…");
+    await uploadLargeVideoResumable(mediaToUpload, mediaPath, detail.onProgress);
+  } else if (useEngine) {
+    detail.onProgress?.("Uploading video to Passogram…");
+    const { error: uploadError } = await supabase.storage.from("passogram-media").upload(mediaPath, mediaToUpload, {
+      contentType: mediaMimeType, cacheControl: "31536000", upsert: false
+    });
+    if (uploadError) throw uploadError;
   } else if (detail.media.type.startsWith("video/") && detail.media.size > 6 * 1024 * 1024) {
     detail.onProgress?.("Starting a resumable video upload…");
     await uploadLargeVideoResumable(mediaToUpload, mediaPath, detail.onProgress);
@@ -404,7 +403,7 @@ async function uploadSharedMedia(detail: {
     owner_id: ownerId,
     content_type: detail.type,
     media_path: mediaPath,
-    processing_status: useMux ? "processing" : "ready",
+    processing_status: useEngine ? "processing" : "ready",
     media_mime_type: mediaMimeType,
     media_name: safeName,
     caption: detail.caption ?? "",
@@ -423,20 +422,19 @@ async function uploadSharedMedia(detail: {
     moment_collection_id: detail.momentCollectionId || null
   }).select("*").single();
   if (insertError || !row) {
-    if (useMux && muxUploadId) await supabase.functions.invoke("mux-cancel-upload", { body: { uploadId: muxUploadId } }).catch(() => undefined);
-    else await supabase.storage.from("passogram-media").remove([mediaPath]);
+    await supabase.storage.from("passogram-media").remove([mediaPath]);
     throw insertError ?? new Error("Passogram could not save the media details.");
   }
-  if (useMux && muxUploadId) {
-    const { error: linkError } = await supabase.functions.invoke("mux-link-media-item", {
-      body: { mediaItemId: mediaId, uploadId: muxUploadId }
+  if (useEngine) {
+    const { error: queueError } = await supabase.rpc("enqueue_passogram_video_job", {
+      p_target_type: "media_item", p_target_id: mediaId
     });
-    if (linkError) {
+    if (queueError) {
       await supabase.from("media_items").delete().eq("id", mediaId).eq("owner_id", ownerId);
-      await supabase.functions.invoke("mux-cancel-upload", { body: { uploadId: muxUploadId } }).catch(() => undefined);
-      throw linkError;
+      await supabase.storage.from("passogram-media").remove([mediaPath]);
+      throw queueError;
     }
-    detail.onProgress?.("Post published. Preparing video in the background…");
+    detail.onProgress?.("Published. Passogram Engine is preparing your video…");
     return { ...row, mediaUrl: "", processing_status: "processing" } as SharedMediaItem;
   }
   detail.onProgress?.("Preparing your post for playback…");
