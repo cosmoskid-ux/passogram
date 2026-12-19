@@ -138,11 +138,6 @@ function MomentVideoPlayer({ src, muted, mediaItemId, trimStart = 0, trimEnd, on
       video.removeEventListener("timeupdate", updateTrimProgress);
       video.removeEventListener("seeking", updateTrimProgress);
       hls?.destroy();
-      const blobUrls = enginePlaybackBlobUrls.get(resolvedSrc);
-      if (blobUrls) {
-        blobUrls.forEach(url => URL.revokeObjectURL(url));
-        enginePlaybackBlobUrls.delete(resolvedSrc);
-      }
       video.removeAttribute("src");
       video.load();
     };
@@ -207,29 +202,61 @@ async function uploadSpotlightToStorage(media: Blob, mediaPath: string, onProgre
   onProgress(1);
 }
 
-const enginePlaybackBlobUrls = new Map<string, string[]>();
+type CachedEnginePlayback = { url: string; blobUrls: string[]; expiresAt: number };
+const enginePlaybackCache = new Map<string, CachedEnginePlayback>();
+const ENGINE_PLAYBACK_CACHE_TTL_MS = 50 * 60 * 1000;
+const ENGINE_PLAYBACK_CACHE_MAX_ITEMS = 16;
+
+function clearEnginePlaybackCache() {
+  for (const entry of enginePlaybackCache.values()) {
+    entry.blobUrls.forEach(url => URL.revokeObjectURL(url));
+  }
+  enginePlaybackCache.clear();
+}
 
 async function getEnginePlaybackUrl(target: { mediaItemId?: string; spotlightId?: string }): Promise<string> {
+  const cacheKey = target.mediaItemId ? "media:" + target.mediaItemId : "spotlight:" + target.spotlightId;
+  const now = Date.now();
+  const cached = enginePlaybackCache.get(cacheKey);
+  if (cached && cached.expiresAt > now + 60_000) return cached.url;
+  if (cached) {
+    cached.blobUrls.forEach(url => URL.revokeObjectURL(url));
+    enginePlaybackCache.delete(cacheKey);
+  }
+
   const { data, error } = await supabase.functions.invoke("passogram-playback", { body: target });
   if (error) throw error;
   if (!data?.masterPlaylist || !data?.variantPlaylists) throw new Error("Passogram Engine has not prepared playback yet.");
   const childUrls: string[] = [];
   const variantUrls = new Map<string, string>();
-  for (const [path, playlist] of Object.entries(data.variantPlaylists as Record<string, string>)) {
-    const childUrl = URL.createObjectURL(new Blob([playlist], { type: "application/vnd.apple.mpegurl" }));
-    childUrls.push(childUrl);
-    variantUrls.set(path, childUrl);
+  try {
+    for (const [path, playlist] of Object.entries(data.variantPlaylists as Record<string, string>)) {
+      const childUrl = URL.createObjectURL(new Blob([playlist], { type: "application/vnd.apple.mpegurl" }));
+      childUrls.push(childUrl);
+      variantUrls.set(path, childUrl);
+    }
+    const masterLines = String(data.masterPlaylist).split(/\r?\n/).map(line => {
+      const value = line.trim();
+      if (!value || value.startsWith("#")) return line;
+      const match = [...variantUrls.entries()].find(([path]) => path.endsWith(value));
+      if (!match) throw new Error("Passogram Engine returned an incomplete playback playlist.");
+      return match[1];
+    });
+    const masterUrl = URL.createObjectURL(new Blob([masterLines.join("\n")], { type: "application/vnd.apple.mpegurl" }));
+    const blobUrls = [...childUrls, masterUrl];
+    while (enginePlaybackCache.size >= ENGINE_PLAYBACK_CACHE_MAX_ITEMS) {
+      const oldestKey = enginePlaybackCache.keys().next().value;
+      if (!oldestKey) break;
+      const oldest = enginePlaybackCache.get(oldestKey);
+      oldest?.blobUrls.forEach(url => URL.revokeObjectURL(url));
+      enginePlaybackCache.delete(oldestKey);
+    }
+    enginePlaybackCache.set(cacheKey, { url: masterUrl, blobUrls, expiresAt: now + ENGINE_PLAYBACK_CACHE_TTL_MS });
+    return masterUrl;
+  } catch (error) {
+    childUrls.forEach(url => URL.revokeObjectURL(url));
+    throw error;
   }
-  const masterLines = String(data.masterPlaylist).split(/\r?\n/).map(line => {
-    const value = line.trim();
-    if (!value || value.startsWith("#")) return line;
-    const match = [...variantUrls.entries()].find(([path]) => path.endsWith(value));
-    if (!match) throw new Error("Passogram Engine returned an incomplete playback playlist.");
-    return match[1];
-  });
-  const masterUrl = URL.createObjectURL(new Blob([masterLines.join("\n")], { type: "application/vnd.apple.mpegurl" }));
-  enginePlaybackBlobUrls.set(masterUrl, [...childUrls, masterUrl]);
-  return masterUrl;
 }
 
 async function getMuxSpotlightPlaybackUrl(spotlightId: string): Promise<string> {
@@ -683,11 +710,6 @@ function PostVideo({ src, muted, label, autoPlay = false }: { src: string; muted
     }
     return () => {
       if (hls) hls.destroy();
-      const blobUrls = enginePlaybackBlobUrls.get(src);
-      if (blobUrls) {
-        blobUrls.forEach(url => URL.revokeObjectURL(url));
-        enginePlaybackBlobUrls.delete(src);
-      }
       video.pause();
       video.removeAttribute("src");
       video.load();
@@ -3060,6 +3082,8 @@ export default function App() {
     const { error } = await supabase.auth.signOut({ scope: "local" });
     if (error) {
       window.alert("Passogram couldn't log you out. Please try again.");
+    } else {
+      clearEnginePlaybackCache();
     }
   }
 
