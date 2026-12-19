@@ -195,10 +195,12 @@ const handler = withSupabase({ auth: "user" }, async (req, ctx) => {
   }
 });
 
-Deno.serve((req) => {
-  if (req.method === "OPTIONS") {
-    if (req.headers.get("origin") !== ALLOWED_ORIGIN) return new Response("forbidden", { status: 403 });
-    return new Response("ok", { headers: corsHeaders });
+export default {
+  fetch(req: Request) {
+    if (req.method === "OPTIONS") {
+      if (req.headers.get("origin") !== ALLOWED_ORIGIN) return new Response("forbidden", { status: 403 });
+      return new Response("ok", { headers: corsHeaders });
+    }
+    return handler(req);
   }
-  return handler(req);
-});
+};
