@@ -11,16 +11,20 @@ import { createClient } from "@supabase/supabase-js";
 
 const exec = promisify(execFile);
 const PORT = Number(process.env.PORT || 8080);
-const BUCKET = process.env.SPOTLIGHT_BUCKET || "spotlight-media";
-const MAX_INPUT_BYTES = Number(process.env.MAX_INPUT_BYTES || 250 * 1024 * 1024);
+// The existing private buckets have a 100 MiB object limit. Keep the worker
+// below that limit until a reviewed storage-limit change is approved.
+const MAX_INPUT_BYTES = Number(process.env.MAX_INPUT_BYTES || 100 * 1024 * 1024);
 const MAX_DURATION_SECONDS = Number(process.env.MAX_DURATION_SECONDS || 600);
-const SIGNED_URL_SECONDS = Number(process.env.SIGNED_URL_SECONDS || 86400);
+const LEASE_HEARTBEAT_MS = Number(process.env.LEASE_HEARTBEAT_MS || 60_000);
 const url = process.env.SUPABASE_URL;
 const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
 if (!url || !key) throw new Error("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required.");
-if (![PORT, MAX_INPUT_BYTES, MAX_DURATION_SECONDS, SIGNED_URL_SECONDS].every(Number.isFinite)) {
+if (![PORT, MAX_INPUT_BYTES, MAX_DURATION_SECONDS, LEASE_HEARTBEAT_MS].every(Number.isFinite)) {
   throw new Error("Invalid numeric engine configuration.");
+}
+if (MAX_INPUT_BYTES > 100 * 1024 * 1024) {
+  throw new Error("MAX_INPUT_BYTES cannot exceed the currently verified 100 MiB bucket limit.");
 }
 const db = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
 let busy = false;
@@ -38,8 +42,12 @@ async function walk(dir) {
   return files;
 }
 
-async function downloadSource(sourcePath, target) {
-  const { data, error } = await db.storage.from(BUCKET).createSignedUrl(sourcePath, 600);
+async function downloadSource(bucket, sourcePath, target) {
+  if (!["passogram-media", "spotlight-media"].includes(bucket)) throw new Error("Unsupported source bucket.");
+  if (typeof sourcePath !== "string" || !sourcePath || sourcePath.startsWith("/") || sourcePath.includes("..")) {
+    throw new Error("Invalid source storage path.");
+  }
+  const { data, error } = await db.storage.from(bucket).createSignedUrl(sourcePath, 600);
   if (error || !data?.signedUrl) throw error || new Error("Could not sign source video.");
   const response = await fetch(data.signedUrl);
   if (!response.ok || !response.body) throw new Error(`Source download failed: HTTP ${response.status}`);
@@ -100,73 +108,65 @@ async function encode(source, output, audio) {
   await exec("ffmpeg", args, { timeout: 1200000, maxBuffer: 8 * 1024 * 1024 });
 }
 
-async function storeHls(output, base, expiry) {
+async function storeHls(output, bucket, base) {
   const files = await walk(output);
   if (!files.some(f => f.endsWith("master.m3u8"))) throw new Error("FFmpeg did not create the master playlist.");
-  const paths = new Map();
   for (const file of files) {
     const rel = path.relative(output, file).split(path.sep).join("/");
     const dest = `${base}/${rel}`;
-    paths.set(rel, dest);
     const type = rel.endsWith(".m3u8") ? "application/vnd.apple.mpegurl" : "video/mp2t";
-    const { error } = await db.storage.from(BUCKET).upload(dest, await readFile(file), {
-      contentType: type, cacheControl: rel.endsWith(".m3u8") ? "60" : "31536000", upsert: true
+    const { error } = await db.storage.from(bucket).upload(dest, await readFile(file), {
+      contentType: type,
+      cacheControl: rel.endsWith(".m3u8") ? "60" : "31536000",
+      upsert: true
     });
     if (error) throw error;
   }
-  const signed = new Map();
-  for (const [rel, dest] of paths) {
-    const { data, error } = await db.storage.from(BUCKET).createSignedUrl(dest, expiry);
-    if (error || !data?.signedUrl) throw error || new Error(`Could not sign ${rel}`);
-    signed.set(rel, data.signedUrl);
-  }
-  for (const file of files.filter(f => f.endsWith(".m3u8"))) {
-    const rel = path.relative(output, file).split(path.sep).join("/");
-    const content = (await readFile(file, "utf8")).split(/\r?\n/).map(line => {
-      const entry = line.trim();
-      if (!entry || entry.startsWith("#") || /^https?:\/\//i.test(entry)) return line;
-      const child = path.posix.normalize(path.posix.join(path.posix.dirname(rel), entry));
-      const target = signed.get(child);
-      if (!target) throw new Error(`Missing HLS resource: ${entry}`);
-      return target;
-    }).join("\n");
-    const { error } = await db.storage.from(BUCKET).upload(paths.get(rel), Buffer.from(content), {
-      contentType: "application/vnd.apple.mpegurl", cacheControl: "60", upsert: true
-    });
-    if (error) throw error;
-  }
-  return { hls_path: `${base}/master.m3u8`, low: `${base}/low/index.m3u8`,
-    medium: `${base}/medium/index.m3u8`, high: `${base}/high/index.m3u8` };
+  // Store stable object paths only. Signed URLs are deliberately not persisted:
+  // a trusted playback endpoint must mint fresh, audience-checked HLS URLs.
+  return {
+    hls_path: `${base}/master.m3u8`,
+    low: `${base}/low/index.m3u8`,
+    medium: `${base}/medium/index.m3u8`,
+    high: `${base}/high/index.m3u8`
+  };
 }
 
 async function runJob(job) {
-  if (![job.id, job.spotlight_id, job.owner_id].every(isUuid)) throw new Error("Invalid queue identifiers.");
-  if (typeof job.source_path !== "string" || !job.source_path || job.source_path.startsWith("/")) {
-    throw new Error("Invalid source storage path.");
+  if (![job.id, job.target_id, job.owner_id, job.claim_token].every(isUuid)) {
+    throw new Error("Invalid shared queue identifiers.");
   }
+  if (!["media_item", "spotlight"].includes(job.target_type)) throw new Error("Invalid target type.");
+  if (!["passogram-media", "spotlight-media"].includes(job.source_bucket)) throw new Error("Invalid source bucket.");
+  if ((job.target_type === "media_item" && job.source_bucket !== "passogram-media")
+    || (job.target_type === "spotlight" && job.source_bucket !== "spotlight-media")) {
+    throw new Error("Target and source bucket do not match.");
+  }
+
+  if (job.target_type === "spotlight") {
+    const { data: row, error } = await db.from("spotlights")
+      .select("expires_at").eq("id", job.target_id).eq("owner_id", job.owner_id).single();
+    if (error || !row) throw error || new Error("Spotlight not found.");
+    if (new Date(row.expires_at).getTime() <= Date.now()) throw new Error("Spotlight expired before processing.");
+  }
+
   const temp = await mkdtemp(path.join(os.tmpdir(), "passogram-engine-"));
   try {
     const source = path.join(temp, "source");
     const output = path.join(temp, "hls");
     await mkdir(output, { recursive: true });
-    await downloadSource(job.source_path, source);
+    await downloadSource(job.source_bucket, job.source_path, source);
     const hasAudio = await inspect(source);
     await encode(source, output, hasAudio);
-    const { data: row, error: lookupError } = await db.from("spotlights")
-      .select("expires_at").eq("id", job.spotlight_id).eq("owner_id", job.owner_id).single();
-    if (lookupError || !row) throw lookupError || new Error("Spotlight not found.");
-    const remaining = Math.floor((new Date(row.expires_at).getTime() - Date.now()) / 1000);
-    if (!Number.isFinite(remaining) || remaining < 60) throw new Error("Spotlight expired during processing.");
-    const base = `${job.owner_id}/spotlights/${job.spotlight_id}/adaptive`;
-    const variants = await storeHls(output, base, Math.min(remaining, SIGNED_URL_SECONDS));
-    const { error: readyError } = await db.from("spotlights")
-      .update({ processing_status: "ready", playback_variants: variants, processing_error: null })
-      .eq("id", job.spotlight_id).eq("owner_id", job.owner_id);
-    if (readyError) throw readyError;
-    const { error: doneError } = await db.from("spotlight_processing_jobs")
-      .update({ status: "completed", progress: 100, error_message: null, updated_at: new Date().toISOString() })
-      .eq("id", job.id).eq("status", "processing");
-    if (doneError) throw doneError;
+    const base = `${job.owner_id}/engine/${job.target_type}/${job.target_id}`;
+    const variants = await storeHls(output, job.source_bucket, base);
+    const { data: completed, error } = await db.rpc("complete_passogram_video_job", {
+      p_job_id: job.id,
+      p_claim_token: job.claim_token,
+      p_playback_variants: variants
+    });
+    if (error) throw error;
+    if (completed !== true) throw new Error("Processing lease was lost before completion.");
   } finally {
     await rm(temp, { recursive: true, force: true });
   }
@@ -175,31 +175,51 @@ async function runJob(job) {
 async function processOne() {
   if (busy) return { status: "busy" };
   busy = true;
+  let job = null;
+  let heartbeat = null;
+  let leaseLost = false;
   try {
-    const { data, error } = await db.from("spotlight_processing_jobs")
-      .select("id,spotlight_id,owner_id,source_path,attempts")
-      .eq("status", "queued").order("created_at", { ascending: true }).limit(1);
+    const { data, error } = await db.rpc("claim_passogram_video_job");
     if (error) throw error;
-    if (!data?.length) return { status: "empty" };
-    const job = data[0];
-    const { data: claim, error: claimError } = await db.from("spotlight_processing_jobs")
-      .update({ status: "processing", attempts: Number(job.attempts || 0) + 1, progress: 1, updated_at: new Date().toISOString() })
-      .eq("id", job.id).eq("status", "queued").select("id").maybeSingle();
-    if (claimError) throw claimError;
-    if (!claim) return { status: "already-claimed" };
-    try {
-      await runJob(job);
-      return { status: "completed", spotlightId: job.spotlight_id };
-    } catch (error) {
-      const message = String(error?.message || error).slice(0, 1000);
-      await db.from("spotlights").update({ processing_status: "failed", processing_error: message }).eq("id", job.spotlight_id);
-      await db.from("spotlight_processing_jobs").update({
-        status: "failed", error_message: message, updated_at: new Date().toISOString()
-      }).eq("id", job.id).eq("status", "processing");
-      console.error("Spotlight processing failed", { spotlightId: job.spotlight_id, message });
-      return { status: "failed", message };
+    job = Array.isArray(data) ? data[0] : data;
+    if (!job) return { status: "empty" };
+
+    heartbeat = setInterval(async () => {
+      try {
+        const { data: ok, error: beatError } = await db.rpc("heartbeat_passogram_video_job", {
+          p_job_id: job.id,
+          p_claim_token: job.claim_token
+        });
+        if (beatError || ok !== true) leaseLost = true;
+      } catch {
+        leaseLost = true;
+      }
+    }, LEASE_HEARTBEAT_MS);
+
+    await runJob(job);
+    return { status: "completed", targetType: job.target_type, targetId: job.target_id };
+  } catch (error) {
+    const message = String(error?.message || error).slice(0, 1000);
+    if (job?.id && job?.claim_token) {
+      const permanent = /exceeds the configured size|duration is invalid|no video stream|expired before processing|invalid shared queue|invalid target type|invalid source bucket|do not match|invalid source storage path/i.test(message);
+      try {
+        const { data: status, error: failError } = await db.rpc("fail_passogram_video_job", {
+          p_job_id: job.id,
+          p_claim_token: job.claim_token,
+          p_error_message: message,
+          p_retryable: !permanent && !leaseLost
+        });
+        if (failError) console.error("Could not record Engine job failure", failError);
+        else console.error("Passogram Engine job failed", { jobId: job.id, status, message });
+      } catch (failError) {
+        console.error("Could not record Engine job failure", failError);
+      }
+    } else {
+      console.error("Passogram Engine queue request failed", message);
     }
+    return { status: "failed", message: "Video processing could not be completed." };
   } finally {
+    if (heartbeat) clearInterval(heartbeat);
     busy = false;
   }
 }
