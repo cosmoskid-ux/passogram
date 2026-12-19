@@ -76,7 +76,7 @@ async function rewriteVariantPlaylist(
 ): Promise<string> {
   const original = await readPlaylist(storage, bucket, playlistPath, allowedPrefix);
   const parent = playlistDirectory(playlistPath);
-  const lines = original.split(/\\r?\\n/);
+  const lines = original.split(/\r?\n/);
   const rewritten: string[] = [];
   for (const line of lines) {
     const value = line.trim();
@@ -88,7 +88,7 @@ async function rewriteVariantPlaylist(
     if (objectPath.endsWith(".m3u8")) throw new Error("Nested HLS playlists are not supported.");
     rewritten.push(await signedObjectUrl(storage, bucket, objectPath));
   }
-  return rewritten.join("\\n");
+  return rewritten.join("\n");
 }
 
 const handler = withSupabase({ auth: "user" }, async (req, ctx) => {
@@ -159,7 +159,7 @@ const handler = withSupabase({ auth: "user" }, async (req, ctx) => {
 
   try {
     const master = await readPlaylist(storage, bucket, masterPath, expectedPrefix);
-    const masterLines = master.split(/\\r?\\n/);
+    const masterLines = master.split(/\r?\n/);
     const variantPaths: string[] = [];
     for (let i = 0; i < masterLines.length; i++) {
       const value = masterLines[i].trim();
