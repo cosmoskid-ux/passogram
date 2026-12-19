@@ -3893,7 +3893,7 @@ export default function App() {
             spotlight = { id: data.id, mediaPath: data.media_path, ownerId: userId, owner: myProfileName, handle: myProfileHandle, image: playbackUrl, caption: data.caption, mediaType: data.media_type, trimStart: data.trim_start, trimEnd: data.trim_end, videoMuted: data.video_muted, filterStyle: data.filter_style, transformStyle: data.transform_style, textLayers: data.text_layers ?? [], stickers: data.stickers ?? [], drawingDataUrl: data.drawing_data_url, processingStatus: isVideo ? (isVideoReady ? "ready" : "processing") : "ready", playbackVariants: {}, expiresAt: data.expires_at, ownerAvatar: myProfileAvatarUrl };
             setMySpotlightContent(spotlight);
             setMySpotlightActive(true);
-            if (isVideo && !muxReady) {
+            if (isVideo && !isVideoReady) {
               setPendingSpotlight(spotlight);
               setPendingSpotlightProgress(0);
               return;
