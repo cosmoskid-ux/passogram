@@ -654,7 +654,7 @@ function PostVideo({ src, muted, label, autoPlay = false }: { src: string; muted
     const video = videoRef.current;
     if (!video || !src) return;
     let hls: Hls | null = null;
-    const isHls = src.includes(".m3u8") || src.includes("stream.mux.com");
+    const isHls = src.includes(".m3u8") || src.includes("stream.mux.com") || src.startsWith("blob:");
     if (isHls && Hls.isSupported()) {
       hls = new Hls({
         enableWorker: true,
@@ -683,6 +683,11 @@ function PostVideo({ src, muted, label, autoPlay = false }: { src: string; muted
     }
     return () => {
       if (hls) hls.destroy();
+      const blobUrls = enginePlaybackBlobUrls.get(src);
+      if (blobUrls) {
+        blobUrls.forEach(url => URL.revokeObjectURL(url));
+        enginePlaybackBlobUrls.delete(src);
+      }
       video.pause();
       video.removeAttribute("src");
       video.load();
