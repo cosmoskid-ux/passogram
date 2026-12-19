@@ -2551,7 +2551,7 @@ export default function App() {
         if (error) throw error;
         if (!active || !data) return;
         let videoReady = data.processing_status === "ready" && Boolean(data.playback_variants?.hls_path);
-        if (!videoReady && pendingSpotlight.mediaPath.startsWith("mux://")) {
+        if (!videoReady && String(pendingSpotlight.mediaPath ?? "").startsWith("mux://")) {
           const { data: muxAsset, error: muxError } = await supabase.from("spotlight_mux_assets")
             .select("status").eq("spotlight_id", pendingSpotlight.id).maybeSingle();
           if (muxError) throw muxError;
