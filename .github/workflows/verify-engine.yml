@@ -26,6 +26,13 @@ jobs:
           cache-dependency-path: engine/package.json
       - name: Check JavaScript syntax
         run: node --check server.mjs
+      - name: Check Supabase playback function types
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check playback function
+        working-directory: .
+        run: deno check supabase/functions/passogram-playback/index.ts
       - name: Install production dependencies
         run: npm install --omit=dev --no-audit --no-fund
       - name: Build container
