@@ -5,8 +5,8 @@ Status: preparation only. Nothing in this document deploys a service, changes Su
 ## Current verified build
 
 - Branch: `passogram-engine-integration`
-- Latest commit: `b6141adbff658f179ff1252aaf22e7b73c264e3e`
-- GitHub Actions run: `50503987835` — passed (app build, worker syntax, playback-function type check, Docker build).
+- Latest verified commit: `3b161e8d866052a207e8b4a4c9ce85be01ef4db6`
+- GitHub Actions run: `50505386648` — passed (app build, worker syntax, playback-function type check, Docker build).
 - Container: `engine/Dockerfile` installs FFmpeg and runs the Node worker as the unprivileged `node` user.
 - Existing Supabase project: `pghvjyxjamcybnsokfmj`; existing private buckets only.
 - The queue migration and playback Edge Function remain branch-only and are not deployed.
