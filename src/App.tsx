@@ -2598,14 +2598,17 @@ export default function App() {
         setMySpotlightActive(true);
         const isVideo = String(data.media_type).startsWith("video/");
         let playbackUrl = "";
+        let isVideoReady = false;
         if (isVideo) {
           if (data.processing_status === "ready" && data.playback_variants?.hls_path) {
             playbackUrl = await getMuxSpotlightPlaybackUrl(data.id);
+            isVideoReady = true;
           } else if (String(data.media_path).startsWith("mux://")) {
             const { data: muxAsset, error: muxAssetError } = await supabase.from("spotlight_mux_assets")
               .select("status").eq("spotlight_id", data.id).maybeSingle();
             if (muxAssetError) throw muxAssetError;
-            if (muxAsset?.status === "ready") playbackUrl = await getMuxSpotlightPlaybackUrl(data.id);
+            isVideoReady = muxAsset?.status === "ready";
+            if (isVideoReady) playbackUrl = await getMuxSpotlightPlaybackUrl(data.id);
           }
         } else {
           const remainingSeconds = Math.max(1, Math.floor((new Date(data.expires_at).getTime() - Date.now()) / 1000));
@@ -2617,7 +2620,7 @@ export default function App() {
           trimEnd: data.trim_end, videoMuted: data.video_muted, filterStyle: data.filter_style,
           transformStyle: data.transform_style, textLayers: data.text_layers ?? [],
           stickers: data.stickers ?? [], drawingDataUrl: data.drawing_data_url,
-          processingStatus: isVideo ? (muxReady ? "ready" : data.processing_status ?? "processing") : "ready",
+          processingStatus: isVideo ? (isVideoReady ? "ready" : data.processing_status ?? "processing") : "ready",
           playbackVariants: {}, expiresAt: data.expires_at, ownerAvatar: myProfileAvatarUrl
         };
         setMySpotlightContent(restored);
