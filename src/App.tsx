@@ -119,7 +119,7 @@ function MomentVideoPlayer({ src, muted, mediaItemId, trimStart = 0, trimEnd, on
     video.addEventListener("timeupdate", updateTrimProgress);
     video.addEventListener("seeking", updateTrimProgress);
     let hls: Hls | null = null;
-    const isMuxHls = /stream\.mux\.com/i.test(resolvedSrc) || /\.m3u8(?:\?|$)/i.test(resolvedSrc);
+    const isMuxHls = /stream\.mux\.com/i.test(resolvedSrc) || /\.m3u8(?:\?|$)/i.test(resolvedSrc) || /^blob:/i.test(resolvedSrc);
     if (isMuxHls && Hls.isSupported()) {
       hls = new Hls({ enableWorker: true, lowLatencyMode: false, backBufferLength: 30, maxBufferLength: 30 });
       hls.on(Hls.Events.ERROR, (_event, data) => {
@@ -139,6 +139,11 @@ function MomentVideoPlayer({ src, muted, mediaItemId, trimStart = 0, trimEnd, on
       video.removeEventListener("timeupdate", updateTrimProgress);
       video.removeEventListener("seeking", updateTrimProgress);
       hls?.destroy();
+      const blobUrls = enginePlaybackBlobUrls.get(resolvedSrc);
+      if (blobUrls) {
+        blobUrls.forEach(url => URL.revokeObjectURL(url));
+        enginePlaybackBlobUrls.delete(resolvedSrc);
+      }
       video.removeAttribute("src");
       video.load();
     };
@@ -253,23 +258,57 @@ async function createMuxVideoUpload(
   return { uploadId: String(data.uploadId), uploadUrl: String(data.uploadUrl) };
 }
 
+const enginePlaybackBlobUrls = new Map<string, string[]>();
+
+async function getEnginePlaybackUrl(target: { mediaItemId?: string; spotlightId?: string }): Promise<string> {
+  const { data, error } = await supabase.functions.invoke("passogram-playback", { body: target });
+  if (error) throw error;
+  if (!data?.masterPlaylist || !data?.variantPlaylists) throw new Error("Passogram Engine has not prepared playback yet.");
+  const childUrls: string[] = [];
+  const variantUrls = new Map<string, string>();
+  for (const [path, playlist] of Object.entries(data.variantPlaylists as Record<string, string>)) {
+    const childUrl = URL.createObjectURL(new Blob([playlist], { type: "application/vnd.apple.mpegurl" }));
+    childUrls.push(childUrl);
+    variantUrls.set(path, childUrl);
+  }
+  const masterLines = String(data.masterPlaylist).split(/\r?\n/).map(line => {
+    const value = line.trim();
+    if (!value || value.startsWith("#")) return line;
+    const match = [...variantUrls.entries()].find(([path]) => path.endsWith(value));
+    if (!match) throw new Error("Passogram Engine returned an incomplete playback playlist.");
+    return match[1];
+  });
+  const masterUrl = URL.createObjectURL(new Blob([masterLines.join("\n")], { type: "application/vnd.apple.mpegurl" }));
+  enginePlaybackBlobUrls.set(masterUrl, [...childUrls, masterUrl]);
+  return masterUrl;
+}
+
 async function getMuxSpotlightPlaybackUrl(spotlightId: string): Promise<string> {
+  const { data: row, error: rowError } = await supabase.from("spotlights")
+    .select("processing_status, playback_variants").eq("id", spotlightId).maybeSingle();
+  if (rowError) throw rowError;
+  if (row?.processing_status === "ready" && row.playback_variants?.hls_path) return getEnginePlaybackUrl({ spotlightId });
   const { data, error } = await supabase.functions.invoke("mux-playback-token", { body: { spotlightId } });
   if (error) throw error;
-  if (!data?.playbackUrl) throw new Error("Mux has not made this Spotlight ready for playback yet.");
+  if (!data?.playbackUrl) throw new Error("Video has not been prepared for playback yet.");
   return String(data.playbackUrl);
 }
 
 async function getMuxMediaItemPlaybackUrl(mediaItemId: string): Promise<string> {
+  const { data: row, error: rowError } = await supabase.from("media_items")
+    .select("processing_status, playback_variants").eq("id", mediaItemId).maybeSingle();
+  if (rowError) throw rowError;
+  if (row?.processing_status === "ready" && row.playback_variants?.hls_path) return getEnginePlaybackUrl({ mediaItemId });
   const { data, error } = await supabase.functions.invoke("mux-playback-token", { body: { mediaItemId } });
   if (error) throw error;
-  if (!data?.playbackUrl) throw new Error("Mux has not made this video ready for playback yet.");
+  if (!data?.playbackUrl) throw new Error("Video has not been prepared for playback yet.");
   return String(data.playbackUrl);
 }
 
-async function getSharedMediaPlaybackUrl(row: Pick<SharedMediaItem, "id" | "media_path">): Promise<string> {
+async function getSharedMediaPlaybackUrl(row: Pick<SharedMediaItem, "id" | "media_path"> & Partial<Pick<SharedMediaItem, "media_mime_type" | "processing_status" | "playback_variants">>): Promise<string> {
   if (row.media_path.startsWith("mux://upload/")) return "";
   if (row.media_path.startsWith("mux://asset/")) return getMuxMediaItemPlaybackUrl(row.id);
+  if (row.media_mime_type?.startsWith("video/") && row.processing_status === "ready" && row.playback_variants?.hls_path) return getEnginePlaybackUrl({ mediaItemId: row.id });
   return createSharedMediaUrl(row.media_path);
 }
 
@@ -477,7 +516,7 @@ type SharedMediaItem = {
   selected_track: string | null; trim_start: number | null; trim_end: number | null;
   video_muted: boolean; filter_style: string | null; transform_style: string | null;
   text_layers: NonNullable<SpotlightContent["textLayers"]>; stickers: string[];
-  drawing_data_url: string | null; created_at: string; mediaUrl: string; moment_collection_id?: string | null; processing_status?: "processing" | "ready" | "failed"; processing_error?: string | null; mux_asset_id?: string | null;
+  drawing_data_url: string | null; created_at: string; mediaUrl: string; moment_collection_id?: string | null; processing_status?: "processing" | "ready" | "failed"; processing_error?: string | null; mux_asset_id?: string | null; playback_variants?: { hls_path?: string; low?: string; medium?: string; high?: string } | null;
 };
 type MusicTrack = { id: string; title: string; artist: string; duration: number; category: "Popular" | "Suggested"; keywords: string; artwork: string; };
 
@@ -2165,14 +2204,16 @@ export default function App() {
       await Promise.all(pending.map(async item => {
         try {
           const { data, error } = await supabase.from("media_items")
-            .select("processing_status, processing_error, mux_asset_id, media_path")
+            .select("processing_status, processing_error, mux_asset_id, media_path, playback_variants")
             .eq("id", item.id).maybeSingle();
           if (error) throw error;
           if (!active || !data) return;
           if (data.processing_status === "ready") {
-            const playbackUrl = await getMuxMediaItemPlaybackUrl(item.id);
+            const playbackUrl = data.playback_variants?.hls_path
+              ? await getEnginePlaybackUrl({ mediaItemId: item.id })
+              : await getMuxMediaItemPlaybackUrl(item.id);
             if (!active) return;
-            const readyItem = { ...item, media_path: data.media_path?.startsWith("mux://asset/") ? data.media_path : `mux://asset/${data.mux_asset_id}`, mediaUrl: playbackUrl, processing_status: "ready" as const };
+            const readyItem = { ...item, media_path: data.media_path, playback_variants: data.playback_variants, mediaUrl: playbackUrl, processing_status: "ready" as const };
             setRemoteMedia(current => current.map(existing => existing.id === item.id ? readyItem : existing));
             setMyCreations(current => current.map(creation => creation.id === item.id ? { ...creation, image: playbackUrl } : creation));
           } else if (data.processing_status === "failed") {
