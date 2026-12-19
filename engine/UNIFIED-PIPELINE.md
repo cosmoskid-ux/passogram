@@ -39,13 +39,17 @@ Spotlights are stored separately in `public.spotlights`, with `id`, `owner_id`, 
 
 The current upload code still creates Mux uploads for videos in both paths. The app also supports Supabase Storage paths and older Mux playback references. Those existing playback paths must remain readable during migration.
 
+## Verified live database facts
+
+Read-only inspection of Passogram Preview confirmed that Posts, Reels and Moments share `public.media_items`, while Spotlights use `public.spotlights`. The media table has legacy Mux asset/playback fields and both source tables have processing status/error fields. The live database currently has a Spotlight-only enqueue trigger; no media-item processing trigger exists. Both `passogram-media` and `spotlight-media` are private buckets with a 100 MiB upload limit. Existing Storage read policies authorize original media paths, not derived HLS files.
+
 ## Target processing flow
 
 1. The app uploads the original video to the existing Supabase Storage location.
 2. A database queue records the target type, target row ID, owner, source bucket/path and processing state.
-3. The private Cloud Run worker claims one job atomically.
+3. The private Cloud Run worker claims one job atomically from `passogram_video_jobs`, using a five-minute renewable lease and a bounded retry count.
 4. FFprobe validates the input; configured file-size and duration limits are enforced. Until an adult-approved bucket change is made, the worker input limit must not exceed the live 100 MiB bucket limit.
-5. FFmpeg creates adaptive HLS renditions and a master playlist.
+5. FFmpeg creates adaptive HLS renditions and a master playlist. The worker currently caps source size at the verified 100 MiB bucket limit.
 6. The worker uploads derived files to a private output location and verifies that the playlist and at least one segment can be read.
 7. The worker updates the correct source row with the ready state and stable playback metadata.
 8. The app requests short-lived playback URLs when playback begins. Do not save expiring signed URLs as permanent database playback values.
@@ -76,6 +80,10 @@ The shared queue should be independent of either source table and contain:
 
 The queue must be private to the service role. A database function or tightly controlled server-side path should enqueue jobs; clients must not be able to claim or complete jobs.
 
+## Playback access requirement
+
+A trusted playback endpoint still needs to enforce viewer audience/profile permissions, mint short-lived URLs for every HLS playlist and segment, and rewrite playlist references. Signing only the master playlist does not authorize relative child resources. Do not make the derived HLS objects public. The worker must not be cut over until this endpoint and Android playback tests are complete.
+
 ## Important safeguards
 
 - Do not remove Mux playback code or delete existing Mux assets as part of this work.
@@ -90,4 +98,4 @@ The queue must be private to the service role. A database function or tightly co
 
 ## Current status
 
-The isolated worker container builds in CI. It has not yet been deployed or validated against real Supabase video records. The live schema and bucket policies have now been inspected read-only. The next implementation work is to redesign the worker for both target types and stable, privacy-preserving HLS playback, then add the shared queue and recovery migration on this feature branch only.
+The shared queue migration and worker changes are committed on `passogram-engine-integration`. The worker now handles both target types and uses leases/retries. CI is running. The migration has not been applied, uploads still use Mux, and the secure playback endpoint is not yet implemented. No deployment, billing change, or live database mutation has occurred.
