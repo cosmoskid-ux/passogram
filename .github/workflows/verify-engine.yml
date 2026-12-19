@@ -4,9 +4,10 @@ on:
   push:
     branches:
       - passogram-engine-integration
+      - passogram-engine-clean-integration
   pull_request:
     branches:
-      - passogram-engine-integration
+      - main
     paths:
       - "engine/**"
       - ".github/workflows/verify-engine.yml"
