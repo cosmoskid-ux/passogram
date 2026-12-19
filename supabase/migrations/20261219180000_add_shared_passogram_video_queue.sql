@@ -18,6 +18,73 @@ set allowed_mime_types = array(
 )
 where id = 'passogram-media';
 
+-- Engine-generated playlists and segments must not be writable by normal clients.
+-- The existing owner-folder policies would otherwise let a user replace files
+-- under their own /engine/ path, changing what other viewers receive.
+drop policy if exists "Members upload their own Passogram media" on storage.objects;
+create policy "Members upload their own Passogram media"
+on storage.objects for insert to authenticated
+with check (
+  bucket_id = 'passogram-media'
+  and (storage.foldername(name))[1] = (select auth.uid())::text
+  and coalesce((storage.foldername(name))[2], '') <> 'engine'
+);
+
+drop policy if exists "Members update their own Passogram media" on storage.objects;
+create policy "Members update their own Passogram media"
+on storage.objects for update to authenticated
+using (
+  bucket_id = 'passogram-media'
+  and (storage.foldername(name))[1] = (select auth.uid())::text
+  and coalesce((storage.foldername(name))[2], '') <> 'engine'
+)
+with check (
+  bucket_id = 'passogram-media'
+  and (storage.foldername(name))[1] = (select auth.uid())::text
+  and coalesce((storage.foldername(name))[2], '') <> 'engine'
+);
+
+drop policy if exists "Members delete their own Passogram media" on storage.objects;
+create policy "Members delete their own Passogram media"
+on storage.objects for delete to authenticated
+using (
+  bucket_id = 'passogram-media'
+  and (storage.foldername(name))[1] = (select auth.uid())::text
+  and coalesce((storage.foldername(name))[2], '') <> 'engine'
+);
+
+drop policy if exists "Users upload their own spotlight media" on storage.objects;
+create policy "Users upload their own spotlight media"
+on storage.objects for insert to authenticated
+with check (
+  bucket_id = 'spotlight-media'
+  and (storage.foldername(name))[1] = (select auth.uid())::text
+  and coalesce((storage.foldername(name))[2], '') <> 'engine'
+);
+
+drop policy if exists "Users update their own spotlight media" on storage.objects;
+create policy "Users update their own spotlight media"
+on storage.objects for update to authenticated
+using (
+  bucket_id = 'spotlight-media'
+  and (storage.foldername(name))[1] = (select auth.uid())::text
+  and coalesce((storage.foldername(name))[2], '') <> 'engine'
+)
+with check (
+  bucket_id = 'spotlight-media'
+  and (storage.foldername(name))[1] = (select auth.uid())::text
+  and coalesce((storage.foldername(name))[2], '') <> 'engine'
+);
+
+drop policy if exists "Users delete their own spotlight media" on storage.objects;
+create policy "Users delete their own spotlight media"
+on storage.objects for delete to authenticated
+using (
+  bucket_id = 'spotlight-media'
+  and (storage.foldername(name))[1] = (select auth.uid())::text
+  and coalesce((storage.foldername(name))[2], '') <> 'engine'
+);
+
 create table if not exists public.passogram_video_jobs (
   id uuid primary key default gen_random_uuid(),
   target_type text not null check (target_type in ('media_item', 'spotlight')),
