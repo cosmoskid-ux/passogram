@@ -56,11 +56,11 @@ function MomentVideoPlayer({ src, muted, mediaItemId, trimStart = 0, trimEnd, on
         for (let attempt = 0; attempt < 60; attempt++) {
           if (!active) return;
           const { data, error } = await supabase.from("media_items")
-            .select("processing_status, processing_error, mux_playback_id")
+            .select("processing_status, processing_error, mux_playback_id, playback_variants")
             .eq("id", mediaItemId).maybeSingle();
           if (error) throw error;
           if (data?.processing_status === "failed") throw new Error(data.processing_error || "This video couldn't be prepared for playback.");
-          if (data?.processing_status === "ready" && data.mux_playback_id) {
+          if (data?.processing_status === "ready" && (data.mux_playback_id || data.playback_variants?.hls_path)) {
             const playbackUrl = await getMuxMediaItemPlaybackUrl(mediaItemId);
             if (active) setResolvedSrc(playbackUrl);
             return;
