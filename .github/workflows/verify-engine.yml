@@ -32,7 +32,7 @@ jobs:
           deno-version: v2.x
       - name: Type-check playback function
         working-directory: .
-        run: deno check supabase/functions/passogram-playback/index.ts
+        run: deno check --node-modules-dir=none supabase/functions/passogram-playback/index.ts
       - name: Install production dependencies
         run: npm install --omit=dev --no-audit --no-fund
       - name: Build container
