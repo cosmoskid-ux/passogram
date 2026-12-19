@@ -28,11 +28,13 @@ Both existing private buckets currently have a 100 MiB object upload limit. The 
 
 The migration is committed to this branch only. It has not been applied to Supabase.
 
-## Playback is not ready for cutover
+## Playback endpoint foundation
 
-The worker stores stable HLS object paths in `playback_variants`; it does not store expiring signed URLs. This is intentional. A signed master playlist alone does not authorize its relative child playlists and segments, and permanent signed URLs would expire.
+The worker stores stable HLS object paths in `playback_variants`; it does not store expiring signed URLs. A signed master playlist alone does not authorize its relative child playlists and segments.
 
-A trusted playback endpoint still needs to check the viewer's audience/profile access, mint short-lived URLs for every HLS resource, and rewrite playlist references. The existing Storage policies currently authorize original media paths, not these derived HLS objects. Do not make either bucket public as a workaround.
+A first playback endpoint now exists at `supabase/functions/passogram-playback/index.ts`. It uses the caller's JWT for the initial row lookup, so existing RLS policies enforce `can_view_media(owner_id, audience)` for media items and active-Spotlight/profile visibility for Spotlights. Only after that succeeds does it use the service role to read private HLS objects and mint short-lived signed URLs for each segment.
+
+The endpoint returns the master playlist plus rewritten variant playlist text. The app still needs to assemble those playlist responses into playable HLS URLs. This endpoint is branch-only and has not been deployed. Do not make either bucket public as a workaround.
 
 ## Not yet connected to new uploads
 
