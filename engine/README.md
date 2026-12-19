@@ -34,11 +34,20 @@ The worker stores stable HLS object paths in `playback_variants`; it does not st
 
 A first playback endpoint now exists at `supabase/functions/passogram-playback/index.ts`. It uses the caller's JWT for the initial row lookup, so existing RLS policies enforce `can_view_media(owner_id, audience)` for media items and active-Spotlight/profile visibility for Spotlights. Only after that succeeds does it use the service role to read private HLS objects and mint short-lived signed URLs for each segment.
 
-The endpoint returns the master playlist plus rewritten variant playlist text. The app still needs to assemble those playlist responses into playable HLS URLs. This endpoint is branch-only and has not been deployed. Do not make either bucket public as a workaround.
+The endpoint returns the master playlist plus rewritten variant playlist text. The app now assembles these into HLS.js-compatible blob playlists, with signed segment URLs inside each variant. The endpoint and app integration are branch-only and have not been deployed. Do not make either bucket public as a workaround.
 
-## Not yet connected to new uploads
+## App integration now present on this branch
 
-The editor still creates Mux uploads for new videos. This branch has not changed that flow. The next integration step must update the upload and playback paths together, retain Mux fallback for old assets, and only enqueue after the original video has uploaded successfully to Supabase Storage.
+New video uploads for Posts, Reels and Moments are stored in the existing private `passogram-media` bucket, then enqueued after the upload and media row are saved. New video Spotlights use the existing private `spotlight-media` bucket and the same queue. Uploads above 6 MiB use the existing resumable TUS Storage upload path where available.
+
+The app checks the Engine playback metadata and assembles the authorized playlists for HLS.js. Existing Mux assets retain their playback fallback; legacy Mux migration code is not used for new Engine uploads.
+
+Still required before production:
+- Apply and verify the shared queue migration.
+- Deploy the authenticated playback Edge Function.
+- Deploy the Cloud Run worker privately and configure a trusted queue dispatcher (for example, Cloud Scheduler with OIDC).
+- Test upload, processing, audience restrictions and playback on Android.
+- Confirm operational limits, retries, cleanup and actual costs.
 
 ## Safety and deployment
 
