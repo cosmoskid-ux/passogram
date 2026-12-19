@@ -3,10 +3,10 @@ name: Verify Passogram Engine
 on:
   push:
     branches:
-      - passogram-engine-foundation
+      - passogram-engine-integration
   pull_request:
     branches:
-      - passogram-engine-foundation
+      - passogram-engine-integration
     paths:
       - "engine/**"
       - ".github/workflows/verify-engine.yml"
