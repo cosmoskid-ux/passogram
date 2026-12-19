@@ -2550,7 +2550,14 @@ export default function App() {
           .eq("id", pendingSpotlight.id).maybeSingle();
         if (error) throw error;
         if (!active || !data) return;
-        if (data.processing_status === "ready" && data.playback_variants?.hls_path) {
+        let videoReady = data.processing_status === "ready" && Boolean(data.playback_variants?.hls_path);
+        if (!videoReady && pendingSpotlight.mediaPath.startsWith("mux://")) {
+          const { data: muxAsset, error: muxError } = await supabase.from("spotlight_mux_assets")
+            .select("status").eq("spotlight_id", pendingSpotlight.id).maybeSingle();
+          if (muxError) throw muxError;
+          videoReady = muxAsset?.status === "ready";
+        }
+        if (videoReady) {
           const playbackUrl = await getMuxSpotlightPlaybackUrl(pendingSpotlight.id);
           if (active) {
             setPendingSpotlightProgress(100);
