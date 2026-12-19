@@ -40,7 +40,7 @@ function playlistDirectory(path: string): string {
 }
 
 async function signedObjectUrl(
-  storage: ReturnType<typeof createClient>,
+  storage: ReturnType<typeof createClient<any>>,
   bucket: string,
   objectPath: string
 ): Promise<string> {
@@ -50,7 +50,7 @@ async function signedObjectUrl(
 }
 
 async function readPlaylist(
-  storage: ReturnType<typeof createClient>,
+  storage: ReturnType<typeof createClient<any>>,
   bucket: string,
   path: string,
   allowedPrefix: string
@@ -69,7 +69,7 @@ async function readPlaylist(
 }
 
 async function rewriteVariantPlaylist(
-  storage: ReturnType<typeof createClient>,
+  storage: ReturnType<typeof createClient<any>>,
   bucket: string,
   playlistPath: string,
   allowedPrefix: string
