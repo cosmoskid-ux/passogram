@@ -1,0 +1,9 @@
+/* Passogram six-digit email verification UI */
+.auth-otp-form{gap:12px}
+.auth-otp-form>label{margin-bottom:1px;color:#e9e0f5;font-size:.75rem;font-weight:700;text-align:center}
+.auth-otp-input{display:block;width:100%;min-height:64px;padding:12px 14px;border:1px solid rgba(202,178,226,.28);border-radius:15px;outline:0;color:#fff;background:rgba(255,255,255,.055);font:700 1.7rem/1.2 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.42em;text-align:center;text-indent:.42em;font-variant-numeric:tabular-nums;transition:border-color .18s ease,box-shadow .18s ease}
+.auth-otp-input::placeholder{color:rgba(214,196,232,.3)}
+.auth-otp-input:focus{border-color:rgba(190,117,255,.82);box-shadow:0 0 0 3px rgba(158,75,221,.13)}
+.auth-otp-resend{display:block;width:100%;margin:14px auto 2px;padding:8px 10px;font-weight:700}
+.auth-otp-resend:disabled{opacity:.55;cursor:wait}
+@media(max-width:360px){.auth-otp-input{min-height:58px;font-size:1.45rem;letter-spacing:.34em}}

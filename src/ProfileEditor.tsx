@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { ArrowLeft, Camera, Check, Crown, ImagePlus, Lock, Trash2 } from "lucide-react";
-import { supabase } from "./lib/supabase";
+import { supabase, supabaseUrl } from "./lib/supabase";
 import { FREE_PROFILE_THEMES, PREMIUM_LIVE_THEMES } from "./profileThemes";
 
 type Props = {
@@ -109,7 +109,18 @@ export function ProfileEditor({ name, handle, bio, avatarUrl, themeId, onBack, o
     setSaving(true);
     setErrorMessage("");
     let detailsSaved = false;
-    const detailsAvatarUrl = removePhoto ? null : avatarUrl;
+    // Never carry an avatar URL forward if it belongs to the retired Supabase project.
+    // Such URLs cannot be served by this app's current Storage bucket.
+    const currentStorageOrigin = new URL(supabaseUrl).origin;
+    let existingAvatarIsCurrent = false;
+    if (avatarUrl && !removePhoto) {
+      try {
+        existingAvatarIsCurrent = new URL(avatarUrl).origin === currentStorageOrigin;
+      } catch {
+        existingAvatarIsCurrent = false;
+      }
+    }
+    const detailsAvatarUrl = removePhoto || !existingAvatarIsCurrent ? null : avatarUrl;
     const savedProfile = {
       name: cleanName,
       handle: "@" + cleanHandle,
@@ -147,8 +158,8 @@ export function ProfileEditor({ name, handle, bio, avatarUrl, themeId, onBack, o
           // previous object instead of creating a new timestamped object.
           const path = userId + "/avatar." + extension;
           let uploadError: Error | null = null;
-          // A single retry helps when a mobile connection briefly drops.
-          for (let attempt = 0; attempt < 2; attempt += 1) {
+          // Retry transient mobile-network failures with a little more breathing room.
+          for (let attempt = 0; attempt < 3; attempt += 1) {
             try {
               const result = await supabase.storage.from("profile-avatars").upload(path, uploadFile, {
                 upsert: true,
@@ -163,15 +174,24 @@ export function ProfileEditor({ name, handle, bio, avatarUrl, themeId, onBack, o
             } catch (networkError) {
               uploadError = networkError instanceof Error ? networkError : new Error(String(networkError));
             }
-            if (attempt === 0) await new Promise(resolve => window.setTimeout(resolve, 700));
+            if (attempt < 2) {
+              const retryDelay = attempt === 0 ? 900 : 1800;
+              await new Promise(resolve => window.setTimeout(resolve, retryDelay));
+            }
           }
-          if (uploadError) throw uploadError;
+          if (uploadError) {
+            const message = uploadError.message || String(uploadError);
+            if (/failed to fetch|networkerror|network request failed/i.test(message)) {
+              throw new Error("Passogram couldn't reach image storage after 3 attempts. Your name and username were saved, but the photo wasn't uploaded. Check your connection and try the photo again.");
+            }
+            throw uploadError;
+          }
           const publicUrl = supabase.storage.from("profile-avatars").getPublicUrl(path).data.publicUrl;
           nextAvatarUrl = publicUrl + (publicUrl.includes("?") ? "&" : "?") + "v=" + Date.now();
         } catch (uploadError) {
           console.error("Passogram profile details saved, but avatar upload failed:", uploadError);
           const uploadMessage = uploadError instanceof Error ? uploadError.message : String(uploadError);
-          setErrorMessage("Your profile details are safe, but the photo upload failed: " + uploadMessage + ". Please try a smaller JPG/PNG image or retry on a stable connection.");
+          setErrorMessage("Your profile details are safe, but the photo upload failed: " + uploadMessage);
           return;
         }
 

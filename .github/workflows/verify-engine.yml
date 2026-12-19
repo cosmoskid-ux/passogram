@@ -1,0 +1,45 @@
+name: Verify Passogram Engine
+
+on:
+  push:
+    branches:
+      - passogram-engine-integration
+  pull_request:
+    branches:
+      - passogram-engine-integration
+    paths:
+      - "engine/**"
+      - ".github/workflows/verify-engine.yml"
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: engine
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: engine/package.json
+      - name: Install Passogram app dependencies
+        working-directory: .
+        run: npm install --no-audit --no-fund
+      - name: Build and type-check Passogram app
+        working-directory: .
+        run: npm run build
+      - name: Check JavaScript syntax
+        run: node --check server.mjs
+      - name: Check Supabase playback function types
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check playback function
+        working-directory: .
+        run: deno check --node-modules-dir=none supabase/functions/passogram-playback/index.ts
+      - name: Install production dependencies
+        run: npm install --omit=dev --no-audit --no-fund
+      - name: Build container
+        run: docker build -t passogram-engine .

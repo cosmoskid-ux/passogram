@@ -1,0 +1,24 @@
+.moment-engagement{position:absolute;inset:0;pointer-events:none;display:flex;flex-direction:column;justify-content:flex-end;z-index:4}
+.moment-live-comments{display:flex;flex-direction:column;gap:8px;padding:0 18px 18px;max-width:min(92%,520px);pointer-events:none}
+.moment-live-comment{display:flex;align-items:center;gap:8px;width:fit-content;max-width:100%;padding:8px 12px 8px 8px;border:1px solid #ffffff20;border-radius:22px;background:#090b17b8;color:#fff;font-size:13px;line-height:1.35;backdrop-filter:blur(14px);animation:moment-comment-in .24s ease-out}
+.moment-live-comment strong{font-weight:700;margin-right:4px}.moment-live-avatar,.moment-comment-avatar{width:25px;height:25px;flex:0 0 25px;border-radius:50%;display:grid;place-items:center;overflow:hidden;background:#7654bd;color:#fff;font-size:11px}
+.moment-live-avatar img,.moment-comment-avatar img{width:100%;height:100%;object-fit:cover}
+.moment-engagement-actions{display:flex;align-items:center;gap:22px;padding:12px 20px 18px;pointer-events:auto;background:linear-gradient(transparent,#0506108c)}
+.moment-action{border:0;background:transparent;color:#fff;display:flex;align-items:center;gap:7px;padding:5px 0;font-size:13px;text-shadow:0 1px 6px #000}.moment-action.liked{color:#ff7cae}.moment-action:disabled{opacity:.55}
+.moment-engagement-notice{align-self:center;margin:0 12px 12px;padding:7px 12px;border-radius:18px;background:#111528e8;color:#fff;font-size:12px;pointer-events:auto}
+.moment-comments-backdrop{position:fixed;inset:0;z-index:10000;background:#02030ab0;display:flex;align-items:flex-end;justify-content:center;pointer-events:auto}
+.moment-comments-sheet{width:min(100%,620px);height:min(76dvh,680px);border-radius:24px 24px 0 0;background:linear-gradient(160deg,#17162a,#090d1c 75%);border:1px solid #9a79dc35;border-bottom:0;color:#f7f5ff;display:flex;flex-direction:column;padding:18px 18px max(14px,env(safe-area-inset-bottom));box-shadow:0 -18px 60px #0008}
+.moment-comments-sheet header{display:flex;align-items:center;justify-content:space-between;padding-bottom:14px;border-bottom:1px solid #ffffff14}.moment-comments-sheet header button{border:0;background:#ffffff10;color:#fff;border-radius:50%;width:36px;height:36px;display:grid;place-items:center}
+.moment-comments-kicker{font-size:9px;letter-spacing:.18em;color:#bda8ef}.moment-comments-sheet h3{font-size:20px;margin:4px 0 0}.moment-comments-sheet h3 small{font-size:12px;color:#a9a3bc;font-weight:500}
+.moment-comments-list{flex:1;overflow:auto;padding:12px 0}.moment-comment{display:flex;align-items:flex-start;gap:10px;padding:11px 2px}.moment-comment-avatar{width:34px;height:34px;flex-basis:34px}.moment-comment-copy{flex:1;min-width:0}.moment-comment-copy strong{font-size:13px}.moment-comment-copy p{margin:3px 0 5px;font-size:14px;line-height:1.4;overflow-wrap:anywhere}.moment-comment-copy time{font-size:10px;color:#a29bb7}.moment-comment-delete{border:0;background:transparent;color:#a9a2b7;padding:5px}.moment-comments-empty{color:#aaa4bb;text-align:center;padding:38px 0}
+.moment-comment-form{display:flex;gap:10px;align-items:center;padding-top:12px;border-top:1px solid #ffffff14}.moment-comment-form input{flex:1;min-width:0;border:1px solid #ffffff20;background:#ffffff0c;color:#fff;border-radius:22px;padding:12px 15px;outline:none}.moment-comment-form input:focus{border-color:#9876df}.moment-comment-form button{border:0;border-radius:50%;width:42px;height:42px;background:#7855c9;color:white;display:grid;place-items:center}.moment-comment-form button:disabled{opacity:.4}
+@keyframes moment-comment-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+
+.profile-moment-viewer > video{width:100%;height:100%;object-fit:cover}
+.profile-moment-viewer:has(.moment-engagement) .profile-moment-viewer-meta{bottom:78px}
+.moment-comment-compose{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px}
+.moment-comment-compose input{width:100%;box-sizing:border-box}
+.moment-replying-to{display:flex;align-items:center;justify-content:space-between;padding:0 8px;color:#c4b2ef;font-size:11px}
+.moment-replying-to button{border:0;background:transparent;color:#c4b2ef;padding:2px}
+.moment-comment-copy.is-reply{padding-left:10px;border-left:2px solid #8b6bd0}
+.moment-comment-reply{display:inline-flex;align-items:center;gap:4px;border:0;background:transparent;color:#b9a5e7;padding:5px 0;font-size:11px}
