@@ -823,7 +823,7 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
         console.warn("Passogram could not cache the Spotlight locally:", error);
       });
       await new Promise<void>((resolve, reject) => {
-        const timeout = window.setTimeout(() => reject(new Error("Spotlight upload is taking longer than expected. Your media is still here; please try again.")), 120000);
+        const timeout = window.setTimeout(() => reject(new Error("Spotlight video upload is taking longer than expected. Your media is still here; please try again.")), 18 * 60 * 1000);
         window.dispatchEvent(new CustomEvent("passogram:creation-published", {
           detail: {
             type: destination, media: publishMedia, mediaName, caption, location, taggedPeople, audience, selectedTrack, ...spotlightEdits,
