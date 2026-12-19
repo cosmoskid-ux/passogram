@@ -1,20 +1,499 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { supabase } from "./lib/supabase";
-import { ProfileEditor } from "./ProfileEditor";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import * as tus from "tus-js-client";
+import { createPortal } from "react-dom";
+import Hls from "hls.js";
+import { supabase, supabaseUrl, supabasePublishableKey } from "./lib/supabase";
 import { getProfileTheme } from "./profileThemes";
-import { PrivateChatScreen, NewMessageScreen, type ChatPerson } from "./PrivateChat";
-import { CreationStudio, type StudioEntry } from "./CreationStudio";
-import { SpotlightViewer, type SpotlightContent } from "./SpotlightViewer";
+import type { ChatPerson } from "./PrivateChat";
+import type { StudioEntry, MomentEditData, MomentEditChanges } from "./CreationStudio";
+import type { SpotlightContent } from "./SpotlightViewer";
+import { MomentEngagement } from "./MomentEngagement";
 import {
   ArrowLeft, Bookmark, Heart, House, MessageCircle, MoreHorizontal, Plus,
   Repeat2, Search, Send, Share2, Star, UserRound, Video, Volume2, Gauge,
   ImagePlus, Clapperboard, Sparkles, Camera, Users, Gamepad2, DoorOpen,
-  GraduationCap, Pin, Paintbrush, Music2, Pencil, Eye, Check, BadgeCheck
+  GraduationCap, Pin, Paintbrush, Music2, Pencil, Eye, Check, BadgeCheck, Flame,
+  Download, FolderPlus, Flag, Trash2, Edit3, MessageSquare, ChevronDown, Bell, Settings, LogOut
 } from "lucide-react";
 
+const ProfileEditor = lazy(() => import("./ProfileEditor").then(module => ({ default: module.ProfileEditor })));
+const PrivateChatScreen = lazy(() => import("./PrivateChat").then(module => ({ default: module.PrivateChatScreen })));
+const NewMessageScreen = lazy(() => import("./PrivateChat").then(module => ({ default: module.NewMessageScreen })));
+const GroupChatsScreen = lazy(() => import("./GroupChats"));
+// Group conversations currently use a local-first prototype; live sync is a later backend phase.
+const CreationStudio = lazy(() => import("./CreationStudio").then(module => ({ default: module.CreationStudio })));
+const SpotlightViewer = lazy(() => import("./SpotlightViewer").then(module => ({ default: module.SpotlightViewer })));
+const ScreenLoading = () => <div className="screen-loading" role="status">Loading Passogram…</div>;
+
+function MomentVideoPlayer({ src, muted, mediaItemId, trimStart = 0, trimEnd, onEnded, paused = false, onProgress }: { src: string; muted: boolean; mediaItemId?: string; trimStart?: number | null; trimEnd?: number | null; onEnded?: () => void; paused?: boolean; onProgress?: (progress: number) => void }) {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const [resolvedSrc, setResolvedSrc] = useState(src);
+  const [playbackMessage, setPlaybackMessage] = useState("");
+  const [, setTrimProgress] = useState(0);
+  const onProgressRef = useRef(onProgress);
+  const wasPlayingBeforeHoldRef = useRef(false);
+  useEffect(() => { onProgressRef.current = onProgress; }, [onProgress]);
+  const trimStartRef = useRef(Math.max(0, trimStart ?? 0));
+  const trimEndRef = useRef(trimEnd ?? 0);
+  useEffect(() => {
+    trimStartRef.current = Math.max(0, trimStart ?? 0);
+    trimEndRef.current = trimEnd ?? 0;
+    setTrimProgress(0);
+    const video = videoRef.current;
+    if (!video || !Number.isFinite(video.duration)) return;
+    const end = trimEndRef.current > trimStartRef.current ? Math.min(trimEndRef.current, video.duration) : video.duration;
+    if (video.currentTime < trimStartRef.current || video.currentTime >= end) video.currentTime = trimStartRef.current;
+  }, [trimStart, trimEnd, resolvedSrc]);
+  useEffect(() => {
+    let active = true;
+    setResolvedSrc(src);
+    setPlaybackMessage("");
+    if (src || !mediaItemId) return () => { active = false; };
+    setPlaybackMessage("Preparing your video…");
+    void (async () => {
+      try {
+        for (let attempt = 0; attempt < 60; attempt++) {
+          if (!active) return;
+          const { data, error } = await supabase.from("media_items")
+            .select("processing_status, processing_error, mux_playback_id, playback_variants")
+            .eq("id", mediaItemId).maybeSingle();
+          if (error) throw error;
+          if (data?.processing_status === "failed") throw new Error(data.processing_error || "This video couldn't be prepared for playback.");
+          if (data?.processing_status === "ready" && (data.mux_playback_id || data.playback_variants?.hls_path)) {
+            const playbackUrl = await getMuxMediaItemPlaybackUrl(mediaItemId);
+            if (active) setResolvedSrc(playbackUrl);
+            return;
+          }
+          await new Promise(resolve => window.setTimeout(resolve, 2000));
+        }
+        throw new Error("This video is taking longer than expected to prepare. Please close and reopen the Moment shortly.");
+      } catch (error) {
+        if (active) setPlaybackMessage(error instanceof Error ? error.message : "This video isn't ready to play yet.");
+      }
+    })();
+    return () => { active = false; };
+  }, [src, mediaItemId]);
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || !resolvedSrc) return;
+    if (paused) {
+      wasPlayingBeforeHoldRef.current = !video.paused;
+      video.pause();
+    } else if (wasPlayingBeforeHoldRef.current) {
+      wasPlayingBeforeHoldRef.current = false;
+      void video.play().catch(() => undefined);
+    }
+  }, [paused]);
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || !resolvedSrc) return;
+    const getTrimEnd = () => trimEndRef.current > trimStartRef.current
+      ? Math.min(trimEndRef.current, Number.isFinite(video.duration) ? video.duration : trimEndRef.current)
+      : video.duration;
+    const seekToTrimStart = () => {
+      if (!Number.isFinite(video.duration)) return;
+      const start = Math.min(trimStartRef.current, Math.max(0, video.duration - 0.05));
+      const end = getTrimEnd();
+      if (video.currentTime < start - 0.08 || (Number.isFinite(end) && video.currentTime >= end)) {
+        video.currentTime = start;
+      }
+      setTrimProgress(0);
+    };
+    let trimEndHandled = false;
+    const updateTrimProgress = () => {
+      const start = trimStartRef.current;
+      const end = getTrimEnd();
+      if (!Number.isFinite(end) || end <= start) return;
+      if (video.currentTime >= end - 0.04) {
+        video.pause();
+        video.currentTime = end;
+        if (!trimEndHandled) { trimEndHandled = true; onEnded?.(); }
+      }
+      const nextProgress = Math.max(0, Math.min(1, (Math.min(video.currentTime, end) - start) / (end - start)));
+      setTrimProgress(nextProgress);
+      onProgressRef.current?.(nextProgress);
+    };
+    video.addEventListener("loadedmetadata", seekToTrimStart);
+    video.addEventListener("durationchange", seekToTrimStart);
+    video.addEventListener("timeupdate", updateTrimProgress);
+    video.addEventListener("seeking", updateTrimProgress);
+    let hls: Hls | null = null;
+    const isMuxHls = /stream\.mux\.com/i.test(resolvedSrc) || /\.m3u8(?:\?|$)/i.test(resolvedSrc) || /^blob:/i.test(resolvedSrc);
+    if (isMuxHls && Hls.isSupported()) {
+      hls = new Hls({ enableWorker: true, lowLatencyMode: false, backBufferLength: 30, maxBufferLength: 30 });
+      hls.on(Hls.Events.ERROR, (_event, data) => {
+        if (!data.fatal) return;
+        if (data.type === Hls.ErrorTypes.NETWORK_ERROR) hls?.startLoad();
+        else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) hls?.recoverMediaError();
+        else { hls?.destroy(); hls = null; video.src = resolvedSrc; }
+      });
+      hls.loadSource(resolvedSrc);
+      hls.attachMedia(video);
+    } else {
+      video.src = resolvedSrc;
+    }
+    return () => {
+      video.removeEventListener("loadedmetadata", seekToTrimStart);
+      video.removeEventListener("durationchange", seekToTrimStart);
+      video.removeEventListener("timeupdate", updateTrimProgress);
+      video.removeEventListener("seeking", updateTrimProgress);
+      hls?.destroy();
+      video.removeAttribute("src");
+      video.load();
+    };
+  }, [resolvedSrc]);
+  return (
+    <div className="profile-moment-video-stage">
+      <video
+        ref={videoRef}
+        controls={Boolean(resolvedSrc)}
+        playsInline
+        muted={muted}
+        preload="auto"
+        onEnded={onEnded}
+      />
+      {!resolvedSrc && (
+        <div className="profile-moment-video-status" role="status">
+          {playbackMessage || "Getting your video ready in the background…"}
+        </div>
+      )}
+    </div>
+  );
+}
+
+type CachedSpotlightUrl = { url: string; expiresAt: number };
+const spotlightSignedUrlCache = new Map<string, CachedSpotlightUrl>();
+
+async function getSpotlightSignedUrl(mediaPath: string, expiresInSeconds: number) {
+  const now = Date.now();
+  const cached = spotlightSignedUrlCache.get(mediaPath);
+  if (cached && cached.expiresAt > now + 60_000) return cached.url;
+  const safeExpirySeconds = Math.max(60, Math.floor(expiresInSeconds));
+  const { data, error } = await supabase.storage.from("spotlight-media")
+    .createSignedUrl(mediaPath, safeExpirySeconds);
+  if (error || !data?.signedUrl) throw error ?? new Error("Could not create a Spotlight media link.");
+  spotlightSignedUrlCache.set(mediaPath, {
+    url: data.signedUrl,
+    expiresAt: now + safeExpirySeconds * 1000
+  });
+  return data.signedUrl;
+}
+
+async function uploadSpotlightToStorage(media: Blob, mediaPath: string, onProgress: (value: number) => void) {
+  const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+  if (sessionError) throw sessionError;
+  const token = sessionData.session?.access_token;
+  if (!token) throw new Error("Passogram session expired. Please try again.");
+  const encodedPath = mediaPath.split("/").map(encodeURIComponent).join("/");
+  await new Promise<void>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", supabaseUrl + "/storage/v1/object/spotlight-media/" + encodedPath);
+    xhr.setRequestHeader("apikey", supabasePublishableKey);
+    xhr.setRequestHeader("Authorization", "Bearer " + token);
+    xhr.setRequestHeader("Content-Type", media.type || "application/octet-stream");
+    xhr.setRequestHeader("Cache-Control", "max-age=86400");
+    xhr.setRequestHeader("x-upsert", "false");
+    xhr.upload.onprogress = event => { if (event.lengthComputable) onProgress(event.loaded / event.total); };
+    xhr.onload = () => xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error("Spotlight upload failed with status " + xhr.status));
+    xhr.onerror = () => reject(new Error("Spotlight upload connection was interrupted."));
+    xhr.onabort = () => reject(new Error("Spotlight upload was cancelled."));
+    xhr.send(media);
+  });
+  onProgress(1);
+}
+
+type CachedEnginePlayback = { url: string; blobUrls: string[]; expiresAt: number };
+const enginePlaybackCache = new Map<string, CachedEnginePlayback>();
+const ENGINE_PLAYBACK_CACHE_TTL_MS = 50 * 60 * 1000;
+const ENGINE_PLAYBACK_CACHE_MAX_ITEMS = 16;
+
+function clearEnginePlaybackCache() {
+  for (const entry of enginePlaybackCache.values()) {
+    entry.blobUrls.forEach(url => URL.revokeObjectURL(url));
+  }
+  enginePlaybackCache.clear();
+}
+
+async function getEnginePlaybackUrl(target: { mediaItemId?: string; spotlightId?: string }): Promise<string> {
+  const cacheKey = target.mediaItemId ? "media:" + target.mediaItemId : "spotlight:" + target.spotlightId;
+  const now = Date.now();
+  const cached = enginePlaybackCache.get(cacheKey);
+  if (cached && cached.expiresAt > now + 60_000) return cached.url;
+  if (cached) {
+    cached.blobUrls.forEach(url => URL.revokeObjectURL(url));
+    enginePlaybackCache.delete(cacheKey);
+  }
+
+  const { data, error } = await supabase.functions.invoke("passogram-playback", { body: target });
+  if (error) throw error;
+  if (!data?.masterPlaylist || !data?.variantPlaylists) throw new Error("Passogram Engine has not prepared playback yet.");
+  const childUrls: string[] = [];
+  const variantUrls = new Map<string, string>();
+  try {
+    for (const [path, playlist] of Object.entries(data.variantPlaylists as Record<string, string>)) {
+      const childUrl = URL.createObjectURL(new Blob([playlist], { type: "application/vnd.apple.mpegurl" }));
+      childUrls.push(childUrl);
+      variantUrls.set(path, childUrl);
+    }
+    const masterLines = String(data.masterPlaylist).split(/\r?\n/).map(line => {
+      const value = line.trim();
+      if (!value || value.startsWith("#")) return line;
+      const match = [...variantUrls.entries()].find(([path]) => path.endsWith(value));
+      if (!match) throw new Error("Passogram Engine returned an incomplete playback playlist.");
+      return match[1];
+    });
+    const masterUrl = URL.createObjectURL(new Blob([masterLines.join("\n")], { type: "application/vnd.apple.mpegurl" }));
+    const blobUrls = [...childUrls, masterUrl];
+    while (enginePlaybackCache.size >= ENGINE_PLAYBACK_CACHE_MAX_ITEMS) {
+      const oldestKey = enginePlaybackCache.keys().next().value;
+      if (!oldestKey) break;
+      const oldest = enginePlaybackCache.get(oldestKey);
+      oldest?.blobUrls.forEach(url => URL.revokeObjectURL(url));
+      enginePlaybackCache.delete(oldestKey);
+    }
+    enginePlaybackCache.set(cacheKey, { url: masterUrl, blobUrls, expiresAt: now + ENGINE_PLAYBACK_CACHE_TTL_MS });
+    return masterUrl;
+  } catch (error) {
+    childUrls.forEach(url => URL.revokeObjectURL(url));
+    throw error;
+  }
+}
+
+async function getMuxSpotlightPlaybackUrl(spotlightId: string): Promise<string> {
+  const { data: row, error: rowError } = await supabase.from("spotlights")
+    .select("processing_status, playback_variants").eq("id", spotlightId).maybeSingle();
+  if (rowError) throw rowError;
+  if (row?.processing_status === "ready" && row.playback_variants?.hls_path) return getEnginePlaybackUrl({ spotlightId });
+  const { data, error } = await supabase.functions.invoke("mux-playback-token", { body: { spotlightId } });
+  if (error) throw error;
+  if (!data?.playbackUrl) throw new Error("Video has not been prepared for playback yet.");
+  return String(data.playbackUrl);
+}
+
+async function getMuxMediaItemPlaybackUrl(mediaItemId: string): Promise<string> {
+  const { data: row, error: rowError } = await supabase.from("media_items")
+    .select("processing_status, playback_variants").eq("id", mediaItemId).maybeSingle();
+  if (rowError) throw rowError;
+  if (row?.processing_status === "ready" && row.playback_variants?.hls_path) return getEnginePlaybackUrl({ mediaItemId });
+  const { data, error } = await supabase.functions.invoke("mux-playback-token", { body: { mediaItemId } });
+  if (error) throw error;
+  if (!data?.playbackUrl) throw new Error("Video has not been prepared for playback yet.");
+  return String(data.playbackUrl);
+}
+
+async function getSharedMediaPlaybackUrl(row: Pick<SharedMediaItem, "id" | "media_path"> & Partial<Pick<SharedMediaItem, "media_mime_type" | "processing_status" | "playback_variants">>): Promise<string> {
+  if (row.media_path.startsWith("mux://upload/")) return "";
+  if (row.media_path.startsWith("mux://asset/")) return getMuxMediaItemPlaybackUrl(row.id);
+  if (row.media_mime_type?.startsWith("video/") && row.processing_status === "ready" && row.playback_variants?.hls_path) return getEnginePlaybackUrl({ mediaItemId: row.id });
+  return createSharedMediaUrl(row.media_path);
+}
+
+async function migrateLegacyReelToMux(row: Pick<SharedMediaItem, "id" | "media_path">): Promise<string> {
+  if (row.media_path.startsWith("mux://asset/")) return getMuxMediaItemPlaybackUrl(row.id);
+  const { error: migrationError } = await supabase.functions.invoke("mux-migrate-reel", {
+    body: { mediaItemId: row.id }
+  });
+  if (migrationError) throw migrationError;
+  for (let attempt = 0; attempt < 55; attempt++) {
+    const { data, error } = await supabase.from("media_items")
+      .select("processing_status, processing_error, mux_playback_id")
+      .eq("id", row.id).maybeSingle();
+    if (error) throw error;
+    if (data?.processing_status === "ready" && data.mux_playback_id) {
+      return getMuxMediaItemPlaybackUrl(row.id);
+    }
+    if (data?.processing_status === "failed") {
+      throw new Error(data.processing_error || "Mux could not process this Reel.");
+    }
+    await new Promise(resolve => window.setTimeout(resolve, 1500));
+  }
+  throw new Error("This Reel is still being prepared for smooth playback. Please try again shortly.");
+}
+
+// Use TUS chunks for larger video files so interrupted transfers can resume.
+async function uploadLargeVideoResumable(media: Blob, mediaPath: string, onProgress?: (message: string) => void): Promise<void> {
+  const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+  if (sessionError) throw sessionError;
+  const token = sessionData.session?.access_token;
+  if (!token) throw new Error("Passogram session expired. Please try again.");
+  const projectUrl = new URL(supabaseUrl);
+  const storageHost = projectUrl.hostname.replace(/\.supabase\.co$/i, ".storage.supabase.co");
+  if (storageHost === projectUrl.hostname) throw new Error("Resumable video uploads are not configured for this Storage domain.");
+  const endpoint = projectUrl.protocol + "//" + storageHost + "/storage/v1/upload/resumable";
+  await new Promise<void>((resolve, reject) => {
+    const upload = new tus.Upload(media, {
+      endpoint,
+      retryDelays: [0, 3000, 5000, 10000, 20000],
+      headers: { authorization: "Bearer " + token, apikey: supabasePublishableKey },
+      uploadDataDuringCreation: true,
+      removeFingerprintOnSuccess: true,
+      chunkSize: 6 * 1024 * 1024,
+      metadata: { bucketName: "passogram-media", objectName: mediaPath, contentType: media.type || "application/octet-stream", cacheControl: "31536000" },
+      onError(error) { reject(error); },
+      onProgress(bytesUploaded, bytesTotal) {
+        const percentage = bytesTotal > 0 ? Math.round((bytesUploaded / bytesTotal) * 100) : 0;
+        onProgress?.("Uploading video… " + percentage + "%");
+      },
+      onSuccess() { onProgress?.("Video uploaded. Saving your post…"); resolve(); }
+    });
+    upload.findPreviousUploads().then(previousUploads => {
+      if (previousUploads.length) upload.resumeFromPreviousUpload(previousUploads[0]);
+      upload.start();
+    }).catch(reject);
+  });
+}
+
+// Reduce oversized photo uploads on-device before sending them to Storage.
+// Keep transparency by skipping PNG compression; animated formats are also left untouched.
+async function compressPhotoForUpload(media: Blob): Promise<Blob> {
+  if (!media.type.startsWith("image/") || media.type === "image/gif" || media.type === "image/png" || media.size < 1.5 * 1024 * 1024) return media;
+  if (typeof createImageBitmap !== "function") return media;
+  let bitmap: ImageBitmap | null = null;
+  try {
+    bitmap = await createImageBitmap(media);
+    const maxDimension = 2048;
+    const scale = Math.min(1, maxDimension / Math.max(bitmap.width, bitmap.height));
+    const width = Math.max(1, Math.round(bitmap.width * scale));
+    const height = Math.max(1, Math.round(bitmap.height * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext("2d", { alpha: false });
+    if (!context) return media;
+    context.drawImage(bitmap, 0, 0, width, height);
+    const compressed = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, "image/jpeg", 0.86));
+    return compressed && compressed.size < media.size
+      ? compressed
+      : media;
+  } catch (error) {
+    console.warn("Passogram photo compression skipped:", error);
+    return media;
+  } finally {
+    bitmap?.close();
+  }
+}
+
+async function uploadSharedMedia(detail: {
+  type: "Moments" | "Post" | "Reel"; media: Blob; mediaName: string; caption: string;
+  location?: string; taggedPeople?: string; audience?: string; selectedTrack?: string | null;
+  trimStart?: number; trimEnd?: number; videoMuted?: boolean; filterStyle?: string;
+  transformStyle?: string; textLayers?: NonNullable<SpotlightContent["textLayers"]>;
+  stickers?: string[]; drawingDataUrl?: string; momentCollectionId?: string | null; onProgress?: (message: string) => void;
+}): Promise<SharedMediaItem> {
+  const ownerId = await getOrCreatePassogramUserId();
+  const mediaToUpload = detail.media.type.startsWith("image/") ? await compressPhotoForUpload(detail.media) : detail.media;
+  const mediaMimeType = mediaToUpload.type || detail.media.type || "application/octet-stream";
+  const uploadName = mediaToUpload !== detail.media && mediaMimeType === "image/jpeg"
+    ? (detail.mediaName || "passogram-photo").replace(/\\.[^.]+$/, "") + ".jpg"
+    : detail.mediaName;
+  const mediaId = crypto.randomUUID();
+  const safeName = (uploadName || "passogram-media").replace(/[^a-zA-Z0-9._-]/g, "-").slice(-100);
+  // New videos are stored in Passogram and queued for the shared Engine.
+  const useEngine = ["Moments", "Post", "Reel"].includes(detail.type) && mediaToUpload.type.startsWith("video/");
+  const mediaPath = ownerId + "/" + mediaId + "-" + safeName;
+  if (useEngine && mediaToUpload.size > 6 * 1024 * 1024) {
+    detail.onProgress?.("Uploading video to Passogram…");
+    await uploadLargeVideoResumable(mediaToUpload, mediaPath, detail.onProgress);
+  } else if (useEngine) {
+    detail.onProgress?.("Uploading video to Passogram…");
+    const { error: uploadError } = await supabase.storage.from("passogram-media").upload(mediaPath, mediaToUpload, {
+      contentType: mediaMimeType, cacheControl: "31536000", upsert: false
+    });
+    if (uploadError) throw uploadError;
+  } else if (detail.media.type.startsWith("video/") && detail.media.size > 6 * 1024 * 1024) {
+    detail.onProgress?.("Starting a resumable video upload…");
+    await uploadLargeVideoResumable(mediaToUpload, mediaPath, detail.onProgress);
+  } else {
+    detail.onProgress?.("Uploading your media…");
+    const { error: uploadError } = await supabase.storage.from("passogram-media").upload(mediaPath, mediaToUpload, {
+      contentType: mediaMimeType,
+      cacheControl: "31536000",
+      upsert: false
+    });
+    if (uploadError) throw uploadError;
+  }
+  detail.onProgress?.("Saving your post details…");
+  const { data: row, error: insertError } = await supabase.from("media_items").insert({
+    id: mediaId,
+    owner_id: ownerId,
+    content_type: detail.type,
+    media_path: mediaPath,
+    processing_status: useEngine ? "processing" : "ready",
+    media_mime_type: mediaMimeType,
+    media_name: safeName,
+    caption: detail.caption ?? "",
+    location: detail.location || null,
+    tagged_people: detail.taggedPeople || null,
+    audience: detail.audience || "Everyone",
+    selected_track: detail.selectedTrack || null,
+    trim_start: detail.trimStart ?? null,
+    trim_end: detail.trimEnd ?? null,
+    video_muted: detail.videoMuted ?? false,
+    filter_style: detail.filterStyle || null,
+    transform_style: detail.transformStyle || null,
+    text_layers: detail.textLayers ?? [],
+    stickers: detail.stickers ?? [],
+    drawing_data_url: detail.drawingDataUrl || null,
+    moment_collection_id: detail.momentCollectionId || null
+  }).select("*").single();
+  if (insertError || !row) {
+    await supabase.storage.from("passogram-media").remove([mediaPath]);
+    throw insertError ?? new Error("Passogram could not save the media details.");
+  }
+  if (useEngine) {
+    const { error: queueError } = await supabase.rpc("enqueue_passogram_video_job", {
+      p_target_type: "media_item", p_target_id: mediaId
+    });
+    if (queueError) {
+      await supabase.from("media_items").delete().eq("id", mediaId).eq("owner_id", ownerId);
+      await supabase.storage.from("passogram-media").remove([mediaPath]);
+      throw queueError;
+    }
+    detail.onProgress?.("Published. Passogram Engine is preparing your video…");
+    return { ...row, mediaUrl: "", processing_status: "processing" } as SharedMediaItem;
+  }
+  detail.onProgress?.("Preparing your post for playback…");
+  const { data: signed, error: signedError } = await supabase.storage.from("passogram-media").createSignedUrl(mediaPath, 24 * 60 * 60);
+  if (signedError || !signed?.signedUrl) {
+    await supabase.from("media_items").delete().eq("id", mediaId).eq("owner_id", ownerId);
+    await supabase.storage.from("passogram-media").remove([mediaPath]);
+    throw signedError ?? new Error("Passogram could not prepare this media for playback.");
+  }
+  return { ...row, mediaUrl: signed.signedUrl } as SharedMediaItem;
+}
+
+async function createSharedMediaUrl(mediaPath: string) {
+  const { data, error } = await supabase.storage.from("passogram-media").createSignedUrl(mediaPath, 24 * 60 * 60);
+  if (error || !data?.signedUrl) throw error ?? new Error("Could not prepare media for playback.");
+  return data.signedUrl;
+}
+
 type Comment = { id: string; post_id: string; user_id: string; parent_id: string | null; content: string; created_at: string; };
+type FollowRequestItem = {
+  id: string;
+  requester_id: string;
+  created_at: string;
+  requester: { username: string; full_name: string; avatar_url: string | null } | null;
+};
+type ActivityNotification = {
+  id: string; recipient_id: string; actor_id: string | null; type: string;
+  entity_type: string | null; entity_id: string | null; created_at: string;
+  read_at: string | null;
+  actor?: { id: string; username: string | null; full_name: string | null; avatar_url: string | null } | null;
+};
 type ThoughtEngagementMember = { user_id: string; username: string; avatar_url: string | null; created_at: string; viewed_at?: string; };
-type ProfileMoment = { id: string; owner: string; image: string; caption: string; createdAt: string; };
+type ProfileMoment = { id: string; owner: string; image: string; caption: string; createdAt: string; mediaType?: string; videoMuted?: boolean; trimStart?: number | null; trimEnd?: number | null; collectionId?: string | null; };
+// A Moment collection groups multiple media items behind one profile cover.
+export type MomentCollection = { id: string; owner_id: string; title: string; cover_media_item_id: string | null; privacy: "Everyone" | "Followers" | "Only me"; sort_order: number; created_at: string; };
+type SharedMediaItem = {
+  id: string; owner_id: string; content_type: "Moments" | "Post" | "Reel"; media_path: string;
+  media_mime_type: string; media_name: string; caption: string; location: string | null;
+  tagged_people: string | null; audience: "Everyone" | "Followers" | "Only me";
+  selected_track: string | null; trim_start: number | null; trim_end: number | null;
+  video_muted: boolean; filter_style: string | null; transform_style: string | null;
+  text_layers: NonNullable<SpotlightContent["textLayers"]>; stickers: string[];
+  drawing_data_url: string | null; created_at: string; mediaUrl: string; moment_collection_id?: string | null; processing_status?: "processing" | "ready" | "failed"; processing_error?: string | null; mux_asset_id?: string | null; playback_variants?: { hls_path?: string; low?: string; medium?: string; high?: string } | null;
+};
 type MusicTrack = { id: string; title: string; artist: string; duration: number; category: "Popular" | "Suggested"; keywords: string; artwork: string; };
 
 type Profile = {
@@ -29,6 +508,7 @@ type Profile = {
   musicTitle?: string;
   musicArtist?: string;
   musicLyrics?: string;
+  avatarUrl?: string | null;
 };
 
 const profiles: Profile[] = [
@@ -48,22 +528,25 @@ const profileMoments: ProfileMoment[] = [
   { id: "eli-moment", owner: "@eli", image: "https://images.unsplash.com/photo-1501785888041-af3ef285b470?auto=format&fit=crop&w=900&q=85", caption: "A fresh perspective.", createdAt: "Today" }
 ];
 
-const posts = [
-  {
-    id: "post-one", name: "Amara", handle: "@amara", initials: "A", tone: "rose",
-    location: "Golden hour",
-    image: "https://images.unsplash.com/photo-1470252649378-9c29740c9fa8?auto=format&fit=crop&w=1400&q=85",
-    alt: "Warm golden sunlight over a peaceful landscape",
-    caption: "A little pause to take it all in. ✨", track: "Soft Horizons · Passogram library"
-  },
-  {
-    id: "post-two", name: "Kai", handle: "@kai", initials: "K", tone: "gold",
-    location: "Out exploring",
-    image: "https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?auto=format&fit=crop&w=1400&q=85",
-    alt: "A wide scenic mountain landscape",
-    caption: "Somewhere new, and exactly where I need to be.", track: "Open Skies · Passogram library"
-  }
-];
+type FeedPost = {
+  id: string;
+  name: string;
+  handle: string;
+  image: string;
+  caption: string;
+  initials?: string;
+  tone?: string;
+  avatarUrl?: string | null;
+  location?: string;
+  mediaType?: string;
+  videoMuted?: boolean;
+  track?: string;
+  alt?: string;
+  ownerId?: string;
+  processingStatus?: "processing" | "ready" | "failed";
+};
+
+const posts: FeedPost[] = []; // Amara and Kai sample feed posts removed by request.
 
 const navigation = [
   { label: "Home", icon: House },
@@ -73,8 +556,65 @@ const navigation = [
   { label: "My Page", icon: UserRound }
 ];
 
-function Avatar({ profile, large = false }: { profile: Pick<Profile, "initials" | "tone">; large?: boolean }) {
-  return <span className={`avatar avatar-${profile.tone} ${large ? "avatar-large" : ""}`}>{profile.initials}</span>;
+function Avatar({ profile, large = false }: { profile: Pick<Profile, "initials" | "tone"> & { avatarUrl?: string | null }; large?: boolean }) {
+  return <span className={`avatar avatar-${profile.tone} ${large ? "avatar-large" : ""}`}>{profile.avatarUrl ? <img className="avatar-photo" src={profile.avatarUrl} alt="" /> : profile.initials}</span>;
+}
+
+function notificationTime(value: string) {
+  const seconds = Math.max(0, Math.floor((Date.now() - new Date(value).getTime()) / 1000));
+  if (seconds < 60) return "Just now";
+  if (seconds < 3600) return Math.floor(seconds / 60) + "m ago";
+  if (seconds < 86400) return Math.floor(seconds / 3600) + "h ago";
+  if (seconds < 604800) return Math.floor(seconds / 86400) + "d ago";
+  return new Date(value).toLocaleDateString();
+}
+
+function NotificationsScreen({ items, loading, error, onBack, onMarkAllRead, onOpen }: {
+  items: ActivityNotification[]; loading: boolean; error: string;
+  onBack: () => void; onMarkAllRead: () => void; onOpen: (item: ActivityNotification) => void;
+}) {
+  const unreadCount = items.filter(item => !item.read_at).length;
+  const descriptions: Record<string, string> = {
+    follow: "started following you",
+    post_like: "liked your post",
+    reel_like: "liked your Reel",
+    moment_like: "liked your Moment",
+    spotlight_like: "liked your Spotlight",
+    post_comment: "commented on your post",
+    reel_comment: "commented on your Reel",
+    moment_comment: "commented on your Moment",
+    spotlight_comment: "replied to your Spotlight",
+    post_repost: "reposted your post",
+    reel_repost: "reposted your Reel"
+  };
+  return (
+    <section className="screen-section notifications-screen" aria-label="Notifications">
+      <header className="notifications-heading">
+        <button className="back-button" type="button" onClick={onBack}><ArrowLeft size={19}/> Back</button>
+        <div className="notifications-title-row">
+          <div><span className="section-kicker">YOUR PASSOGRAM</span><h1>Notifications</h1><p>Updates from your community.</p></div>
+          <button type="button" className="notifications-read-all" onClick={onMarkAllRead} disabled={unreadCount === 0}>Mark all read</button>
+        </div>
+      </header>
+      {loading ? <p className="notifications-status">Loading your notifications…</p> :
+        error ? <p className="notifications-status notifications-error">{error}</p> :
+        items.length === 0 ? <div className="notifications-empty"><Bell size={30}/><strong>You're all caught up</strong><span>When someone follows or interacts with you, you'll see it here.</span></div> :
+        <div className="notifications-list">
+          {items.map(item => {
+            const actorName = item.actor?.full_name || item.actor?.username || "A Passogram member";
+            const initials = actorName.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join("").toUpperCase() || "P";
+            return (
+              <button type="button" key={item.id} className={item.read_at ? "notification-item" : "notification-item is-unread"} onClick={() => onOpen(item)}>
+                <Avatar profile={{ initials, tone: "plum", avatarUrl: item.actor?.avatar_url ?? null }}/>
+                <span className="notification-copy"><strong>{actorName}</strong><span>{descriptions[item.type] || "interacted with you"}</span><small>{notificationTime(item.created_at)}</small></span>
+                {!item.read_at && <i className="notification-unread-dot" aria-label="Unread"/>}
+              </button>
+            );
+          })}
+        </div>
+      }
+    </section>
+  );
 }
 
 const MUSIC_TRACKS: MusicTrack[] = [
@@ -83,7 +623,6 @@ const MUSIC_TRACKS: MusicTrack[] = [
   { id: "golden-hour-demo", title: "Golden Hour", artist: "Passogram Demo", duration: 196, category: "Suggested", keywords: "warm light evening mellow", artwork: "gold" },
   { id: "midnight-walk-demo", title: "Midnight Walk", artist: "Passogram Demo", duration: 228, category: "Suggested", keywords: "night city soft electronic", artwork: "night" }
 ];
-const ACTIVE_REEL_ID = "demo-reel-001";
 
 type UniversalAppearance = { themeId: string; accent: string; backgroundImage: string };
 const UNIVERSAL_THEMES = [
@@ -104,11 +643,227 @@ async function getOrCreatePassogramUserId() {
     userId = data.user?.id;
   }
   if (!userId) throw new Error("Passogram could not establish a user session.");
+  // Every authenticated Passogram member gets a profile row, even before
+  // opening Edit Profile. ignoreDuplicates protects any chosen username.
+  const { error: profileError } = await supabase.from("profiles").upsert(
+    {
+      id: userId,
+      username: `member_${userId.replace(/-/g, "").slice(0, 8)}`,
+      full_name: "Passogram Member"
+    },
+    { onConflict: "id", ignoreDuplicates: true }
+  );
+  if (profileError) throw profileError;
   return userId;
 }
 
-function ReelsScreen() {
+
+const FIRST_PLAYBACK_NOTICE_KEY = "passogram:first-playback-notice:v1";
+
+function claimFirstPlaybackNotice(): boolean {
+  try {
+    if (window.localStorage.getItem(FIRST_PLAYBACK_NOTICE_KEY) === "seen") return false;
+    window.localStorage.setItem(FIRST_PLAYBACK_NOTICE_KEY, "seen");
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function PostVideo({ src, muted, label, autoPlay = false }: { src: string; muted?: boolean; label?: string; autoPlay?: boolean }) {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [showFirstNotice, setShowFirstNotice] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || !src) return;
+    let hls: Hls | null = null;
+    const isHls = src.includes(".m3u8") || src.includes("stream.mux.com") || src.startsWith("blob:");
+    if (isHls && Hls.isSupported()) {
+      hls = new Hls({
+        enableWorker: true,
+        lowLatencyMode: false,
+        capLevelToPlayerSize: true,
+        backBufferLength: 20,
+        maxBufferLength: 18,
+        maxMaxBufferLength: 36
+      });
+      hls.attachMedia(video);
+      hls.on(Hls.Events.MEDIA_ATTACHED, () => hls?.loadSource(src));
+      hls.on(Hls.Events.ERROR, (_event, data) => {
+        if (!data.fatal || !hls) return;
+        if (data.type === Hls.ErrorTypes.NETWORK_ERROR) hls.startLoad();
+        else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) hls.recoverMediaError();
+        else {
+          hls.destroy();
+          hls = null;
+          setLoading(false);
+          setShowFirstNotice(false);
+          setFailed(true);
+        }
+      });
+    } else {
+      video.src = src;
+    }
+    return () => {
+      if (hls) hls.destroy();
+      video.pause();
+      video.removeAttribute("src");
+      video.load();
+    };
+  }, [src, attempt]);
+
+  return (
+    <div className="post-video-shell">
+      <video
+        ref={videoRef}
+        controls
+        autoPlay={autoPlay}
+        playsInline
+        muted={muted}
+        preload="metadata"
+        aria-label={label}
+        onLoadStart={() => {
+          setLoading(true);
+          setFailed(false);
+          if (claimFirstPlaybackNotice()) setShowFirstNotice(true);
+        }}
+        onWaiting={() => setLoading(true)}
+        onCanPlay={() => { setLoading(false); setShowFirstNotice(false); setFailed(false); }}
+        onPlaying={() => { setLoading(false); setShowFirstNotice(false); setFailed(false); }}
+        onError={() => { setLoading(false); setShowFirstNotice(false); setFailed(true); }}
+      />
+      {loading && (
+        <div className={showFirstNotice ? "media-loading-overlay" : "media-loading-overlay media-loading-subtle"} role="status" aria-label="Video buffering">
+          <span className="media-loading-spinner" />
+          {showFirstNotice && <span><strong>Getting your post ready…</strong><small>First playback may take a little longer while your media loads.</small></span>}
+        </div>
+      )}
+      {failed && (
+        <div className="media-loading-overlay media-loading-error" role="alert">
+          <strong>This post couldn't load.</strong>
+          <button type="button" onClick={() => setAttempt(value => value + 1)}>Try again</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+type ReposterProfile = { id: string; username: string | null; full_name: string | null; avatar_url: string | null };
+
+function RepostersDisplay({ kind, itemId, count, className = "" }: {
+  kind: "post" | "reel"; itemId: string; count: number; className?: string;
+}) {
+  const [reposters, setReposters] = useState<ReposterProfile[]>([]);
+  const [open, setOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState("");
+  const [dismissed, setDismissed] = useState(false);
+  const swipeStartX = useRef<number | null>(null);
+  const suppressNextClick = useRef(false);
+
+  useEffect(() => { setDismissed(false); }, [kind, itemId]);
+
+  useEffect(() => {
+    let active = true;
+    async function loadReposters() {
+      if (!itemId || count <= 0) {
+        setReposters([]);
+        return;
+      }
+      setLoading(true);
+      setLoadError("");
+      try {
+        const column = kind === "post" ? "post_id" : "reel_id";
+        const table = kind === "post" ? "post_reposts" : "reel_reposts";
+        const { data: rows, error: repostError } = await supabase
+          .from(table)
+          .select("user_id, created_at")
+          .eq(column, itemId)
+          .order("created_at", { ascending: false });
+        if (repostError) throw repostError;
+        const userIds = [...new Set((rows ?? []).map(row => row.user_id))];
+        if (!userIds.length) {
+          if (active) setReposters([]);
+          return;
+        }
+        const { data: profiles, error: profileError } = await supabase
+          .from("profiles")
+          .select("id, username, full_name, avatar_url")
+          .in("id", userIds);
+        if (profileError) throw profileError;
+        const byId = new Map((profiles ?? []).map(profile => [profile.id, profile]));
+        const ordered = userIds.map(id => byId.get(id)).filter((profile): profile is NonNullable<typeof profile> => Boolean(profile));
+        if (active) setReposters(ordered);
+      } catch (error) {
+        console.warn("Passogram reposters could not be loaded:", error);
+        if (active) setLoadError("Reposters couldn't load right now.");
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+    void loadReposters();
+    return () => { active = false; };
+  }, [kind, itemId, count]);
+
+  if (count <= 0) return null;
+  const visible = reposters.slice(0, 3);
+  const avatarContent = (profile: ReposterProfile) => {
+    const initials = (profile.full_name?.trim() || profile.username || "?").replace(/^@/, "").slice(0, 1).toUpperCase();
+    return <span className="reposter-pin-frame"><span className="reposter-pin-inner">
+      {profile.avatar_url ? <img src={profile.avatar_url} alt="" loading="lazy" /> : <span>{initials}</span>}
+    </span></span>;
+  };
+
+  return (
+    <>
+      {!dismissed && <button type="button" className={`reposters-preview ${className}`} onPointerDown={event => { swipeStartX.current = event.clientX; }} onPointerUp={event => { if (swipeStartX.current !== null && Math.abs(event.clientX - swipeStartX.current) > 38) { suppressNextClick.current = true; setDismissed(true); } swipeStartX.current = null; }} onPointerCancel={() => { swipeStartX.current = null; }} onClick={() => { if (suppressNextClick.current) { suppressNextClick.current = false; return; } setOpen(true); }} aria-label={`View ${count} people who reposted this ${kind}. Swipe sideways to hide.`} title="Swipe sideways to hide">
+        <span className="reposters-avatars">
+          {visible[0] && avatarContent(visible[0])}
+          <span className="reposters-mark-badge"><Repeat2 size={14} aria-hidden="true" /></span>
+        </span>
+      </button>}
+      {open && createPortal(
+        <div className="reposters-backdrop" onClick={() => setOpen(false)}>
+          <section className="reposters-sheet" role="dialog" aria-modal="true" aria-label="People who reposted" onClick={event => event.stopPropagation()}>
+            <div className="reposters-sheet-heading">
+              <div><span className="section-kicker">PASSOGRAM</span><h2>Reposted by <span>{count}</span></h2></div>
+              <button type="button" className="reposters-close" onClick={() => setOpen(false)} aria-label="Close reposters">×</button>
+            </div>
+            <div className="reposters-list">
+              {loading && !reposters.length ? <p className="reposters-empty">Loading people…</p> :
+                loadError ? <p className="reposters-empty">{loadError}</p> :
+                reposters.length ? reposters.map(profile => (
+                  <div className="reposters-person" key={profile.id}>
+                    {avatarContent(profile)}
+                    <span><strong>{profile.full_name || profile.username || "Passogram user"}</strong><small>@{(profile.username || "passogram").replace(/^@/, "")}</small></span>
+                    <Repeat2 size={15} aria-hidden="true" />
+                  </div>
+                )) : <p className="reposters-empty">No reposters to show yet.</p>}
+            </div>
+          </section>
+        </div>,
+        document.body
+      )}
+    </>
+  );
+}
+
+function ReelsScreen({ reels, creatorProfiles, onStartSpotlight, selectedReelId, onClose }: { reels: SharedMediaItem[]; creatorProfiles: Record<string, { username: string | null; full_name: string | null; avatar_url: string | null }>; onStartSpotlight: (sourceUrl: string, sourceName: string, caption: string) => void; selectedReelId?: string; onClose?: () => void }) {
+  const currentReel = (selectedReelId ? reels.find(item => item.id === selectedReelId) : reels[0]) ?? null;
+  const activeReelId = currentReel?.id ?? "demo-reel-001";
+  const reelSource = currentReel?.mediaUrl ?? "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4";
+  const reelCaption = currentReel?.caption || "";
+  const reelCreator = currentReel ? creatorProfiles[currentReel.owner_id] : null;
+  const reelUsername = reelCreator?.username ? "@" + reelCreator.username : "@passogram";
+  const reelDisplayName = reelCreator?.full_name || "Passogram";
+  const reelAvatar = reelCreator?.avatar_url || null;
   const [playing, setPlaying] = useState(true);
+  const [buffering, setBuffering] = useState(false);
+  const [showFirstPlaybackNotice, setShowFirstPlaybackNotice] = useState(false);
   const [heartBurst, setHeartBurst] = useState<{ x: number; y: number; key: number } | null>(null);
   const [liked, setLiked] = useState(false);
   const [likeCount, setLikeCount] = useState(0);
@@ -116,6 +871,7 @@ function ReelsScreen() {
   const [likeError, setLikeError] = useState("");
   const [commentsOpen, setCommentsOpen] = useState(false);
   const [reelComments, setReelComments] = useState<Comment[]>([]);
+  const [reelCommentCount, setReelCommentCount] = useState(0);
   const [commentsLoading, setCommentsLoading] = useState(false);
   const [commentDraft, setCommentDraft] = useState("");
   const [commentUserId, setCommentUserId] = useState<string | null>(null);
@@ -128,7 +884,8 @@ function ReelsScreen() {
   const [repostCount, setRepostCount] = useState(0);
   const [repostBusy, setRepostBusy] = useState(false);
   const [repostError, setRepostError] = useState("");
-  const [muted, setMuted] = useState(true);
+  const [muted, setMuted] = useState(false);
+  const autoPlayAttempted = useRef(false);
   const [speed, setSpeed] = useState("1");
   const [progress, setProgress] = useState(0);
   const [duration, setDuration] = useState(0);
@@ -144,9 +901,42 @@ function ReelsScreen() {
     if (videoRef.current) videoRef.current.playbackRate = Number(speed);
   }, [speed, videoRef]);
 
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || !reelSource) return;
+    autoPlayAttempted.current = false;
+    let hls: Hls | null = null;
+    const isHls = reelSource.includes(".m3u8") || reelSource.includes("stream.mux.com");
+    if (isHls && Hls.isSupported()) {
+      hls = new Hls({
+        enableWorker: true,
+        lowLatencyMode: false,
+        backBufferLength: 30,
+        maxBufferLength: 20,
+        maxMaxBufferLength: 40
+      });
+      hls.attachMedia(video);
+      hls.on(Hls.Events.MEDIA_ATTACHED, () => hls?.loadSource(reelSource));
+      hls.on(Hls.Events.ERROR, (_event, data) => {
+        if (!data.fatal || !hls) return;
+        if (data.type === Hls.ErrorTypes.NETWORK_ERROR) hls.startLoad();
+        else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) hls.recoverMediaError();
+        else { hls.destroy(); hls = null; setBuffering(false); }
+      });
+    } else {
+      video.src = reelSource;
+    }
+    return () => {
+      if (hls) hls.destroy();
+      video.pause();
+      video.removeAttribute("src");
+      video.load();
+    };
+  }, [reelSource, activeReelId]);
+
   useEffect(() => () => {
     if (videoTapTimer.current) clearTimeout(videoTapTimer.current);
-  }, []);
+  }, [activeReelId]);
 
   useEffect(() => {
     let active = true;
@@ -156,7 +946,7 @@ function ReelsScreen() {
         const { data, error } = await supabase
           .from("reel_likes")
           .select("user_id")
-          .eq("reel_id", ACTIVE_REEL_ID);
+           .eq("reel_id", activeReelId);
         if (error) throw error;
         if (active) {
           const rows = data ?? [];
@@ -170,7 +960,24 @@ function ReelsScreen() {
     }
     void loadReelLikes();
     return () => { active = false; };
-  }, []);
+  }, [activeReelId]);
+
+  useEffect(() => {
+    let active = true;
+    async function loadReelCommentCount() {
+      try {
+        const { count, error } = await supabase.from("comments")
+          .select("id", { count: "exact", head: true })
+          .eq("post_id", activeReelId);
+        if (error) throw error;
+        if (active) setReelCommentCount(count ?? 0);
+      } catch (error) {
+        console.error("Passogram could not load Reel comment count:", error);
+      }
+    }
+    void loadReelCommentCount();
+    return () => { active = false; };
+  }, [activeReelId]);
 
   useEffect(() => {
     let active = true;
@@ -180,7 +987,7 @@ function ReelsScreen() {
         const { data, error } = await supabase
           .from("reel_reposts")
           .select("user_id")
-          .eq("reel_id", ACTIVE_REEL_ID);
+          .eq("reel_id", activeReelId);
         if (error) throw error;
         if (active) {
           const rows = data ?? [];
@@ -194,7 +1001,7 @@ function ReelsScreen() {
     }
     void loadReelReposts();
     return () => { active = false; };
-  }, []);
+  }, [activeReelId]);
 
   useEffect(() => {
     let active = true;
@@ -204,7 +1011,7 @@ function ReelsScreen() {
         const { data, error } = await supabase
           .from("reel_saves")
           .select("reel_id")
-          .eq("reel_id", ACTIVE_REEL_ID)
+          .eq("reel_id", activeReelId)
           .eq("user_id", userId)
           .maybeSingle();
         if (error) throw error;
@@ -218,33 +1025,7 @@ function ReelsScreen() {
     }
     void loadReelSave();
     return () => { active = false; };
-  }, []);
-
-  async function openReelSpotlight() {
-    setSpotlightOpen(true);
-    setSpotlightBusy(true);
-    setSpotlightError("");
-    try {
-      const userId = await getOrCreatePassogramUserId();
-      const { data, error } = await supabase
-        .from("reel_spotlights")
-        .select("id, expires_at")
-        .eq("reel_id", ACTIVE_REEL_ID)
-        .eq("user_id", userId)
-        .gt("expires_at", new Date().toISOString())
-        .order("created_at", { ascending: false })
-        .limit(1)
-        .maybeSingle();
-      if (error) throw error;
-      setSpotlightId(data?.id ?? null);
-      setSpotlightExpiresAt(data?.expires_at ?? null);
-    } catch (error) {
-      console.error("Passogram could not load Spotlight status:", error);
-      setSpotlightError("Spotlight status couldn't load. Please try again.");
-    } finally {
-      setSpotlightBusy(false);
-    }
-  }
+  }, [activeReelId]);
 
   async function publishReelSpotlight() {
     if (spotlightBusy || spotlightId) return;
@@ -254,7 +1035,7 @@ function ReelsScreen() {
       const userId = await getOrCreatePassogramUserId();
       const { data, error } = await supabase
         .from("reel_spotlights")
-        .insert({ reel_id: ACTIVE_REEL_ID, user_id: userId })
+        .insert({ reel_id: activeReelId, user_id: userId })
         .select("id, expires_at")
         .single();
       if (error) throw error;
@@ -298,14 +1079,14 @@ function ReelsScreen() {
         const { error } = await supabase
           .from("reel_saves")
           .delete()
-          .eq("reel_id", ACTIVE_REEL_ID)
+          .eq("reel_id", activeReelId)
           .eq("user_id", userId);
         if (error) throw error;
         setSaved(false);
       } else {
         const { error } = await supabase
           .from("reel_saves")
-          .insert({ reel_id: ACTIVE_REEL_ID, user_id: userId });
+          .insert({ reel_id: activeReelId, user_id: userId });
         if (error) throw error;
         setSaved(true);
       }
@@ -327,7 +1108,7 @@ function ReelsScreen() {
         const { error } = await supabase
           .from("reel_reposts")
           .delete()
-          .eq("reel_id", ACTIVE_REEL_ID)
+          .eq("reel_id", activeReelId)
           .eq("user_id", userId);
         if (error) throw error;
         setReposted(false);
@@ -335,7 +1116,7 @@ function ReelsScreen() {
       } else {
         const { error } = await supabase
           .from("reel_reposts")
-          .insert({ reel_id: ACTIVE_REEL_ID, user_id: userId });
+          .insert({ reel_id: activeReelId, user_id: userId });
         if (error) throw error;
         setReposted(true);
         setRepostCount(count => count + 1);
@@ -358,7 +1139,7 @@ function ReelsScreen() {
         const { error } = await supabase
           .from("reel_likes")
           .delete()
-          .eq("reel_id", ACTIVE_REEL_ID)
+          .eq("reel_id", activeReelId)
           .eq("user_id", userId);
         if (error) throw error;
         setLiked(false);
@@ -366,7 +1147,7 @@ function ReelsScreen() {
       } else {
         const { error } = await supabase
           .from("reel_likes")
-          .insert({ reel_id: ACTIVE_REEL_ID, user_id: userId });
+          .insert({ reel_id: activeReelId, user_id: userId });
         if (error) throw error;
         setLiked(true);
         setLikeCount(count => count + 1);
@@ -389,10 +1170,11 @@ function ReelsScreen() {
       const { data, error } = await supabase
         .from("comments")
         .select("id, post_id, user_id, parent_id, content, created_at")
-        .eq("post_id", ACTIVE_REEL_ID)
+        .eq("post_id", activeReelId)
         .order("created_at", { ascending: true });
       if (error) throw error;
       setReelComments((data ?? []) as Comment[]);
+      setReelCommentCount((data ?? []).length);
     } catch (error) {
       console.error("Passogram could not load Reel comments:", error);
       setCommentError("Comments couldn't load. Please try again.");
@@ -412,11 +1194,12 @@ function ReelsScreen() {
       setCommentUserId(userId);
       const { data, error } = await supabase
         .from("comments")
-        .insert({ post_id: ACTIVE_REEL_ID, user_id: userId, content })
+        .insert({ post_id: activeReelId, user_id: userId, content })
         .select("id, post_id, user_id, parent_id, content, created_at")
         .single();
       if (error) throw error;
       setReelComments(current => [...current, data as Comment]);
+      setReelCommentCount(count => count + 1);
       setCommentDraft("");
     } catch (error) {
       console.error("Passogram could not save Reel comment:", error);
@@ -424,6 +1207,38 @@ function ReelsScreen() {
     } finally {
       setCommentSending(false);
     }
+  }
+
+  async function toggleReelSound() {
+    const video = videoRef.current;
+    if (!video) return;
+    if (!muted) {
+      video.muted = true;
+      setMuted(true);
+      return;
+    }
+    video.muted = false;
+    setMuted(false);
+    try {
+      await video.play();
+      setPlaying(true);
+    } catch {
+      video.muted = true;
+      setMuted(true);
+      setPlaying(false);
+    }
+  }
+
+  function handleReelCanPlay() {
+    setBuffering(false);
+    const video = videoRef.current;
+    if (!video || autoPlayAttempted.current) return;
+    autoPlayAttempted.current = true;
+    void video.play().then(() => setPlaying(true)).catch(() => {
+      video.muted = true;
+      setMuted(true);
+      void video.play().then(() => setPlaying(true)).catch(() => setPlaying(false));
+    });
   }
 
   function togglePlayback() {
@@ -476,52 +1291,59 @@ function ReelsScreen() {
       <video
         ref={node => { videoRef.current = node; }}
         className="reel-video"
-        src="https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4"
         autoPlay
+        preload="auto"
         muted={muted}
         loop
         playsInline
-        onPlay={() => setPlaying(true)}
+        onLoadStart={() => { setBuffering(true); if (claimFirstPlaybackNotice()) setShowFirstPlaybackNotice(true); }}
+        onPlay={() => { setPlaying(true); setBuffering(false); setShowFirstPlaybackNotice(false); }}
+        onPlaying={() => { setBuffering(false); setShowFirstPlaybackNotice(false); }}
+        onWaiting={() => setBuffering(true)}
+        onCanPlay={handleReelCanPlay}
         onPause={() => setPlaying(false)}
         onTimeUpdate={event => setProgress(event.currentTarget.currentTime)}
         onLoadedMetadata={event => setDuration(event.currentTarget.duration || 0)}
         onClick={handleReelVideoTap}
-        aria-label="Sample Reel video. Tap to pause or resume; double-tap to like."
+        aria-label="Reel video. Tap to pause or resume; double-tap to like."
       />
       {heartBurst && <div key={heartBurst.key} className="reel-heart-burst" style={{ left: heartBurst.x, top: heartBurst.y }} aria-hidden="true"><span className="reel-galaxy-heart">♥</span><i>✦</i><b>✧</b></div>}
-      {!playing && <button className="reel-play-indicator" type="button" onClick={togglePlayback} aria-label="Resume Reel">▶</button>}
+      {buffering && <div className={showFirstPlaybackNotice ? "reel-buffering reel-buffering-intro" : "reel-buffering"} role="status" aria-label="Loading Reel"><span />{showFirstPlaybackNotice && <strong>Getting your Reel ready…</strong>}{showFirstPlaybackNotice && <small>First playback may take a little longer while your media loads.</small>}</div>}
+      {!playing && !buffering && <button className="reel-play-indicator" type="button" onClick={togglePlayback} aria-label="Resume Reel">▶</button>}
       <div className="reel-topbar">
-        <span className="reel-heading">Reels</span>
-        <button className="reel-speed" type="button" onClick={() => setSpeed(current => current === "1" ? "1.5" : current === "1.5" ? "2" : "0.5")} aria-label={`Playback speed ${speed} times. Tap to change.`}><Gauge size={16} /> {speed}×</button>
+        {onClose && <button type="button" className="reel-collection-back" onClick={onClose} aria-label="Back to collection"><ArrowLeft size={21}/></button>}
+        <span className="reel-heading">{onClose ? "Reel" : "Reels"}</span>
+        <button className="reel-speed" type="button" onClick={() => setSpeed(current => current === "1" ? "1.5" : current === "1.5" ? "2" : current === "2" ? "0.5" : "1")} aria-label={`Playback speed ${speed} times. Tap to change.`}><Gauge size={16} /> {speed}×</button>
       </div>
       <div className="reel-gradient" />
       <div className="reel-details">
         <div className="reel-creator">
-          <Avatar profile={{ initials: "P", tone: "violet" }} />
-          <strong>@passogram</strong>
+          {reelAvatar ? <img className="avatar avatar-photo reel-creator-avatar" src={reelAvatar} alt="" /> : <Avatar profile={{ initials: (reelDisplayName[0] || "P").toUpperCase(), tone: "violet" }} />}
+          <span className="reel-creator-identity"><strong>{reelUsername}</strong><small>{reelDisplayName}</small></span>
           <span className="reel-follow-label">• For You</span>
         </div>
-        <p className="reel-caption">A little colour, a little calm. Welcome to your For You feed. ✨</p>
-        <div className="reel-audio"><span className="reel-disc">♫</span><span>Original audio · Passogram</span></div>
+        {reelCaption && <p className="reel-caption">{reelCaption}</p>}
+        <div className="reel-audio"><span className="reel-disc">♫</span><span>{currentReel?.selected_track || "Original audio · Passogram"}</span></div>
+        <RepostersDisplay kind="reel" itemId={activeReelId} count={repostCount} className="reel-reposters reel-reposters-float" />
       </div>
       <div className="reel-actions" aria-label="Reel actions">
         <button type="button" className={liked ? "reel-action is-liked" : "reel-action"} onClick={() => void toggleReelLike()} disabled={likeBusy} aria-pressed={liked} aria-label={liked ? "Unlike Reel" : "Like Reel"}><Heart fill={liked ? "currentColor" : "none"} /><small>{likeCount > 0 ? likeCount : "Like"}</small></button>
-        <button type="button" className="reel-action" onClick={() => void openReelComments()} aria-label="Comment on Reel"><MessageCircle /><small>{reelComments.length > 0 ? reelComments.length : "Comment"}</small></button>
+        <button type="button" className="reel-action" onClick={() => void openReelComments()} aria-label="Comment on Reel"><MessageCircle /><small>{reelCommentCount > 0 ? reelCommentCount : "Comment"}</small></button>
         <button type="button" className={reposted ? "reel-action is-active" : "reel-action"} onClick={() => void toggleReelRepost()} disabled={repostBusy} aria-pressed={reposted} aria-label={reposted ? "Undo repost" : "Repost Reel"}><Repeat2 /><small>{repostCount > 0 ? repostCount : "Repost"}</small></button>
         <button type="button" className="reel-action" onClick={shareReel} aria-label="Share Reel"><Send /><small>Share</small></button>
         <button type="button" className={saved ? "reel-action is-active" : "reel-action"} onClick={() => void toggleReelSave()} disabled={saveBusy} aria-pressed={saved} aria-label={saved ? "Remove Reel from Saved" : "Save Reel"}><Bookmark fill={saved ? "currentColor" : "none"} /><small>{saved ? "Saved" : "Save"}</small></button>
-        <button type="button" className="reel-action spotlight-orb" onClick={() => void openReelSpotlight()} aria-label="Add Reel as Spotlight"><span><Star fill="currentColor" /></span><small>Spotlight</small></button>
-        <button type="button" className="reel-action reel-sound" onClick={() => setMuted(value => !value)} aria-label={muted ? "Unmute Reel" : "Mute Reel"}><Volume2 /><small>{muted ? "Sound off" : "Sound on"}</small></button>
+        <button type="button" className="reel-action spotlight-orb" onClick={() => onStartSpotlight(reelSource, currentReel?.media_name || "passogram-reel.mp4", reelCaption)} aria-label="Add Reel as Spotlight"><span><Star fill="currentColor" /></span><small>Spotlight</small></button>
+        <button type="button" className={`reel-action reel-sound ${muted ? "is-muted" : "is-unmuted"}`} onClick={() => void toggleReelSound()} aria-label={muted ? "Turn sound on" : "Mute Reel"} aria-pressed={muted}><span className="reel-sound-icon">{muted ? <Flame /> : <Volume2 />}</span><small>{muted ? "Sound off" : "Sound on"}</small></button>
         {(likeError || repostError || saveError) && <small className="reel-feedback" role="status">{likeError || repostError || saveError}</small>}
       </div>
       <div className="reel-progress-wrap">
         <input aria-label="Reel playback position" type="range" min="0" max={duration || 1} step="0.1" value={Math.min(progress, duration || 1)} onChange={event => seek(Number(event.target.value))} className="reel-progress" />
       </div>
-      {commentsOpen && (
+      {commentsOpen && createPortal(
         <div className="comments-backdrop" onClick={() => setCommentsOpen(false)}>
           <section className="comments-sheet reel-comments-sheet" onClick={event => event.stopPropagation()} aria-label="Reel comments">
             <div className="comments-sheet-heading">
-              <div><span className="section-kicker">THE CONVERSATION</span><h2>Comments <span className="reel-comment-total">{reelComments.length}</span></h2></div>
+              <div><span className="section-kicker">THE CONVERSATION</span><h2>Comments <span className="reel-comment-total">{reelCommentCount}</span></h2></div>
               <button className="comments-close" type="button" aria-label="Close comments" onClick={() => setCommentsOpen(false)}>×</button>
             </div>
             <div className="comments-list">
@@ -546,7 +1368,8 @@ function ReelsScreen() {
               <button type="submit" disabled={!commentDraft.trim() || commentSending}>{commentSending ? "Sending…" : "Post"}</button>
             </form>
           </section>
-        </div>
+        </div>,
+        document.body
       )}
 
       {spotlightOpen && (
@@ -571,9 +1394,10 @@ function ReelsScreen() {
 }
 
 
-function MessagesScreen({ onOpenProfile }: { onOpenProfile: (person: ChatPerson) => void }) {
+function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileAvatarUrl }: { onOpenProfile: (person: ChatPerson) => void; ownProfileName: string; ownProfileAvatarUrl: string | null }) {
   const [query, setQuery] = useState("");
   const [activeChat, setActiveChat] = useState<{ person: ChatPerson; preview?: string; hasHistory: boolean } | null>(null);
+  const [groupsOpen, setGroupsOpen] = useState(false);
   const [newMessageOpen, setNewMessageOpen] = useState(false);
   const [thoughtOpen, setThoughtOpen] = useState(false);
   const [thoughtEditOpen, setThoughtEditOpen] = useState(false);
@@ -852,7 +1676,7 @@ function MessagesScreen({ onOpenProfile }: { onOpenProfile: (person: ChatPerson)
     `${chat.name} ${chat.handle} ${chat.message}`.toLowerCase().includes(query.trim().toLowerCase())
   );
   const chatContacts: ChatPerson[] = profiles.slice(1).map(profile => ({
-    name: profile.name, handle: profile.handle, initials: profile.initials, tone: profile.tone,
+    name: profile.name, handle: profile.handle, initials: profile.initials, tone: profile.tone, avatarUrl: profile.avatarUrl,
     online: profile.online, bio: profile.bio,
     displayName: profile.name === "Amara" ? "Amara K" : profile.name,
     joinedDate: profile.name === "Amara" ? "9th December 2026" : undefined,
@@ -864,8 +1688,17 @@ function MessagesScreen({ onOpenProfile }: { onOpenProfile: (person: ChatPerson)
   }));
   const existingHandles = conversations.map(chat => chat.handle);
 
+  if (groupsOpen) return <Suspense fallback={<ScreenLoading />}><GroupChatsScreen onBack={() => setGroupsOpen(false)} /></Suspense>;
   if (activeChat) {
-    return <PrivateChatScreen person={activeChat.person} initialPreview={activeChat.hasHistory ? activeChat.preview : undefined}
+    return <Suspense fallback={<ScreenLoading />}><PrivateChatScreen person={activeChat.person} initialPreview={activeChat.hasHistory ? activeChat.preview : undefined}
+      contacts={chatContacts} onForwardMessage={(recipient, text, time) => {
+        setConversations(current => {
+          const existing = current.find(chat => chat.handle === recipient.handle);
+          const next: InboxConversation = { ...(existing || recipient), ...recipient, pinned: existing?.pinned ?? false, message: "You: " + text, time, unread: 0 };
+          return [next, ...current.filter(chat => chat.handle !== recipient.handle)];
+        });
+      }}
+      ownProfileName={ownProfileName} ownProfileAvatarUrl={ownProfileAvatarUrl}
       onMessageSent={(text, time) => {
         setConversations(current => {
           const existing = current.find(chat => chat.handle === activeChat.person.handle);
@@ -880,17 +1713,17 @@ function MessagesScreen({ onOpenProfile }: { onOpenProfile: (person: ChatPerson)
           return [next, ...current.filter(chat => chat.handle !== activeChat.person.handle)];
         });
       }}
-      onBack={() => setActiveChat(null)} onOpenProfile={onOpenProfile} />;
+      onBack={() => setActiveChat(null)} onOpenProfile={onOpenProfile} /></Suspense>;
   }
   if (newMessageOpen) {
-    return <NewMessageScreen contacts={chatContacts} existingHandles={existingHandles}
+    return <Suspense fallback={<ScreenLoading />}><NewMessageScreen contacts={chatContacts} existingHandles={existingHandles}
       onBack={() => setNewMessageOpen(false)}
       onSelect={(person, hasHistory) => {
         const existing = conversations.find(chat => chat.handle === person.handle);
         setActiveChat({ person, preview: existing?.message, hasHistory });
         setNewMessageOpen(false);
       }}
-      onOpenProfile={onOpenProfile} />;
+      onOpenProfile={onOpenProfile} /></Suspense>;
   }
 
   return (
@@ -898,10 +1731,10 @@ function MessagesScreen({ onOpenProfile }: { onOpenProfile: (person: ChatPerson)
       <div className="messages-header">
         <div className="messages-shortcuts" aria-label="Message shortcuts">
           {shortcuts.map(({ label, icon: Icon }) => (
-            <div className="messages-shortcut" key={label}>
+            <button type="button" className="messages-shortcut" key={label} onClick={() => { if (label === "New Group" || label === "Groups") setGroupsOpen(true); }}>
               <span className="messages-shortcut-icon"><Icon size={19} strokeWidth={1.75} /></span>
               <span>{label}</span>
-            </div>
+            </button>
           ))}
         </div>
         <div className="thoughts-header">
@@ -1172,19 +2005,345 @@ function MessagesScreen({ onOpenProfile }: { onOpenProfile: (person: ChatPerson)
 
 export default function App() {
   const [liked, setLiked] = useState<string[]>([]);
+  const [postLikeBusyIds, setPostLikeBusyIds] = useState<string[]>([]);
+  const [postEngagementCounts, setPostEngagementCounts] = useState<Record<string, { likes: number; comments: number; reposts: number }>>({});
+  const [savedPostIds, setSavedPostIds] = useState<string[]>([]);
+  const [savedReelIds, setSavedReelIds] = useState<string[]>([]);
+  const [repostedPostIds, setRepostedPostIds] = useState<string[]>([]);
+  const [repostedReelIds, setRepostedReelIds] = useState<string[]>([]);
+  const [activeCollectionReel, setActiveCollectionReel] = useState<SharedMediaItem | null>(null);
+  const [pendingHomePostId, setPendingHomePostId] = useState<string | null>(null);
+  const [postSaveBusyIds, setPostSaveBusyIds] = useState<string[]>([]);
+  const [postRepostBusyIds, setPostRepostBusyIds] = useState<string[]>([]);
+  const [postActionNotice, setPostActionNotice] = useState("");
   const [activeTab, setActiveTab] = useState("Home");
+  const [notifications, setNotifications] = useState<ActivityNotification[]>([]);
+  const [notificationsLoading, setNotificationsLoading] = useState(false);
+  const [notificationsError, setNotificationsError] = useState("");
+  const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
+  const [profilesDashboardOpen, setProfilesDashboardOpen] = useState(() => {
+    try { return localStorage.getItem("passogram:profiles-dashboard-open:v1") === "true"; }
+    catch { return false; }
+  });
+  useEffect(() => {
+    try { localStorage.setItem("passogram:profiles-dashboard-open:v1", String(profilesDashboardOpen)); }
+    catch { /* Keep the control usable when local storage is unavailable. */ }
+  }, [profilesDashboardOpen]);
   const [createOpen, setCreateOpen] = useState(false);
   const [studioType, setStudioType] = useState<StudioEntry | null>(null);
+  const [studioInitialMedia, setStudioInitialMedia] = useState<Blob | null>(null);
+  const [studioInitialMediaName, setStudioInitialMediaName] = useState("");
+  const [studioInitialCaption, setStudioInitialCaption] = useState("");
+  const [studioEditMoment, setStudioEditMoment] = useState<MomentEditData | null>(null);
+  const [activeMomentCollection, setActiveMomentCollection] = useState<MomentCollection | null>(null);
+  const [momentCollectionMenuPosition, setMomentCollectionMenuPosition] = useState<{ top: number; left: number } | null>(null);
+  const [coverEditCollection, setCoverEditCollection] = useState<MomentCollection | null>(null);
+  const momentCoverFileInputRef = useRef<HTMLInputElement>(null);
+  const momentCollectionPressTimerRef = useRef<number | null>(null);
+  const momentCollectionLongPressRef = useRef(false);
+  const momentBackEntryRef = useRef(false);
+  const momentCollectionBackEntryRef = useRef(false);
+  const spotlightReturnScrollRef = useRef<number | null>(null);
   const [myMoments, setMyMoments] = useState<ProfileMoment[]>([]);
+  const [myMomentCollections, setMyMomentCollections] = useState<MomentCollection[]>([]);
+  const [remoteMedia, setRemoteMedia] = useState<SharedMediaItem[]>([]);
+  const [currentUserIdForFeed, setCurrentUserIdForFeed] = useState("");
+  const [reelCreatorProfiles, setReelCreatorProfiles] = useState<Record<string, { username: string | null; full_name: string | null; avatar_url: string | null }>>({});
+  useEffect(() => {
+    let active = true;
+    let channel: ReturnType<typeof supabase.channel> | null = null;
+    async function refreshUnreadCount() {
+      const userId = await getOrCreatePassogramUserId();
+      const { count, error } = await supabase.from("notifications")
+        .select("id", { count: "exact", head: true })
+        .eq("recipient_id", userId).is("read_at", null);
+      if (error) throw error;
+      if (active) setUnreadNotificationCount(count ?? 0);
+      return userId;
+    }
+    void refreshUnreadCount().then(userId => {
+      if (!active) return;
+      channel = supabase.channel("passogram-notification-badge-" + userId)
+        .on("postgres_changes", { event: "*", schema: "public", table: "notifications", filter: "recipient_id=eq." + userId }, () => {
+          void refreshUnreadCount().catch(error => console.warn("Notification badge refresh failed:", error));
+        }).subscribe();
+    }).catch(error => {
+      if (active) console.warn("Notification badge is unavailable:", error);
+    });
+    return () => {
+      active = false;
+      if (channel) void supabase.removeChannel(channel);
+    };
+  }, []);
+  useEffect(() => {
+    if (activeTab !== "Notifications") return;
+    let active = true;
+    let channel: ReturnType<typeof supabase.channel> | null = null;
+    async function refreshNotifications() {
+      try {
+        setNotificationsLoading(true);
+        setNotificationsError("");
+        const userId = await getOrCreatePassogramUserId();
+        const { data, error } = await supabase.from("notifications")
+          .select("id, recipient_id, actor_id, type, entity_type, entity_id, created_at, read_at")
+          .eq("recipient_id", userId).order("created_at", { ascending: false }).limit(100);
+        if (error) throw error;
+        const rows = (data ?? []) as Omit<ActivityNotification, "actor">[];
+        const actorIds = [...new Set(rows.map(row => row.actor_id).filter((id): id is string => Boolean(id)))];
+        let actorMap = new Map<string, NonNullable<ActivityNotification["actor"]>>();
+        if (actorIds.length) {
+          const { data: actors, error: actorError } = await supabase.from("profiles")
+            .select("id, username, full_name, avatar_url").in("id", actorIds);
+          if (actorError) throw actorError;
+          actorMap = new Map((actors ?? []).map(actor => [actor.id, actor]));
+        }
+        if (active) setNotifications(rows.map(row => ({ ...row, actor: row.actor_id ? actorMap.get(row.actor_id) ?? null : null })));
+      } catch (error) {
+        if (active) setNotificationsError(error instanceof Error ? error.message : "Notifications couldn't be loaded.");
+      } finally {
+        if (active) setNotificationsLoading(false);
+      }
+    }
+    void refreshNotifications();
+    void getOrCreatePassogramUserId().then(userId => {
+      if (!active) return;
+      channel = supabase.channel("passogram-notifications-" + userId)
+        .on("postgres_changes", { event: "*", schema: "public", table: "notifications", filter: "recipient_id=eq." + userId }, () => {
+          void refreshNotifications();
+        }).subscribe();
+    }).catch(error => {
+      if (active) setNotificationsError(error instanceof Error ? error.message : "Live notifications aren't available right now.");
+    });
+    return () => {
+      active = false;
+      if (channel) void supabase.removeChannel(channel);
+    };
+  }, [activeTab]);
   const [mySpotlightActive, setMySpotlightActive] = useState(false);
   const [mySpotlightContent, setMySpotlightContent] = useState<SpotlightContent | null>(null);
   const [activeSpotlight, setActiveSpotlight] = useState<SpotlightContent | null>(null);
+  const [spotlightOpenError, setSpotlightOpenError] = useState("");
+  const [pendingSpotlight, setPendingSpotlight] = useState<SpotlightContent | null>(null);
+  const [spotlightUploadProgress, setSpotlightUploadProgress] = useState<number | null>(null);
+  const [spotlightUploadStage, setSpotlightUploadStage] = useState<"uploading" | "preparing" | null>(null);
+  const [, setPendingSpotlightProgress] = useState(0);
+  const [, setPendingSpotlightError] = useState("");
   const [activeSpotlightKey, setActiveSpotlightKey] = useState<string | null>(null);
+  const [spotlightQueue, setSpotlightQueue] = useState<SpotlightContent[]>([]);
+  const [spotlightQueueIndex, setSpotlightQueueIndex] = useState(0);
   const [viewedSpotlights, setViewedSpotlights] = useState<Record<string, boolean>>(() => {
     try { return JSON.parse(localStorage.getItem("passogram-viewed-spotlights") || "{}") as Record<string, boolean>; }
     catch { return {}; }
   });
   const [myCreations, setMyCreations] = useState<Array<{ id: string; type: "Post" | "Reel"; image: string; caption: string; mediaType: string }>>([]);
+
+  useEffect(() => {
+    let active = true;
+    async function loadSharedMedia() {
+      try {
+        const userId = await getOrCreatePassogramUserId();
+        if (active) setCurrentUserIdForFeed(userId);
+        const { data, error } = await supabase.from("media_items").select("*").order("created_at", { ascending: false }).limit(100);
+        if (error) throw error;
+        const rows = (data ?? []) as Omit<SharedMediaItem, "mediaUrl">[];
+        const hydrated = await Promise.all(rows.map(async row => {
+          try { return { ...row, mediaUrl: await getSharedMediaPlaybackUrl(row) } as SharedMediaItem; }
+          catch (error) { console.warn("Passogram media is not currently playable:", row.id, error); return null; }
+        }));
+        if (!active) return;
+        const ready = hydrated.filter((item): item is SharedMediaItem => Boolean(item));
+        setRemoteMedia(ready);
+        const mine = ready.filter(item => item.owner_id === userId);
+        setMyMoments(mine.filter(item => item.content_type === "Moments").map(item => ({
+          id: item.id, owner: "@you", image: item.mediaUrl, caption: item.caption, createdAt: new Date(item.created_at).toLocaleDateString(), mediaType: item.media_mime_type, videoMuted: item.video_muted, trimStart: item.trim_start, trimEnd: item.trim_end, collectionId: item.moment_collection_id ?? null
+        })));
+        const { data: collectionRows, error: collectionError } = await supabase.from("moment_collections")
+          .select("id, owner_id, title, cover_media_item_id, privacy, sort_order, created_at")
+          .eq("owner_id", userId).order("sort_order", { ascending: true }).order("created_at", { ascending: false });
+        if (collectionError) throw collectionError;
+        if (active) setMyMomentCollections((collectionRows ?? []) as MomentCollection[]);
+        setMyCreations(mine.filter(item => item.content_type === "Post" || item.content_type === "Reel").map(item => ({
+          id: item.id, type: item.content_type as "Post" | "Reel", image: item.mediaUrl, caption: item.caption, mediaType: item.media_mime_type
+        })));
+      } catch (error) {
+        console.error("Passogram could not load shared media:", error);
+      }
+    }
+    void loadSharedMedia();
+    return () => { active = false; };
+  }, []);
+  useEffect(() => {
+    const pending = remoteMedia.filter(item => item.media_mime_type.startsWith("video/") && (item.processing_status === "processing" || item.media_path.startsWith("mux://upload/")));
+    if (!pending.length) return;
+    let active = true;
+    const checkPendingVideos = async () => {
+      await Promise.all(pending.map(async item => {
+        try {
+          const { data, error } = await supabase.from("media_items")
+            .select("processing_status, processing_error, mux_asset_id, media_path, playback_variants")
+            .eq("id", item.id).maybeSingle();
+          if (error) throw error;
+          if (!active || !data) return;
+          if (data.processing_status === "ready") {
+            const playbackUrl = data.playback_variants?.hls_path
+              ? await getEnginePlaybackUrl({ mediaItemId: item.id })
+              : await getMuxMediaItemPlaybackUrl(item.id);
+            if (!active) return;
+            const readyItem = { ...item, media_path: data.media_path, playback_variants: data.playback_variants, mediaUrl: playbackUrl, processing_status: "ready" as const };
+            setRemoteMedia(current => current.map(existing => existing.id === item.id ? readyItem : existing));
+            setMyCreations(current => current.map(creation => creation.id === item.id ? { ...creation, image: playbackUrl } : creation));
+          } else if (data.processing_status === "failed") {
+            const failedItem = { ...item, processing_status: "failed" as const, processing_error: data.processing_error || "Video preparation failed." };
+            setRemoteMedia(current => current.map(existing => existing.id === item.id ? failedItem : existing));
+          }
+        } catch (error) {
+          console.warn("Passogram is still checking video preparation:", item.id, error);
+        }
+      }));
+    };
+    void checkPendingVideos();
+    const timer = window.setInterval(() => { void checkPendingVideos(); }, 3000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [remoteMedia]);
+  useEffect(() => {
+    if (!currentUserIdForFeed) return;
+    let active = true;
+    async function loadProfileCollections() {
+      try {
+        const [savedPosts, savedReels, repostedPosts, repostedReels] = await Promise.all([
+          supabase.from("post_saves").select("post_id").eq("user_id", currentUserIdForFeed),
+          supabase.from("reel_saves").select("reel_id").eq("user_id", currentUserIdForFeed),
+          supabase.from("post_reposts").select("post_id").eq("user_id", currentUserIdForFeed),
+          supabase.from("reel_reposts").select("reel_id").eq("user_id", currentUserIdForFeed)
+        ]);
+        const failure = savedPosts.error || savedReels.error || repostedPosts.error || repostedReels.error;
+        if (failure) throw failure;
+        if (!active) return;
+        setSavedPostIds((savedPosts.data ?? []).map(row => row.post_id));
+        setSavedReelIds((savedReels.data ?? []).map(row => row.reel_id));
+        setRepostedPostIds((repostedPosts.data ?? []).map(row => row.post_id));
+        setRepostedReelIds((repostedReels.data ?? []).map(row => row.reel_id));
+      } catch (error) {
+        console.error("Passogram profile collections could not be loaded:", error);
+      }
+    }
+    void loadProfileCollections();
+    return () => { active = false; };
+  }, [currentUserIdForFeed]);
+
+  useEffect(() => {
+    const postIds = [...new Set([
+      ...remoteMedia.filter(item => item.content_type === "Post").map(item => item.id),
+      ...posts.map(post => post.id)
+    ])];
+    if (!postIds.length) {
+      setPostEngagementCounts({});
+      setLiked([]);
+      return;
+    }
+    let active = true;
+    async function loadPostEngagementCounts() {
+      try {
+        const [likeRows, ...countRows] = await Promise.all([
+          supabase.from("post_likes").select("post_id").eq("user_id", currentUserIdForFeed).in("post_id", postIds),
+          ...postIds.map(postId => Promise.all([
+            supabase.from("post_likes").select("*", { count: "exact", head: true }).eq("post_id", postId),
+            supabase.from("comments").select("*", { count: "exact", head: true }).eq("post_id", postId),
+            supabase.from("post_reposts").select("*", { count: "exact", head: true }).eq("post_id", postId)
+          ]))
+        ]);
+        if (likeRows.error) throw likeRows.error;
+        const nextCounts: Record<string, { likes: number; comments: number; reposts: number }> = {};
+        postIds.forEach((postId, index) => {
+          const [likesResult, commentsResult, repostsResult] = countRows[index] as [
+            { count: number | null; error: { message: string } | null },
+            { count: number | null; error: { message: string } | null },
+            { count: number | null; error: { message: string } | null }
+          ];
+          const failure = likesResult.error || commentsResult.error || repostsResult.error;
+          if (failure) throw failure;
+          nextCounts[postId] = {
+            likes: likesResult.count ?? 0,
+            comments: commentsResult.count ?? 0,
+            reposts: repostsResult.count ?? 0
+          };
+        });
+        if (!active) return;
+        setPostEngagementCounts(nextCounts);
+        setLiked((likeRows.data ?? []).map(row => row.post_id));
+      } catch (error) {
+        console.error("Passogram post engagement counts could not be loaded:", error);
+      }
+    }
+    void loadPostEngagementCounts();
+    return () => { active = false; };
+  }, [remoteMedia, currentUserIdForFeed]);
+
+  useEffect(() => {
+    const ownerIds = [...new Set(remoteMedia.map(item => item.owner_id))];
+    if (!ownerIds.length) return;
+    let active = true;
+    async function loadReelCreators() {
+      const { data, error } = await supabase.from("profiles")
+        .select("id, username, full_name, avatar_url")
+        .in("id", ownerIds);
+      if (error) {
+        console.warn("Passogram Reel creator profiles could not be loaded:", error);
+        return;
+      }
+      if (!active) return;
+      const mapped: Record<string, { username: string | null; full_name: string | null; avatar_url: string | null }> = {};
+      for (const profile of data ?? []) mapped[profile.id] = {
+        username: profile.username ?? null,
+        full_name: profile.full_name ?? null,
+        avatar_url: profile.avatar_url ?? null
+      };
+      setReelCreatorProfiles(previous => ({ ...previous, ...mapped }));
+    }
+    void loadReelCreators();
+    return () => { active = false; };
+  }, [remoteMedia]);
+
+  useEffect(() => {
+    if (activeTab !== "Reels") return;
+    let active = true;
+    async function refreshPublishedReels() {
+      try {
+        const currentUserId = await getOrCreatePassogramUserId();
+        const { data, error } = await supabase.from("media_items")
+          .select("*")
+          .eq("content_type", "Reel")
+          .order("created_at", { ascending: false })
+          .limit(100);
+        if (error) throw error;
+        const rows = (data ?? []) as Omit<SharedMediaItem, "mediaUrl">[];
+        const latestOwnedLegacyVideoReelId = rows.find(row => row.owner_id === currentUserId && row.media_mime_type.startsWith("video/") && row.processing_status === "ready" && !row.playback_variants?.hls_path && !row.media_path.startsWith("mux://"))?.id;
+        const hydrated = await Promise.all(rows.map(async row => {
+          try {
+            const mediaUrl = row.id === latestOwnedLegacyVideoReelId
+              ? await migrateLegacyReelToMux(row)
+              : await getSharedMediaPlaybackUrl(row);
+            return { ...row, mediaUrl } as SharedMediaItem;
+          } catch (error) {
+            console.warn("Passogram Reel is not currently playable:", row.id, error);
+            return null;
+          }
+        }));
+        if (!active) return;
+        const ready = hydrated.filter((item): item is SharedMediaItem => Boolean(item));
+        setRemoteMedia(current => {
+          const byId = new Map(current.map(item => [item.id, item]));
+          for (const item of ready) byId.set(item.id, item);
+          return [...byId.values()].sort((a, b) => b.created_at.localeCompare(a.created_at));
+        });
+      } catch (error) {
+        console.error("Passogram could not refresh published Reels:", error);
+      }
+    }
+    void refreshPublishedReels();
+    return () => { active = false; };
+  }, [activeTab]);
+
   const [activeCommentPost, setActiveCommentPost] = useState<(typeof posts)[number] | null>(null);
   const [comments, setComments] = useState<Comment[]>([]);
   const [commentsLoading, setCommentsLoading] = useState(false);
@@ -1194,6 +2353,8 @@ export default function App() {
   const [commentError, setCommentError] = useState("");
   const [sharePost, setSharePost] = useState<(typeof posts)[number] | null>(null);
   const [shareMessage, setShareMessage] = useState("");
+  const [postMenu, setPostMenu] = useState<(typeof posts)[number] | null>(null);
+  const [postMenuMessage, setPostMenuMessage] = useState("");
   const [spotlightPost, setSpotlightPost] = useState<(typeof posts)[number] | null>(null);
   const [postSpotlightId, setPostSpotlightId] = useState<string | null>(null);
   const [postSpotlightExpiry, setPostSpotlightExpiry] = useState<string | null>(null);
@@ -1204,47 +2365,337 @@ export default function App() {
   const [myProfileBio, setMyProfileBio] = useState("A little introduction about yourself.");
   const [myProfileAvatarUrl, setMyProfileAvatarUrl] = useState<string | null>(null);
   const [myProfileThemeId, setMyProfileThemeId] = useState("midnight");
+  const [profileStorageReady, setProfileStorageReady] = useState(false);
   const [profileEditOpen, setProfileEditOpen] = useState(false);
   const [profileContentTab, setProfileContentTab] = useState<"Post" | "Reels" | "Saved" | "Repost">("Post");
+  const [profileCollectionKind, setProfileCollectionKind] = useState<"Post" | "Reels">("Post");
+  const spotlightPreparationsRef = useRef(new WeakMap<Blob, Promise<{ userId: string; mediaPath: string }>>());
+
+  useEffect(() => {
+    const handleSpotlightMediaSelected = (event: Event) => {
+      const detail = (event as CustomEvent<{ media: Blob; mediaName: string }>).detail;
+      if (!detail?.media || !detail.media.type.startsWith("video/")) return;
+      setSpotlightUploadProgress(0);
+      setSpotlightUploadStage("uploading");
+      const preparation = (async () => {
+        const userId = await getOrCreatePassogramUserId();
+        const mediaPath = userId + "/" + crypto.randomUUID() + "-" + (detail.mediaName || "spotlight-video").replace(/[^a-zA-Z0-9._-]/g, "-");
+        await uploadSpotlightToStorage(detail.media, mediaPath, value => setSpotlightUploadProgress(Math.round(value * 90)));
+        setSpotlightUploadProgress(92);
+        setSpotlightUploadStage("preparing");
+        return { userId, mediaPath };
+      })();
+      spotlightPreparationsRef.current.set(detail.media, preparation);
+      void preparation.catch(error => console.error("Passogram early Spotlight upload failed:", error));
+    };
+    const handleSpotlightMediaCancelled = (event: Event) => {
+      const detail = (event as CustomEvent<{ media: Blob }>).detail;
+      if (!detail?.media) return;
+      setSpotlightUploadProgress(null);
+      setSpotlightUploadStage(null);
+      const preparation = spotlightPreparationsRef.current.get(detail.media);
+      spotlightPreparationsRef.current.delete(detail.media);
+      if (preparation) void preparation.then(async ({ mediaPath }) => {
+        const { error: removeError } = await supabase.storage.from("spotlight-media").remove([mediaPath]);
+        if (removeError) console.warn("Passogram could not clean up a cancelled Spotlight upload:", removeError);
+      }).catch(error => console.warn("Passogram could not clean up a cancelled Spotlight upload:", error));
+    };
+    window.addEventListener("passogram:spotlight-media-selected", handleSpotlightMediaSelected);
+    window.addEventListener("passogram:spotlight-media-cancelled", handleSpotlightMediaCancelled);
+    return () => {
+      window.removeEventListener("passogram:spotlight-media-selected", handleSpotlightMediaSelected);
+      window.removeEventListener("passogram:spotlight-media-cancelled", handleSpotlightMediaCancelled);
+    };
+  }, []);
 
   useEffect(() => {
     const handleCreationPublished = (event: Event) => {
-      const detail = (event as CustomEvent<{ type: "Spotlight" | "Moments" | "Post" | "Reel"; media: Blob; mediaName: string; caption: string }>).detail;
+      const detail = (event as CustomEvent<{ type: "Spotlight" | "Moments" | "Post" | "Reel"; media: Blob; mediaName: string; caption: string; location?: string; taggedPeople?: string; audience?: string; selectedTrack?: string | null; trimStart?: number; trimEnd?: number; videoMuted?: boolean; filterStyle?: string; transformStyle?: string; textLayers?: NonNullable<SpotlightContent["textLayers"]>; stickers?: string[]; drawingDataUrl?: string; momentCollectionId?: string; collectionTitle?: string; setAsCover?: boolean; coverMedia?: Blob; coverMediaName?: string; onProgress?: (message: string) => void; onComplete?: (error?: Error) => void }>).detail;
       if (!detail?.media) return;
-      const image = URL.createObjectURL(detail.media);
-      const id = `local-${detail.type.toLowerCase()}-${Date.now()}`;
       if (detail.type === "Spotlight") {
-        setMySpotlightContent({ id, owner: myProfileName, handle: myProfileHandle, image, caption: detail.caption, mediaType: detail.media.type });
-        setMySpotlightActive(true);
-        setViewedSpotlights(current => {
-          const next = { ...current, "@you": false };
-          localStorage.setItem("passogram-viewed-spotlights", JSON.stringify(next));
-          return next;
-        });
+        void (async () => {
+          try {
+            const earlyPreparation = spotlightPreparationsRef.current.get(detail.media);
+            let userId: string;
+            let mediaPath: string;
+            const isVideo = detail.media.type.startsWith("video/");
+            if (isVideo) {
+              if (earlyPreparation) {
+                ({ userId, mediaPath } = await earlyPreparation);
+                spotlightPreparationsRef.current.delete(detail.media);
+              } else {
+                userId = await getOrCreatePassogramUserId();
+                mediaPath = userId + "/" + crypto.randomUUID() + "-" + (detail.mediaName || "spotlight-video").replace(/[^a-zA-Z0-9._-]/g, "-");
+                await uploadSpotlightToStorage(detail.media, mediaPath, value => setSpotlightUploadProgress(Math.round(value * 90)));
+                setSpotlightUploadProgress(92);
+                setSpotlightUploadStage("preparing");
+              }
+            } else {
+              userId = await getOrCreatePassogramUserId();
+              mediaPath = `${userId}/${crypto.randomUUID()}-${(detail.mediaName || "spotlight-photo").replace(/[^a-zA-Z0-9._-]/g, "-")}`;
+              await uploadSpotlightToStorage(detail.media, mediaPath, value => setSpotlightUploadProgress(Math.round(value * 90)));
+            }
+            const { data: inserted, error: insertError } = await supabase.from("spotlights").insert({
+              owner_id: userId,
+              media_path: mediaPath!,
+              media_type: detail.media.type,
+              caption: detail.caption ?? "",
+              trim_start: detail.trimStart ?? null,
+              trim_end: detail.trimEnd ?? null,
+              video_muted: detail.videoMuted ?? false,
+              filter_style: detail.filterStyle ?? null,
+              transform_style: detail.transformStyle ?? null,
+              text_layers: detail.textLayers ?? [],
+              stickers: detail.stickers ?? [],
+              drawing_data_url: detail.drawingDataUrl ?? null,
+              processing_requested: false
+            }).select("id, expires_at").single();
+            if (insertError) {
+              await supabase.storage.from("spotlight-media").remove([mediaPath!]);
+              throw insertError;
+            }
+            if (isVideo) {
+              const { error: queueError } = await supabase.rpc("enqueue_passogram_video_job", {
+                p_target_type: "spotlight", p_target_id: inserted.id
+              });
+              if (queueError) {
+                await supabase.from("spotlights").delete().eq("id", inserted.id).eq("owner_id", userId);
+                await supabase.storage.from("spotlight-media").remove([mediaPath!]);
+                throw queueError;
+              }
+            }
+            const playbackUrl = isVideo ? "" : await getSpotlightSignedUrl(mediaPath!, 24 * 60 * 60);
+            const uploadedSpotlight: SpotlightContent = {
+              id: inserted.id, mediaPath: mediaPath!, ownerId: userId, owner: myProfileName, handle: myProfileHandle, image: playbackUrl,
+              caption: detail.caption ?? "", mediaType: detail.media.type, trimStart: detail.trimStart,
+              trimEnd: detail.trimEnd, videoMuted: detail.videoMuted, filterStyle: detail.filterStyle,
+              transformStyle: detail.transformStyle, textLayers: detail.textLayers, stickers: detail.stickers,
+              drawingDataUrl: detail.drawingDataUrl, processingStatus: isVideo ? "processing" : "ready", playbackVariants: {}, expiresAt: inserted.expires_at, ownerAvatar: myProfileAvatarUrl
+            };
+            setMySpotlightContent(uploadedSpotlight);
+            setActiveSpotlightKey("@you");
+            setMySpotlightActive(true);
+            if (isVideo) {
+              setSpotlightUploadProgress(95);
+              setSpotlightUploadStage("preparing");
+              setPendingSpotlight(uploadedSpotlight);
+              setPendingSpotlightProgress(0);
+              setPendingSpotlightError("");
+            } else {
+              setActiveSpotlight(uploadedSpotlight);
+            }
+            setViewedSpotlights(current => {
+              const next = { ...current, "@you": false };
+              localStorage.setItem("passogram-viewed-spotlights", JSON.stringify(next));
+              return next;
+            });
+          } catch (error) {
+            console.error("Passogram could not publish Spotlight:", error);
+            window.alert("Spotlight couldn't be saved. Please check your connection and try again.");
+          }
+        })();
       }
-      if (detail.type === "Moments") setMyMoments(current => [{ id, owner: "@you", image, caption: detail.caption, createdAt: "Just now" }, ...current]);
-      if (detail.type === "Post" || detail.type === "Reel") setMyCreations(current => [{ id, type: detail.type as "Post" | "Reel", image, caption: detail.caption, mediaType: detail.media.type }, ...current]);
+      if (detail.type === "Moments" || detail.type === "Post" || detail.type === "Reel") {
+        void (async () => {
+          let createdCollectionId: string | null = null;
+          let createdCoverItem: SharedMediaItem | null = null;
+          try {
+            let collectionId = detail.momentCollectionId || null;
+            if (detail.type === "Moments" && detail.collectionTitle) {
+              const ownerId = await getOrCreatePassogramUserId();
+              const { data: collection, error: collectionInsertError } = await supabase.from("moment_collections")
+                .insert({ owner_id: ownerId, title: detail.collectionTitle.trim(), privacy: detail.audience || "Everyone" })
+                .select("id, owner_id, title, cover_media_item_id, privacy, sort_order, created_at").single();
+              if (collectionInsertError || !collection) throw collectionInsertError ?? new Error("Could not create your Moment collection.");
+              collectionId = collection.id;
+              createdCollectionId = collection.id;
+              if (detail.coverMedia) {
+                createdCoverItem = await uploadSharedMedia({
+                  type: "Moments", media: detail.coverMedia, mediaName: detail.coverMediaName || "moment-cover",
+                  caption: "", audience: detail.audience, momentCollectionId: null, onProgress: detail.onProgress
+                });
+              }
+            }
+            if (detail.type === "Moments" && !collectionId) throw new Error("Choose a Moment collection before saving.");
+            const mediaDetail = { ...detail, momentCollectionId: collectionId, type: detail.type as "Moments" | "Post" | "Reel", onProgress: detail.onProgress };
+            const shared = await uploadSharedMedia(mediaDetail);
+            const chosenCoverId = createdCoverItem?.id ?? (detail.setAsCover ? shared.id : null);
+            if (detail.type === "Moments" && collectionId) {
+              const currentCollection = myMomentCollections.find(item => item.id === collectionId);
+              if (chosenCoverId || (!createdCollectionId && !currentCollection?.cover_media_item_id)) {
+                const coverId = chosenCoverId || shared.id;
+                const { error: coverError } = await supabase.from("moment_collections").update({ cover_media_item_id: coverId, updated_at: new Date().toISOString() }).eq("id", collectionId);
+                if (coverError) throw coverError;
+              }
+              setMyMomentCollections(current => {
+                const existing = current.find(item => item.id === collectionId);
+                const coverId = chosenCoverId || (!existing?.cover_media_item_id ? shared.id : existing.cover_media_item_id);
+                const fresh: MomentCollection = existing
+                  ? { ...existing, cover_media_item_id: coverId }
+                  : { id: collectionId!, owner_id: shared.owner_id, title: detail.collectionTitle || "Moment", cover_media_item_id: coverId, privacy: (detail.audience || "Everyone") as MomentCollection["privacy"], sort_order: current.length, created_at: new Date().toISOString() };
+                return existing ? current.map(item => item.id === collectionId ? fresh : item) : [fresh, ...current];
+              });
+            }
+            setRemoteMedia(current => [shared, ...(createdCoverItem ? [createdCoverItem] : []), ...current.filter(item => item.id !== shared.id && item.id !== createdCoverItem?.id)]);
+            if (detail.type === "Moments") {
+              setMyMoments(current => [{ id: shared.id, owner: "@you", image: shared.mediaUrl, caption: shared.caption, createdAt: "Just now", mediaType: shared.media_mime_type, videoMuted: shared.video_muted, trimStart: shared.trim_start, trimEnd: shared.trim_end, collectionId }, ...(createdCoverItem ? [{ id: createdCoverItem.id, owner: "@you", image: createdCoverItem.mediaUrl, caption: "", createdAt: "Just now", mediaType: createdCoverItem.media_mime_type, collectionId: null }] : []), ...current.filter(item => item.id !== createdCoverItem?.id)]);
+            } else {
+              setMyCreations(current => [{ id: shared.id, type: detail.type as "Post" | "Reel", image: shared.mediaUrl, caption: shared.caption, mediaType: shared.media_mime_type }, ...current]);
+            }
+            detail.onComplete?.();
+          } catch (error) {
+            if (createdCollectionId) await supabase.from("moment_collections").delete().eq("id", createdCollectionId);
+            if (createdCoverItem) {
+              await supabase.from("media_items").delete().eq("id", createdCoverItem.id).eq("owner_id", createdCoverItem.owner_id);
+              if (!createdCoverItem.media_path.startsWith("mux://")) await supabase.storage.from("passogram-media").remove([createdCoverItem.media_path]);
+            }
+            console.error("Passogram could not publish shared media:", error);
+            detail.onComplete?.(error instanceof Error ? error : new Error("Your media couldn't sync to Passogram."));
+            window.alert("Your media couldn't sync to Passogram. Please check your connection and try publishing again.");
+          }
+        })();
+      }
     };
     window.addEventListener("passogram:creation-published", handleCreationPublished);
     return () => window.removeEventListener("passogram:creation-published", handleCreationPublished);
-  }, []);
+  }, [myProfileName, myProfileHandle, myProfileAvatarUrl, myMomentCollections]);
+
+
+  useEffect(() => {
+    if (!pendingSpotlight) return;
+    let active = true;
+    let timer: number | null = null;
+    const check = async () => {
+      try {
+        const { data, error } = await supabase.from("spotlights")
+          .select("processing_status, processing_error, playback_variants")
+          .eq("id", pendingSpotlight.id).maybeSingle();
+        if (error) throw error;
+        if (!active || !data) return;
+        let videoReady = data.processing_status === "ready" && Boolean(data.playback_variants?.hls_path);
+        if (!videoReady && String(pendingSpotlight.mediaPath ?? "").startsWith("mux://")) {
+          const { data: muxAsset, error: muxError } = await supabase.from("spotlight_mux_assets")
+            .select("status").eq("spotlight_id", pendingSpotlight.id).maybeSingle();
+          if (muxError) throw muxError;
+          videoReady = muxAsset?.status === "ready";
+        }
+        if (videoReady) {
+          const playbackUrl = await getMuxSpotlightPlaybackUrl(pendingSpotlight.id);
+          if (active) {
+            setPendingSpotlightProgress(100);
+            setSpotlightUploadProgress(100);
+            setSpotlightUploadStage(null);
+            const readySpotlight = { ...pendingSpotlight, image: playbackUrl, processingStatus: "ready" as const };
+            setMySpotlightContent(readySpotlight);
+            setActiveSpotlight(readySpotlight);
+            setPendingSpotlight(null);
+            window.setTimeout(() => setSpotlightUploadProgress(null), 1200);
+          }
+        } else if (data.processing_status === "failed") {
+          if (active) {
+            setPendingSpotlightError(data.processing_error || "Spotlight preparation failed. Please try again.");
+            setSpotlightUploadProgress(100);
+            setSpotlightUploadStage(null);
+            setPendingSpotlight(null);
+            window.setTimeout(() => setSpotlightUploadProgress(null), 1800);
+          }
+        }
+      } catch (error) {
+        console.error("Passogram could not check Spotlight preparation:", error);
+      }
+    };
+    void check();
+    timer = window.setInterval(() => { void check(); }, 2500);
+    return () => { active = false; if (timer !== null) window.clearInterval(timer); };
+  }, [pendingSpotlight?.id]);
+
+  useEffect(() => {
+    let active = true;
+    async function restoreMySpotlight() {
+      try {
+        const userId = await getOrCreatePassogramUserId();
+        const { data, error } = await supabase.from("spotlights")
+          .select("id, media_path, media_type, caption, trim_start, trim_end, video_muted, filter_style, transform_style, text_layers, stickers, drawing_data_url, expires_at, processing_status, playback_variants")
+          .eq("owner_id", userId)
+          .gt("expires_at", new Date().toISOString())
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        if (error) throw error;
+        if (!active) return;
+        if (!data) {
+          setMySpotlightActive(false);
+          setMySpotlightContent(null);
+          return;
+        }
+        // Keep the Spotlight indicator visible while Mux playback is being prepared.
+        setMySpotlightActive(true);
+        const isVideo = String(data.media_type).startsWith("video/");
+        let playbackUrl = "";
+        let isVideoReady = false;
+        if (isVideo) {
+          if (data.processing_status === "ready" && data.playback_variants?.hls_path) {
+            playbackUrl = await getMuxSpotlightPlaybackUrl(data.id);
+            isVideoReady = true;
+          } else if (String(data.media_path).startsWith("mux://")) {
+            const { data: muxAsset, error: muxAssetError } = await supabase.from("spotlight_mux_assets")
+              .select("status").eq("spotlight_id", data.id).maybeSingle();
+            if (muxAssetError) throw muxAssetError;
+            isVideoReady = muxAsset?.status === "ready";
+            if (isVideoReady) playbackUrl = await getMuxSpotlightPlaybackUrl(data.id);
+          }
+        } else {
+          const remainingSeconds = Math.max(1, Math.floor((new Date(data.expires_at).getTime() - Date.now()) / 1000));
+          playbackUrl = await getSpotlightSignedUrl(data.media_path, remainingSeconds);
+        }
+        const restored: SpotlightContent = {
+          id: data.id, mediaPath: data.media_path, ownerId: userId, owner: myProfileName, handle: myProfileHandle, image: playbackUrl,
+          caption: data.caption, mediaType: data.media_type, trimStart: data.trim_start,
+          trimEnd: data.trim_end, videoMuted: data.video_muted, filterStyle: data.filter_style,
+          transformStyle: data.transform_style, textLayers: data.text_layers ?? [],
+          stickers: data.stickers ?? [], drawingDataUrl: data.drawing_data_url,
+          processingStatus: isVideo ? (isVideoReady ? "ready" : data.processing_status ?? "processing") : "ready",
+          playbackVariants: {}, expiresAt: data.expires_at, ownerAvatar: myProfileAvatarUrl
+        };
+        setMySpotlightContent(restored);
+        setMySpotlightActive(true);
+        if (isVideo && !isVideoReady) {
+          setPendingSpotlight(restored);
+          setPendingSpotlightProgress(0);
+          setPendingSpotlightError("");
+        } else {
+          setPendingSpotlight(null);
+        }
+      } catch (error) {
+        console.error("Passogram could not restore Spotlight:", error);
+      }
+    }
+    void restoreMySpotlight();
+    return () => { active = false; };
+  }, [myProfileName, myProfileHandle, myProfileAvatarUrl]);
 
   useEffect(() => {
     try {
       const saved = localStorage.getItem("passogram-my-profile");
-      if (!saved) return;
-      const profile = JSON.parse(saved) as { name?: string; handle?: string; bio?: string; avatarUrl?: string | null; themeId?: string };
-      if (profile.name) setMyProfileName(profile.name);
-      if (profile.handle) setMyProfileHandle(profile.handle);
-      if (profile.bio) setMyProfileBio(profile.bio);
-      if (profile.avatarUrl) setMyProfileAvatarUrl(profile.avatarUrl);
-      if (profile.themeId) setMyProfileThemeId(profile.themeId);
+      if (saved) {
+        const profile = JSON.parse(saved) as { name?: string; handle?: string; bio?: string; avatarUrl?: string | null; themeId?: string };
+        if (profile.name) setMyProfileName(profile.name);
+        if (profile.handle) setMyProfileHandle(profile.handle);
+        if (profile.bio) setMyProfileBio(profile.bio);
+        if (profile.avatarUrl) setMyProfileAvatarUrl(profile.avatarUrl);
+        if (profile.themeId) setMyProfileThemeId(profile.themeId);
+      }
     } catch (error) {
       console.warn("Passogram profile details could not be loaded:", error);
+    } finally {
+      // Do not let the initial default React state overwrite an older custom
+      // profile before the device's saved profile has been read.
+      setProfileStorageReady(true);
     }
   }, []);
 
   useEffect(() => {
+    if (!profileStorageReady) return;
     localStorage.setItem("passogram-my-profile", JSON.stringify({
       name: myProfileName, handle: myProfileHandle, bio: myProfileBio, avatarUrl: myProfileAvatarUrl, themeId: myProfileThemeId
     }));
@@ -1252,28 +2703,123 @@ export default function App() {
 
   useEffect(() => {
     let active = true;
+    let profileChannel: ReturnType<typeof supabase.channel> | null = null;
+    let currentUserId: string | null = null;
+
+    const applyCloudProfile = (data: {
+      full_name?: string | null;
+      username?: string | null;
+      bio?: string | null;
+      avatar_url?: string | null;
+      profile_theme_id?: string | null;
+      is_private?: boolean | null;
+    }) => {
+      if (!active) return;
+      setAccountIsPrivate(Boolean(data.is_private));
+      setMyProfileName(data.full_name || "Your Name");
+      setMyProfileHandle(data.username ? "@" + data.username : "@yourusername");
+      setMyProfileBio(data.bio || "");
+      // A missing cloud avatar must not erase a locally saved profile photo.
+      if (typeof data.avatar_url === "string" && data.avatar_url.trim()) setMyProfileAvatarUrl(data.avatar_url);
+      setMyProfileThemeId(data.profile_theme_id || "midnight");
+    };
+
     async function loadCloudProfile() {
       try {
-        const userId = await getOrCreatePassogramUserId();
+        const userId = currentUserId ?? await getOrCreatePassogramUserId();
+        currentUserId = userId;
         const { data, error } = await supabase
           .from("profiles")
-          .select("full_name, username, bio, avatar_url, profile_theme_id")
+          .select("full_name, username, bio, avatar_url, profile_theme_id, is_private")
           .eq("id", userId)
           .maybeSingle();
         if (error) throw error;
         if (active && data) {
-          setMyProfileName(data.full_name || "Your Name");
-          setMyProfileHandle("@" + data.username);
-          setMyProfileBio(data.bio || "");
-          setMyProfileAvatarUrl(data.avatar_url);
-          setMyProfileThemeId(data.profile_theme_id || "midnight");
+          const isFallbackProfile =
+            data.username === `member_${userId.replace(/-/g, "").slice(0, 8)}` &&
+            data.full_name === "Passogram Member";
+
+          // Earlier Passogram previews kept profile edits only in this device's
+          // local storage. If the cloud still has the generated fallback, safely
+          // migrate those custom details instead of replacing them with defaults.
+          if (isFallbackProfile) {
+            try {
+              const saved = localStorage.getItem("passogram-my-profile");
+              const localProfile = saved ? JSON.parse(saved) as {
+                name?: string; handle?: string; bio?: string;
+                avatarUrl?: string | null; themeId?: string;
+              } : null;
+              const localName = localProfile?.name?.trim() ?? "";
+              const localUsername = localProfile?.handle?.trim().replace(/^@/, "").toLowerCase() ?? "";
+              const hasCustomLocalProfile =
+                Boolean(localName && localName !== "Your Name" && localName !== "Passogram Member") ||
+                Boolean(localUsername && localUsername !== "yourusername" && localUsername !== data.username);
+
+              if (hasCustomLocalProfile && /^[a-z0-9._]{3,25}$/.test(localUsername) && localName) {
+                const { data: migrated, error: migrationError } = await supabase
+                  .from("profiles")
+                  .upsert({
+                    id: userId,
+                    username: localUsername,
+                    full_name: localName,
+                    bio: localProfile?.bio ?? "",
+                    avatar_url: localProfile?.avatarUrl ?? null,
+                    profile_theme_id: localProfile?.themeId ?? "midnight",
+                    updated_at: new Date().toISOString()
+                  }, { onConflict: "id" })
+                  .select("full_name, username, bio, avatar_url, profile_theme_id, is_private")
+                  .single();
+
+                if (migrationError) throw migrationError;
+                if (active && migrated) applyCloudProfile(migrated);
+              } else {
+                applyCloudProfile(data);
+              }
+            } catch (migrationError) {
+              console.warn("Passogram could not migrate this device's saved profile:", migrationError);
+              if (active) applyCloudProfile(data);
+            }
+          } else {
+            applyCloudProfile(data);
+          }
+        }
+
+        if (active && !profileChannel) {
+          profileChannel = supabase
+            .channel("passogram-profile-" + userId)
+            .on("postgres_changes", {
+              event: "*",
+              schema: "public",
+              table: "profiles",
+              filter: "id=eq." + userId
+            }, payload => applyCloudProfile(payload.new as {
+              full_name?: string | null;
+              username?: string | null;
+              bio?: string | null;
+              avatar_url?: string | null;
+              profile_theme_id?: string | null;
+              is_private?: boolean | null;
+            }))
+            .subscribe();
         }
       } catch (error) {
         console.warn("Passogram cloud profile could not be loaded:", error);
       }
     }
+
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === "visible") void loadCloudProfile();
+    };
+    window.addEventListener("focus", refreshWhenVisible);
+    document.addEventListener("visibilitychange", refreshWhenVisible);
     void loadCloudProfile();
-    return () => { active = false; };
+
+    return () => {
+      active = false;
+      window.removeEventListener("focus", refreshWhenVisible);
+      document.removeEventListener("visibilitychange", refreshWhenVisible);
+      if (profileChannel) void supabase.removeChannel(profileChannel);
+    };
   }, []);
 
   function openProfileEditor() {
@@ -1316,7 +2862,7 @@ export default function App() {
       const { data, error } = await supabase
         .from("post_likes")
         .select("post_id, user_id")
-        .in("post_id", posts.map(post => post.id));
+        .in("post_id", [...posts.map(post => post.id), ...remoteMedia.filter(item => item.content_type === "Post").map(item => item.id)]);
       if (error) throw error;
 
       if (active) {
@@ -1333,13 +2879,24 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [remoteMedia]);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchCategory, setSearchCategory] = useState<"Accounts" | "Reels" | "Posts" | "Verified users">("Accounts");
   const [selectedProfile, setSelectedProfile] = useState<Profile | null>(null);
   const [activeProfileMoment, setActiveProfileMoment] = useState<ProfileMoment | null>(null);
+  const [momentMenuOpen, setMomentMenuOpen] = useState(false);
+  const [momentPaused, setMomentPaused] = useState(false);
+  const [momentProgress, setMomentProgress] = useState(0);
+  const momentProgressRef = useRef(0);
+  const [momentActionMessage, setMomentActionMessage] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [accountIsPrivate, setAccountIsPrivate] = useState(false);
+  const [privacyBusy, setPrivacyBusy] = useState(false);
+  const [privacyError, setPrivacyError] = useState("");
+  const [followRequests, setFollowRequests] = useState<FollowRequestItem[]>([]);
+  const [followRequestsLoading, setFollowRequestsLoading] = useState(false);
+  const [followRequestActionId, setFollowRequestActionId] = useState("");
   const [appearance, setAppearance] = useState<UniversalAppearance>(() => {
     try {
       const saved = localStorage.getItem("passogram-universal-appearance");
@@ -1347,7 +2904,152 @@ export default function App() {
     } catch { return DEFAULT_APPEARANCE; }
   });
 
+  useEffect(() => {
+    if (!activeProfileMoment || momentBackEntryRef.current) return;
+    window.history.pushState({ ...(window.history.state ?? {}), passogramMomentViewer: true }, "", window.location.href);
+    momentBackEntryRef.current = true;
+    const handleMomentBack = () => {
+      if (!momentBackEntryRef.current) return;
+      momentBackEntryRef.current = false;
+      setActiveProfileMoment(null);
+      setMomentMenuOpen(false);
+      setMomentActionMessage("");
+    };
+    window.addEventListener("popstate", handleMomentBack);
+    return () => window.removeEventListener("popstate", handleMomentBack);
+  }, [Boolean(activeProfileMoment)]);
+
+  useEffect(() => {
+    if (!activeMomentCollection || momentCollectionBackEntryRef.current) return;
+    window.history.pushState({ ...(window.history.state ?? {}), passogramMomentCollectionMenu: true }, "", window.location.href);
+    momentCollectionBackEntryRef.current = true;
+    const handleCollectionBack = () => {
+      if (!momentCollectionBackEntryRef.current) return;
+      momentCollectionBackEntryRef.current = false;
+      setActiveMomentCollection(null);
+    };
+    window.addEventListener("popstate", handleCollectionBack);
+    return () => window.removeEventListener("popstate", handleCollectionBack);
+  }, [Boolean(activeMomentCollection)]);
+
+  function openMomentCollectionActions(collection: MomentCollection, tile: HTMLElement) {
+    const rect = tile.getBoundingClientRect();
+    const menuWidth = Math.min(250, window.innerWidth - 24);
+    const menuHeight = 112;
+    const rightSide = rect.right + 8;
+    const left = rightSide + menuWidth <= window.innerWidth - 12
+      ? rightSide
+      : Math.max(12, rect.left - menuWidth - 8);
+    const top = Math.max(12, Math.min(rect.top + rect.height / 2 - menuHeight / 2, window.innerHeight - menuHeight - 12));
+    setMomentCollectionMenuPosition({ top, left });
+    setActiveMomentCollection(collection);
+  }
+
+  function beginEditMomentCover(collection: MomentCollection) {
+    setCoverEditCollection(collection);
+    closeMomentCollectionActions();
+    window.setTimeout(() => momentCoverFileInputRef.current?.click(), 0);
+  }
+
+  async function handleMomentCoverFileChange(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.currentTarget.files?.[0];
+    const collection = coverEditCollection;
+    event.currentTarget.value = "";
+    if (!file || !collection) return;
+    try {
+      if (!file.type.startsWith("image/") && !file.type.startsWith("video/")) throw new Error("Choose an image or video for your Moment cover.");
+      const ownerId = await getOrCreatePassogramUserId();
+      const uploaded = await uploadSharedMedia({
+        type: "Moments", media: file, mediaName: file.name || "moment-cover",
+        caption: "", audience: collection.privacy, momentCollectionId: null
+      });
+      const { error } = await supabase.from("moment_collections")
+        .update({ cover_media_item_id: uploaded.id, updated_at: new Date().toISOString() })
+        .eq("id", collection.id).eq("owner_id", ownerId);
+      if (error) {
+        await supabase.from("media_items").delete().eq("id", uploaded.id).eq("owner_id", ownerId);
+        if (!uploaded.media_path.startsWith("mux://")) await supabase.storage.from("passogram-media").remove([uploaded.media_path]);
+        throw error;
+      }
+      const nextMoment: ProfileMoment = {
+        id: uploaded.id, owner: "@you", image: uploaded.mediaUrl, caption: "",
+        createdAt: "Cover", mediaType: uploaded.media_mime_type, collectionId: null
+      };
+      setRemoteMedia(current => [uploaded, ...current.filter(item => item.id !== uploaded.id)]);
+      setMyMoments(current => [nextMoment, ...current.filter(item => item.id !== uploaded.id)]);
+      setMyMomentCollections(current => current.map(item => item.id === collection.id ? { ...item, cover_media_item_id: uploaded.id } : item));
+      setCoverEditCollection(null);
+    } catch (error) {
+      console.error("Passogram could not update this Moment cover:", error);
+      window.alert(error instanceof Error ? error.message : "The Moment cover couldn't be updated. Please try again.");
+    }
+  }
+
+  function closeMomentCollectionActions() {
+    setActiveMomentCollection(null);
+    setMomentCollectionMenuPosition(null);
+    if (momentCollectionBackEntryRef.current) {
+      momentCollectionBackEntryRef.current = false;
+      window.history.back();
+    }
+  }
+
+  function closeProfileMomentViewer() {
+    setActiveProfileMoment(null);
+    setMomentMenuOpen(false);
+    setMomentPaused(false);
+    updateMomentProgress(0);
+    setMomentActionMessage("");
+    if (momentBackEntryRef.current) {
+      momentBackEntryRef.current = false;
+      window.history.back();
+    }
+  }
+
   const activeAppearanceTheme = UNIVERSAL_THEMES.find(item => item.id === appearance.themeId) ?? UNIVERSAL_THEMES[0];
+  const navigationDepthRef = useRef(0);
+  const restoringNavigationRef = useRef(false);
+  const navigationInitializedRef = useRef(false);
+
+  useEffect(() => {
+    const initialRoute = {
+      activeTab, selectedProfile, searchOpen, settingsOpen,
+      activeCollectionReel, profileEditOpen
+    };
+    window.history.replaceState({ ...(window.history.state ?? {}), passogramRoute: initialRoute }, "", window.location.href);
+    const handleDeviceBack = (event: PopStateEvent) => {
+      const route = event.state?.passogramRoute;
+      navigationDepthRef.current = Math.max(0, navigationDepthRef.current - 1);
+      if (!route) return;
+      restoringNavigationRef.current = true;
+      setActiveTab(route.activeTab ?? "Home");
+      setSelectedProfile(route.selectedProfile ?? null);
+      setSearchOpen(Boolean(route.searchOpen));
+      setSettingsOpen(Boolean(route.settingsOpen));
+      setActiveCollectionReel(route.activeCollectionReel ?? null);
+      setProfileEditOpen(Boolean(route.profileEditOpen));
+    };
+    window.addEventListener("popstate", handleDeviceBack);
+    return () => window.removeEventListener("popstate", handleDeviceBack);
+  }, []);
+
+  useEffect(() => {
+    if (!navigationInitializedRef.current) {
+      navigationInitializedRef.current = true;
+      return;
+    }
+    const route = {
+      activeTab, selectedProfile, searchOpen, settingsOpen,
+      activeCollectionReel, profileEditOpen
+    };
+    if (restoringNavigationRef.current) {
+      restoringNavigationRef.current = false;
+      window.history.replaceState({ ...(window.history.state ?? {}), passogramRoute: route }, "", window.location.href);
+      return;
+    }
+    window.history.pushState({ ...(window.history.state ?? {}), passogramRoute: route }, "", window.location.href);
+    navigationDepthRef.current += 1;
+  }, [activeTab, selectedProfile, searchOpen, settingsOpen, activeCollectionReel, profileEditOpen]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -1366,6 +3068,101 @@ export default function App() {
     try { localStorage.setItem("passogram-universal-appearance", JSON.stringify(appearance)); } catch { /* Keep the current session appearance if storage is full. */ }
   }, [appearance, activeAppearanceTheme]);
 
+  async function logOutOfPassogram() {
+    const { data, error: sessionError } = await supabase.auth.getSession();
+    if (sessionError) {
+      window.alert("Passogram couldn't check your account. Please try again.");
+      return;
+    }
+    if (data.session?.user.is_anonymous) {
+      window.alert("Secure your account with an email and password before logging out, so you can sign back in and keep access to this account.");
+      return;
+    }
+    if (!window.confirm("Log out of Passogram on this device? Your profile, posts, messages and account will remain saved.")) return;
+    const { error } = await supabase.auth.signOut({ scope: "local" });
+    if (error) {
+      window.alert("Passogram couldn't log you out. Please try again.");
+    } else {
+      clearEnginePlaybackCache();
+    }
+  }
+
+  async function loadFollowRequests() {
+    setFollowRequestsLoading(true);
+    try {
+      const userId = await getOrCreatePassogramUserId();
+      const { data: rows, error } = await supabase.from("follow_requests")
+        .select("id, requester_id, created_at")
+        .eq("recipient_id", userId).eq("status", "pending")
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      const requesterIds = [...new Set((rows ?? []).map(row => row.requester_id))];
+      let requesterMap = new Map<string, FollowRequestItem["requester"]>();
+      if (requesterIds.length) {
+        const { data: people, error: peopleError } = await supabase.from("profiles")
+          .select("id, username, full_name, avatar_url").in("id", requesterIds);
+        if (peopleError) throw peopleError;
+        requesterMap = new Map((people ?? []).map(person => [person.id, {
+          username: person.username, full_name: person.full_name, avatar_url: person.avatar_url
+        }]));
+      }
+      setFollowRequests((rows ?? []).map(row => ({
+        id: row.id, requester_id: row.requester_id, created_at: row.created_at,
+        requester: requesterMap.get(row.requester_id) ?? null
+      })));
+    } catch (error) {
+      setPrivacyError(error instanceof Error ? error.message : "Follow requests couldn't be loaded.");
+    } finally {
+      setFollowRequestsLoading(false);
+    }
+  }
+
+  async function updatePrivateAccount(nextPrivate: boolean) {
+    if (privacyBusy || nextPrivate === accountIsPrivate) return;
+    setPrivacyBusy(true);
+    setPrivacyError("");
+    try {
+      const userId = await getOrCreatePassogramUserId();
+      const { error } = await supabase.from("profiles")
+        .update({ is_private: nextPrivate, updated_at: new Date().toISOString() })
+        .eq("id", userId);
+      if (error) throw error;
+      setAccountIsPrivate(nextPrivate);
+      await loadFollowRequests();
+    } catch (error) {
+      setPrivacyError(error instanceof Error ? error.message : "Your privacy setting couldn't be changed.");
+    } finally {
+      setPrivacyBusy(false);
+    }
+  }
+
+  async function respondToFollowRequest(requestId: string, status: "accepted" | "declined") {
+    if (followRequestActionId) return;
+    setFollowRequestActionId(requestId);
+    setPrivacyError("");
+    try {
+      const userId = await getOrCreatePassogramUserId();
+      const { data, error } = await supabase.from("follow_requests")
+        .update({ status, updated_at: new Date().toISOString() })
+        .eq("id", requestId).eq("recipient_id", userId).eq("status", "pending")
+        .select("id").maybeSingle();
+      if (error) throw error;
+      if (!data) throw new Error("This request has already been handled.");
+      await loadFollowRequests();
+    } catch (error) {
+      setPrivacyError(error instanceof Error ? error.message : "The follow request couldn't be updated.");
+    } finally {
+      setFollowRequestActionId("");
+    }
+  }
+
+  useEffect(() => {
+    if (settingsOpen) {
+      setPrivacyError("");
+      void loadFollowRequests();
+    }
+  }, [settingsOpen]);
+
   const filteredProfiles = useMemo(() => profiles.filter(profile =>
     `${profile.name} ${profile.handle}`.toLowerCase().includes(searchQuery.trim().toLowerCase())
   ), [searchQuery]);
@@ -1373,7 +3170,79 @@ export default function App() {
     `${post.name} ${post.handle} ${post.caption} ${post.location}`.toLowerCase().includes(searchQuery.trim().toLowerCase())
   ), [searchQuery]);
 
+  async function togglePostSave(id: string) {
+    if (postSaveBusyIds.includes(id)) return;
+    const wasSaved = savedPostIds.includes(id);
+    setPostActionNotice("");
+    setPostSaveBusyIds(current => [...current, id]);
+    try {
+      const userId = await getOrCreatePassogramUserId();
+      if (wasSaved) {
+        const { error } = await supabase.from("post_saves").delete().eq("post_id", id).eq("user_id", userId);
+        if (error) throw error;
+        setSavedPostIds(current => current.filter(item => item !== id));
+        setPostActionNotice("Removed from Saved.");
+      } else {
+        // Upsert makes Save safe if the initial collection load is still in flight
+        // or the same post was already saved in another open Passogram session.
+        const { error } = await supabase.from("post_saves").upsert(
+          { post_id: id, user_id: userId },
+          { onConflict: "post_id,user_id", ignoreDuplicates: true }
+        );
+        if (error) throw error;
+        setSavedPostIds(current => current.includes(id) ? current : [...current, id]);
+        setPostActionNotice("Post saved to your profile.");
+      }
+    } catch (error) {
+      console.error("Passogram could not update the saved post:", error);
+      setPostActionNotice("Save couldn't be updated. Please try again.");
+    } finally {
+      setPostSaveBusyIds(current => current.filter(item => item !== id));
+    }
+  }
+
+  async function togglePostRepost(id: string) {
+    if (postRepostBusyIds.includes(id)) return;
+    const wasReposted = repostedPostIds.includes(id);
+    setPostActionNotice("");
+    setPostRepostBusyIds(current => [...current, id]);
+    try {
+      const userId = await getOrCreatePassogramUserId();
+      if (wasReposted) {
+        const { error } = await supabase.from("post_reposts").delete().eq("post_id", id).eq("user_id", userId);
+        if (error) throw error;
+        setRepostedPostIds(current => current.filter(item => item !== id));
+        setPostEngagementCounts(current => ({
+          ...current,
+          [id]: { likes: current[id]?.likes ?? 0, comments: current[id]?.comments ?? 0, reposts: Math.max(0, (current[id]?.reposts ?? 0) - 1) }
+        }));
+        setPostActionNotice("Repost removed.");
+      } else {
+        // Upsert prevents duplicate repost rows when local state is stale.
+        const { error } = await supabase.from("post_reposts").upsert(
+          { post_id: id, user_id: userId },
+          { onConflict: "post_id,user_id", ignoreDuplicates: true }
+        );
+        if (error) throw error;
+        setRepostedPostIds(current => current.includes(id) ? current : [...current, id]);
+        setPostEngagementCounts(current => ({
+          ...current,
+          [id]: { likes: current[id]?.likes ?? 0, comments: current[id]?.comments ?? 0, reposts: (current[id]?.reposts ?? 0) + 1 }
+        }));
+        setPostActionNotice("Post added to your Reposts.");
+      }
+    } catch (error) {
+      console.error("Passogram could not update the post repost:", error);
+      setPostActionNotice("Repost couldn't be updated. Please try again.");
+    } finally {
+      setPostRepostBusyIds(current => current.filter(item => item !== id));
+    }
+  }
+
   async function toggleLike(id: string) {
+    if (postLikeBusyIds.includes(id)) return;
+    const wasLiked = liked.includes(id);
+    setPostLikeBusyIds(current => [...current, id]);
     try {
       let { data: sessionData, error: sessionError } = await supabase.auth.getSession();
       if (sessionError) throw sessionError;
@@ -1401,8 +3270,259 @@ export default function App() {
         if (error) throw error;
         setLiked(current => current.includes(id) ? current : [...current, id]);
       }
+      setPostEngagementCounts(current => ({
+        ...current,
+        [id]: {
+          likes: Math.max(0, (current[id]?.likes ?? 0) + (wasLiked ? -1 : 1)),
+          comments: current[id]?.comments ?? 0,
+          reposts: current[id]?.reposts ?? 0
+        }
+      }));
     } catch (error) {
       console.error("Passogram could not save this like:", error);
+    } finally {
+      setPostLikeBusyIds(current => current.filter(item => item !== id));
+    }
+  }
+
+  function getActiveMomentSequence(moment: ProfileMoment) {
+    if (moment.collectionId) return myMoments.filter(item => item.collectionId === moment.collectionId);
+    return moment.owner === "@you"
+      ? myMoments.filter(item => !item.collectionId && !myMomentCollections.some(collection => collection.cover_media_item_id === item.id))
+      : profileMoments.filter(item => item.owner === moment.owner);
+  }
+
+  function advanceProfileMoment(direction: -1 | 1) {
+    if (!activeProfileMoment) return;
+    const sequence = getActiveMomentSequence(activeProfileMoment);
+    const index = sequence.findIndex(item => item.id === activeProfileMoment.id);
+    const next = sequence[index + direction];
+    if (next) {
+      momentProgressRef.current = 0;
+      setMomentProgress(0);
+      setMomentPaused(false);
+      setActiveProfileMoment(next);
+      setMomentMenuOpen(false);
+      setMomentActionMessage("");
+    }
+  }
+
+  function handleProfileMomentVideoEnded() {
+    if (!activeProfileMoment) return;
+    const sequence = getActiveMomentSequence(activeProfileMoment);
+    const index = sequence.findIndex(item => item.id === activeProfileMoment.id);
+    if (sequence[index + 1]) advanceProfileMoment(1);
+    else closeProfileMomentViewer();
+  }
+
+  function updateMomentProgress(progress: number) {
+    const safeProgress = Math.max(0, Math.min(1, progress));
+    momentProgressRef.current = safeProgress;
+    setMomentProgress(safeProgress);
+  }
+
+  useEffect(() => {
+    if (!activeProfileMoment || activeProfileMoment.mediaType?.startsWith("video/") || momentPaused) return;
+    const startedAt = Date.now() - momentProgressRef.current * 5000;
+    const timer = window.setInterval(() => {
+      const progress = Math.min(1, (Date.now() - startedAt) / 5000);
+      updateMomentProgress(progress);
+      if (progress >= 1) handleProfileMomentVideoEnded();
+    }, 50);
+    return () => window.clearInterval(timer);
+  }, [activeProfileMoment?.id, momentPaused]);
+
+  async function deleteMomentCollection(collection: MomentCollection, deleteContents: boolean) {
+    closeMomentCollectionActions();
+    try {
+      const ownerId = await getOrCreatePassogramUserId();
+      const cover = remoteMedia.find(item => item.id === collection.cover_media_item_id);
+      const { data: collectionRows, error: rowsError } = await supabase.from("media_items")
+        .select("id, media_path").eq("moment_collection_id", collection.id).eq("owner_id", ownerId);
+      if (rowsError) throw rowsError;
+      const collectionItems = myMoments.filter(item => item.collectionId === collection.id);
+      const dedicatedCover = cover && !cover.moment_collection_id ? cover : null;
+      if (deleteContents) {
+        const ids = [...new Set([...(collectionRows ?? []).map(item => item.id), ...collectionItems.map(item => item.id), ...(dedicatedCover ? [dedicatedCover.id] : [])])];
+        if (ids.length) {
+          const { error } = await supabase.from("media_items").delete().in("id", ids).eq("owner_id", ownerId);
+          if (error) throw error;
+        }
+        const { error: collectionError } = await supabase.from("moment_collections").delete().eq("id", collection.id).eq("owner_id", ownerId);
+        if (collectionError) throw collectionError;
+        const pathById = new Map((collectionRows ?? []).map(item => [item.id, item.media_path]));
+        const paths = [...new Set(ids.map(id => remoteMedia.find(item => item.id === id)?.media_path ?? pathById.get(id)).filter((path): path is string => Boolean(path && !path.startsWith("mux://"))))];
+        if (paths.length) {
+          const { error: storageError } = await supabase.storage.from("passogram-media").remove(paths);
+          if (storageError) console.warn("Moment collection deleted, but some media files remain in storage:", storageError);
+        }
+        setMyMoments(current => current.filter(item => item.collectionId !== collection.id && (!dedicatedCover || item.id !== dedicatedCover.id)));
+        setRemoteMedia(current => current.filter(item => !ids.includes(item.id)));
+        setMyMomentCollections(current => current.filter(item => item.id !== collection.id));
+      } else {
+        const { error } = await supabase.from("moment_collections").update({ cover_media_item_id: null, updated_at: new Date().toISOString() }).eq("id", collection.id).eq("owner_id", ownerId);
+        if (error) throw error;
+        if (dedicatedCover) {
+          const { error: coverError } = await supabase.from("media_items").delete().eq("id", dedicatedCover.id).eq("owner_id", ownerId);
+          if (coverError) throw coverError;
+          if (!dedicatedCover.media_path.startsWith("mux://")) {
+            const { error: storageError } = await supabase.storage.from("passogram-media").remove([dedicatedCover.media_path]);
+            if (storageError) console.warn("Moment cover row deleted, but its media file remains:", storageError);
+          }
+          setMyMoments(current => current.filter(item => item.id !== dedicatedCover.id));
+          setRemoteMedia(current => current.filter(item => item.id !== dedicatedCover.id));
+        }
+        setMyMomentCollections(current => current.map(item => item.id === collection.id ? { ...item, cover_media_item_id: null } : item));
+      }
+    } catch (error) {
+      console.error("Passogram could not delete this Moment collection:", error);
+      window.alert(error instanceof Error ? error.message : "The Moment collection couldn't be deleted. Please try again.");
+    }
+  }
+
+  async function saveMomentEdits(changes: MomentEditChanges) {
+    if (!studioEditMoment) throw new Error("The Moment being edited is no longer available.");
+    const { error } = await supabase.from("media_items").update({
+      caption: changes.caption,
+      trim_start: changes.trimStart,
+      trim_end: changes.trimEnd,
+      video_muted: changes.videoMuted,
+      filter_style: changes.filterStyle,
+      transform_style: changes.transformStyle,
+      text_layers: changes.textLayers,
+      stickers: changes.stickers,
+      drawing_data_url: changes.drawingDataUrl ?? studioEditMoment.drawingDataUrl ?? null
+    }).eq("id", studioEditMoment.id).eq("owner_id", currentUserIdForFeed);
+    if (error) throw error;
+    setMyMoments(current => current.map(item => item.id === studioEditMoment.id ? { ...item, caption: changes.caption, trimStart: changes.trimStart, trimEnd: changes.trimEnd, videoMuted: changes.videoMuted } : item));
+    setRemoteMedia(current => current.map(item => item.id === studioEditMoment.id ? {
+      ...item, caption: changes.caption, trim_start: changes.trimStart, trim_end: changes.trimEnd,
+      video_muted: changes.videoMuted, filter_style: changes.filterStyle, transform_style: changes.transformStyle,
+      text_layers: changes.textLayers, stickers: changes.stickers, drawing_data_url: changes.drawingDataUrl ?? item.drawing_data_url
+    } : item));
+    setActiveProfileMoment(current => current?.id === studioEditMoment.id ? { ...current, caption: changes.caption, trimStart: changes.trimStart, trimEnd: changes.trimEnd, videoMuted: changes.videoMuted } : current);
+  }
+
+  async function handleMomentMenuAction(action: "edit" | "save" | "share" | "audience" | "delete") {
+    if (!activeProfileMoment) return;
+    const target = activeProfileMoment;
+    const isOwner = target.owner === "@you";
+    const isRemoteItem = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(target.id);
+
+    if (action === "save") {
+      try {
+        const userId = await getOrCreatePassogramUserId();
+        const wasSaved = savedPostIds.includes(target.id);
+        if (wasSaved) {
+          const { error } = await supabase.from("post_saves").delete().eq("post_id", target.id).eq("user_id", userId);
+          if (error) throw error;
+          setSavedPostIds(current => current.filter(id => id !== target.id));
+          setMomentActionMessage("Removed from Saved.");
+        } else {
+          const { error } = await supabase.from("post_saves").upsert({ post_id: target.id, user_id: userId }, { onConflict: "post_id,user_id", ignoreDuplicates: true });
+          if (error) throw error;
+          setSavedPostIds(current => current.includes(target.id) ? current : [...current, target.id]);
+          setMomentActionMessage("Moment saved.");
+        }
+      } catch (error) {
+        console.error("Passogram could not save this Moment:", error);
+        setMomentActionMessage("This Moment couldn't be saved. Please try again.");
+      }
+      setMomentMenuOpen(false);
+      return;
+    }
+
+    if (action === "share") {
+      const url = new URL(window.location.href);
+      url.hash = target.id;
+      try {
+        const share = Reflect.get(navigator, "share");
+        if (typeof share === "function") {
+          await share.call(navigator, { title: "Passogram Moment", text: target.caption || "A Moment on Passogram", url: url.toString() });
+          setMomentActionMessage("Share sheet opened.");
+        } else if (navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(url.toString());
+          setMomentActionMessage("Moment link copied.");
+        } else {
+          setMomentActionMessage("Sharing isn't available in this browser.");
+        }
+      } catch (error) {
+        if (error instanceof Error && error.name === "AbortError") return;
+        console.error("Passogram could not share this Moment:", error);
+        setMomentActionMessage("This Moment couldn't be shared.");
+      }
+      setMomentMenuOpen(false);
+      return;
+    }
+
+    if (!isOwner) {
+      setMomentActionMessage("Only the owner can change or delete this Moment.");
+      setMomentMenuOpen(false);
+      return;
+    }
+    if (!isRemoteItem) {
+      setMomentActionMessage("This Moment is not connected to your account yet.");
+      setMomentMenuOpen(false);
+      return;
+    }
+
+    if (action === "edit") {
+      const media = remoteMedia.find(item => item.id === target.id);
+      if (!media) {
+        setMomentActionMessage("This Moment isn't ready to edit yet.");
+        setMomentMenuOpen(false);
+        return;
+      }
+      setStudioEditMoment({
+        id: media.id, mediaUrl: media.mediaUrl, mediaType: media.media_mime_type, caption: media.caption,
+        trimStart: media.trim_start, trimEnd: media.trim_end, videoMuted: media.video_muted,
+        filterStyle: media.filter_style, transformStyle: media.transform_style,
+        textLayers: media.text_layers ?? [], stickers: media.stickers ?? [], drawingDataUrl: media.drawing_data_url
+      });
+      setStudioType("Moments");
+      setMomentMenuOpen(false);
+      return;
+    }
+
+    if (action === "audience") {
+      const audience = window.prompt("Who can see this Moment? Enter Everyone, Followers, or Only me:", "Everyone");
+      if (audience === null) return;
+      const normalized = ["Everyone", "Followers", "Only me"].find(value => value.toLowerCase() === audience.trim().toLowerCase());
+      if (!normalized) {
+        setMomentActionMessage("Choose Everyone, Followers, or Only me.");
+        setMomentMenuOpen(false);
+        return;
+      }
+      try {
+        const { error } = await supabase.from("media_items").update({ audience: normalized }).eq("id", target.id).eq("owner_id", currentUserIdForFeed);
+        if (error) throw error;
+        setMomentActionMessage("Moment audience updated.");
+      } catch (error) {
+        console.error("Passogram could not update Moment audience:", error);
+        setMomentActionMessage("Audience couldn't be updated. Please try again.");
+      }
+      setMomentMenuOpen(false);
+      return;
+    }
+
+    if (action === "delete") {
+      try {
+        const media = remoteMedia.find(item => item.id === target.id);
+        const { error } = await supabase.from("media_items").delete().eq("id", target.id).eq("owner_id", currentUserIdForFeed);
+        if (error) throw error;
+        if (media && !media.media_path.startsWith("mux://")) {
+          const { error: storageError } = await supabase.storage.from("passogram-media").remove([media.media_path]);
+          if (storageError) console.warn("Moment row deleted, but its media file could not be removed:", storageError);
+        }
+        setMyMoments(current => current.filter(item => item.id !== target.id));
+        setRemoteMedia(current => current.filter(item => item.id !== target.id));
+        closeProfileMomentViewer();
+        setMomentActionMessage("Moment deleted.");
+      } catch (error) {
+        console.error("Passogram could not delete this Moment:", error);
+        setMomentActionMessage("This Moment couldn't be deleted. Please try again.");
+        setMomentMenuOpen(false);
+      }
     }
   }
 
@@ -1429,6 +3549,10 @@ export default function App() {
         .eq("post_id", post.id).order("created_at", { ascending: true });
       if (error) throw error;
       setComments((data ?? []) as Comment[]);
+      setPostEngagementCounts(current => ({
+        ...current,
+        [post.id]: { likes: current[post.id]?.likes ?? 0, comments: (data ?? []).length, reposts: current[post.id]?.reposts ?? 0 }
+      }));
     } catch (error) {
       console.error("Passogram could not load comments:", error);
       setCommentError("Comments could not be loaded. Please try again.");
@@ -1463,39 +3587,15 @@ export default function App() {
       }).select("id, post_id, user_id, parent_id, content, created_at").single();
       if (error) throw error;
       setComments(current => [...current, data as Comment]);
+      setPostEngagementCounts(current => ({
+        ...current,
+        [activeCommentPost.id]: { likes: current[activeCommentPost.id]?.likes ?? 0, comments: (current[activeCommentPost.id]?.comments ?? 0) + 1, reposts: current[activeCommentPost.id]?.reposts ?? 0 }
+      }));
       setCommentDraft("");
       setReplyTo(null);
     } catch (error) {
       console.error("Passogram could not save this comment:", error);
       setCommentError("Your comment couldn't be posted. Please try again.");
-    }
-  }
-
-  async function openPostSpotlight(post: (typeof posts)[number]) {
-    setSpotlightPost(post);
-    setPostSpotlightBusy(true);
-    setPostSpotlightError("");
-    setPostSpotlightId(null);
-    setPostSpotlightExpiry(null);
-    try {
-      const userId = await getOrCreatePassogramUserId();
-      const { data, error } = await supabase
-        .from("post_spotlights")
-        .select("id, expires_at")
-        .eq("post_id", post.id)
-        .eq("user_id", userId)
-        .gt("expires_at", new Date().toISOString())
-        .order("created_at", { ascending: false })
-        .limit(1)
-        .maybeSingle();
-      if (error) throw error;
-      setPostSpotlightId(data?.id ?? null);
-      setPostSpotlightExpiry(data?.expires_at ?? null);
-    } catch (error) {
-      console.error("Passogram could not load post Spotlight status:", error);
-      setPostSpotlightError("Spotlight status couldn't load. Please try again.");
-    } finally {
-      setPostSpotlightBusy(false);
     }
   }
 
@@ -1542,6 +3642,59 @@ export default function App() {
     const url = new URL(window.location.href);
     url.hash = post.id;
     return url.toString();
+  }
+
+  async function downloadSharedPost() {
+    if (!sharePost) return;
+    setShareMessage("Preparing download…");
+    try {
+      const response = await fetch(sharePost.image);
+      if (!response.ok) throw new Error("Media download failed.");
+      const blob = await response.blob();
+      const objectUrl = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      const extension = blob.type.includes("video") ? "mp4" : "jpg";
+      anchor.href = objectUrl;
+      anchor.download = `passogram-${sharePost.id}.${extension}`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
+      setShareMessage("Download started.");
+    } catch (error) {
+      console.error("Passogram could not download this post:", error);
+      setShareMessage("Download isn't available for this post.");
+    }
+  }
+
+  async function handlePostMenuAction(action: "save" | "delete" | "report" | "edit") {
+    if (!postMenu) return;
+    const target = postMenu;
+    if (action === "save") {
+      await togglePostSave(target.id);
+      setPostMenu(null);
+      return;
+    }
+    if (action === "delete") {
+      try {
+        const { error } = await supabase.from("media_items").delete().eq("id", target.id).eq("owner_id", currentUserIdForFeed);
+        if (error) throw error;
+        setRemoteMedia(current => current.filter(item => item.id !== target.id));
+        setPostMenuMessage("Post deleted.");
+        setPostMenu(null);
+      } catch (error) {
+        console.error("Passogram could not delete this post:", error);
+        setPostMenuMessage("This post couldn't be deleted. Please try again.");
+      }
+      return;
+    }
+    if (action === "report") {
+      setPostMenuMessage("Reporting will be available when Passogram's reporting service is connected.");
+      setPostMenu(null);
+      return;
+    }
+    setPostMenuMessage("Post editing will be available from the post editor.");
+    setPostMenu(null);
   }
 
   async function sharePostWithApps() {
@@ -1594,11 +3747,67 @@ export default function App() {
     reader.readAsDataURL(file);
   }
 
+  async function markNotificationRead(id: string) {
+    const userId = await getOrCreatePassogramUserId();
+    const readAt = new Date().toISOString();
+    const { error } = await supabase.from("notifications").update({ read_at: readAt })
+      .eq("id", id).eq("recipient_id", userId).is("read_at", null);
+    if (error) { setNotificationsError(error.message); return; }
+    if (notifications.some(item => item.id === id && !item.read_at)) setUnreadNotificationCount(current => Math.max(0, current - 1));
+    setNotifications(current => current.map(item => item.id === id ? { ...item, read_at: readAt } : item));
+  }
+
+  async function markAllNotificationsRead() {
+    const userId = await getOrCreatePassogramUserId();
+    const readAt = new Date().toISOString();
+    const { error } = await supabase.from("notifications").update({ read_at: readAt })
+      .eq("recipient_id", userId).is("read_at", null);
+    if (error) { setNotificationsError(error.message); return; }
+    setUnreadNotificationCount(0);
+    setNotifications(current => current.map(item => item.read_at ? item : { ...item, read_at: readAt }));
+  }
+
+  function openNotification(item: ActivityNotification) {
+    void markNotificationRead(item.id);
+    if (item.type === "follow" && item.actor) {
+      const actorName = item.actor.full_name || item.actor.username || "Passogram member";
+      const initials = actorName.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join("").toUpperCase() || "P";
+      setSelectedProfile({ name: actorName, initials, tone: "plum", handle: "@" + (item.actor.username || "member"), bio: "", avatarUrl: item.actor.avatar_url });
+      setActiveTab("My Page");
+      return;
+    }
+    setSelectedProfile(null);
+    if (item.entity_type === "Reel") setActiveTab("Reels");
+    else if (item.entity_type === "Post" && item.entity_id) openHomePostById(item.entity_id);
+    else setActiveTab("Home");
+  }
+
   function openProfile(profile: Profile) {
     setSelectedProfile(profile);
     setSearchOpen(false);
     setActiveTab("My Page");
   }
+
+  function openHomePostById(postId: string) {
+    setActiveCollectionReel(null);
+    setSelectedProfile(null);
+    setSearchOpen(false);
+    setSearchQuery("");
+    setPendingHomePostId(postId);
+    setActiveTab("Home");
+  }
+
+  useEffect(() => {
+    if (activeTab !== "Home" || selectedProfile || !pendingHomePostId) return;
+    const target = document.getElementById(pendingHomePostId);
+    if (!target) return;
+    target.scrollIntoView({ behavior: "smooth", block: "start" });
+    target.classList.add("profile-origin-highlight");
+    const removeHighlight = () => target.classList.remove("profile-origin-highlight");
+    const timer = window.setTimeout(removeHighlight, 1800);
+    setPendingHomePostId(null);
+    return () => window.clearTimeout(timer);
+  }, [activeTab, selectedProfile, pendingHomePostId, remoteMedia, posts]);
 
   function goHome() {
     setSelectedProfile(null);
@@ -1607,27 +3816,184 @@ export default function App() {
     setActiveTab("Home");
   }
 
-  function openSpotlightFor(profile: Profile, index: number) {
+  function goBack() {
+    if (navigationDepthRef.current > 0) window.history.back();
+    else goHome();
+  }
+
+  async function loadActiveSpotlightQueue() {
+    const now = new Date().toISOString();
+    const { data, error } = await supabase.from("spotlights")
+      .select("id, owner_id, media_path, media_type, caption, trim_start, trim_end, video_muted, filter_style, transform_style, text_layers, stickers, drawing_data_url, expires_at, created_at, processing_status, playback_variants")
+      .gt("expires_at", now)
+      .order("created_at", { ascending: true });
+    if (error) throw error;
+    const rows = data ?? [];
+    if (!rows.length) return [] as SpotlightContent[];
+    const ownerIds = [...new Set(rows.map(row => row.owner_id))];
+    const { data: owners, error: ownersError } = await supabase.from("profiles")
+      .select("id, username, full_name, avatar_url").in("id", ownerIds);
+    if (ownersError) throw ownersError;
+    const ownerMap = new Map((owners ?? []).map(owner => [owner.id, owner]));
+    return (await Promise.all(rows.map(async row => {
+      let playbackUrl: string;
+      const isVideo = String(row.media_type).startsWith("video/");
+      try {
+        if (isVideo) {
+          if (row.processing_status === "ready" && row.playback_variants?.hls_path) {
+            playbackUrl = await getMuxSpotlightPlaybackUrl(row.id);
+          } else if (String(row.media_path).startsWith("mux://")) {
+            const { data: muxAsset, error: muxError } = await supabase.from("spotlight_mux_assets")
+              .select("status").eq("spotlight_id", row.id).maybeSingle();
+            if (muxError || muxAsset?.status !== "ready") return null;
+            playbackUrl = await getMuxSpotlightPlaybackUrl(row.id);
+          } else {
+            return null;
+          }
+        } else {
+          const remainingSeconds = Math.max(1, Math.floor((new Date(row.expires_at).getTime() - Date.now()) / 1000));
+          playbackUrl = await getSpotlightSignedUrl(row.media_path, remainingSeconds);
+        }
+      } catch (error) {
+        console.warn("Passogram could not prepare a Spotlight playback link:", error);
+        return null;
+      }
+      const owner = ownerMap.get(row.owner_id);
+      return {
+        id: row.id, mediaPath: row.media_path, ownerId: row.owner_id, owner: owner?.full_name || owner?.username || "Passogram member",
+        handle: owner?.username ? `@${owner.username}` : row.owner_id,
+        image: playbackUrl, caption: row.caption ?? "", mediaType: row.media_type,
+        trimStart: row.trim_start, trimEnd: row.trim_end, videoMuted: row.video_muted,
+        filterStyle: row.filter_style, transformStyle: row.transform_style,
+        textLayers: row.text_layers ?? [], stickers: row.stickers ?? [],
+        drawingDataUrl: row.drawing_data_url, expiresAt: row.expires_at,
+        processingStatus: row.processing_status ?? "ready", playbackVariants: {},
+        ownerAvatar: owner?.avatar_url ?? null
+      } satisfies SpotlightContent;
+    }))).filter((item): item is NonNullable<typeof item> => item !== null);
+  }
+
+  async function openSpotlightFor(profile: Profile, index: number) {
+    setSpotlightOpenError("");
     const isMine = index === 0;
     const isActive = isMine ? mySpotlightActive : Boolean(profile.spotlight);
     if (!isActive) return;
 
     let spotlight: SpotlightContent | null = null;
+    let loadedQueue: SpotlightContent[] = [];
+    try {
+      loadedQueue = await loadActiveSpotlightQueue();
+      const currentUserId = isMine ? await getOrCreatePassogramUserId() : null;
+      const matchedIndex = loadedQueue.findIndex(item => isMine
+        ? item.ownerId === currentUserId
+        : item.handle.toLowerCase() === profile.handle.toLowerCase());
+      if (matchedIndex >= 0) {
+        setSpotlightQueue(loadedQueue);
+        setSpotlightQueueIndex(matchedIndex);
+        setActiveSpotlightKey(loadedQueue[matchedIndex].handle);
+        setActiveSpotlight(loadedQueue[matchedIndex]);
+        return;
+      }
+    } catch (error) {
+      console.warn("Passogram could not load the full active Spotlight queue:", error);
+    }
     if (isMine) {
       spotlight = mySpotlightContent;
+      if (!spotlight) {
+        try {
+          const userId = await getOrCreatePassogramUserId();
+          const { data, error } = await supabase.from("spotlights")
+            .select("id, media_path, media_type, caption, trim_start, trim_end, video_muted, filter_style, transform_style, text_layers, stickers, drawing_data_url, expires_at, processing_status, playback_variants")
+            .eq("owner_id", userId).gt("expires_at", new Date().toISOString())
+            .order("created_at", { ascending: false }).limit(1).maybeSingle();
+          if (error) throw error;
+          if (data) {
+            const isVideo = String(data.media_type).startsWith("video/");
+            let playbackUrl = "";
+            let isVideoReady = false;
+            if (isVideo) {
+              if (data.processing_status === "ready" && data.playback_variants?.hls_path) {
+                playbackUrl = await getMuxSpotlightPlaybackUrl(data.id);
+                isVideoReady = true;
+              } else if (String(data.media_path).startsWith("mux://")) {
+                const { data: muxAsset, error: muxError } = await supabase.from("spotlight_mux_assets")
+                  .select("status").eq("spotlight_id", data.id).maybeSingle();
+                if (muxError) throw muxError;
+                isVideoReady = muxAsset?.status === "ready";
+                if (isVideoReady) playbackUrl = await getMuxSpotlightPlaybackUrl(data.id);
+              }
+            } else {
+              const remainingSeconds = Math.max(1, Math.floor((new Date(data.expires_at).getTime() - Date.now()) / 1000));
+              playbackUrl = await getSpotlightSignedUrl(data.media_path, remainingSeconds);
+            }
+            spotlight = { id: data.id, mediaPath: data.media_path, ownerId: userId, owner: myProfileName, handle: myProfileHandle, image: playbackUrl, caption: data.caption, mediaType: data.media_type, trimStart: data.trim_start, trimEnd: data.trim_end, videoMuted: data.video_muted, filterStyle: data.filter_style, transformStyle: data.transform_style, textLayers: data.text_layers ?? [], stickers: data.stickers ?? [], drawingDataUrl: data.drawing_data_url, processingStatus: isVideo ? (isVideoReady ? "ready" : "processing") : "ready", playbackVariants: {}, expiresAt: data.expires_at, ownerAvatar: myProfileAvatarUrl };
+            setMySpotlightContent(spotlight);
+            setMySpotlightActive(true);
+            if (isVideo && !isVideoReady) {
+              setPendingSpotlight(spotlight);
+              setPendingSpotlightProgress(0);
+              return;
+            }
+          } else {
+            setMySpotlightActive(false);
+          }
+        } catch (error) {
+          console.error("Passogram could not open Spotlight:", error);
+          setSpotlightOpenError("Your Spotlight is saved, but it couldn't open. Check the Mux playback signing setup, then try again.");
+        }
+      }
     } else {
       const moment = profileMoments.find(item => item.owner === profile.handle);
       const post = posts.find(item => item.name === profile.name);
       const source = moment ?? (post ? { id: post.id, owner: profile.handle, image: post.image, caption: post.caption, createdAt: "Today" } : null);
       if (source) spotlight = { id: source.id, owner: profile.name, handle: profile.handle, image: source.image, caption: source.caption };
     }
-    if (!spotlight) return;
+    if (!spotlight || (spotlight.mediaType?.startsWith("video/") && !spotlight.image)) {
+      if (isMine) {
+        setMySpotlightActive(true);
+        setSpotlightOpenError("Your Spotlight is saved but isn't ready to play yet. If it is a video, wait for Mux processing to finish and try again.");
+        console.warn("Your Spotlight is saved, but Mux playback is not ready or its signing key needs attention.");
+      }
+      return;
+    }
+    const fallbackQueue = [spotlight];
+    const fallbackIndex = 0;
+    setSpotlightQueue(fallbackQueue);
+    setSpotlightQueueIndex(fallbackIndex);
     setActiveSpotlightKey(isMine ? "@you" : profile.handle);
     setActiveSpotlight(spotlight);
   }
 
+  function advanceSpotlight() {
+    if (activeSpotlightKey) {
+      setViewedSpotlights(current => {
+        const next = { ...current, [activeSpotlightKey]: true };
+        localStorage.setItem("passogram-viewed-spotlights", JSON.stringify(next));
+        return next;
+      });
+    }
+    const nextIndex = spotlightQueueIndex + 1;
+    const next = spotlightQueue[nextIndex];
+    if (!next) { closeSpotlight(); return; }
+    setSpotlightQueueIndex(nextIndex);
+    setActiveSpotlightKey(next.handle);
+    setActiveSpotlight(next);
+  }
+
+  function retreatSpotlight() {
+    const previousIndex = spotlightQueueIndex - 1;
+    if (previousIndex < 0) return;
+    const previous = spotlightQueue[previousIndex];
+    if (!previous) return;
+    setSpotlightQueueIndex(previousIndex);
+    setActiveSpotlightKey(previous.handle);
+    setActiveSpotlight(previous);
+  }
+
   function closeSpotlight() {
     setActiveSpotlight(null);
+    setSpotlightQueue([]);
+    setSpotlightQueueIndex(0);
     if (activeSpotlightKey) {
       setViewedSpotlights(current => {
         const next = { ...current, [activeSpotlightKey]: true };
@@ -1636,24 +4002,103 @@ export default function App() {
       });
     }
     setActiveSpotlightKey(null);
+    if (spotlightReturnScrollRef.current !== null) {
+      const returnY = spotlightReturnScrollRef.current;
+      spotlightReturnScrollRef.current = null;
+      window.requestAnimationFrame(() => window.scrollTo({ top: returnY, behavior: "instant" as ScrollBehavior }));
+    }
   }
 
-  if (studioType) return <CreationStudio initialType={studioType} onClose={() => setStudioType(null)} />;
+  async function startSpotlightFromSource(sourceUrl: string, sourceName: string, caption: string) {
+    try {
+      const response = await fetch(sourceUrl);
+      if (!response.ok) throw new Error("Media request failed (" + response.status + ").");
+      const sourceBlob = await response.blob();
+      if (!sourceBlob.type.startsWith("image/") && !sourceBlob.type.startsWith("video/")) throw new Error("Unsupported Spotlight source media.");
+      spotlightReturnScrollRef.current = window.scrollY;
+      setStudioInitialMedia(sourceBlob);
+      setStudioInitialMediaName(sourceName);
+      setStudioInitialCaption(caption);
+      setStudioType("Spotlight");
+    } catch (error) {
+      console.error("Passogram could not open this content in Spotlight Studio:", error);
+      window.alert("This content could not be loaded into Spotlight Studio. Please try again.");
+    }
+  }
+
+  if (studioType) return <Suspense fallback={<ScreenLoading />}><CreationStudio momentCollections={myMomentCollections} initialType={studioType} initialMedia={studioInitialMedia} initialMediaName={studioInitialMediaName} initialCaption={studioInitialCaption} editMoment={studioEditMoment} onSaveMoment={studioEditMoment ? saveMomentEdits : undefined} onClose={() => {
+    setStudioType(null);
+    setStudioEditMoment(null);
+    setStudioInitialMedia(null);
+    setStudioInitialMediaName("");
+    setStudioInitialCaption("");
+    if (spotlightReturnScrollRef.current !== null) {
+      const returnY = spotlightReturnScrollRef.current;
+      window.requestAnimationFrame(() => window.scrollTo({ top: returnY, behavior: "instant" as ScrollBehavior }));
+    }
+  }} /></Suspense>;
 
   return (
-    <main className="app-shell">
-      <header className="topbar">
+    <main className={`app-shell ${searchOpen ? "search-mode" : ""} ${selectedProfile ? "profile-mode" : ""}`}>
+      {spotlightOpenError && (
+        <div role="alert" style={{ position: "fixed", zIndex: 120, top: "calc(env(safe-area-inset-top, 0px) + 12px)", left: 16, right: 16, maxWidth: 520, margin: "0 auto", padding: "13px 16px", borderRadius: 14, background: "rgba(28, 24, 43, 0.97)", border: "1px solid rgba(217, 180, 95, 0.45)", color: "#F4EBDD", boxShadow: "0 12px 34px rgba(0,0,0,.35)", fontSize: 13, lineHeight: 1.45 }}>
+          <strong style={{ display: "block", marginBottom: 4, color: "#E5C77D" }}>Spotlight couldn't open</strong>
+          {spotlightOpenError}
+          <button type="button" onClick={() => setSpotlightOpenError("")} aria-label="Dismiss Spotlight error" style={{ float: "right", marginLeft: 12, border: 0, background: "transparent", color: "inherit", fontSize: 18, lineHeight: 1 }}>×</button>
+        </div>
+      )}
+      {!searchOpen && !selectedProfile && <header className="topbar">
         <a className="wordmark" href="/passogram/" onClick={event => { event.preventDefault(); goHome(); }} aria-label="Passogram home">Passogram</a>
         <div className="top-actions">
-          <button className={`icon-button ${searchOpen ? "icon-button-selected" : ""}`} type="button" aria-label={searchOpen ? "Close search" : "Search"} onClick={() => { setSearchOpen(value => !value); setSelectedProfile(null); setActiveTab("Home"); if (searchOpen) setSearchQuery(""); else setSearchCategory("Accounts"); }}><Search size={21} /></button>
+          <button className={`icon-button notifications-icon-button ${activeTab === "Notifications" ? "icon-button-selected" : ""}`} type="button" aria-label="Notifications" onClick={() => { setSelectedProfile(null); setSearchOpen(false); setActiveTab(activeTab === "Notifications" ? "Home" : "Notifications"); }}><Bell size={20}/>{unreadNotificationCount > 0 && <i className="notifications-badge" aria-label="Unread notifications">{unreadNotificationCount > 9 ? "9+" : unreadNotificationCount}</i>}</button>
+          <button className={`icon-button search-icon-button ${searchOpen ? "icon-button-selected" : ""}`} type="button" aria-label={searchOpen ? "Close search" : "Search"} onClick={() => { if (searchOpen) { goBack(); setSearchQuery(""); } else { setSelectedProfile(null); setActiveTab("Home"); setSearchOpen(true); setSearchCategory("Accounts"); } }}><Search size={21} /></button>
         </div>
-      </header>
+      </header>}
 
-      {settingsOpen ? (
+      {activeTab === "Notifications" ? (
+        <NotificationsScreen items={notifications} loading={notificationsLoading} error={notificationsError}
+          onBack={() => setActiveTab("Home")} onMarkAllRead={() => void markAllNotificationsRead()}
+          onOpen={openNotification}/>
+      ) : settingsOpen ? (
         <section className="screen-section appearance-settings" aria-label="Universal appearance settings">
-          <button className="back-button" type="button" onClick={() => setSettingsOpen(false)}><ArrowLeft size={19}/> Back to My Page</button>
-          <div className="screen-heading"><div><div className="section-kicker">YOUR PASSOGRAM</div><h1>Appearance</h1></div></div>
-          <p className="appearance-intro">Every new member starts with Midnight Elegance. Choose how Passogram looks on your device; your changes are personal to you.</p>
+          <button className="back-button" type="button" onClick={goBack}><ArrowLeft size={19}/> Back to My Page</button>
+          <div className="screen-heading"><div><div className="section-kicker">YOUR PASSOGRAM</div><h1>Settings</h1></div></div>
+          <div className="privacy-settings-card account-security-card">
+            <div className="section-kicker">ACCOUNT SECURITY</div>
+            <h2 className="appearance-section-title">Secure your account</h2>
+            <p className="appearance-intro">Add an email and password to this existing Passogram account. Keep your current profile, posts, followers and conversations—no new account needed.</p>
+            <button type="button" className="account-security-action" onClick={() => window.dispatchEvent(new Event("passogram:secure-account"))}>Secure my account</button>
+          </div>
+          <div className="privacy-settings-card">
+            <div className="section-kicker">ACCOUNT &amp; PRIVACY</div>
+            <h2 className="appearance-section-title">Private account</h2>
+            <p className="appearance-intro">When your account is private, only approved followers can see your posts, Reels, Moments, Spotlights and Thoughts. Your name and profile details can still be discovered.</p>
+            <label className="privacy-toggle-row">
+              <span><strong>{accountIsPrivate ? "Private account is on" : "Private account is off"}</strong><small>{accountIsPrivate ? "New followers must request access." : "Anyone can follow you without approval."}</small></span>
+              <input type="checkbox" checked={accountIsPrivate} onChange={event => void updatePrivateAccount(event.target.checked)} disabled={privacyBusy}/>
+            </label>
+            {privacyBusy && <p className="privacy-status" role="status">Updating account privacy…</p>}
+            {privacyError && <p className="privacy-error" role="alert">{privacyError}</p>}
+          </div>
+          <div className="privacy-settings-card">
+            <div className="privacy-requests-heading"><div><div className="section-kicker">ACCOUNT ACTIVITY</div><h2 className="appearance-section-title">Follow requests</h2></div><span>{followRequests.length}</span></div>
+            {followRequestsLoading ? <p className="privacy-status">Loading requests…</p> : followRequests.length ? (
+              <div className="privacy-request-list">
+                {followRequests.map(request => {
+                  const personName = request.requester?.full_name || request.requester?.username || "Passogram member";
+                  const personHandle = request.requester?.username ? "@" + request.requester.username : "@member";
+                  return <div className="privacy-request-row" key={request.id}>
+                    <Avatar profile={{ initials: personName.slice(0, 1).toUpperCase(), tone: "plum", avatarUrl: request.requester?.avatar_url }} />
+                    <div className="privacy-request-person"><strong>{personName}</strong><small>{personHandle}</small></div>
+                    <button type="button" className="privacy-request-accept" onClick={() => void respondToFollowRequest(request.id, "accepted")} disabled={Boolean(followRequestActionId)}>{followRequestActionId === request.id ? "…" : "Accept"}</button>
+                    <button type="button" className="privacy-request-decline" onClick={() => void respondToFollowRequest(request.id, "declined")} disabled={Boolean(followRequestActionId)}>Decline</button>
+                  </div>;
+                })}
+              </div>
+            ) : <p className="privacy-status">No pending follow requests.</p>}
+          </div>
+          <h2 className="appearance-section-title">Appearance</h2>
+          <p className="appearance-intro">Choose how Passogram looks on your device; your changes are personal to you.</p>
           <h2 className="appearance-section-title">Choose a theme</h2>
           <div className="universal-theme-grid">
             {UNIVERSAL_THEMES.map(item => (
@@ -1686,11 +4131,19 @@ export default function App() {
             <p>Your universal appearance follows you across Passogram screens.</p>
             <span className="appearance-preview-action">Preview accent</span>
           </div>
+          <div className="privacy-settings-card settings-logout-card">
+            <div className="section-kicker">SESSION</div>
+            <h2 className="appearance-section-title">Log out</h2>
+            <p className="appearance-intro">Sign out of Passogram on this device. Your account and content will stay saved.</p>
+            <button type="button" className="settings-signout-action" onClick={() => void logOutOfPassogram()}>
+              <LogOut size={17}/> Log out
+            </button>
+          </div>
         </section>
       ) : searchOpen ? (
         <section className="screen-section passogram-search-screen" aria-label={`${searchCategory} search`}>
-          <button className="back-button" type="button" onClick={goHome}><ArrowLeft size={19}/> Back to Home</button>
-          <div className="screen-heading"><div><div className="section-kicker">DISCOVER PASSOGRAM</div><h1>Search</h1></div></div>
+          <button className="search-back-button" type="button" onClick={goBack} aria-label="Go back"><ArrowLeft size={22}/></button>
+          <div className="screen-heading"><div><h1>Search</h1></div></div>
           <label className="passogram-search-field">
             <Search size={19}/>
             <input value={searchQuery} onChange={event => setSearchQuery(event.target.value)} autoFocus placeholder={searchCategory === "Accounts" ? "Search names or usernames" : searchCategory === "Reels" ? "Search Reels" : searchCategory === "Posts" ? "Search posts" : "Search verified users"} aria-label={`Search ${searchCategory}`}/>
@@ -1729,7 +4182,7 @@ export default function App() {
               <div className="search-results">
                 {filteredPosts.length ? filteredPosts.map(post => (
                   <button className="search-post" type="button" key={post.id} onClick={() => { setSearchOpen(false); setSearchQuery(""); setSelectedProfile(profiles.find(p => p.name === post.name) ?? null); }}>
-                    <img src={post.image} alt=""/><span><strong>{post.name}</strong><small>{post.caption}</small></span>
+                    <img src={post.image} alt="" loading="lazy" decoding="async"/><span><strong>{post.name}</strong><small>{post.caption}</small></span>
                   </button>
                 )) : <p className="empty-state">No posts match “{searchQuery}”.</p>}
               </div>
@@ -1741,17 +4194,19 @@ export default function App() {
             )}
           </div>
         </section>
+      ) : activeCollectionReel ? (
+        <ReelsScreen reels={remoteMedia.filter(item => item.content_type === "Reel" && item.media_mime_type.startsWith("video/"))} creatorProfiles={reelCreatorProfiles} selectedReelId={activeCollectionReel.id} onClose={goBack} onStartSpotlight={(url, name, caption) => void startSpotlightFromSource(url, name, caption)} />
       ) : activeTab === "Reels" ? (
-        <ReelsScreen />
+        <ReelsScreen reels={remoteMedia.filter(item => item.content_type === "Reel" && item.media_mime_type.startsWith("video/"))} creatorProfiles={reelCreatorProfiles} onStartSpotlight={(url, name, caption) => void startSpotlightFromSource(url, name, caption)} />
       ) : activeTab === "Messages" ? (
-        <MessagesScreen onOpenProfile={person => openProfile(profiles.find(profile => profile.handle === person.handle) ?? profiles[0])} />
+        <MessagesScreen ownProfileName={myProfileName} ownProfileAvatarUrl={myProfileAvatarUrl} onOpenProfile={person => openProfile(profiles.find(profile => profile.handle === person.handle) ?? profiles[0])} />
       ) : selectedProfile ? (
         <>
         <section className="screen-section profile-page" aria-label={`${selectedProfile.name} profile`}>
-          <button className="back-button" type="button" onClick={goHome}><ArrowLeft size={19} /> Back to Home</button>
+          <button className="back-button" type="button" onClick={goBack}><ArrowLeft size={19} /> Back</button>
           {selectedProfile.name === "Your profile" ? (
             profileEditOpen ? (
-              <ProfileEditor
+              <Suspense fallback={<ScreenLoading />}><ProfileEditor
                 name={myProfileName}
                 handle={myProfileHandle}
                 bio={myProfileBio}
@@ -1773,7 +4228,7 @@ export default function App() {
                   setMyProfileThemeId(profile.themeId);
                   setProfileEditOpen(false);
                 }}
-              />
+              /></Suspense>
             ) : (
               <>
                 <div className="profile-hero profile-hero-own">
@@ -1781,6 +4236,7 @@ export default function App() {
                     <div className="profile-hero-avatar">
                       {myProfileAvatarUrl ? <img className="profile-avatar-image" src={myProfileAvatarUrl} alt="Your profile"/> : <Avatar profile={selectedProfile} large />}
                       {mySpotlightActive && <span className="spotlight-star">⭐</span>}
+                      <button type="button" className="profile-spotlight-add" aria-label="Add a Spotlight" onClick={() => setStudioType("Spotlight")}><Plus size={17}/></button>
                     </div>
                     <h1>{myProfileName}</h1>
                     <p className="profile-handle">{myProfileHandle}</p>
@@ -1794,6 +4250,7 @@ export default function App() {
                   <div className="profile-own-actions">
                     <button type="button" className="profile-edit-button" onClick={openProfileEditor}>Edit profile</button>
                     <button type="button" className="profile-share-button" onClick={() => void shareMyProfile()}>Share profile</button>
+                    <button type="button" className="appearance-settings-trigger" onClick={() => setSettingsOpen(true)}><Settings size={16}/> Settings</button>
                   </div>
                   <div className="profile-moments">
                     <div className="profile-moments-heading">Moments</div>
@@ -1801,8 +4258,31 @@ export default function App() {
                       <button type="button" className="profile-moment-tile profile-moment-add" onClick={() => setStudioType("Moments")}>
                         <Plus size={21}/><span>Add Moment</span>
                       </button>
-                      {myMoments.map(moment => <button type="button" className="profile-moment-tile profile-moment-image" key={moment.id} onClick={() => setActiveProfileMoment(moment)}><img src={moment.image} alt="Your Moment"/><span className="profile-moment-view"><Eye size={14}/></span></button>)}
-                      {!myMoments.length && <div className="profile-moment-tile profile-moment-empty"><span>Your Moments</span></div>}
+                      {myMomentCollections.map(collection => {
+                        const items = myMoments.filter(moment => moment.collectionId === collection.id);
+                        const cover = collection.cover_media_item_id ? myMoments.find(moment => moment.id === collection.cover_media_item_id) : undefined;
+                        return <button type="button" className="profile-moment-tile profile-moment-image profile-moment-collection-tile" key={collection.id}
+                          onPointerDown={event => {
+                            momentCollectionLongPressRef.current = false;
+                            const tile = event.currentTarget;
+                            if (momentCollectionPressTimerRef.current !== null) window.clearTimeout(momentCollectionPressTimerRef.current);
+                            momentCollectionPressTimerRef.current = window.setTimeout(() => {
+                              momentCollectionLongPressRef.current = true;
+                              openMomentCollectionActions(collection, tile);
+                            }, 550);
+                          }}
+                          onPointerUp={() => { if (momentCollectionPressTimerRef.current !== null) window.clearTimeout(momentCollectionPressTimerRef.current); momentCollectionPressTimerRef.current = null; }}
+                          onPointerLeave={() => { if (momentCollectionPressTimerRef.current !== null) window.clearTimeout(momentCollectionPressTimerRef.current); momentCollectionPressTimerRef.current = null; }}
+                          onPointerCancel={() => { if (momentCollectionPressTimerRef.current !== null) window.clearTimeout(momentCollectionPressTimerRef.current); momentCollectionPressTimerRef.current = null; }}
+                          onContextMenu={event => { event.preventDefault(); momentCollectionLongPressRef.current = true; openMomentCollectionActions(collection, event.currentTarget); }}
+                          onClick={() => { if (momentCollectionLongPressRef.current) { momentCollectionLongPressRef.current = false; return; } if (items[0]) { setActiveProfileMoment(items[0]); setMomentMenuOpen(false); setMomentActionMessage(""); } }}
+                          aria-label={"Open " + collection.title + " Moment. Long press for options."}>
+                          {cover ? (cover.mediaType?.startsWith("video/") ? <video src={cover.image} muted playsInline preload="metadata"/> : <img src={cover.image} alt={collection.title} loading="lazy" decoding="async"/>) : <span className="profile-moment-cover-empty"><ImagePlus size={22}/></span>}
+                          <span className="profile-moment-collection-title">{collection.title}</span><span className="profile-moment-view"><Eye size={14}/></span>
+                        </button>;
+                      })}
+                      {myMoments.filter(moment => !moment.collectionId && !myMomentCollections.some(collection => collection.cover_media_item_id === moment.id)).map(moment => <button type="button" className="profile-moment-tile profile-moment-image" key={moment.id} onClick={() => setActiveProfileMoment(moment)}>{moment.mediaType?.startsWith("video/") ? <video src={moment.image} muted playsInline preload="metadata" /> : <img src={moment.image} alt="Your Moment" loading="lazy" decoding="async"/>}<span className="profile-moment-view"><Eye size={14}/></span></button>)}
+                      {!myMomentCollections.length && !myMoments.length && <div className="profile-moment-tile profile-moment-empty"><span>Your Moments</span></div>}
                     </div>
                   </div>
                 </div>
@@ -1812,17 +4292,70 @@ export default function App() {
                       className={profileContentTab === tab ? "profile-content-tab active" : "profile-content-tab"}
                       onClick={() => setProfileContentTab(tab)}>
                       {tab === "Post" ? <ImagePlus size={19}/> : tab === "Reels" ? <Clapperboard size={19}/> : tab === "Saved" ? <Bookmark size={19}/> : <Repeat2 size={19}/>}
-                      <span>{tab}</span>
+                      <span>{tab === "Repost" ? "Reposted" : tab}</span>
                     </button>
                   ))}
                 </div>
                 {profileContentTab === "Post" ? (
-                  myCreations.filter(item => item.type === "Post").length ? <div className="profile-post-grid">{myCreations.filter(item => item.type === "Post").map(item => item.mediaType.startsWith("video/") ? <video key={item.id} src={item.image} muted playsInline/> : <img key={item.id} src={item.image} alt={item.caption || "Your post"}/>)}</div> :
-                    <p className="empty-state profile-tab-empty">Your posts will appear here when you share them.</p>
+                  myCreations.filter(item => item.type === "Post").length ? <div className="profile-post-grid">{myCreations.filter(item => item.type === "Post").map(item => { return <button type="button" className="profile-grid-preview" key={item.id} onClick={() => openHomePostById(item.id)} aria-label={"Open original post in Home: " + (item.caption || "Your post")}>{item.mediaType.startsWith("video/") ? <video src={item.image} muted playsInline/> : <img src={item.image} alt={item.caption || "Your post"}/>}</button>; })}</div> :
+                    <div className="profile-empty-grid" aria-label="Empty posts grid">{Array.from({ length: 6 }, (_, index) => <span key={index}/>)}</div>
                 ) : profileContentTab === "Reels" ? (
-                  myCreations.filter(item => item.type === "Reel").length ? <div className="profile-post-grid">{myCreations.filter(item => item.type === "Reel").map(item => <div className="profile-reel-placeholder" key={item.id}>{item.mediaType.startsWith("video/") ? <video src={item.image} muted playsInline/> : <img src={item.image} alt={item.caption || "Your Reel"}/>}<Video size={20}/></div>)}</div> :
-                    <p className="empty-state profile-tab-empty">Your Reels will appear here.</p>
-                ) : <p className="empty-state profile-tab-empty">{profileContentTab === "Saved" ? "Your saved posts will appear here." : "Your reposts will appear here."}</p>}
+                  myCreations.filter(item => item.type === "Reel").length ? <div className="profile-post-grid">{myCreations.filter(item => item.type === "Reel").map(item => { const media = remoteMedia.find(row => row.id === item.id && row.content_type === "Reel"); return <button type="button" className="profile-reel-placeholder profile-grid-preview" key={item.id} onClick={() => media && setActiveCollectionReel(media)} aria-label={"Open Reel: " + (item.caption || "Your Reel")}>{item.mediaType.startsWith("video/") ? <video src={item.image} muted playsInline/> : <img src={item.image} alt={item.caption || "Your Reel"}/>}<Video size={20}/></button>; })}</div> :
+                    <div className="profile-empty-grid" aria-label="Empty Reels grid">{Array.from({ length: 6 }, (_, index) => <span key={index}/>)}</div>
+                ) : profileContentTab === "Saved" ? (
+                  <>
+                    <div className="profile-collection-switch" role="tablist" aria-label="Saved content type">
+                      <button type="button" role="tab" aria-label="Saved Posts" aria-selected={profileCollectionKind === "Post"} className={profileCollectionKind === "Post" ? "is-active" : ""} onClick={() => setProfileCollectionKind("Post")}><ImagePlus size={19}/></button>
+                      <button type="button" role="tab" aria-label="Saved Reels" aria-selected={profileCollectionKind === "Reels"} className={profileCollectionKind === "Reels" ? "is-active" : ""} onClick={() => setProfileCollectionKind("Reels")}><Clapperboard size={19}/></button>
+                    </div>
+                    {profileCollectionKind === "Post" ? (
+                      posts.filter(post => savedPostIds.includes(post.id)).length || remoteMedia.some(item => item.content_type === "Post" && savedPostIds.includes(item.id)) ? (
+                        <div className="profile-post-grid profile-collection-grid">
+                          {posts.filter(post => savedPostIds.includes(post.id)).map(post => <button type="button" className="profile-collection-thumb profile-grid-preview" key={post.id} onClick={() => openHomePostById(post.id)} aria-label="Open original saved post in Home"><img src={post.image} alt={post.caption || "Saved post"} loading="lazy"/><span className="profile-collection-bookmark"><Bookmark size={13} fill="currentColor"/></span></button>)}
+                          {remoteMedia.filter(item => item.content_type === "Post" && savedPostIds.includes(item.id)).map(item => <button type="button" className="profile-collection-thumb profile-grid-preview" key={item.id} onClick={() => openHomePostById(item.id)} aria-label={"Open original saved post in Home: " + (item.caption || item.media_name)}>{item.media_mime_type.startsWith("video/") ? <video src={item.mediaUrl} muted playsInline preload="metadata"/> : <img src={item.mediaUrl} alt={item.caption || "Saved post"} loading="lazy"/>}<span className="profile-collection-bookmark"><Bookmark size={13} fill="currentColor"/></span></button>)}
+                        </div>
+                      ) : <div className="profile-empty-grid" aria-label="No saved posts">{Array.from({ length: 6 }, (_, index) => <span key={index}/>)}</div>
+                    ) : (
+                      remoteMedia.some(item => item.content_type === "Reel" && savedReelIds.includes(item.id)) ? (
+                        <div className="profile-post-grid profile-collection-grid">{remoteMedia.filter(item => item.content_type === "Reel" && savedReelIds.includes(item.id)).map(item => <button type="button" className="profile-collection-thumb profile-reel-placeholder" key={item.id} onClick={() => setActiveCollectionReel(item)} aria-label={`Open saved Reel: ${item.caption || item.media_name}`} >{item.media_mime_type.startsWith("video/") ? <video src={item.mediaUrl} muted playsInline preload="metadata"/> : <img src={item.mediaUrl} alt={item.caption || "Saved Reel"}/>}<Video size={20}/><span className="profile-collection-bookmark"><Bookmark size={13} fill="currentColor"/></span></button>)}</div>
+                      ) : <div className="profile-empty-grid" aria-label="No saved Reels">{Array.from({ length: 6 }, (_, index) => <span key={index}/>)}</div>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <div className="profile-collection-switch" role="tablist" aria-label="Reposted content type">
+                      <button type="button" role="tab" aria-label="Reposted Posts" aria-selected={profileCollectionKind === "Post"} className={profileCollectionKind === "Post" ? "is-active" : ""} onClick={() => setProfileCollectionKind("Post")}><ImagePlus size={19}/></button>
+                      <button type="button" role="tab" aria-label="Reposted Reels" aria-selected={profileCollectionKind === "Reels"} className={profileCollectionKind === "Reels" ? "is-active" : ""} onClick={() => setProfileCollectionKind("Reels")}><Clapperboard size={19}/></button>
+                    </div>
+                    {profileCollectionKind === "Post" ? (
+                      posts.filter(post => repostedPostIds.includes(post.id)).length || remoteMedia.some(item => item.content_type === "Post" && repostedPostIds.includes(item.id)) ? (
+                        <div className="profile-repost-grid">
+                          {posts.filter(post => repostedPostIds.includes(post.id)).map(post => {
+                            const creator = profiles.find(profile => profile.handle === post.handle) ?? profiles[0];
+                            return <article className="profile-repost-tile" key={post.id} role="button" tabIndex={0} onClick={() => openHomePostById(post.id)} onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openHomePostById(post.id); } }} aria-label={"Open original reposted post in Home by " + post.name}><div className="profile-repost-media"><img src={post.image} alt={post.caption || "Reposted post"} loading="lazy"/><span className="profile-repost-mark"><Repeat2 size={13}/></span></div><div className="profile-repost-creator"><Avatar profile={creator}/><span><strong>{post.name}</strong><small>{post.handle}</small></span></div></article>;
+                          })}
+                          {remoteMedia.filter(item => item.content_type === "Post" && repostedPostIds.includes(item.id)).map(item => {
+                            const creator = reelCreatorProfiles[item.owner_id];
+                            const isMine = item.owner_id === currentUserIdForFeed;
+                            const creatorName = isMine ? myProfileName : creator?.full_name || creator?.username || "Passogram Member";
+                            const creatorHandle = isMine ? myProfileHandle : creator?.username ? "@" + creator.username : "@member";
+                            return <article className="profile-repost-tile" key={item.id} role="button" tabIndex={0} onClick={() => openHomePostById(item.id)} onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openHomePostById(item.id); } }} aria-label={"Open original reposted post in Home by " + creatorName}><div className="profile-repost-media">{item.media_mime_type.startsWith("video/") ? <video src={item.mediaUrl} muted playsInline preload="metadata"/> : <img src={item.mediaUrl} alt={item.caption || "Reposted post"} loading="lazy"/>}<span className="profile-repost-mark"><Repeat2 size={13}/></span></div><div className="profile-repost-creator"><Avatar profile={{initials: creatorName.slice(0,1).toUpperCase(), tone:"violet", avatarUrl: isMine ? myProfileAvatarUrl : creator?.avatar_url}}/><span><strong>{creatorName}</strong><small>{creatorHandle}</small></span></div></article>;
+                          })}
+                        </div>
+                      ) : <div className="profile-empty-grid" aria-label="No reposted posts">{Array.from({ length: 6 }, (_, index) => <span key={index}/>)}</div>
+                    ) : (
+                      remoteMedia.some(item => item.content_type === "Reel" && repostedReelIds.includes(item.id)) ? (
+                        <div className="profile-repost-grid">{remoteMedia.filter(item => item.content_type === "Reel" && repostedReelIds.includes(item.id)).map(item => {
+                          const creator = reelCreatorProfiles[item.owner_id];
+                          const isMine = item.owner_id === currentUserIdForFeed;
+                          const creatorName = isMine ? myProfileName : creator?.full_name || creator?.username || "Passogram Member";
+                          const creatorHandle = isMine ? myProfileHandle : creator?.username ? "@" + creator.username : "@member";
+                          return <article className="profile-repost-tile" key={item.id} role="button" tabIndex={0} onClick={() => setActiveCollectionReel(item)} onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setActiveCollectionReel(item); } }} aria-label={`Open reposted Reel by ${creatorName}`}><div className="profile-repost-media">{item.media_mime_type.startsWith("video/") ? <video src={item.mediaUrl} muted playsInline preload="metadata"/> : <img src={item.mediaUrl} alt={item.caption || "Reposted Reel"}/>}<Video size={18}/><span className="profile-repost-mark"><Repeat2 size={13}/></span></div><div className="profile-repost-creator"><Avatar profile={{initials: creatorName.slice(0,1).toUpperCase(), tone:"violet", avatarUrl: isMine ? myProfileAvatarUrl : creator?.avatar_url}}/><span><strong>{creatorName}</strong><small>{creatorHandle}</small></span></div></article>;
+                        })}</div>
+                      ) : <div className="profile-empty-grid" aria-label="No reposted Reels">{Array.from({ length: 6 }, (_, index) => <span key={index}/>)}</div>
+                    )}
+                  </>
+                )}
               </>
             )
           ) : (
@@ -1852,7 +4385,7 @@ export default function App() {
               </div>
               <div className="profile-posts-heading">Posts</div>
               {posts.filter(post => post.name === selectedProfile.name).length ? (
-                <div className="profile-post-grid">{posts.filter(post => post.name === selectedProfile.name).map(post => <img key={post.id} src={post.image} alt={post.alt}/>)}</div>
+                <div className="profile-post-grid">{posts.filter(post => post.name === selectedProfile.name).map(post => <img key={post.id} src={post.image} alt={post.alt} loading="lazy" decoding="async"/>)}</div>
               ) : <p className="empty-state">Posts will appear here when shared.</p>}
             </>
           )}
@@ -1860,29 +4393,45 @@ export default function App() {
         </>
       ) : (
         <>
-          <section className="profiles-section" aria-label="Profiles">
-            <div className="section-kicker">YOUR PEOPLE</div>
+          <div className="profiles-dashboard-control-wrap">
+            <button
+              className={`profiles-dashboard-toggle ${profilesDashboardOpen ? "is-open" : ""}`}
+              type="button"
+              aria-label={profilesDashboardOpen ? "Hide profiles" : "Show profiles"}
+              aria-expanded={profilesDashboardOpen}
+              aria-controls="home-profiles-dashboard"
+              onClick={() => setProfilesDashboardOpen(open => !open)}
+            >
+              <Avatar profile={{ initials: myProfileName.trim().charAt(0).toUpperCase() || "Y", tone: profiles[0].tone, avatarUrl: myProfileAvatarUrl }} />
+              {!profilesDashboardOpen && <span>Profiles</span>}
+              <ChevronDown size={16} aria-hidden="true" />
+            </button>
+          </div>
+          <section id="home-profiles-dashboard" className={`profiles-section ${profilesDashboardOpen ? "is-open" : "is-collapsed"}`} aria-label="Profiles" aria-hidden={!profilesDashboardOpen}>
             <div className="profile-strip">
               {profiles.map((profile, index) => {
+                const shownProfile = index === 0
+                  ? { ...profile, name: myProfileName, handle: myProfileHandle, initials: myProfileName.trim().charAt(0).toUpperCase() || "Y", avatarUrl: myProfileAvatarUrl }
+                  : profile;
                 const isActive = index === 0 ? mySpotlightActive : Boolean(profile.spotlight);
                 const isViewed = Boolean(viewedSpotlights[index === 0 ? "@you" : profile.handle]);
                 return (
-                  <div className="profile-item" key={profile.name}>
-                    <span className={`profile-frame ${isActive ? (isViewed ? "spotlight-viewed" : "spotlight-unviewed") : "spotlight-inactive"}`}>
-                      <button className="profile-avatar-trigger" type="button" aria-label={`Open ${profile.name} profile`} onClick={() => openProfile(profile)}>
-                        <Avatar profile={profile} large />
+                  <div className={`profile-item ${index === 0 ? "own-profile-item" : ""}`} key={profile.handle}>
+                    <span className={`profile-frame ${index === 0 ? "own-profile-frame " : ""}${isActive ? (isViewed ? "spotlight-viewed" : "spotlight-unviewed") : "spotlight-inactive"}`}>
+                      <button className="profile-avatar-trigger" type="button" aria-label={isActive ? `Open ${shownProfile.name}'s Spotlight` : `Open ${shownProfile.name} profile`} onClick={() => isActive ? void openSpotlightFor(profile, index) : openProfile(shownProfile)}>
+                        <Avatar profile={shownProfile} large />
                       </button>
+                      {index === 0 && spotlightUploadProgress !== null && <span className="spotlight-upload-ring" style={{ "--upload-progress": spotlightUploadProgress + "%" } as React.CSSProperties} role="progressbar" aria-label={spotlightUploadStage === "uploading" ? "Uploading Spotlight" : "Preparing Spotlight"} aria-valuemin={0} aria-valuemax={100} aria-valuenow={spotlightUploadProgress} title={spotlightUploadStage === "uploading" ? "Uploading Spotlight: " + spotlightUploadProgress + "%" : "Preparing Spotlight for playback"}><span /></span>}
                       {profile.online && <span className="online-dot" aria-label="Online" />}
                       <button
                         className={isActive ? "spotlight-star is-active" : "spotlight-star is-inactive"}
                         type="button"
-                        aria-label={isActive ? `Open ${profile.name}'s Spotlight` : `${profile.name} has no active Spotlight`}
+                        aria-label={isActive ? `Open ${shownProfile.name}'s Spotlight` : `${shownProfile.name} has no active Spotlight`}
                         disabled={!isActive}
                         onClick={() => openSpotlightFor(profile, index)}
                       >★</button>
-                      {index === 0 && <span className="add-profile-mark"><Plus size={13} /></span>}
                     </span>
-                    {index !== 0 && <span className="profile-name">{profile.name}</span>}
+                    <span className="profile-name">{shownProfile.name}</span>
                   </div>
                 );
               })}
@@ -1891,26 +4440,39 @@ export default function App() {
 
           <section className="feed-section" aria-label="Your feed">
             <div className="posts-list">
-              {posts.map(post => (
+              {[...remoteMedia.filter(item => item.content_type === "Post").map(item => ({
+                id: item.id, ownerId: item.owner_id, name: item.owner_id === currentUserIdForFeed ? myProfileName : "Passogram Member",
+                handle: item.owner_id === currentUserIdForFeed ? myProfileHandle : "@member", initials: "P", tone: "violet",
+                location: item.location || "", image: item.mediaUrl, alt: item.caption || "Passogram post",
+                caption: item.caption, track: item.selected_track || "", mediaType: item.media_mime_type, videoMuted: item.video_muted,
+                trimStart: item.trim_start, trimEnd: item.trim_end, processingStatus: item.processing_status
+              })), ...posts].map(post => (
                 <article className="post-card" id={post.id} key={post.id}>
-                  <button className="post-author post-author-button" type="button" onClick={() => openProfile(profiles.find(profile => profile.name === post.name) ?? profiles[0])}>
-                    <Avatar profile={post} />
-                    <span className="author-copy"><strong>{post.name}</strong><span>{post.handle} · {post.location}</span></span>
-                    <MoreHorizontal className="post-author-more" size={21} />
-                  </button>
+                  <div className="post-author-row">
+                    <button className="post-author post-author-button" type="button" onClick={() => openProfile(profiles.find(profile => profile.name === post.name) ?? profiles[0])}>
+                      <Avatar profile={{ initials: post.initials ?? "P", tone: post.tone ?? "violet" }} />
+                      <span className="author-copy"><strong>{post.name}</strong><span>{post.handle} · {post.location}</span></span>
+                    </button>
+                    <button className="post-more-trigger" type="button" aria-label="Post options" aria-haspopup="menu" onClick={() => { setPostMenu(post); setPostMenuMessage(""); }}><MoreHorizontal size={21} /></button>
+                  </div>
                   <div className="post-media">
-                    <img src={post.image} alt={post.alt} loading="lazy" />
-                    <button className="sound-control" type="button" aria-label="Sound is off"><Volume2 size={17} /></button>
+                    {post.mediaType?.startsWith("video/") ? (post.image ? <PostVideo src={post.image} muted={post.videoMuted} label={post.alt} /> : <div className="post-video-preparing"><Video size={30}/><strong>{post.processingStatus === "failed" ? "Video needs attention" : "Preparing video…"}</strong><span>{post.processingStatus === "failed" ? "Your post is saved, but video processing failed." : "Your post is published. Playback will appear here when ready."}</span></div>) : <img src={post.image} alt={post.alt} loading="lazy" />}
+                    {post.image && <button className="sound-control" type="button" aria-label="Sound is off"><Volume2 size={17} /></button>}
                     <div className="media-caption"><p>{post.caption}</p><span>♫ {post.track}</span></div>
+                    <RepostersDisplay kind="post" itemId={post.id} count={postEngagementCounts[post.id]?.reposts ?? 0} className="post-reposters-float" />
                   </div>
                   <div className="post-actions">
                     <div className="post-actions-left">
-                      <button className={`action-button ${liked.includes(post.id) ? "liked" : ""}`} type="button" onClick={() => toggleLike(post.id)} aria-label={liked.includes(post.id) ? "Unlike post" : "Like post"}><Heart size={22} fill={liked.includes(post.id) ? "currentColor" : "none"} /></button>
-                      <button className="action-button" type="button" aria-label="Comments" onClick={() => openComments(post)}><MessageCircle size={22} /></button>
+                      <button className={`action-button ${liked.includes(post.id) ? "liked" : ""}`} type="button" onClick={() => void toggleLike(post.id)} disabled={postLikeBusyIds.includes(post.id)} aria-label={`${liked.includes(post.id) ? "Unlike" : "Like"} post, ${postEngagementCounts[post.id]?.likes ?? 0} likes`}><Heart size={22} fill={liked.includes(post.id) ? "currentColor" : "none"} /><span className="action-count">{postEngagementCounts[post.id]?.likes ?? 0}</span></button>
+                      <button className="action-button" type="button" aria-label={`Comments, ${postEngagementCounts[post.id]?.comments ?? 0} comments`} onClick={() => openComments(post)}><MessageCircle size={22} /><span className="action-count">{postEngagementCounts[post.id]?.comments ?? 0}</span></button>
+                      <button className={repostedPostIds.includes(post.id) ? "action-button is-active" : "action-button"} type="button" aria-label={`${repostedPostIds.includes(post.id) ? "Undo repost" : "Repost post"}, ${postEngagementCounts[post.id]?.reposts ?? 0} reposts`} aria-pressed={repostedPostIds.includes(post.id)} aria-busy={postRepostBusyIds.includes(post.id)} disabled={postRepostBusyIds.includes(post.id)} onClick={() => void togglePostRepost(post.id)}><Repeat2 size={20}/><span className="action-count">{postEngagementCounts[post.id]?.reposts ?? 0}</span></button>
                       <button className="action-button" type="button" aria-label="Share post" onClick={() => { setSharePost(post); setShareMessage(""); }}><Send size={21} /></button>
-                      <button className="action-button spotlight-post-button" type="button" aria-label="Add post to Spotlight" onClick={() => void openPostSpotlight(post)}><Star size={21} /></button>
                     </div>
-                    <button className="action-button" type="button" aria-label="More sharing options" onClick={() => { setSharePost(post); setShareMessage(""); }}><Share2 size={20} /></button>
+                    <div className="post-actions-right">
+                      <button className={savedPostIds.includes(post.id) ? "action-button is-active" : "action-button"} type="button" aria-label={savedPostIds.includes(post.id) ? "Remove post from Saved" : "Save post"} aria-pressed={savedPostIds.includes(post.id)} aria-busy={postSaveBusyIds.includes(post.id)} disabled={postSaveBusyIds.includes(post.id)} onClick={() => void togglePostSave(post.id)}><Bookmark size={20} fill={savedPostIds.includes(post.id) ? "currentColor" : "none"}/></button>
+                      <button className="action-button spotlight-post-button" type="button" aria-label="Add post to Spotlight" onClick={() => void startSpotlightFromSource(post.image, post.id + ".jpg", post.caption)}><Star size={21} /></button>
+                    </div>
+                    {postActionNotice && <span className="post-action-notice" role="status">{postActionNotice}</span>}
                   </div>
                 </article>
               ))}
@@ -1927,7 +4489,7 @@ export default function App() {
               <button className="comments-close" type="button" aria-label="Close Spotlight editor" onClick={() => setSpotlightPost(null)}>×</button>
             </div>
             <div className="post-spotlight-preview">
-              <img src={spotlightPost.image} alt={spotlightPost.alt} />
+              <img src={spotlightPost.image} alt={spotlightPost.alt} decoding="async" />
               <div><strong>{spotlightPost.name}</strong><p>{spotlightPost.caption}</p></div>
             </div>
             <p className="spotlight-editor-note">{postSpotlightId ? "Your post is visible in Spotlight and will expire automatically after 24 hours." : "Review your post preview. Publishing adds it to Spotlight for 24 hours."}</p>
@@ -1970,16 +4532,80 @@ export default function App() {
         </div>
       )}
 
+      <input ref={momentCoverFileInputRef} type="file" accept="image/*,video/*" hidden onChange={handleMomentCoverFileChange} />
+
+      {activeMomentCollection && momentCollectionMenuPosition && createPortal(
+        <div className="moment-collection-actions-backdrop" onClick={closeMomentCollectionActions}>
+          <section
+            className="moment-collection-actions"
+            role="menu"
+            aria-label={activeMomentCollection.title + " actions"}
+            style={{ top: momentCollectionMenuPosition.top, left: momentCollectionMenuPosition.left }}
+            onClick={event => event.stopPropagation()}
+          >
+            <button type="button" role="menuitem" onClick={() => beginEditMomentCover(activeMomentCollection)}><Edit3 size={17}/> Edit cover</button>
+            <button type="button" role="menuitem" onClick={() => void deleteMomentCollection(activeMomentCollection, false)}><ImagePlus size={17}/> Delete cover only</button>
+            <button type="button" role="menuitem" className="danger" onClick={() => void deleteMomentCollection(activeMomentCollection, true)}><Trash2 size={17}/> Delete cover and all contents</button>
+          </section>
+        </div>,
+        document.body
+      )}
+
       {activeProfileMoment && (
-        <div className="profile-moment-viewer-backdrop" onClick={() => setActiveProfileMoment(null)}>
-          <section className="profile-moment-viewer" role="dialog" aria-modal="true" aria-label="Moment" onClick={event => event.stopPropagation()}>
-            <img src={activeProfileMoment.image} alt="Moment shared on Passogram"/>
-            <button className="profile-moment-viewer-close" type="button" onClick={() => setActiveProfileMoment(null)} aria-label="Close moment">×</button>
+        <div className="profile-moment-viewer-backdrop" onClick={closeProfileMomentViewer}>
+          <section
+            className="profile-moment-viewer"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Moment"
+            onClick={event => event.stopPropagation()}
+            onPointerDown={event => { if (!(event.target as HTMLElement).closest("button,[role=menu]")) setMomentPaused(true); }}
+            onPointerUp={() => setMomentPaused(false)}
+            onPointerCancel={() => setMomentPaused(false)}
+            onPointerLeave={() => setMomentPaused(false)}
+            onTouchStart={event => { (event.currentTarget as HTMLElement).dataset.touchX = String(event.touches[0]?.clientX ?? 0); }}
+            onTouchEnd={event => {
+              const startX = Number((event.currentTarget as HTMLElement).dataset.touchX || 0);
+              const endX = event.changedTouches[0]?.clientX ?? startX;
+              const deltaX = endX - startX;
+              if (deltaX < -55) advanceProfileMoment(1);
+              else if (deltaX > 55) advanceProfileMoment(-1);
+            }}
+          >
+            <div className="profile-moment-progress-track" aria-label="Moment progress" role="group">
+              {getActiveMomentSequence(activeProfileMoment).map((moment, index) => {
+                const activeIndex = getActiveMomentSequence(activeProfileMoment).findIndex(item => item.id === activeProfileMoment.id);
+                const fill = index < activeIndex ? 1 : index === activeIndex ? momentProgress : 0;
+                return <span className="profile-moment-progress-segment" key={moment.id}><i style={{ transform: `scaleX(${fill})` }} /></span>;
+              })}
+            </div>
+            {activeProfileMoment.mediaType?.startsWith("video/") ? <MomentVideoPlayer src={activeProfileMoment.image} muted={activeProfileMoment.videoMuted ?? false} mediaItemId={activeProfileMoment.id} trimStart={activeProfileMoment.trimStart} trimEnd={activeProfileMoment.trimEnd} onEnded={handleProfileMomentVideoEnded} paused={momentPaused} onProgress={updateMomentProgress} /> : <img src={activeProfileMoment.image} alt="Moment shared on Passogram" decoding="async"/>}
+            <button className="profile-moment-viewer-close" type="button" onClick={closeProfileMomentViewer} aria-label="Close moment">×</button>
+            <button className="profile-moment-more-trigger" type="button" aria-label="Moment options" aria-haspopup="menu" aria-expanded={momentMenuOpen} onClick={() => setMomentMenuOpen(open => !open)}><MoreHorizontal size={23}/></button>
+            {momentMenuOpen && (
+              <div className="profile-moment-menu" role="menu" aria-label="Moment options" onClick={event => event.stopPropagation()}>
+                {activeProfileMoment.owner === "@you" && <>
+                  <button type="button" role="menuitem" onClick={() => void handleMomentMenuAction("edit")}><Edit3 size={17}/> Edit</button>
+                  <button type="button" role="menuitem" onClick={() => void handleMomentMenuAction("audience")}><Users size={17}/> Manage audience</button>
+                </>}
+                <button type="button" role="menuitem" onClick={() => void handleMomentMenuAction("save")}><Bookmark size={17}/> {savedPostIds.includes(activeProfileMoment.id) ? "Remove from Saved" : "Save"}</button>
+                <button type="button" role="menuitem" onClick={() => void handleMomentMenuAction("share")}><Share2 size={17}/> Share</button>
+                {activeProfileMoment.owner === "@you" && <button type="button" className="is-danger" role="menuitem" onClick={() => void handleMomentMenuAction("delete")}><Trash2 size={17}/> Delete</button>}
+              </div>
+            )}
             <div className="profile-moment-viewer-meta">
               <span>{activeProfileMoment.owner === "@you" ? myProfileName : profiles.find(profile => profile.handle === activeProfileMoment.owner)?.name ?? "Passogram user"}</span>
               <small>{activeProfileMoment.createdAt}</small>
               <p>{activeProfileMoment.caption}</p>
             </div>
+            { /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(activeProfileMoment.id) && (
+              <MomentEngagement
+                mediaItemId={activeProfileMoment.id}
+                isOwner={activeProfileMoment.owner === "@you"}
+                caption={activeProfileMoment.caption}
+              />
+            )}
+            {momentActionMessage && <div className="profile-moment-action-toast" role="status">{momentActionMessage}<button type="button" aria-label="Dismiss" onClick={() => setMomentActionMessage("")}>×</button></div>}
           </section>
         </div>
       )}
@@ -1992,15 +4618,37 @@ export default function App() {
               <button className="comments-close" type="button" aria-label="Close share options" onClick={() => setSharePost(null)}>×</button>
             </div>
             <div className="share-preview">
-              <img src={sharePost.image} alt="" />
+              <img src={sharePost.image} alt="" loading="lazy" decoding="async" />
               <div><strong>{sharePost.name}</strong><p>{sharePost.caption}</p></div>
             </div>
-            <button className="share-option" type="button" onClick={sharePostWithApps}><Send size={19} /> Share with other apps</button>
-            <button className="share-option" type="button" onClick={copyPostLink}><Share2 size={19} /> Copy post link</button>
+            <div className="share-action-grid">
+              <button className="share-option" type="button" onClick={() => { setShareMessage("Open Messages to choose a Passogram conversation."); setActiveTab("Messages"); setSharePost(null); }}><MessageSquare size={19} /> Chats</button>
+              <button className="share-option" type="button" onClick={() => { setShareMessage("Choose Friends from your Passogram contacts to share."); }}><Users size={19} /> Friends</button>
+              <button className="share-option" type="button" onClick={copyPostLink}><Share2 size={19} /> Copy link</button>
+              <button className="share-option" type="button" onClick={sharePostWithApps}><Send size={19} /> More</button>
+              <button className="share-option" type="button" onClick={() => void downloadSharedPost()}><Download size={19} /> Download</button>
+            </div>
             {shareMessage && <p className="share-status" role="status">{shareMessage}</p>}
           </section>
         </div>
       )}
+
+      {postMenu && (
+        <div className="post-menu-backdrop" onClick={() => setPostMenu(null)}>
+          <section className="post-menu-sheet" role="menu" aria-label="Post options" onClick={event => event.stopPropagation()}>
+            <div className="post-menu-heading"><strong>Post options</strong><button type="button" className="comments-close" aria-label="Close post options" onClick={() => setPostMenu(null)}>×</button></div>
+            {(postMenu.ownerId === currentUserIdForFeed || postMenu.handle === myProfileHandle) ? <>
+              <button type="button" className="post-menu-option" role="menuitem" onClick={() => void handlePostMenuAction("edit")}><Edit3 size={18}/> Edit post</button>
+              <button type="button" className="post-menu-option" role="menuitem" onClick={() => void handlePostMenuAction("save")}><FolderPlus size={18}/> Add to collection</button>
+              <button type="button" className="post-menu-option is-danger" role="menuitem" onClick={() => void handlePostMenuAction("delete")}><Trash2 size={18}/> Delete post</button>
+            </> : <>
+              <button type="button" className="post-menu-option" role="menuitem" onClick={() => void handlePostMenuAction("save")}><FolderPlus size={18}/> Add to collection</button>
+              <button type="button" className="post-menu-option" role="menuitem" onClick={() => void handlePostMenuAction("report")}><Flag size={18}/> Report post</button>
+            </>}
+          </section>
+        </div>
+      )}
+      {postMenuMessage && <div className="post-action-toast" role="status">{postMenuMessage}<button type="button" onClick={() => setPostMenuMessage("")}>×</button></div>}
 
       {activeCommentPost && (
         <div className="comments-backdrop" onClick={() => setActiveCommentPost(null)}>
@@ -2044,7 +4692,8 @@ export default function App() {
         </div>
       )}
 
-      {activeSpotlight && <SpotlightViewer spotlight={activeSpotlight} onClose={closeSpotlight} />}
+
+      {activeSpotlight && <Suspense fallback={<ScreenLoading />}><SpotlightViewer key={activeSpotlight.id} spotlight={activeSpotlight} onClose={closeSpotlight} onNext={advanceSpotlight} onPrevious={retreatSpotlight} onDeleted={(id) => { const remaining = spotlightQueue.filter(item => item.id !== id); setSpotlightQueue(remaining); const ownerId = activeSpotlight?.ownerId; const nextMine = remaining.find(item => item.ownerId === ownerId); setMySpotlightContent(nextMine ?? null); setMySpotlightActive(Boolean(nextMine)); closeSpotlight(); }} queueIndex={spotlightQueueIndex} queueLength={spotlightQueue.length || 1} /></Suspense>}
 
       <nav className="dock" aria-label="Main navigation">
         {navigation.map(({ label, icon: Icon }) => (

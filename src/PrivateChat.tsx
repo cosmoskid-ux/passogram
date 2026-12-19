@@ -1,9 +1,15 @@
-import { useMemo, useRef, useState, type ChangeEvent, type CSSProperties, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties, type FormEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { PhotoQuickEditor } from "./PhotoQuickEditor";
+import { supabase } from "./lib/supabase";
+import type { RealtimeChannel } from "@supabase/supabase-js";
+import { StickerLibrary } from "./StickerLibrary";
 import {
   ArrowLeft, Phone, Video, Gamepad2, MoreHorizontal, Search, Pin, Image,
-  FileText, MapPin, Music2, CalendarDays, Camera, Mic, Send, PlusCircle,
+  Camera, Mic, Send, PlusCircle, Play, Pause, Square, RotateCcw,
   ChevronRight, BellOff, Palette, Clock, ShieldCheck, UserRound, X, Check,
-  Copy, Forward, Trash2, Reply, Sticker, Smile, Paintbrush
+  Copy, Forward, Trash2, Reply, Sticker, Smile, Paintbrush, Sparkles,
+  Bookmark, Languages, Info, Pencil, ListChecks, Flag, MoreVertical,
+  PhoneOff, UserPlus, Volume2, VolumeX, MicOff, Maximize2
 } from "lucide-react";
 
 export type ChatPerson = {
@@ -11,6 +17,7 @@ export type ChatPerson = {
   handle: string;
   initials: string;
   tone: string;
+  avatarUrl?: string | null;
   online?: boolean;
   bio?: string;
   displayName?: string;
@@ -28,7 +35,10 @@ type ChatMessage = {
   fromMe: boolean;
   time: string;
   imageUrl?: string;
-  kind?: "sticker" | "drawing";
+  videoUrl?: string;
+  kind?: "sticker" | "drawing" | "voice";
+  audioUrl?: string;
+  duration?: number;
 };
 
 type PrivateChatProps = {
@@ -37,6 +47,10 @@ type PrivateChatProps = {
   onBack: () => void;
   onOpenProfile: (person: ChatPerson) => void;
   onMessageSent: (text: string, time: string) => void;
+  contacts: ChatPerson[];
+  onForwardMessage: (recipient: ChatPerson, text: string, time: string) => void;
+  ownProfileName: string;
+  ownProfileAvatarUrl?: string | null;
 };
 
 const chatThemes = [
@@ -48,9 +62,96 @@ const chatThemes = [
 
 const composerColours = ["#191e32", "#24233d", "#292f45", "#263b48", "#493047", "#49352b", "#315044", "#3b294b"];
 
-function TinyAvatar({ initials, tone, own = false }: { initials: string; tone: string; own?: boolean }) {
-  return <span className={`private-chat-avatar ${own ? "private-chat-avatar-own" : `avatar-${tone}`}`}>{initials}</span>;
+function TinyAvatar({ initials, tone, own = false, avatarUrl }: { initials: string; tone: string; own?: boolean; avatarUrl?: string | null }) {
+  return <span className={`private-chat-avatar ${own ? "private-chat-avatar-own" : `avatar-${tone}`}`}>{avatarUrl ? <img src={avatarUrl} alt=""/> : initials}</span>;
 }
+
+
+function formatVoiceTime(seconds: number) {
+  const safe = Math.max(0, Math.floor(seconds));
+  return `${Math.floor(safe / 60)}:${String(safe % 60).padStart(2, "0")}`;
+}
+
+function VoiceMessageBubble({ src, duration, initials, tone, fromMe, avatarUrl, senderName }: {
+  src: string; duration: number; initials: string; tone: string; fromMe: boolean; avatarUrl?: string | null; senderName: string;
+}) {
+  const audioRef = useRef<HTMLAudioElement>(null);
+  const [playing, setPlaying] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [speed, setSpeed] = useState(1);
+  const bars = [9,16,22,13,25,18,11,21,15,24,10,19,14,23,9,17,22,12,20,8,18,13,23,11];
+  function togglePlayback() {
+    const audio = audioRef.current;
+    if (!audio) return;
+    if (audio.paused) void audio.play().then(() => setPlaying(true)).catch(() => setPlaying(false));
+    else { audio.pause(); setPlaying(false); }
+  }
+  function changeSpeed() {
+    const next = speed === 1 ? 1.5 : speed === 1.5 ? 2 : 1;
+    setSpeed(next);
+    if (audioRef.current) audioRef.current.playbackRate = next;
+  }
+  return <div className={`private-voice-bubble ${fromMe ? "is-own" : ""}`}>
+    <div className={`private-voice-avatar ${playing ? "is-playing" : ""}`}><TinyAvatar initials={initials} tone={tone} own={fromMe} avatarUrl={avatarUrl}/></div>
+    <div className="private-voice-content">
+      <div className="private-voice-topline"><strong>{senderName}'s voice note</strong><span>{formatVoiceTime(currentTime)} / {formatVoiceTime(duration)}</span></div>
+      <div className="private-voice-controls">
+        <div className="private-voice-wave-wrap">
+          <div className="private-voice-wave" aria-label="Voice message waveform">{bars.map((height, index) => <i key={index} className={currentTime / Math.max(duration, 1) >= index / bars.length ? "heard" : ""} style={{height: `${height}px`}}/>)}</div>
+          <div className="private-voice-progress"><span style={{width: `${Math.min(100, currentTime / Math.max(duration, 1) * 100)}%`}}/></div>
+        </div>
+        <button type="button" className="private-voice-play" onClick={togglePlayback} aria-label={playing ? "Pause voice message" : "Play voice message"}>{playing ? <Pause size={16}/> : <Play size={16}/>}</button>
+      </div>
+      <div className="private-voice-bottom"><span>Voice note</span><button type="button" onClick={changeSpeed} aria-label={`Playback speed ${speed} times`}>{speed}×</button></div>
+    </div>
+    <audio ref={audioRef} src={src} preload="metadata" onTimeUpdate={event => setCurrentTime(event.currentTarget.currentTime)} onEnded={() => { setPlaying(false); setCurrentTime(0); if (audioRef.current) audioRef.current.currentTime = 0; }}/>
+  </div>;
+}
+
+
+type LiveEmotion = "love" | "appreciation" | "missing" | "happiness" | "encouragement" | "comfort" | "sadness" | "excitement" | "gratitude" | "surprise" | "laughter" | "apology" | "respect" | "hope" | "nostalgia" | "reunion";
+function detectLiveEmotion(raw: string): LiveEmotion | null {
+  const text = raw.toLowerCase().replace(/[’]/g, "'").replace(/[^a-z0-9\s']/g, " ").replace(/\s+/g, " ").trim();
+  const negatesEmotion = /\b(?:don't|do not|doesn't|does not|didn't|did not|never|not|can't|cannot|won't|wouldn't|isn't|aren't|no longer)\b(?:\s+\w+){0,4}\s+\b(?:love|loved|adore|miss|happy|excited|grateful|appreciate|proud|sorry|hope|want|like|respect)\b/.test(text);
+  if (!text || negatesEmotion) return null;
+  if (/\b(?:i (?:just |really |truly |honestly )?love (?:you|u)|love (?:you|u) so much|i adore you|you stole my heart|you're my favourite person|you are my favorite person|you make me smile|you mean everything to me)\b/.test(text)) return "love";
+  if (/\b(?:i miss you|miss you so much|wish you were here|thinking about you|remember those days|miss those memories)\b/.test(text)) return /\bremember those days|miss those memories\b/.test(text) ? "nostalgia" : "missing";
+  if (/\b(?:i'm sorry|i am sorry|please forgive me|i apologize|my apologies)\b/.test(text)) return "apology";
+  if (/\b(?:i appreciate you|thank you so much|so grateful|thanks for being there)\b/.test(text)) return "gratitude";
+  if (/\b(?:i'm proud of you|i am proud of you|congratulations|we did it|you did it)\b/.test(text)) return "appreciation";
+  if (/\b(?:i believe in you|you can do this|never give up|you've got this)\b/.test(text)) return "encouragement";
+  if (/\b(?:i'm here for you|i am here for you|you're not alone|you are not alone|i've got your back|i have got your back)\b/.test(text)) return "comfort";
+  if (/\b(?:i'm feeling sad|i am feeling sad|i feel sad|rough day|feeling down)\b/.test(text)) return "sadness";
+  if (/\b(?:i'm so happy|i am so happy|this made my day|so happy for you)\b/.test(text)) return "happiness";
+  if (/\b(?:i can't wait|i am excited|i'm excited|this is amazing|so excited)\b/.test(text)) return "excitement";
+  if (/\b(?:i respect you|you inspire me|i look up to you)\b/.test(text)) return "respect";
+  if (/\b(?:better days are coming|things will get better|there is hope|keep hoping)\b/.test(text)) return "hope";
+  if (/\b(?:finally seeing you|you're back|you are back|welcome back)\b/.test(text)) return "reunion";
+  if (/\b(?:i'm dying laughing|i am dying laughing|that's hilarious|that is hilarious|lol|lmao)\b/.test(text)) return "laughter";
+  if (/\b(?:no way|you've got to be kidding me|you have got to be kidding me|i can't believe it|i cannot believe it|seriously)\b/.test(text)) return "surprise";
+  if (/\b(?:you're amazing|you are amazing|you're wonderful|you are wonderful|you're special to me|you are special to me)\b/.test(text)) return "appreciation";
+  return null;
+}
+function LiveEmotionOverlay({ emotion, onDone }: { emotion: LiveEmotion; onDone: () => void }) {
+  const palettes: Record<LiveEmotion, string> = { love:"#f28bb8", appreciation:"#e8c879", missing:"#9caee9", happiness:"#e8c879", encouragement:"#d9b45f", comfort:"#b7a5e8", sadness:"#86b8dc", excitement:"#e8a0cf", gratitude:"#e8c879", surprise:"#c7a4f5", laughter:"#f2c56e", apology:"#b7a5e8", respect:"#9fc9c2", hope:"#e8c879", nostalgia:"#a9a5dc", reunion:"#eaa5c5" };
+  const colour = palettes[emotion];
+  return <div className={`live-emotion-overlay emotion-${emotion}`} role="status" aria-label="Live chat effect" style={{ color: colour }} onAnimationEnd={event => { if (event.currentTarget === event.target) onDone(); }}>
+    <svg viewBox="0 0 320 190" aria-hidden="true" focusable="false">
+      <defs><radialGradient id="emotionGlow"><stop offset="0" stopColor={colour} stopOpacity=".72"/><stop offset="1" stopColor={colour} stopOpacity="0"/></radialGradient></defs>
+      <circle cx="160" cy="92" r="104" fill="url(#emotionGlow)"/>
+      {Array.from({length:12},(_,i)=>{const a=i*Math.PI/6;const x=160+Math.cos(a)*72;const y=88+Math.sin(a)*58;return <g key={i} className="emotion-particle" style={{animationDelay:`${i*35}ms`}} transform={`translate(${x} ${y})`} fill={colour}><path d={emotion==="love"?"M0 7 C-17 -4 -8 -17 0 -8 C8 -17 17 -4 0 7Z":emotion==="sadness"?"M0 -9 C-8 1 -7 8 0 9 C7 8 8 1 0 -9Z":emotion==="surprise"?"M0 -8 L2 -2 L8 0 L2 2 L0 8 L-2 2 L-8 0 L-2 -2Z":"M0 -8 L2 -2 L8 0 L2 2 L0 8 L-2 2 L-8 0 L-2 -2Z"}/></g>;})}
+      {emotion==="love" ? <g className="emotion-heart" fill={colour}><path d="M160 124 C139 106 111 87 124 64 C135 45 154 53 160 68 C168 49 191 47 201 65 C214 88 184 110 160 124Z"/></g> : <g className="emotion-center" fill="none" stroke={colour} strokeWidth="3" strokeLinecap="round"><circle cx="160" cy="88" r="29"/><path d="M147 88 Q160 103 173 88"/></g>}
+    </svg>
+  </div>;
+}
+
+type VaultGif = { id: string; name: string; blob: Blob };
+const GIF_VAULT_DB = "passogram-personal-gif-vault";
+const GIF_VAULT_STORE = "owned-gifs";
+function openGifVault(): Promise<IDBDatabase> { return new Promise((resolve, reject) => { const req = indexedDB.open(GIF_VAULT_DB, 1); req.onupgradeneeded = () => { if (!req.result.objectStoreNames.contains(GIF_VAULT_STORE)) req.result.createObjectStore(GIF_VAULT_STORE, { keyPath: "id" }); }; req.onsuccess = () => resolve(req.result); req.onerror = () => reject(req.error); }); }
+async function readGifVault(): Promise<VaultGif[]> { const db = await openGifVault(); return new Promise((resolve, reject) => { const req = db.transaction(GIF_VAULT_STORE, "readonly").objectStore(GIF_VAULT_STORE).getAll(); req.onsuccess = () => { db.close(); resolve(req.result as VaultGif[]); }; req.onerror = () => { db.close(); reject(req.error); }; }); }
+async function writeGifVault(item: VaultGif): Promise<void> { const db = await openGifVault(); return new Promise((resolve, reject) => { const tx = db.transaction(GIF_VAULT_STORE, "readwrite"); tx.objectStore(GIF_VAULT_STORE).put(item); tx.oncomplete = () => { db.close(); resolve(); }; tx.onerror = () => { db.close(); reject(tx.error); }; }); }
+async function deleteGifVault(id: string): Promise<void> { const db = await openGifVault(); return new Promise((resolve, reject) => { const tx = db.transaction(GIF_VAULT_STORE, "readwrite"); tx.objectStore(GIF_VAULT_STORE).delete(id); tx.oncomplete = () => { db.close(); resolve(); }; tx.onerror = () => { db.close(); reject(tx.error); }; }); }
 
 function timeNow() {
   return new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
@@ -81,7 +182,7 @@ export function NewMessageScreen({
         {filtered.map(person => (
           <div className="new-message-person" key={person.handle}>
             <button type="button" className="new-message-person-main" onClick={() => onSelect(person, existingHandles.includes(person.handle))}>
-              <TinyAvatar initials={person.initials} tone={person.tone}/>
+              <TinyAvatar initials={person.initials} tone={person.tone} avatarUrl={person.avatarUrl}/>
               <span><strong>{person.name}</strong><small>{person.handle}</small></span>
             </button>
             <button type="button" className="new-message-profile-link" onClick={() => onOpenProfile(person)}>Profile</button>
@@ -93,7 +194,7 @@ export function NewMessageScreen({
   );
 }
 
-export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfile, onMessageSent }: PrivateChatProps) {
+export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfile, onMessageSent, contacts, onForwardMessage, ownProfileName, ownProfileAvatarUrl }: PrivateChatProps) {
   const [showFirstContactIntro] = useState(() => !initialPreview);
   const [messages, setMessages] = useState<ChatMessage[]>(() => initialPreview ? [{
     id: "opening-message",
@@ -102,9 +203,383 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     time: "10:42"
   }] : []);
   const [draft, setDraft] = useState("");
+  const [voiceRecording, setVoiceRecording] = useState(false);
+  const [voicePaused, setVoicePaused] = useState(false);
+  const [voiceSeconds, setVoiceSeconds] = useState(0);
+  const [voicePreview, setVoicePreview] = useState<{ url: string; duration: number; waveform: number[] } | null>(null);
+  const [voicePreviewPlaying, setVoicePreviewPlaying] = useState(false);
+  const [voicePreviewSpeed, setVoicePreviewSpeed] = useState(1);
+  const [voiceWaveform, setVoiceWaveform] = useState<number[]>(Array(36).fill(3));
+  const [voicePreviewCurrentTime, setVoicePreviewCurrentTime] = useState(0);
+  const voiceWaveformRef = useRef<number[]>(Array(36).fill(3));
+  const voiceAnalyserRef = useRef<AnalyserNode | null>(null);
+  const voiceAudioContextRef = useRef<AudioContext | null>(null);
+  const voiceAnalyserFrameRef = useRef<number | null>(null);
+  const voiceRecorderRef = useRef<MediaRecorder | null>(null);
+  const voiceStreamRef = useRef<MediaStream | null>(null);
+  const voiceChunksRef = useRef<Blob[]>([]);
+  const voiceSecondsRef = useRef(0);
+  const voiceUrlsRef = useRef<string[]>([]);
+  const voiceCancelRef = useRef(false);
+  const voicePreviewAudioRef = useRef<HTMLAudioElement>(null);
+  type CallKind = "voice" | "video";
+  type CallStage = "idle" | "outgoing" | "active" | "mini";
+  const [callKind, setCallKind] = useState<CallKind>("voice");
+  const [callStage, setCallStage] = useState<CallStage>("idle");
+  const [callSeconds, setCallSeconds] = useState(0);
+  const [callControlsVisible, setCallControlsVisible] = useState(true);
+  const [callMicMuted, setCallMicMuted] = useState(false);
+  const [callSpeakerMuted, setCallSpeakerMuted] = useState(false);
+  const [callVolume, setCallVolume] = useState(72);
+  const [callProfileSwapped, setCallProfileSwapped] = useState(false);
+  const [callHistory, setCallHistory] = useState<Array<{id:string;kind:CallKind;duration:number;time:string;status:"completed"|"cancelled"}>>([]);
+  const callBackArmed = useRef(false);
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+  const [incomingCall, setIncomingCall] = useState<{ id: string; callerId: string; kind: CallKind; callerName: string } | null>(null);
+  const [callId, setCallId] = useState<string | null>(null);
+  const [callPerson, setCallPerson] = useState<ChatPerson | null>(null);
+  const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
+  const localStreamRef = useRef<MediaStream | null>(null);
+  const peerConnectionRef = useRef<RTCPeerConnection | null>(null);
+  const callChannelRef = useRef<RealtimeChannel | null>(null);
+  const remoteAudioRef = useRef<HTMLAudioElement>(null);
+  const remoteVideoRef = useRef<HTMLVideoElement>(null);
+  const localVideoRef = useRef<HTMLVideoElement>(null);
+  const callDisplayPerson = callPerson ?? person;
+
+  useEffect(() => {
+    let userChannel: RealtimeChannel | null = null;
+    let disposed = false;
+    void supabase.auth.getSession().then(async ({ data, error }) => {
+      if (error || disposed) return;
+      const userId = data.session?.user.id;
+      if (!userId) return;
+      setCurrentUserId(userId);
+      userChannel = supabase.channel(`user:${userId}`, { config: { private: true } })
+        .on("broadcast", { event: "invite" }, async ({ payload }) => {
+          if (!payload?.call_id || payload.callee_id !== userId) return;
+          const { data: call } = await supabase.from("call_sessions")
+            .select("id,caller_id,call_kind,status,expires_at")
+            .eq("id", payload.call_id).eq("callee_id", userId).eq("status", "ringing").maybeSingle();
+          if (!call || new Date(call.expires_at).getTime() <= Date.now()) return;
+          const { data: caller } = await supabase.from("profiles")
+            .select("username,full_name,avatar_url").eq("id", call.caller_id).maybeSingle();
+          const callerName = caller?.full_name || caller?.username || "Passogram member";
+          setCallPerson({
+            name: callerName, displayName: callerName,
+            handle: caller?.username ? "@" + caller.username : "@member",
+            initials: callerName.slice(0, 1).toUpperCase(), tone: "violet",
+            avatarUrl: caller?.avatar_url ?? null
+          });
+          setIncomingCall({
+            id: call.id, callerId: call.caller_id,
+            kind: call.call_kind === "video" ? "video" : "voice", callerName
+          });
+        })
+        .subscribe();
+    });
+    return () => {
+      disposed = true;
+      if (userChannel) void supabase.removeChannel(userChannel);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (localVideoRef.current && localStreamRef.current) localVideoRef.current.srcObject = localStreamRef.current;
+    if (remoteVideoRef.current && remoteStream) remoteVideoRef.current.srcObject = remoteStream;
+    if (remoteAudioRef.current && remoteStream) remoteAudioRef.current.srcObject = remoteStream;
+  }, [remoteStream, callStage, callKind]);
+
+  useEffect(() => {
+    localStreamRef.current?.getAudioTracks().forEach(track => { track.enabled = !callMicMuted; });
+  }, [callMicMuted]);
+
+  useEffect(() => {
+    if (remoteAudioRef.current) {
+      remoteAudioRef.current.muted = callSpeakerMuted;
+      remoteAudioRef.current.volume = callVolume / 100;
+    }
+    if (remoteVideoRef.current) {
+      remoteVideoRef.current.muted = callSpeakerMuted;
+      remoteVideoRef.current.volume = callVolume / 100;
+    }
+  }, [callSpeakerMuted, callVolume]);
+
+  useEffect(() => {
+    if (callStage !== "active" && callStage !== "mini") return;
+    const timer = window.setInterval(() => setCallSeconds(value => value + 1), 1000);
+    return () => window.clearInterval(timer);
+  }, [callStage]);
+
+  useEffect(() => {
+    if (callStage !== "outgoing" || !callId) return;
+    const poll = window.setInterval(async () => {
+      const { data } = await supabase.from("call_sessions").select("status").eq("id", callId).maybeSingle();
+      if (data && ["rejected", "cancelled", "ended", "missed"].includes(data.status)) {
+        showToast(data.status === "rejected" ? "The call was declined." : "The call has ended.");
+        await finishCall("cancelled");
+      }
+    }, 2200);
+    return () => window.clearInterval(poll);
+  }, [callStage, callId]);
+
+  useEffect(() => {
+    if (callStage !== "outgoing" || !callId) return;
+    const timeout = window.setTimeout(() => { void finishCall("cancelled"); }, 45000);
+    return () => window.clearTimeout(timeout);
+  }, [callStage, callId]);
+
+  useEffect(() => {
+    if (callStage !== "active") return;
+    window.history.pushState({ ...(window.history.state ?? {}), passogramCall: true }, "", window.location.href);
+    callBackArmed.current = true;
+    const onCallBack = (event: PopStateEvent) => {
+      if (!callBackArmed.current) return;
+      event.stopImmediatePropagation();
+      setCallStage("mini");
+      callBackArmed.current = false;
+    };
+    window.addEventListener("popstate", onCallBack);
+    return () => window.removeEventListener("popstate", onCallBack);
+  }, [callStage]);
+
+  async function subscribeCallChannel(id: string, onSignal: (payload: any) => void) {
+    const channel = supabase.channel(`call:${id}`, { config: { private: true } })
+      .on("broadcast", { event: "signal" }, ({ payload }) => { void onSignal(payload); });
+    callChannelRef.current = channel;
+    await new Promise<void>((resolve, reject) => {
+      channel.subscribe(status => {
+        if (status === "SUBSCRIBED") resolve();
+        if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") reject(new Error("Could not connect to the private call channel."));
+      });
+    });
+    return channel;
+  }
+
+  function createPeer(channel: RealtimeChannel) {
+    const pc = new RTCPeerConnection({
+      iceServers: [
+        { urls: "stun:stun.l.google.com:19302" },
+        { urls: "stun:stun1.l.google.com:19302" }
+      ]
+    });
+    pc.ontrack = event => {
+      const stream = event.streams[0];
+      if (stream) setRemoteStream(stream);
+    };
+    pc.onicecandidate = event => {
+      if (event.candidate) void channel.send({
+        type: "broadcast", event: "signal",
+        payload: { type: "ice", candidate: event.candidate.toJSON() }
+      });
+    };
+    pc.onconnectionstatechange = () => {
+      if (pc.connectionState === "failed" || pc.connectionState === "disconnected") {
+        showToast("Call connection interrupted. Check both devices' internet connections.");
+      }
+    };
+    peerConnectionRef.current = pc;
+    return pc;
+  }
+
+  async function beginCall(kind: CallKind) {
+    let startedCallId: string | null = null;
+    try {
+      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError) throw sessionError;
+      const userId = sessionData.session?.user.id;
+      if (!userId) throw new Error("Your Passogram session is not ready. Reload and try again.");
+      setCurrentUserId(userId);
+
+      const username = person.handle.replace(/^@/, "").trim();
+      const { data: target, error: targetError } = await supabase.from("profiles")
+        .select("id,username,full_name,avatar_url").ilike("username", username).maybeSingle();
+      if (targetError) throw targetError;
+      if (!target) throw new Error(`@${username} is a sample contact, not a registered account yet. The other device needs a Passogram profile with this username.`);
+      if (target.id === userId) throw new Error("You cannot call the account currently signed in on this device.");
+
+      const { data: call, error: callError } = await supabase.from("call_sessions")
+        .insert({ caller_id: userId, callee_id: target.id, call_kind: kind, status: "ringing", expires_at: new Date(Date.now() + 45000).toISOString() })
+        .select("id").single();
+      if (callError) throw callError;
+      startedCallId = call.id;
+      setCallId(call.id);
+      setCallKind(kind);
+      setCallPerson(person);
+      setCallSeconds(0);
+
+      const { error: participantsError } = await supabase.from("call_participants").insert([
+        { call_id: call.id, user_id: userId }, { call_id: call.id, user_id: target.id }
+      ]);
+      if (participantsError) throw participantsError;
+
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: kind === "video" });
+      localStreamRef.current = stream;
+      const channel = await subscribeCallChannel(call.id, async payload => {
+        if (payload?.type === "ready") {
+          const pc = peerConnectionRef.current;
+          if (!pc || pc.localDescription) return;
+          const offer = await pc.createOffer();
+          await pc.setLocalDescription(offer);
+          await channel.send({ type: "broadcast", event: "signal", payload: { type: "offer", description: offer } });
+        } else if (payload?.type === "answer") {
+          await peerConnectionRef.current?.setRemoteDescription(new RTCSessionDescription(payload.description));
+          setCallStage("active");
+        } else if (payload?.type === "ice" && payload.candidate) {
+          try { await peerConnectionRef.current?.addIceCandidate(new RTCIceCandidate(payload.candidate)); } catch (error) { console.warn("ICE candidate was not accepted:", error); }
+        } else if (payload?.type === "hangup") {
+          finishCall("completed");
+        }
+      });
+      const pc = createPeer(channel);
+      stream.getTracks().forEach(track => pc.addTrack(track, stream));
+      setCallStage("outgoing");
+
+      const inviteChannel = supabase.channel(`user:${target.id}`, { config: { private: true } });
+      await new Promise<void>((resolve, reject) => {
+        inviteChannel.subscribe(status => {
+          if (status === "SUBSCRIBED") resolve();
+          if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") reject(new Error("Could not reach this Passogram member."));
+        });
+      });
+      await inviteChannel.send({
+        type: "broadcast", event: "invite",
+        payload: { call_id: call.id, caller_id: userId, callee_id: target.id, call_kind: kind }
+      });
+      await supabase.removeChannel(inviteChannel);
+      showToast("Calling " + (target.full_name || target.username) + "…");
+    } catch (error) {
+      console.error("Could not start Passogram call:", error);
+      showToast(error instanceof Error ? error.message : "The call could not be started.");
+      if (startedCallId) {
+        await supabase.from("call_sessions").update({ status: "cancelled", ended_at: new Date().toISOString() }).eq("id", startedCallId);
+        peerConnectionRef.current?.close();
+        peerConnectionRef.current = null;
+        localStreamRef.current?.getTracks().forEach(track => track.stop());
+        localStreamRef.current = null;
+        if (callChannelRef.current) await supabase.removeChannel(callChannelRef.current);
+        callChannelRef.current = null;
+        setCallId(null);
+        setCallStage("idle");
+      }
+    }
+  }
+
+  async function acceptIncomingCall() {
+    if (!incomingCall || !currentUserId) return;
+    const invite = incomingCall;
+    try {
+      const { data: call, error } = await supabase.from("call_sessions").select("id,caller_id,callee_id,call_kind,status")
+        .eq("id", invite.id).eq("callee_id", currentUserId).eq("status", "ringing").single();
+      if (error) throw error;
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: call.call_kind === "video" });
+      localStreamRef.current = stream;
+      setCallId(call.id);
+      setCallKind(call.call_kind);
+      setCallSeconds(0);
+
+      const channel = await subscribeCallChannel(call.id, async payload => {
+        if (payload?.type === "offer") {
+          const pc = peerConnectionRef.current;
+          if (!pc) return;
+          await pc.setRemoteDescription(new RTCSessionDescription(payload.description));
+          const answer = await pc.createAnswer();
+          await pc.setLocalDescription(answer);
+          await channel.send({ type: "broadcast", event: "signal", payload: { type: "answer", description: answer } });
+          await supabase.from("call_sessions").update({ status: "accepted" }).eq("id", call.id);
+          setCallStage("active");
+        } else if (payload?.type === "ice" && payload.candidate) {
+          try { await peerConnectionRef.current?.addIceCandidate(new RTCIceCandidate(payload.candidate)); } catch (candidateError) { console.warn("ICE candidate was not accepted:", candidateError); }
+        } else if (payload?.type === "hangup") {
+          finishCall("completed");
+        }
+      });
+      const pc = createPeer(channel);
+      stream.getTracks().forEach(track => pc.addTrack(track, stream));
+      setIncomingCall(null);
+      await channel.send({ type: "broadcast", event: "signal", payload: { type: "ready" } });
+      setCallStage("active");
+    } catch (error) {
+      console.error("Could not accept Passogram call:", error);
+      await supabase.from("call_sessions").update({ status: "rejected", ended_at: new Date().toISOString() }).eq("id", invite.id);
+      localStreamRef.current?.getTracks().forEach(track => track.stop());
+      localStreamRef.current = null;
+      if (callChannelRef.current) await supabase.removeChannel(callChannelRef.current);
+      callChannelRef.current = null;
+      setCallId(null);
+      setIncomingCall(null);
+      showToast(error instanceof Error ? error.message : "The call could not be answered.");
+    }
+  }
+
+  async function declineIncomingCall() {
+    if (!incomingCall) return;
+    await supabase.from("call_sessions").update({ status: "rejected", ended_at: new Date().toISOString() }).eq("id", incomingCall.id);
+    setIncomingCall(null);
+  }
+
+  async function finishCall(status: "completed" | "cancelled" = "completed") {
+    if (callId && callChannelRef.current) {
+      await callChannelRef.current.send({ type: "broadcast", event: "signal", payload: { type: "hangup" } });
+    }
+    if (callId) {
+      await supabase.from("call_sessions").update({
+        status: status === "cancelled" ? "cancelled" : "ended",
+        ended_at: new Date().toISOString()
+      }).eq("id", callId);
+    }
+    if (callStage === "active" || callStage === "mini" || callStage === "outgoing") {
+      setCallHistory(items => [{ id: `call-${Date.now()}`, kind: callKind, duration: callSeconds, time: timeNow(), status }, ...items].slice(0, 12));
+    }
+    peerConnectionRef.current?.close();
+    peerConnectionRef.current = null;
+    localStreamRef.current?.getTracks().forEach(track => track.stop());
+    localStreamRef.current = null;
+    setRemoteStream(null);
+    if (callChannelRef.current) {
+      await supabase.removeChannel(callChannelRef.current);
+      callChannelRef.current = null;
+    }
+    setCallId(null);
+    setIncomingCall(null);
+    setCallStage("idle");
+    setCallSeconds(0);
+    setCallControlsVisible(true);
+    callBackArmed.current = false;
+  }
+
+  function callTime(seconds: number) {
+    return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+  }
+
+  useEffect(() => {
+    voiceSecondsRef.current = voiceSeconds;
+  }, [voiceSeconds]);
+
+  useEffect(() => {
+    if (!voiceRecording || voicePaused) return;
+    const timer = window.setInterval(() => {
+      setVoiceSeconds(seconds => {
+        const next = seconds + 1;
+        voiceSecondsRef.current = next;
+        return next;
+      });
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [voiceRecording, voicePaused]);
+
+  useEffect(() => () => {
+    voiceUrlsRef.current.forEach(url => URL.revokeObjectURL(url));
+    voiceUrlsRef.current = [];
+    if (voiceAnalyserFrameRef.current !== null) cancelAnimationFrame(voiceAnalyserFrameRef.current);
+    voiceAnalyserRef.current = null;
+    void voiceAudioContextRef.current?.close();
+    voiceAudioContextRef.current = null;
+  }, []);
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuSection, setMenuSection] = useState("");
   const [attachmentOpen, setAttachmentOpen] = useState(false);
+  const [attachmentClosing, setAttachmentClosing] = useState(false);
   const [gameOpen, setGameOpen] = useState(false);
   const [selectedGame, setSelectedGame] = useState("Quick Quiz");
   const [composerColour, setComposerColour] = useState(() => {
@@ -115,17 +590,173 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
   const [backgroundImage, setBackgroundImage] = useState("");
   const [viewedMessageId, setViewedMessageId] = useState<string | null>(null);
   const [toast, setToast] = useState("");
+  const [liveEffectsEnabled, setLiveEffectsEnabled] = useState(() => {
+    try { return localStorage.getItem(`passogram-live-effects-${person.handle}`) !== "off"; } catch { return true; }
+  });
+  const [activeLiveEmotion, setActiveLiveEmotion] = useState<LiveEmotion | null>(null);
+  const lastEmotionMessageIdRef = useRef(messages[messages.length - 1]?.id ?? "");
+  const emotionDismissTimerRef = useRef<number | null>(null);
+  useEffect(() => {
+    const latest = messages[messages.length - 1];
+    if (!latest || latest.id === lastEmotionMessageIdRef.current) return;
+    lastEmotionMessageIdRef.current = latest.id;
+    if (!liveEffectsEnabled || latest.kind) return;
+    const emotion = detectLiveEmotion(latest.text);
+    if (!emotion) return;
+    setActiveLiveEmotion(emotion);
+    if (emotionDismissTimerRef.current !== null) window.clearTimeout(emotionDismissTimerRef.current);
+    emotionDismissTimerRef.current = window.setTimeout(() => setActiveLiveEmotion(null), 15800);
+  }, [messages, liveEffectsEnabled]);
+  useEffect(() => () => { if (emotionDismissTimerRef.current !== null) window.clearTimeout(emotionDismissTimerRef.current); }, []);
+
   const [searchText, setSearchText] = useState("");
   const [pinnedMessages, setPinnedMessages] = useState<string[]>([]);
   const [muted, setMuted] = useState(false);
   const [expiry, setExpiry] = useState("Off");
   const [selectedMessage, setSelectedMessage] = useState<string | null>(null);
+  const [messageMenuMore, setMessageMenuMore] = useState(false);
+  const [forwardingMessage, setForwardingMessage] = useState<ChatMessage | null>(null);
+  const [translatingMessage, setTranslatingMessage] = useState<ChatMessage | null>(null);
+  const [translationTarget, setTranslationTarget] = useState("sw");
+  const [translationResult, setTranslationResult] = useState("");
+  const [translationBusy, setTranslationBusy] = useState(false);
+  const [translationError, setTranslationError] = useState("");
+  const [messageReactions, setMessageReactions] = useState<Record<string, string>>({});
+  const [reactionStickerTarget, setReactionStickerTarget] = useState<string | null>(null);
+  const longPressTimerRef = useRef<number | null>(null);
+  const suppressMessageClickRef = useRef(false);
   const [replyDraft, setReplyDraft] = useState<string | null>(null);
-  const [cameraFile, setCameraFile] = useState<string | null>(null);
-  const [chatMediaTool, setChatMediaTool] = useState<"Stickers" | "GIFs" | "Drawing" | null>(null);
+  const [selectedGalleryMedia, setSelectedGalleryMedia] = useState<{ file: File; url: string; isVideo: boolean } | null>(null);
+  const [photoEditorOpen, setPhotoEditorOpen] = useState(false);
+  const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
+  const cameraVideoRef = useRef<HTMLVideoElement>(null);
+  const [chatMediaTool, setChatMediaTool] = useState<"Stickers" | "GIFs" | "Drawing" | "DrawingOptions" | "Draw on screen" | null>(null);
+  const [chatScreenAnnotation, setChatScreenAnnotation] = useState<string | null>(() => { try { return localStorage.getItem(`passogram-chat-annotation-${person.handle}`); } catch { return null; } });
   const [chatGifSearch, setChatGifSearch] = useState("");
+  const [chatGifs, setChatGifs] = useState<Array<{ id: string; title: string; preview: string; original: string }>>([]);
+  const [chatGifsLoading, setChatGifsLoading] = useState(false);
+  const [, setChatGifsError] = useState("");
+  const [giphyUnavailable, setGiphyUnavailable] = useState(false);
+  const [gifTab, setGifTab] = useState("Trending");
+  const [vaultGifs, setVaultGifs] = useState<VaultGif[]>([]);
+  const [vaultUrls, setVaultUrls] = useState<Array<{id:string;name:string;url:string}>>([]);
+  const [vaultError, setVaultError] = useState("");
+  const [selectedChatGif, setSelectedChatGif] = useState<{ id: string; title: string; preview: string; original: string } | null>(null);
   const chatDrawingRef = useRef<HTMLCanvasElement>(null);
   const chatDrawingActive = useRef(false);
+  const chatDrawingHistory = useRef<string[]>([]);
+  const chatDrawingHistoryIndex = useRef(0);
+  const chatEyeDropperMode = useRef(false);
+  const [chatBrushColour, setChatBrushColour] = useState("#d8c5ff");
+  const [chatBrushSize, setChatBrushSize] = useState(7);
+  const [chatEraser, setChatEraser] = useState(false);
+  const [chatCanUndo, setChatCanUndo] = useState(false);
+  const [chatCanRedo, setChatCanRedo] = useState(false);
+
+  useEffect(() => {
+    const video = cameraVideoRef.current;
+    if (!cameraStream || !video) return;
+    video.srcObject = cameraStream;
+    void video.play().catch(() => showToast("The camera preview could not start. Please try again."));
+    return () => {
+      cameraStream.getTracks().forEach(track => track.stop());
+      if (video.srcObject === cameraStream) video.srcObject = null;
+    };
+  }, [cameraStream]);
+
+
+  useEffect(() => {
+    if (chatMediaTool !== "Drawing" && chatMediaTool !== "Draw on screen") return;
+    const canvas = chatDrawingRef.current;
+    if (!canvas) return;
+    canvas.getContext("2d")?.clearRect(0, 0, canvas.width, canvas.height);
+    chatDrawingHistory.current = [canvas.toDataURL("image/png")];
+    chatDrawingHistoryIndex.current = 0;
+    setChatCanUndo(false); setChatCanRedo(false); setChatEraser(false);
+  }, [chatMediaTool]);
+
+  function saveChatDrawingHistory() {
+    const canvas = chatDrawingRef.current; if (!canvas) return;
+    const next = chatDrawingHistory.current.slice(0, chatDrawingHistoryIndex.current + 1);
+    next.push(canvas.toDataURL("image/png"));
+    if (next.length > 25) next.shift();
+    chatDrawingHistory.current = next; chatDrawingHistoryIndex.current = next.length - 1;
+    setChatCanUndo(next.length > 1); setChatCanRedo(false);
+  }
+  function restoreChatDrawingHistory(index: number) {
+    const canvas = chatDrawingRef.current; const snapshot = chatDrawingHistory.current[index];
+    if (!canvas || !snapshot) return;
+    const image = new window.Image();
+    image.onload = () => { const ctx = canvas.getContext("2d"); if (ctx) { ctx.clearRect(0,0,canvas.width,canvas.height); ctx.drawImage(image,0,0,canvas.width,canvas.height); } };
+    image.src = snapshot; chatDrawingHistoryIndex.current = index;
+    setChatCanUndo(index > 0); setChatCanRedo(index < chatDrawingHistory.current.length - 1);
+  }
+  function handleChatDrawingStart(event: ReactPointerEvent<HTMLCanvasElement>) {
+    const canvas = event.currentTarget; const rect = canvas.getBoundingClientRect();
+    const x = (event.clientX - rect.left) * canvas.width / rect.width;
+    const y = (event.clientY - rect.top) * canvas.height / rect.height;
+    const ctx = canvas.getContext("2d"); if (!ctx) return;
+    if (chatEyeDropperMode.current) {
+      const pixel = ctx.getImageData(Math.max(0,Math.min(canvas.width-1,Math.round(x))),Math.max(0,Math.min(canvas.height-1,Math.round(y))),1,1).data;
+      setChatBrushColour("#" + [pixel[0],pixel[1],pixel[2]].map(v=>v.toString(16).padStart(2,"0")).join(""));
+      chatEyeDropperMode.current = false; return;
+    }
+    chatDrawingActive.current = true; canvas.setPointerCapture(event.pointerId);
+    ctx.beginPath(); ctx.moveTo(x,y); ctx.lineCap = "round"; ctx.lineJoin = "round";
+    ctx.lineWidth = chatBrushSize * Math.max(1, canvas.width / 500);
+    ctx.globalCompositeOperation = chatEraser ? "destination-out" : "source-over";
+    ctx.strokeStyle = chatBrushColour;
+  }
+  function handleChatDrawingMove(event: ReactPointerEvent<HTMLCanvasElement>) {
+    if (!chatDrawingActive.current) return;
+    const canvas = event.currentTarget; const rect = canvas.getBoundingClientRect(); const ctx = canvas.getContext("2d"); if (!ctx) return;
+    ctx.lineTo((event.clientX-rect.left)*canvas.width/rect.width,(event.clientY-rect.top)*canvas.height/rect.height); ctx.stroke();
+  }
+  function handleChatDrawingEnd() {
+    if (!chatDrawingActive.current) return;
+    chatDrawingActive.current = false;
+    const ctx = chatDrawingRef.current?.getContext("2d"); if (ctx) ctx.globalCompositeOperation = "source-over";
+    saveChatDrawingHistory();
+  }
+  async function chooseChatEyeDropper() {
+    const EyeDropperApi = (window as Window & { EyeDropper?: new () => { open: () => Promise<{ sRGBHex: string }> } }).EyeDropper;
+    if (EyeDropperApi) {
+      try { const result = await new EyeDropperApi().open(); setChatBrushColour(result.sRGBHex); }
+      catch { /* user cancelled */ }
+    } else {
+      chatEyeDropperMode.current = true;
+      showToast("Tap a colour on the drawing canvas to pick it.");
+    }
+  }
+
+  useEffect(() => { if (chatMediaTool !== "GIFs") return; let active = true; void readGifVault().then(items => { if (active) setVaultGifs(items); }).catch(() => { if (active) setVaultError("Could not open your GIF Vault on this device."); }); return () => { active = false; }; }, [chatMediaTool]);
+  useEffect(() => { const urls = vaultGifs.map(gif => ({id:gif.id,name:gif.name,url:URL.createObjectURL(gif.blob)})); setVaultUrls(urls); return () => urls.forEach(item => URL.revokeObjectURL(item.url)); }, [vaultGifs]);
+  useEffect(() => {
+    if (chatMediaTool !== "GIFs" || gifTab === "My Vault") return;
+    const apiKey = import.meta.env.VITE_GIPHY_API_KEY;
+    if (!apiKey) { setChatGifs([]); setChatGifsError("GIPHY is temporarily unavailable."); setGiphyUnavailable(true); return; }
+    let active = true;
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      setChatGifsLoading(true); setChatGifsError("");
+      try {
+        const endpoint = chatGifSearch.trim() ? "search" : "trending";
+        const params = new URLSearchParams({ api_key: apiKey, rating: "g", limit: "18", ...(chatGifSearch.trim() ? { q: chatGifSearch.trim() } : {}) });
+        const response = await fetch(`https://api.giphy.com/v1/gifs/${endpoint}?${params.toString()}`, { signal: controller.signal });
+        if (!response.ok) throw new Error(`GIPHY request failed (${response.status}).`);
+        const payload = await response.json() as { data?: Array<{ id: string; title?: string; images?: { fixed_width_small?: { url?: string }; fixed_height?: { url?: string }; downsized_medium?: { url?: string } } }> };
+        const results = (payload.data ?? []).flatMap(gif => {
+          const preview = gif.images?.fixed_width_small?.url ?? gif.images?.fixed_height?.url;
+          const original = gif.images?.downsized_medium?.url ?? preview;
+          return preview && original ? [{ id: gif.id, title: gif.title || "GIPHY", preview, original }] : [];
+        });
+        if (active) { if (!results.length) throw new Error("Empty GIPHY response"); setChatGifs(results); setGiphyUnavailable(false); setChatGifsError(""); }
+      } catch (error) {
+        if (active && !(error instanceof DOMException && error.name === "AbortError")) setChatGifsError("GIPHY is temporarily unavailable."); setGiphyUnavailable(true); setChatGifs([]);
+      } finally { if (active) setChatGifsLoading(false); }
+    }, chatGifSearch.trim() ? 320 : 0);
+    return () => { active = false; controller.abort(); window.clearTimeout(timer); };
+  }, [chatMediaTool, chatGifSearch, gifTab]);
 
   const groupedMessages = messages.filter(message => !searchText.trim() || message.text.toLowerCase().includes(searchText.toLowerCase()));
   const themeStyle = {
@@ -135,6 +766,160 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     "--private-accent": theme.accent,
     "--private-composer": composerColour
   } as CSSProperties;
+
+
+  function startVoiceWaveMeter() {
+    const analyser = voiceAnalyserRef.current;
+    if (!analyser) return;
+    if (voiceAnalyserFrameRef.current !== null) cancelAnimationFrame(voiceAnalyserFrameRef.current);
+    const samples = new Uint8Array(analyser.fftSize);
+    let lastSample = 0;
+    const tick = (now: number) => {
+      if (now - lastSample >= 85) {
+        analyser.getByteTimeDomainData(samples);
+        let sum = 0;
+        for (let i = 0; i < samples.length; i++) {
+          const value = (samples[i] - 128) / 128;
+          sum += value * value;
+        }
+        const rms = Math.sqrt(sum / samples.length);
+        const height = Math.max(3, Math.min(18, Math.round(3 + rms * 90)));
+        const next = [...voiceWaveformRef.current.slice(-35), height];
+        voiceWaveformRef.current = next;
+        setVoiceWaveform(next);
+        lastSample = now;
+      }
+      voiceAnalyserFrameRef.current = requestAnimationFrame(tick);
+    };
+    voiceAnalyserFrameRef.current = requestAnimationFrame(tick);
+  }
+
+  function stopVoiceWaveMeter() {
+    if (voiceAnalyserFrameRef.current !== null) cancelAnimationFrame(voiceAnalyserFrameRef.current);
+    voiceAnalyserFrameRef.current = null;
+  }
+
+  async function startVoiceRecording() {
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+      showToast("Voice recording is not supported in this browser. Please use Chrome.");
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      voiceStreamRef.current = stream;
+      voiceChunksRef.current = [];
+      voiceCancelRef.current = false;
+      voiceWaveformRef.current = Array(36).fill(3);
+      setVoiceWaveform(voiceWaveformRef.current);
+      try {
+        const audioContext = new AudioContext();
+        const analyser = audioContext.createAnalyser();
+        analyser.fftSize = 256;
+        analyser.smoothingTimeConstant = 0.72;
+        audioContext.createMediaStreamSource(stream).connect(analyser);
+        voiceAudioContextRef.current = audioContext;
+        voiceAnalyserRef.current = analyser;
+      } catch {
+        voiceAnalyserRef.current = null;
+      }
+      const recorder = new MediaRecorder(stream);
+      voiceRecorderRef.current = recorder;
+      recorder.ondataavailable = event => { if (event.data.size) voiceChunksRef.current.push(event.data); };
+      recorder.onstop = () => {
+        stopVoiceWaveMeter();
+        stream.getTracks().forEach(track => track.stop());
+        voiceStreamRef.current = null;
+        voiceRecorderRef.current = null;
+        voiceAnalyserRef.current = null;
+        void voiceAudioContextRef.current?.close();
+        voiceAudioContextRef.current = null;
+        setVoiceRecording(false);
+        setVoicePaused(false);
+        if (!voiceCancelRef.current && voiceChunksRef.current.length) {
+          const blob = new Blob(voiceChunksRef.current, { type: recorder.mimeType || "audio/webm" });
+          const url = URL.createObjectURL(blob);
+          voiceUrlsRef.current.push(url);
+          setVoicePreview(previous => {
+            if (previous?.url) { URL.revokeObjectURL(previous.url); voiceUrlsRef.current = voiceUrlsRef.current.filter(item => item !== previous.url); }
+            return { url, duration: voiceSecondsRef.current, waveform: [...voiceWaveformRef.current] };
+          });
+          setVoicePreviewPlaying(false);
+        }
+      };
+      recorder.start(250);
+      startVoiceWaveMeter();
+      setVoiceSeconds(0);
+      setVoiceRecording(true);
+      setVoicePaused(false);
+      setAttachmentOpen(false);
+    } catch (error) {
+      const denied = error instanceof DOMException && (error.name === "NotAllowedError" || error.name === "PermissionDeniedError");
+      showToast(denied ? "Microphone permission was denied. Allow microphone access in Android site settings." : "The microphone could not be opened. Please try again.");
+    }
+  }
+
+  function toggleVoicePause() {
+    const recorder = voiceRecorderRef.current;
+    if (!recorder) return;
+    if (recorder.state === "recording") { recorder.pause(); stopVoiceWaveMeter(); setVoicePaused(true); }
+    else if (recorder.state === "paused") { recorder.resume(); startVoiceWaveMeter(); setVoicePaused(false); }
+  }
+
+  function finishVoiceRecording() {
+    if (voiceRecorderRef.current && voiceRecorderRef.current.state !== "inactive") voiceRecorderRef.current.stop();
+  }
+
+  function cancelVoiceRecording() {
+    voiceCancelRef.current = true;
+    stopVoiceWaveMeter();
+    if (voiceRecorderRef.current && voiceRecorderRef.current.state !== "inactive") voiceRecorderRef.current.stop();
+    else {
+      voiceStreamRef.current?.getTracks().forEach(track => track.stop());
+      voiceStreamRef.current = null;
+      setVoiceRecording(false);
+      setVoicePaused(false);
+    }
+    setVoiceSeconds(0);
+    setVoicePreview(null);
+  }
+
+  function discardVoicePreview() {
+    if (voicePreview?.url) { URL.revokeObjectURL(voicePreview.url); voiceUrlsRef.current = voiceUrlsRef.current.filter(item => item !== voicePreview.url); }
+    setVoicePreview(null);
+    setVoicePreviewPlaying(false);
+    setVoicePreviewSpeed(1);
+    setVoicePreviewCurrentTime(0);
+    setVoiceSeconds(0);
+  }
+
+  function toggleVoicePreview() {
+    const audio = voicePreviewAudioRef.current;
+    if (!audio) return;
+    if (audio.paused) {
+      audio.playbackRate = voicePreviewSpeed;
+      void audio.play().then(() => setVoicePreviewPlaying(true)).catch(() => showToast("The voice preview could not play."));
+    } else { audio.pause(); setVoicePreviewPlaying(false); }
+  }
+
+  function changeVoicePreviewSpeed() {
+    const next = voicePreviewSpeed === 1 ? 1.5 : voicePreviewSpeed === 1.5 ? 2 : 1;
+    setVoicePreviewSpeed(next);
+    if (voicePreviewAudioRef.current) voicePreviewAudioRef.current.playbackRate = next;
+  }
+
+  function sendVoicePreview() {
+    if (!voicePreview) return;
+    const time = timeNow();
+    const next: ChatMessage = { id: `voice-${Date.now()}`, text: "Voice message", fromMe: true, time, kind: "voice", audioUrl: voicePreview.url, duration: voicePreview.duration };
+    setMessages(current => [...current, next]);
+    onMessageSent("Voice message", time);
+    setViewedMessageId(next.id);
+    setVoicePreview(null);
+    setVoicePreviewPlaying(false);
+    setVoicePreviewSpeed(1);
+    setVoicePreviewCurrentTime(0);
+    setVoiceSeconds(0);
+  }
 
   function sendMessage(event?: FormEvent<HTMLFormElement>, textOverride?: string) {
     event?.preventDefault();
@@ -177,10 +962,121 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     reader.readAsDataURL(file);
   }
 
-  function handleAttachment(label: string) {
+  function closeAttachmentMenu() {
+    if (!attachmentOpen || attachmentClosing) return;
+    setAttachmentClosing(true);
+    // Keep the cards mounted through the final staggered reverse-shuffle.
+    window.setTimeout(() => {
+      setAttachmentOpen(false);
+      setAttachmentClosing(false);
+    }, 740);
+  }
+
+  function toggleAttachmentMenu() {
+    if (attachmentOpen) {
+      closeAttachmentMenu();
+      return;
+    }
+    setAttachmentClosing(false);
+    setAttachmentOpen(true);
+  }
+
+  async function openDeviceCamera() {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      showToast("Camera access is unavailable in this browser. Try opening Passogram in Chrome.");
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
+      setCameraStream(stream);
+    } catch (error) {
+      const denied = error instanceof DOMException && (error.name === "NotAllowedError" || error.name === "PermissionDeniedError");
+      showToast(denied ? "Camera permission was denied. Allow camera access in Android site settings, then try again." : "The camera could not be opened. Please try again.");
+    }
+  }
+
+  function closeDeviceCamera() { setCameraStream(null); }
+
+  function selectGalleryMedia(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.currentTarget.value = "";
+    if (!file) return;
+    if (!file.type.startsWith("image/") && !file.type.startsWith("video/")) {
+      showToast("Please choose an image or video from your Gallery.");
+      return;
+    }
+    setSelectedGalleryMedia(current => {
+      if (current) URL.revokeObjectURL(current.url);
+      return { file, url: URL.createObjectURL(file), isVideo: file.type.startsWith("video/") };
+    });
+  }
+
+  function cancelGalleryMedia() {
+    if (selectedGalleryMedia) URL.revokeObjectURL(selectedGalleryMedia.url);
+    setSelectedGalleryMedia(null);
+  }
+
+  function sendGalleryMedia() {
+    if (!selectedGalleryMedia) return;
+    const { url, isVideo } = selectedGalleryMedia;
+    const next: ChatMessage = {
+      id: `message-${Date.now()}`,
+      text: isVideo ? "Video" : "Photo",
+      fromMe: true,
+      time: timeNow(),
+      ...(isVideo ? { videoUrl: url } : { imageUrl: url })
+    };
+    setMessages(current => [...current, next]);
+    onMessageSent(next.text, next.time);
+    setViewedMessageId(next.id);
+    setSelectedGalleryMedia(null);
     setAttachmentOpen(false);
+  }
+
+  function captureCameraPhoto() {
+    const video = cameraVideoRef.current;
+    if (!video || !video.videoWidth || !video.videoHeight) { showToast("The camera is still starting. Please try again."); return; }
+    const canvas = document.createElement("canvas");
+    canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+    const context = canvas.getContext("2d");
+    if (!context) { showToast("This photo could not be captured. Please try again."); return; }
+    context.drawImage(video, 0, 0, canvas.width, canvas.height);
+    canvas.toBlob(blob => {
+      if (!blob) { showToast("This photo could not be saved. Please try again."); return; }
+      const file = new File([blob], "passogram-camera-photo.jpg", { type: "image/jpeg" });
+      setSelectedGalleryMedia({ file, url: URL.createObjectURL(file), isVideo: false });
+      closeDeviceCamera();
+    }, "image/jpeg", 0.92);
+  }
+
+  async function applyEditedPhoto(imageDataUrl: string) {
+    const response = await fetch(imageDataUrl);
+    const blob = await response.blob();
+    const file = new File([blob], "passogram-edited-photo.jpg", { type: "image/jpeg" });
+    const url = URL.createObjectURL(file);
+    setSelectedGalleryMedia(current => {
+      if (current) URL.revokeObjectURL(current.url);
+      return current ? { ...current, file, url, isVideo: false } : current;
+    });
+    setPhotoEditorOpen(false);
+  }
+
+  function handleAttachment(label: string) {
+    closeAttachmentMenu();
     if (label === "Gallery" || label === "Camera") {
-      document.getElementById("private-chat-media-input")?.click();
+      const input = document.getElementById("private-chat-media-input") as HTMLInputElement | null;
+      if (input) {
+        input.accept = "image/*,video/*";
+        if (label === "Camera") input.setAttribute("capture", "environment");
+        else input.removeAttribute("capture");
+        input.click();
+      }
+      return;
+    }
+    if (label === "Drawing") { setChatMediaTool("DrawingOptions"); return; }
+    if (label === "Stickers" || label === "GIFs") {
+      if (label === "GIFs") { setChatGifSearch(""); setSelectedChatGif(null); setChatGifsError(""); setGifTab("Trending"); setGiphyUnavailable(false); }
+      setChatMediaTool(label);
       return;
     }
     if (label === "Games") { setGameOpen(true); return; }
@@ -192,23 +1088,79 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     setGameOpen(false);
   }
 
-  function handleMessageAction(action: string, message: ChatMessage) {
-    if (action === "Reply") setReplyDraft(message.text);
-    if (action === "Copy") {
-      void navigator.clipboard?.writeText(message.text).then(() => showToast("Message copied.")).catch(() => showToast("Copy isn't available here."));
-    }
-    if (action === "Pin") setPinnedMessages(current => current.includes(message.id) ? current : [...current, message.id]);
-    if (action === "Delete") setMessages(current => current.filter(item => item.id !== message.id));
-    if (action === "Forward") showToast("Choose a conversation to forward this message.");
-    setSelectedMessage(null);
+  function openMessageMenu(messageId: string) {
+    cancelMessageLongPress();
+    suppressMessageClickRef.current = true;
+    setSelectedMessage(messageId);
+    setMessageMenuMore(false);
   }
 
+  function startMessageLongPress(messageId: string) {
+    cancelMessageLongPress();
+    longPressTimerRef.current = window.setTimeout(() => openMessageMenu(messageId), 480);
+  }
+
+  function cancelMessageLongPress() {
+    if (longPressTimerRef.current !== null) window.clearTimeout(longPressTimerRef.current);
+    longPressTimerRef.current = null;
+  }
+
+  function handleMessageReaction(reaction: string, message: ChatMessage) {
+    setMessageReactions(current => ({ ...current, [message.id]: reaction }));
+    setSelectedMessage(null);
+    setMessageMenuMore(false);
+  }
+
+  function handleMessageAction(action: string, message: ChatMessage) {
+    if (action === "Reply") setReplyDraft(message.text);
+    if (action === "Copy") void navigator.clipboard?.writeText(message.text).then(() => showToast("Message copied.")).catch(() => showToast("Copy unavailable here."));
+    if (action === "Pin") setPinnedMessages(current => current.includes(message.id) ? current : [...current, message.id]);
+    if (action === "Delete") setMessages(current => current.filter(item => item.id !== message.id));
+    if (action === "Forward") { setForwardingMessage(message); setSelectedMessage(null); setMessageMenuMore(false); }
+    if (action === "Translate") { setTranslatingMessage(message); setTranslationResult(""); setTranslationError(""); setSelectedMessage(null); setMessageMenuMore(false); }
+    if (action === "Edit") {
+      if (!message.fromMe) { showToast("You can only edit messages you sent."); setSelectedMessage(null); return; }
+      const revised = window.prompt("Edit your message", message.text);
+      if (revised !== null && revised.trim()) setMessages(current => current.map(item => item.id === message.id ? { ...item, text: revised.trim() } : item));
+    }
+    if (action === "Save") showToast("Message saved to your collection.");
+    if (action === "Select") showToast("Message selection mode is ready.");
+    if (action === "Details") showToast("Sent at " + message.time + ". " + (message.fromMe ? "You sent this message." : "Received from " + person.name + "."));
+    if (action === "Report") showToast("Report options will be connected with account safety settings.");
+    setSelectedMessage(null);
+    setMessageMenuMore(false);
+  }
+
+  async function runMessageTranslation() {
+    if (!translatingMessage?.text.trim()) return;
+    setTranslationBusy(true); setTranslationError(""); setTranslationResult("");
+    try {
+      const query = new URLSearchParams({ q: translatingMessage.text.slice(0, 450), langpair: "autodetect|" + translationTarget });
+      const response = await fetch("https://api.mymemory.translated.net/get?" + query.toString());
+      if (!response.ok) throw new Error("Translation service is unavailable right now.");
+      const data = await response.json();
+      const translated = data?.responseData?.translatedText;
+      if (typeof translated !== "string" || !translated.trim()) throw new Error("No translation was returned. Try another language.");
+      setTranslationResult(translated);
+    } catch (error) { setTranslationError(error instanceof Error ? error.message : "Could not translate this message."); }
+    finally { setTranslationBusy(false); }
+  }
+
+  function confirmForward(recipient: ChatPerson) {
+    if (!forwardingMessage) return;
+    if (!forwardingMessage.text.trim()) { showToast("This message type cannot be forwarded yet."); setForwardingMessage(null); return; }
+    const time = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    onForwardMessage(recipient, forwardingMessage.text, time);
+    setForwardingMessage(null);
+    showToast("Message forwarded to " + recipient.name + ".");
+  }
   const menuItems = [
     { label: "Search conversation", icon: Search },
     { label: "Pinned messages", icon: Pin },
     { label: "Shared media", icon: Image },
     { label: "View profile", icon: UserRound },
     { label: muted ? "Unmute notifications" : "Mute notifications", icon: BellOff },
+    { label: "Live emotional effects", icon: Sparkles },
     { label: "Chat appearance", icon: Palette },
     { label: "Disappearing messages", icon: Clock },
     { label: "Privacy and safety", icon: ShieldCheck }
@@ -216,6 +1168,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
 
   return (
     <section className="private-chat-screen" aria-label={`Private chat with ${person.name}`} style={themeStyle}>
+      {activeLiveEmotion && liveEffectsEnabled && <LiveEmotionOverlay emotion={activeLiveEmotion} onDone={() => setActiveLiveEmotion(null)}/>}
       <header className="private-chat-header">
         <button type="button" className="private-icon-button" onClick={onBack} aria-label="Back to Messages"><ArrowLeft size={21}/></button>
         <button type="button" className="private-chat-person" onClick={() => onOpenProfile(person)} aria-label={`Open ${person.name}'s profile`}>
@@ -223,8 +1176,8 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
           <span><strong>{person.name}</strong><small>{person.online ? <><i className="private-online-dot"/>Active now</> : "Passogram member"}</small></span>
         </button>
         <div className="private-header-actions">
-          <button type="button" className="private-icon-button" onClick={() => showToast("Voice calling will be connected in a later build.")} aria-label="Voice call"><Phone size={19}/></button>
-          <button type="button" className="private-icon-button" onClick={() => showToast("Video calling will be connected in a later build.")} aria-label="Video call"><Video size={19}/></button>
+          <button type="button" className="private-icon-button" onClick={() => beginCall("voice")} aria-label="Voice call"><Phone size={19}/></button>
+          <button type="button" className="private-icon-button" onClick={() => beginCall("video")} aria-label="Video call"><Video size={19}/></button>
           <button type="button" className="private-icon-button private-game-button" onClick={() => setGameOpen(true)} aria-label="Invite to a game"><Gamepad2 size={19}/></button>
           <button type="button" className="private-icon-button" onClick={() => { setMenuOpen(true); setMenuSection(""); }} aria-label="Chat options"><MoreHorizontal size={21}/></button>
         </div>
@@ -242,7 +1195,19 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
               }}>
                 <Icon size={18}/><span>{label}</span><ChevronRight size={16}/>
               </button>
-            )) : menuSection === "Chat appearance" ? (
+            )) : menuSection === "Live emotional effects" ? (
+              <div className="private-live-effects-settings">
+                <div className="private-live-effects-setting-copy"><strong>Live emotional effects</strong><span>Animated reactions for expressive messages. This setting only affects what you see.</span></div>
+                <button type="button" role="switch" aria-checked={liveEffectsEnabled} className={`private-live-effects-switch ${liveEffectsEnabled ? "is-on" : ""}`} onClick={() => {
+                  const next = !liveEffectsEnabled;
+                  setLiveEffectsEnabled(next);
+                  try { localStorage.setItem(`passogram-live-effects-${person.handle}`, next ? "on" : "off"); } catch { /* local preference */ }
+                  if (!next) setActiveLiveEmotion(null);
+                  showToast(next ? "Live effects turned on." : "Live effects turned off.");
+                }}><span/><b>{liveEffectsEnabled ? "ON" : "OFF"}</b></button>
+                <p className="private-setting-note">When off, messages still work normally. Your choice is saved on this device.</p>
+              </div>
+            ) : menuSection === "Chat appearance" ? (
               <div className="private-appearance-content">
                 <strong className="private-section-label">SHARED CHAT THEME</strong>
                 <div className="private-theme-grid">
@@ -277,6 +1242,17 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
       )}
 
       <div className="private-chat-history" style={backgroundImage ? {backgroundImage:`linear-gradient(rgba(8,11,25,.48),rgba(8,11,25,.48)),url(${backgroundImage})`} : undefined}>
+        {callHistory.map(item => (
+          <div className="private-call-history-row" key={item.id}>
+            <TinyAvatar initials={person.initials} tone={person.tone} avatarUrl={person.avatarUrl}/>
+            <div className="private-call-history-copy">
+              <strong>{item.kind === "voice" ? "Voice call" : "Video call"}</strong>
+              <span>{item.status === "cancelled" ? "Cancelled" : "Completed"} · {callTime(item.duration)}</span>
+            </div>
+            <span className="private-call-history-time">{item.time}</span>
+            <button type="button" aria-label={`Call ${person.name} again by ${item.kind}`} onClick={() => beginCall(item.kind)}>{item.kind === "voice" ? <Phone size={17}/> : <Video size={17}/>}</button>
+          </div>
+        ))}
         {searchText && menuSection === "Search conversation" && <p className="private-search-count">{groupedMessages.length} matching messages</p>}
         {showFirstContactIntro && (
           <div className="private-first-contact">
@@ -316,55 +1292,172 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
                   <div className="private-message-stack">
                     {pinnedMessages.includes(message.id) && <span className="private-pinned-label"><Pin size={11}/> Pinned</span>}
                     {replyDraft === message.text && <span className="private-reply-context">Replying to this message</span>}
-                    <button type="button" className={`private-message-bubble ${message.kind === "sticker" ? "private-message-sticker" : ""}`} onContextMenu={event => { event.preventDefault(); setSelectedMessage(message.id); }} onClick={() => setSelectedMessage(current => current === message.id ? null : message.id)}>{message.imageUrl ? <img className="private-message-drawing" src={message.imageUrl} alt="Drawing attachment"/> : message.text}</button>
+                    {message.kind === "voice" && message.audioUrl ? (
+                      <div className="private-message-bubble private-message-voice-bubble" onPointerDown={() => startMessageLongPress(message.id)} onPointerUp={cancelMessageLongPress} onPointerLeave={cancelMessageLongPress} onPointerCancel={cancelMessageLongPress} onContextMenu={event => { event.preventDefault(); openMessageMenu(message.id); }}>
+                        <VoiceMessageBubble src={message.audioUrl} duration={message.duration || 0} initials={message.fromMe ? (ownProfileName.trim().charAt(0).toUpperCase() || "Y") : person.initials} tone={message.fromMe ? "violet" : person.tone} fromMe={message.fromMe} avatarUrl={message.fromMe ? ownProfileAvatarUrl : person.avatarUrl} senderName={message.fromMe ? ownProfileName : person.name}/>
+                      </div>
+                    ) : (
+                      <button type="button" className={`private-message-bubble ${(message.imageUrl || message.videoUrl) ? "private-message-image-bubble" : ""} ${message.kind === "sticker" ? "private-message-sticker" : ""}`} onPointerDown={() => startMessageLongPress(message.id)} onPointerUp={cancelMessageLongPress} onPointerLeave={cancelMessageLongPress} onPointerCancel={cancelMessageLongPress} onContextMenu={event => { event.preventDefault(); openMessageMenu(message.id); }} onClick={() => { if (suppressMessageClickRef.current) suppressMessageClickRef.current = false; }}>{message.imageUrl ? <img className="private-message-drawing" src={message.imageUrl} alt={message.text === "GIF" ? "GIF message" : message.kind === "drawing" ? "Drawing attachment" : "Photo attachment"} loading="lazy" decoding="async"/> : message.videoUrl ? <video className="private-message-drawing" src={message.videoUrl} controls playsInline preload="metadata"/> : message.text}</button>
+                    )}
+                    {messageReactions[message.id] && <span className="private-message-reaction" aria-label="Message reaction">{messageReactions[message.id].startsWith("https://") ? <img src={messageReactions[message.id]} alt="Sticker reaction" style={{width:42,height:42,objectFit:"contain",display:"block"}}/> : messageReactions[message.id]}</span>}
                     {message.fromMe && viewedMessageId === message.id && <span className="private-viewed-label">Viewed</span>}
                     </div>
-                  {message.fromMe && showAvatar && <TinyAvatar initials="Y" tone="violet" own/>}
+                  {message.fromMe && showAvatar && <TinyAvatar initials={ownProfileName.trim().charAt(0).toUpperCase() || "Y"} tone="violet" own avatarUrl={ownProfileAvatarUrl}/>}
                   {message.fromMe && !showAvatar && <span className="private-message-avatar-space"/>}
                 </div>
               );
             })}
           </div>
         )}
+        {chatScreenAnnotation && <div className="private-chat-annotation-layer" aria-label="Chat screen drawing">
+          <img src={chatScreenAnnotation} alt="" />
+          <button type="button" onClick={() => { setChatScreenAnnotation(null); try { localStorage.removeItem(`passogram-chat-annotation-${person.handle}`); } catch { /* local-only cleanup */ } }} aria-label="Clear drawing for this chat">Clear drawing</button>
+        </div>}
       </div>
 
-      {selectedMessage && messages.find(message => message.id === selectedMessage) && (
-        <div className="private-context-backdrop" onClick={() => setSelectedMessage(null)}>
-          <div className="private-context-menu" onClick={event => event.stopPropagation()}>
-            {["Reply","Copy","Forward","Pin","Delete"].map(action => <button type="button" key={action} onClick={() => handleMessageAction(action, messages.find(message => message.id === selectedMessage)!)}>{action === "Reply" ? <Reply size={16}/> : action === "Copy" ? <Copy size={16}/> : action === "Forward" ? <Forward size={16}/> : action === "Pin" ? <Pin size={16}/> : <Trash2 size={16}/>} {action}</button>)}
+      {selectedMessage && messages.find(message => message.id === selectedMessage) && (() => {
+        const activeMessage = messages.find(message => message.id === selectedMessage)!;
+        const primaryActions = [{ label: "Reply", icon: Reply }, { label: "Copy", icon: Copy }, { label: "Forward", icon: Forward }, { label: "Delete", icon: Trash2 }, { label: "Pin", icon: Pin }, { label: "More", icon: MoreVertical }];
+        const extraActions = [...(activeMessage.fromMe ? [{ label: "Edit", icon: Pencil }] : []), { label: "Save", icon: Bookmark }, { label: "Select", icon: ListChecks }, { label: "Details", icon: Info }, { label: "Translate", icon: Languages }, { label: "Report", icon: Flag }];
+        return <div className="private-context-backdrop" onClick={() => { setSelectedMessage(null); setMessageMenuMore(false); }}>
+          <div className="private-context-sheet" onClick={event => event.stopPropagation()}>
+            <div className="private-reaction-bar" aria-label="Quick reactions">
+              {["❤️","😂","😮","😢"].map(reaction => <button type="button" key={reaction} aria-label={"React " + reaction} onClick={() => handleMessageReaction(reaction, activeMessage)}>{reaction}</button>)}
+              <button type="button" aria-label="React with a sticker" title="React with a sticker" onClick={() => { setReactionStickerTarget(activeMessage.id); setSelectedMessage(null); setMessageMenuMore(false); }} style={{display:"inline-flex",alignItems:"center",gap:6,padding:"8px 12px",borderRadius:18,background:"rgba(128,96,213,.16)",color:"#e5d9ff",border:"1px solid rgba(160,130,230,.3)"}}><Sticker size={17}/> Sticker</button>
+            </div>
+            <div className="private-context-menu">
+              {messageMenuMore ? <><button type="button" className="private-context-back" onClick={() => setMessageMenuMore(false)}><ArrowLeft size={16}/> Back</button>{extraActions.map(({label,icon:Icon}) => <button type="button" key={label} onClick={() => handleMessageAction(label, activeMessage)}><Icon size={16}/> {label}</button>)}</> : primaryActions.map(({label,icon:Icon}) => <button type="button" key={label} className={label === "Delete" ? "is-destructive" : ""} onClick={() => label === "More" ? setMessageMenuMore(true) : handleMessageAction(label, activeMessage)}><Icon size={16}/> {label}</button>)}
+            </div>
           </div>
+        </div>;
+      })()}
+
+      {reactionStickerTarget && <StickerLibrary mode="chat" onClose={() => setReactionStickerTarget(null)} onSelect={item => { setMessageReactions(current => ({...current,[reactionStickerTarget]:item.url})); setReactionStickerTarget(null); showToast("Sticker reaction added."); }}/>}
+
+      {forwardingMessage && (
+        <div className="private-message-tool-backdrop" onClick={() => setForwardingMessage(null)}>
+          <section className="private-message-tool-panel" role="dialog" aria-modal="true" aria-label="Forward message" onClick={event => event.stopPropagation()}>
+            <header><div><strong>Forward message</strong><small>Choose a Passogram conversation</small></div><button type="button" onClick={() => setForwardingMessage(null)} aria-label="Close"><X size={18}/></button></header>
+            <div className="private-forward-preview">{forwardingMessage.text}</div>
+            <div className="private-forward-list">
+              {contacts.filter(contact => contact.handle !== person.handle).map(contact => <button type="button" key={contact.handle} onClick={() => confirmForward(contact)}><TinyAvatar initials={contact.initials} tone={contact.tone} avatarUrl={contact.avatarUrl}/><span><strong>{contact.name}</strong><small>{contact.handle}</small></span><Forward size={16}/></button>)}
+              {!contacts.some(contact => contact.handle !== person.handle) && <p>No other conversations are available yet.</p>}
+            </div>
+          </section>
         </div>
       )}
 
-      {attachmentOpen && (
-        <div className="private-attachment-tray">
-          {[{label:"Gallery",icon:Image},{label:"Files",icon:FileText},{label:"Location",icon:MapPin},{label:"Music",icon:Music2},{label:"Events",icon:CalendarDays},{label:"Games",icon:Gamepad2},{label:"Stickers",icon:Sticker},{label:"GIFs",icon:Smile},{label:"Drawing",icon:Paintbrush}].map(({label,icon:Icon}) => <button type="button" key={label} onClick={() => handleAttachment(label)}><Icon size={21}/><span>{label}</span></button>)}
+      {translatingMessage && (
+        <div className="private-message-tool-backdrop" onClick={() => setTranslatingMessage(null)}>
+          <section className="private-message-tool-panel" role="dialog" aria-modal="true" aria-label="Translate message" onClick={event => event.stopPropagation()}>
+            <header><div><strong>Translate message</strong><small>Choose a language for this message</small></div><button type="button" onClick={() => setTranslatingMessage(null)} aria-label="Close"><X size={18}/></button></header>
+            <div className="private-forward-preview">{translatingMessage.text}</div>
+            <label className="private-translation-language">Translate to<select value={translationTarget} onChange={event => { setTranslationTarget(event.target.value); setTranslationResult(""); setTranslationError(""); }}><option value="sw">Swahili</option><option value="en">English</option><option value="fr">French</option><option value="es">Spanish</option><option value="ar">Arabic</option><option value="de">German</option><option value="pt">Portuguese</option><option value="hi">Hindi</option><option value="ja">Japanese</option><option value="zh-CN">Chinese (Simplified)</option></select></label>
+            <button type="button" className="private-translation-submit" disabled={translationBusy || !translatingMessage.text.trim()} onClick={() => void runMessageTranslation()}>{translationBusy ? "Translating…" : "Translate"}</button>
+            {translationError && <p className="private-translation-error" role="alert">{translationError}</p>}
+            {translationResult && <div className="private-translation-result"><small>Translation</small><p>{translationResult}</p><button type="button" onClick={() => void navigator.clipboard?.writeText(translationResult).then(() => showToast("Translation copied.")).catch(() => showToast("Copy unavailable here."))}><Copy size={15}/> Copy translation</button></div>}
+            <p className="private-translation-privacy">The selected message text is sent to an external translation service to translate it.</p>
+          </section>
         </div>
+      )}
+      {attachmentOpen && (
+        <>
+          <button type="button" className="private-attachment-dismiss" onClick={closeAttachmentMenu} aria-label="Close attachments"/>
+          <div className={`private-attachment-tray ${attachmentClosing ? "is-closing" : ""}`} role="menu" aria-label="Message attachments">
+            {[
+              {label:"Gallery",icon:Image},
+              {label:"Stickers",icon:Sticker},
+              {label:"GIFs",icon:Smile},
+              {label:"Drawing",icon:Paintbrush}
+            ].map(({label,icon:Icon}, index) => (
+              <button type="button" role="menuitem" key={label} style={{"--card-index":index} as CSSProperties} onClick={() => handleAttachment(label)}>
+                {label === "GIFs" ? <span className="private-giphy-logo" aria-hidden="true">GIPHY</span> : <Icon size={19}/>}<span>{label}</span>
+              </button>
+            ))}
+          </div>
+        </>
       )}
 
       {chatMediaTool && (
         <div className="private-menu-backdrop" onClick={() => setChatMediaTool(null)}>
           <section className="private-menu-panel private-chat-media-picker" role="dialog" aria-modal="true" aria-label={chatMediaTool} onClick={event => event.stopPropagation()}>
             <header><strong>{chatMediaTool}</strong><button type="button" onClick={() => setChatMediaTool(null)} aria-label="Close"><X size={18}/></button></header>
-            {chatMediaTool === "Stickers" ? (
-              <div className="private-chat-sticker-grid">
-                {["✨","⭐","💜","🌸","🦋","☀️","🌙","💫","🎉","🤍","🔥","🌿","🥹","😎","💭","📍"].map(sticker => <button type="button" key={sticker} onClick={() => {
-                  const next: ChatMessage = { id: `message-${Date.now()}`, text: sticker, fromMe: true, time: timeNow(), kind: "sticker" };
-                  setMessages(current => [...current, next]); onMessageSent(sticker, next.time); setChatMediaTool(null); setAttachmentOpen(false);
-                }}>{sticker}</button>)}
+            {chatMediaTool === "DrawingOptions" ? (
+              <div className="private-drawing-options">
+                <button type="button" onClick={() => setChatMediaTool("Drawing")}>
+                  <span className="private-drawing-option-icon"><Paintbrush size={23}/></span>
+                  <span><strong>Make a drawing</strong><small>Start with a blank Sketchbook-style canvas.</small></span>
+                  <ChevronRight size={18}/>
+                </button>
+                <button type="button" onClick={() => setChatMediaTool("Draw on screen")}>
+                  <span className="private-drawing-option-icon"><Palette size={23}/></span>
+                  <span><strong>Draw on screen</strong><small>Draw over the private chat currently on your screen.</small></span>
+                  <ChevronRight size={18}/>
+                </button>
               </div>
+            ) : chatMediaTool === "Stickers" ? (
+              <StickerLibrary mode="chat" onClose={() => setChatMediaTool(null)} onSelect={item => { const next: ChatMessage = { id: `message-${Date.now()}`, text: item.name, fromMe: true, time: timeNow(), imageUrl: item.url, kind: "sticker" }; setMessages(current => [...current,next]); onMessageSent(item.name,next.time); setChatMediaTool(null); setAttachmentOpen(false); }}/>
             ) : chatMediaTool === "GIFs" ? (
               <div className="private-chat-gif-picker">
-                <label className="private-chat-search"><Search size={16}/><input value={chatGifSearch} onChange={event => setChatGifSearch(event.target.value)} placeholder="Search GIFs" /></label>
-                <p>GIF search will be available when Passogram's GIF catalogue is connected. GIFs are opened only from this + menu.</p>
+                <div className="private-chat-gif-tabs">{["Trending", "Search", "My Vault"].map(tab => <button type="button" key={tab} className={gifTab === tab ? "is-active" : ""} onClick={() => { setGifTab(tab); setSelectedChatGif(null); if (tab === "Trending") setChatGifSearch(""); }}>{tab}</button>)}</div>
+                {gifTab === "Search" && <label className="private-chat-search"><Search size={16}/><input value={chatGifSearch} onChange={event => { setChatGifSearch(event.target.value); setSelectedChatGif(null); }} placeholder="Search GIPHY" /></label>}
+                {gifTab === "My Vault" ? (<div className="private-chat-vault"><div className="private-chat-vault-heading"><span>GIFs saved on this device</span><label className="private-chat-vault-add">Add GIF<input type="file" accept="image/gif,.gif" multiple hidden onChange={async event => { const files = Array.from(event.currentTarget.files || []); for (const file of files) { if (file.type !== "image/gif") continue; const item: VaultGif = {id:"owned-" + Date.now() + "-" + Math.random().toString(36).slice(2,8),name:file.name || "My GIF",blob:file}; try { await writeGifVault(item); setVaultGifs(items => [...items,item]); setVaultError(""); } catch { setVaultError("Could not save GIF. Check device storage."); } } event.currentTarget.value = ""; }}/></label></div>{vaultError && <p className="private-chat-gif-status">{vaultError}</p>}{vaultUrls.length ? <div className="private-chat-gif-grid">{vaultUrls.map(gif => <div className="private-chat-vault-tile" key={gif.id}><button type="button" className="private-chat-vault-preview" onClick={() => setSelectedChatGif({id:gif.id,title:gif.name,preview:gif.url,original:gif.url})}><img src={gif.url} alt={gif.name} loading="lazy" decoding="async"/></button><button type="button" className="private-chat-vault-remove" onClick={async () => { await deleteGifVault(gif.id); setVaultGifs(items => items.filter(item => item.id !== gif.id)); }} aria-label="Remove GIF">×</button></div>)}</div> : <div className="private-chat-vault-empty"><strong>Your Vault is ready</strong><span>Add GIFs you own or created. They stay on this device and work when GIPHY is offline.</span></div>}</div>) : selectedChatGif ? (
+                  <div className="private-chat-gif-preview">
+                    <button type="button" className="private-chat-gif-back" onClick={() => setSelectedChatGif(null)}>Back to GIFs</button>
+                    <img src={selectedChatGif.original} alt={selectedChatGif.title} decoding="async"/>
+                    <button type="button" className="private-apply-theme" onClick={() => {
+                      const next: ChatMessage = { id: `message-${Date.now()}`, text: "GIF", fromMe: true, time: timeNow(), imageUrl: selectedChatGif.original };
+                      setMessages(current => [...current, next]); onMessageSent("GIF", next.time); setSelectedChatGif(null); setChatMediaTool(null); setAttachmentOpen(false);
+                    }}>Send GIF</button>
+                  </div>
+                ) : (
+                  <>
+                    {chatGifsLoading && <p className="private-chat-gif-status">Loading GIFs…</p>}
+                    {giphyUnavailable && <div className="private-chat-gif-fallback"><span>GIPHY is taking a break. Your Vault is still here.</span><button type="button" onClick={() => setGifTab("My Vault")}>Open My Vault</button><button type="button" onClick={() => { setGiphyUnavailable(false); setChatGifsError(""); setGifTab("Trending"); }}>Try GIPHY again</button></div>}
+                    {!chatGifsLoading && !giphyUnavailable && !chatGifs.length && <p className="private-chat-gif-status">No GIFs found. Try another search.</p>}
+                    <div className="private-chat-gif-grid">
+                      {chatGifs.map(gif => <button type="button" key={gif.id} onClick={() => setSelectedChatGif(gif)} aria-label={`Preview ${gif.title}`}><img src={gif.preview} alt={gif.title} loading="lazy" decoding="async"/></button>)}
+                    </div>
+                    <div className="private-chat-giphy-credit">Powered by <strong>GIPHY</strong></div>
+                  </>
+                )}
+              </div>
+            ) : chatMediaTool === "Draw on screen" ? (
+              <div className="private-screen-drawing">
+                <div className="private-screen-drawing-note">Draw directly over your chat. Your messages stay untouched.</div>
+                <canvas ref={chatDrawingRef} width={900} height={1500} className="private-screen-drawing-canvas" onPointerDown={handleChatDrawingStart} onPointerMove={handleChatDrawingMove} onPointerUp={handleChatDrawingEnd} onPointerCancel={handleChatDrawingEnd}/>
+                <div className="private-screen-drawing-tools"><div className="private-drawing-toolbar">
+                  <div className="private-drawing-colours">{["#ffffff","#d8c5ff","#d9b45f","#ff718f","#ff9f43","#63c9b2","#56a8ff","#111111"].map(colour=><button type="button" key={colour} aria-label={`Choose ${colour}`} className={chatBrushColour===colour?"selected":""} style={{background:colour}} onClick={()=>{setChatBrushColour(colour);setChatEraser(false);}}/>)}</div>
+                  <label className="private-drawing-size">Brush <input type="range" min="1" max="30" value={chatBrushSize} onChange={event=>setChatBrushSize(Number(event.target.value))}/><span>{chatBrushSize}px</span></label>
+                  <div className="private-drawing-actions-row">
+                    <button type="button" className={chatEraser?"active":""} onClick={()=>setChatEraser(value=>!value)}>Eraser</button>
+                    <button type="button" onClick={chooseChatEyeDropper}>Eyedropper</button>
+                    <button type="button" disabled={!chatCanUndo} onClick={()=>restoreChatDrawingHistory(chatDrawingHistoryIndex.current-1)}>Undo</button>
+                    <button type="button" disabled={!chatCanRedo} onClick={()=>restoreChatDrawingHistory(chatDrawingHistoryIndex.current+1)}>Redo</button>
+                    <button type="button" onClick={()=>{const canvas=chatDrawingRef.current;const ctx=canvas?.getContext("2d");if(canvas&&ctx){ctx.clearRect(0,0,canvas.width,canvas.height);saveChatDrawingHistory();}}}>Clear</button>
+                  </div>
+                </div></div>
+                <div className="private-screen-drawing-toolbar">
+                  <button type="button" onClick={() => setChatMediaTool("DrawingOptions")}><X size={18}/> Cancel</button>
+                  <button type="button" onClick={() => { const canvas=chatDrawingRef.current; const ctx=canvas?.getContext("2d"); if(canvas&&ctx)ctx.clearRect(0,0,canvas.width,canvas.height); }}>Clear</button>
+                  <button type="button" onClick={() => { const canvas=chatDrawingRef.current; if(!canvas)return; const imageUrl=canvas.toDataURL("image/png"); setChatScreenAnnotation(imageUrl); try { localStorage.setItem(`passogram-chat-annotation-${person.handle}`,imageUrl); } catch { /* annotation remains visible for this session */ } setChatMediaTool(null); setAttachmentOpen(false); showToast("Drawing added over this chat preview. Cross-device sharing is not connected yet."); }}><Send size={17}/> Send</button>
+                </div>
               </div>
             ) : (
               <div className="private-chat-drawing-picker">
                 <p>Draw a message to send in this conversation.</p>
-                <canvas ref={chatDrawingRef} width={720} height={420} className="private-chat-drawing-canvas"
-                  onPointerDown={event => { const canvas=event.currentTarget; const rect=canvas.getBoundingClientRect(); const ctx=canvas.getContext("2d"); if(!ctx)return; chatDrawingActive.current=true; canvas.setPointerCapture(event.pointerId); ctx.strokeStyle="#d8c5ff"; ctx.lineWidth=7; ctx.lineCap="round"; ctx.beginPath(); ctx.moveTo((event.clientX-rect.left)*canvas.width/rect.width,(event.clientY-rect.top)*canvas.height/rect.height); }}
-                  onPointerMove={event => { if(!chatDrawingActive.current)return; const canvas=event.currentTarget; const rect=canvas.getBoundingClientRect(); const ctx=canvas.getContext("2d"); if(!ctx)return; ctx.lineTo((event.clientX-rect.left)*canvas.width/rect.width,(event.clientY-rect.top)*canvas.height/rect.height); ctx.stroke(); }}
-                  onPointerUp={() => {chatDrawingActive.current=false;}} onPointerCancel={() => {chatDrawingActive.current=false;}}/>
+                <div className="private-drawing-toolbar">
+                  <div className="private-drawing-colours">{["#ffffff","#d8c5ff","#d9b45f","#ff718f","#ff9f43","#63c9b2","#56a8ff","#111111"].map(colour=><button type="button" key={colour} aria-label={`Choose ${colour}`} className={chatBrushColour===colour?"selected":""} style={{background:colour}} onClick={()=>{setChatBrushColour(colour);setChatEraser(false);}}/>)}</div>
+                  <label className="private-drawing-size">Brush <input type="range" min="1" max="30" value={chatBrushSize} onChange={event=>setChatBrushSize(Number(event.target.value))}/><span>{chatBrushSize}px</span></label>
+                  <div className="private-drawing-actions-row">
+                    <button type="button" className={chatEraser?"active":""} onClick={()=>setChatEraser(value=>!value)}>Eraser</button>
+                    <button type="button" onClick={chooseChatEyeDropper}>Eyedropper</button>
+                    <button type="button" disabled={!chatCanUndo} onClick={()=>restoreChatDrawingHistory(chatDrawingHistoryIndex.current-1)}>Undo</button>
+                    <button type="button" disabled={!chatCanRedo} onClick={()=>restoreChatDrawingHistory(chatDrawingHistoryIndex.current+1)}>Redo</button>
+                    <button type="button" onClick={()=>{const canvas=chatDrawingRef.current;const ctx=canvas?.getContext("2d");if(canvas&&ctx){ctx.clearRect(0,0,canvas.width,canvas.height);saveChatDrawingHistory();}}}>Clear</button>
+                  </div>
+                </div>
+                <canvas ref={chatDrawingRef} width={720} height={420} className="private-chat-drawing-canvas" onPointerDown={handleChatDrawingStart} onPointerMove={handleChatDrawingMove} onPointerUp={handleChatDrawingEnd} onPointerCancel={handleChatDrawingEnd}/>
                 <div className="private-chat-drawing-actions">
                   <button type="button" onClick={() => { const canvas=chatDrawingRef.current; const ctx=canvas?.getContext("2d"); if(canvas&&ctx)ctx.clearRect(0,0,canvas.width,canvas.height); }}>Clear</button>
                   <button type="button" onClick={() => { const canvas=chatDrawingRef.current; if(!canvas)return; const imageUrl=canvas.toDataURL("image/png"); const next:ChatMessage={id:`message-${Date.now()}`,text:"Drawing",fromMe:true,time:timeNow(),imageUrl,kind:"drawing"}; setMessages(current=>[...current,next]); onMessageSent("Drawing",next.time); setChatMediaTool(null); setAttachmentOpen(false); }}>Send drawing</button>
@@ -375,19 +1468,77 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
         </div>
       )}
 
-      <form className="private-composer-row" onSubmit={event => sendMessage(event)} style={{background:"transparent"}}>
-        <button type="button" className="private-icon-button private-plus-button" onClick={() => setAttachmentOpen(value => !value)} aria-label="Attachments"><PlusCircle size={23}/></button>
-        <div className="private-composer" style={{background:composerColour}}>
-          {replyDraft && <div className="private-reply-preview"><Reply size={13}/><span>{replyDraft}</span><button type="button" onClick={() => setReplyDraft(null)} aria-label="Cancel reply"><X size={14}/></button></div>}
-          <textarea value={draft} onChange={event => setDraft(event.target.value)} placeholder="Write a message..." rows={1} aria-label="Write a message" onKeyDown={event => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); sendMessage(); } }}/>
-          {draft.trim() ? <button type="submit" className="private-send-button" aria-label="Send message"><Send size={19}/></button> : <>
-            <label className="private-composer-icon" aria-label="Open camera"><Camera size={19}/><input id="private-chat-media-input" type="file" accept="image/*,video/*" capture="environment" onChange={event => { const file = event.target.files?.[0]; if (file) setCameraFile(file.name); }}/></label>
-            <button type="button" className="private-composer-icon" onClick={() => showToast("Voice recording will be connected in a later build.")} aria-label="Record voice message"><Mic size={19}/></button>
-          </>}
+      {selectedGalleryMedia && !photoEditorOpen && (
+        <div className="private-camera-backdrop private-gallery-preview-backdrop" role="dialog" aria-modal="true" aria-label="Preview attachment">
+          <section className="private-camera-panel private-gallery-preview-panel">
+            <header><strong>{selectedGalleryMedia.isVideo ? "Preview video" : "Preview photo"}</strong><button type="button" onClick={cancelGalleryMedia} aria-label="Cancel attachment"><X size={20}/></button></header>
+            <div className="private-gallery-preview-stage">
+              {selectedGalleryMedia.isVideo
+                ? <video src={selectedGalleryMedia.url} controls playsInline preload="metadata"/>
+                : <img src={selectedGalleryMedia.url} alt="Selected photo preview"/>
+              }
+            </div>
+            <footer className="private-gallery-preview-actions">
+              <button type="button" onClick={cancelGalleryMedia}>Cancel</button>
+              {!selectedGalleryMedia.isVideo && <button type="button" onClick={() => setPhotoEditorOpen(true)}><Paintbrush size={17}/> Edit</button>}
+              <button type="button" onClick={sendGalleryMedia}><Send size={17}/> Send {selectedGalleryMedia.isVideo ? "video" : "photo"}</button>
+            </footer>
+          </section>
         </div>
-        {cameraFile && <span className="private-attachment-name">{cameraFile}</span>}
-      </form>
+      )}
+      {selectedGalleryMedia && photoEditorOpen && !selectedGalleryMedia.isVideo && (
+        <PhotoQuickEditor imageUrl={selectedGalleryMedia.url} onCancel={() => setPhotoEditorOpen(false)} onApply={imageDataUrl => void applyEditedPhoto(imageDataUrl)}/>
+      )}
 
+      {voiceRecording ? (
+        <div className="private-voice-compose">
+          <div className="private-voice-recording-status"><i/> <strong>{voicePaused ? "Recording paused" : "Recording"}</strong><time>{formatVoiceTime(voiceSeconds)}</time></div>
+          <div className={`private-voice-recording-wave ${voicePaused ? "is-paused" : ""}`} aria-label="Live voice volume waveform">{voiceWaveform.map((height,index)=><i key={index} style={{height:`${height}px`}}/>)}</div>
+          <div className="private-voice-recording-actions">
+            <button type="button" className="cancel" onClick={cancelVoiceRecording}><Trash2 size={18}/>Cancel</button>
+            <button type="button" className="pause" onClick={toggleVoicePause}>{voicePaused ? <Play size={18}/> : <Pause size={18}/>} {voicePaused ? "Resume" : "Pause"}</button>
+            <button type="button" className="send" onClick={finishVoiceRecording}><Square size={16}/> Stop</button>
+          </div>
+        </div>
+      ) : voicePreview ? (
+        <div className="private-voice-preview">
+          <div className="private-voice-preview-heading"><strong>Preview your voice note</strong><span>{formatVoiceTime(voicePreviewCurrentTime)} / {formatVoiceTime(voicePreview.duration)}</span></div>
+          <div className="private-voice-preview-controls">
+            <button type="button" className="private-voice-play" onClick={toggleVoicePreview} aria-label={voicePreviewPlaying ? "Pause preview" : "Play preview"}>{voicePreviewPlaying ? <Pause size={18}/> : <Play size={18}/>}</button>
+            <div className="private-voice-preview-wave" aria-label="Recorded voice waveform">{(voicePreview.waveform || voiceWaveform).map((height,index)=><i key={index} className={voicePreviewCurrentTime / Math.max(voicePreview.duration, 1) >= index / (voicePreview.waveform || voiceWaveform).length ? "heard" : ""} style={{height:`${Math.max(3, Math.min(18, height))}px`}}/>)}</div>
+            <button type="button" className="private-voice-speed" onClick={changeVoicePreviewSpeed}>{voicePreviewSpeed}×</button>
+          </div>
+          <audio ref={voicePreviewAudioRef} src={voicePreview.url} onTimeUpdate={event => setVoicePreviewCurrentTime(event.currentTarget.currentTime)} onEnded={() => { setVoicePreviewPlaying(false); setVoicePreviewCurrentTime(0); if (voicePreviewAudioRef.current) voicePreviewAudioRef.current.currentTime = 0; }}/>
+          <div className="private-voice-recording-actions">
+            <button type="button" className="cancel" onClick={discardVoicePreview}><Trash2 size={18}/>Delete</button>
+            <button type="button" className="pause" onClick={() => { if (voicePreviewAudioRef.current) { voicePreviewAudioRef.current.currentTime = 0; voicePreviewAudioRef.current.playbackRate = voicePreviewSpeed; void voicePreviewAudioRef.current.play().then(() => setVoicePreviewPlaying(true)); } }}><RotateCcw size={17}/> Replay</button>
+            <button type="button" className="send" onClick={sendVoicePreview}><Send size={17}/> Send</button>
+          </div>
+        </div>
+      ) : (
+        <form className="private-composer-row" onSubmit={event => sendMessage(event)} style={{background:"transparent"}}>
+          <button type="button" className="private-icon-button private-plus-button" onClick={toggleAttachmentMenu} aria-label={attachmentOpen ? "Close attachments" : "Open attachments"} aria-expanded={attachmentOpen}>{attachmentOpen ? <X size={23}/> : <PlusCircle size={23}/>}</button>
+          <div className="private-composer" style={{background:composerColour}}>
+            {replyDraft && <div className="private-reply-preview"><Reply size={13}/><span>{replyDraft}</span><button type="button" onClick={() => setReplyDraft(null)} aria-label="Cancel reply"><X size={14}/></button></div>}
+            <textarea value={draft} onChange={event => setDraft(event.target.value)} placeholder="Write a message..." rows={1} aria-label="Write a message" onKeyDown={event => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); sendMessage(); } }}/>
+            {draft.trim() ? <button type="submit" className="private-send-button" aria-label="Send message"><Send size={19}/></button> : <>
+              <button type="button" className="private-composer-icon" onClick={() => void openDeviceCamera()} aria-label="Open camera"><Camera size={19}/></button>
+              <input id="private-chat-media-input" type="file" accept="image/*,video/*" hidden onChange={selectGalleryMedia}/>
+              <button type="button" className="private-composer-icon" onClick={() => void startVoiceRecording()} aria-label="Record voice message"><Mic size={19}/></button>
+            </>}
+          </div>
+        </form>
+      )}
+
+      {cameraStream && (
+        <div className="private-camera-backdrop" role="dialog" aria-modal="true" aria-label="Camera">
+          <div className="private-camera-panel">
+            <header><strong>Camera</strong><button type="button" onClick={closeDeviceCamera} aria-label="Close camera"><X size={20}/></button></header>
+            <video ref={cameraVideoRef} className="private-camera-preview" autoPlay playsInline muted />
+            <div className="private-camera-actions"><button type="button" onClick={closeDeviceCamera}>Cancel</button><button type="button" className="private-camera-capture" onClick={captureCameraPhoto} aria-label="Take photo"><Camera size={22}/></button></div>
+          </div>
+        </div>
+      )}
       {gameOpen && <div className="private-menu-backdrop" onClick={() => setGameOpen(false)}><section className="private-menu-panel private-game-panel" role="dialog" aria-modal="true" aria-label="Game invitation" onClick={event => event.stopPropagation()}>
         <header><strong>Invite to play</strong><button type="button" onClick={() => setGameOpen(false)} aria-label="Close"><X size={18}/></button></header>
         <p>Choose a game to play together.</p>
@@ -395,6 +1546,86 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
         <button type="button" className="private-apply-theme" onClick={sendGameInvite}>Send game invitation</button>
       </section></div>}
 
+      {incomingCall && callStage === "idle" && (
+        <div role="dialog" aria-modal="true" aria-label={incomingCall.kind === "voice" ? "Incoming voice call" : "Incoming video call"}
+          style={{position:"fixed",top:"max(12px,env(safe-area-inset-top))",left:12,right:12,zIndex:130,display:"flex",alignItems:"center",gap:12,padding:"12px 14px",border:"1px solid rgba(217,185,110,.28)",borderRadius:20,color:"#f8f6f2",background:"linear-gradient(120deg,rgba(24,26,39,.98),rgba(42,39,55,.98))",boxShadow:"0 14px 38px rgba(0,0,0,.42)"}}>
+          <TinyAvatar initials={callDisplayPerson.initials} tone={callDisplayPerson.tone} avatarUrl={callDisplayPerson.avatarUrl}/>
+          <div style={{display:"flex",flexDirection:"column",gap:3,flex:1,minWidth:0}}>
+            <strong style={{fontSize:".86rem"}}>{incomingCall.callerName}</strong>
+            <span style={{fontSize:".72rem",color:"#d9b96e"}}>Incoming {incomingCall.kind} call</span>
+          </div>
+          <button type="button" onClick={() => void declineIncomingCall()} aria-label="Decline call"
+            style={{width:42,height:42,border:0,borderRadius:"50%",color:"#fff",background:"#a82e48",display:"grid",placeItems:"center"}}><PhoneOff size={19}/></button>
+          <button type="button" onClick={() => void acceptIncomingCall()} aria-label="Answer call"
+            style={{width:42,height:42,border:0,borderRadius:"50%",color:"#fff",background:"#27875f",display:"grid",placeItems:"center"}}><Phone size={19}/></button>
+        </div>
+      )}
+
+      {callStage === "outgoing" && (
+        <div className="private-call-fullscreen outgoing" role="dialog" aria-label={callKind === "voice" ? "Outgoing voice call" : "Outgoing video call"}>
+          <div className="private-call-topline"><span>PASSOGRAM</span><span className="private-call-top-status">CALLING</span></div>
+          <div className="private-call-recipient">
+            <div className="private-call-orbit"><i/><i/><i/></div>
+            <TinyAvatar initials={callDisplayPerson.initials} tone={callDisplayPerson.tone} avatarUrl={callDisplayPerson.avatarUrl}/>
+            <strong>{callDisplayPerson.displayName || callDisplayPerson.name}</strong>
+            <span>{callKind === "voice" ? "Voice call" : "Video call"} · Calling…</span>
+            <small>Waiting for answer</small>
+          </div>
+          <div className="private-call-outgoing-actions">
+            <button type="button" onClick={() => finishCall("cancelled")} aria-label="Cancel call"><PhoneOff size={25}/></button>
+            <span>Cancel call</span>
+          </div>
+        </div>
+      )}
+
+      {callStage === "active" && (
+        <div className="private-call-fullscreen active" role="dialog" aria-label="Active call" onClick={() => setCallControlsVisible(value => !value)}>
+          <div className="private-call-active-header">
+            <span>PASSOGRAM</span>
+            <strong>{callTime(callSeconds)}</strong>
+          </div>
+          {callKind === "video" && remoteStream && <video ref={remoteVideoRef} autoPlay playsInline className="private-call-remote-video" style={{position:"absolute",inset:0,width:"100%",height:"100%",objectFit:"cover",background:"#080D20"}}/>}
+          {callKind === "video" && localStreamRef.current && <video ref={localVideoRef} autoPlay playsInline muted className="private-call-local-video" style={{position:"absolute",right:18,top:68,width:104,height:148,objectFit:"cover",borderRadius:18,zIndex:4,border:"1px solid rgba(220,205,255,.35)"}}/>}
+          {callKind === "voice" && <audio ref={remoteAudioRef} autoPlay playsInline/>}
+          <div className="private-call-profile-stage">
+            <button type="button" className="private-call-small-profile" onClick={event => { event.stopPropagation(); setCallProfileSwapped(value => !value); }} aria-label="Switch profile positions">
+              {callProfileSwapped
+                ? <TinyAvatar initials={callDisplayPerson.initials} tone={callDisplayPerson.tone} avatarUrl={callDisplayPerson.avatarUrl}/>
+                : <TinyAvatar initials={(ownProfileName.trim().charAt(0).toUpperCase() || "Y")} tone="violet" avatarUrl={ownProfileAvatarUrl}/>}
+            </button>
+            <button type="button" className="private-call-main-profile" onClick={event => { event.stopPropagation(); setCallProfileSwapped(value => !value); }} aria-label="Switch profile positions">
+              {callProfileSwapped
+                ? <TinyAvatar initials={(ownProfileName.trim().charAt(0).toUpperCase() || "Y")} tone="violet" avatarUrl={ownProfileAvatarUrl}/>
+                : <TinyAvatar initials={callDisplayPerson.initials} tone={callDisplayPerson.tone} avatarUrl={callDisplayPerson.avatarUrl}/>}
+              <strong>{callProfileSwapped ? ownProfileName : callDisplayPerson.displayName || callDisplayPerson.name}</strong>
+            </button>
+            <div className={`private-call-volume ${callControlsVisible ? "" : "is-hidden"}`} onClick={event => event.stopPropagation()}>
+              <button type="button" aria-label={callSpeakerMuted ? "Unmute speaker" : "Mute speaker"} onClick={() => setCallSpeakerMuted(value => !value)}>{callSpeakerMuted ? <VolumeX size={19}/> : <Volume2 size={19}/>}</button>
+              <input aria-label="Call playback volume" type="range" min="0" max="100" value={callVolume} onChange={event => setCallVolume(Number(event.target.value))}/>
+            </div>
+          </div>
+          <div className={`private-call-controls ${callControlsVisible ? "" : "is-hidden"}`} onClick={event => event.stopPropagation()}>
+            <button type="button" aria-label={callMicMuted ? "Unmute microphone" : "Mute microphone"} onClick={() => setCallMicMuted(value => !value)}>{callMicMuted ? <MicOff/> : <Mic/>}</button>
+            <button type="button" className="end" aria-label="End call" onClick={() => finishCall("completed")}><PhoneOff/></button>
+            <button type="button" aria-label="Add person" onClick={() => showToast("Private calls are limited to two people. Group calls are handled separately.")}><UserPlus/></button>
+            <button type="button" aria-label="Start a video call instead" onClick={() => showToast("To use video, end this call and start a video call from the chat header.")}><Video/></button>
+          </div>
+          <div className="private-call-tap-hint">Tap the screen to show or hide controls</div>
+        </div>
+      )}
+
+      {callStage === "mini" && (
+        <button type="button" className="private-call-mini" onClick={() => setCallStage("active")} aria-label="Return to full call">
+          <span className="private-call-mini-avatars">
+            <TinyAvatar initials={callDisplayPerson.initials} tone={callDisplayPerson.tone} avatarUrl={callDisplayPerson.avatarUrl}/>
+            <TinyAvatar initials={(ownProfileName.trim().charAt(0).toUpperCase() || "Y")} tone="violet" avatarUrl={ownProfileAvatarUrl}/>
+          </span>
+          <span className="private-call-mini-copy"><strong>Call in progress</strong><small>{callTime(callSeconds)}</small></span>
+          <Maximize2 size={17}/>
+        </button>
+      )}
+
+      {callStage !== "idle" && <div className="private-call-build-note">{callStage === "outgoing" ? "Secure call invitation sent" : "Private call connected"}</div>}
       {toast && <div className="private-chat-toast" role="status">{toast}</div>}
     </section>
   );

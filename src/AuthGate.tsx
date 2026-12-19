@@ -1,0 +1,462 @@
+import { useEffect, useRef, useState } from "react";
+import type { FormEvent } from "react";
+import { supabase } from "./lib/supabase";
+import { ArrowLeft, Eye, EyeOff, KeyRound, LockKeyhole, Mail, Sparkles, UserRound } from "lucide-react";
+import "./auth-otp.css";
+
+type Screen = "welcome" | "login" | "register" | "verify" | "forgot" | "setPassword" | "welcomeComplete" | "secureAccount" | "accountSecured";
+const LAST_LOGIN_KEY = "passogram:last-login-identifier:v1";
+
+function messageFor(error: unknown) {
+  const text = error instanceof Error ? error.message : "Something went wrong. Please try again.";
+  if (/invalid login credentials/i.test(text)) return "Those login details don't match. Check them and try again.";
+  if (/email not confirmed/i.test(text)) return "Please verify your email before signing in.";
+  if (/user already registered/i.test(text)) return "An account with this email already exists. Try logging in.";
+  if (/password should be at least/i.test(text)) return "Choose a stronger password with at least 8 characters.";
+  return text;
+}
+
+export default function AuthGate({ children }: { children: React.ReactNode }) {
+  const [screen, setScreen] = useState<Screen>("welcome");
+  const [checking, setChecking] = useState(true);
+  const [forceAuthPreview, setForceAuthPreview] = useState(() => new URLSearchParams(window.location.search).get("auth") === "preview");
+  const [welcomeName, setWelcomeName] = useState("");
+  const finishingRegistrationRef = useRef(false);
+  const [hasAppSession, setHasAppSession] = useState(false);
+  const [identifier, setIdentifier] = useState(() => {
+    try { return localStorage.getItem(LAST_LOGIN_KEY) ?? ""; } catch { return ""; }
+  });
+  const [email, setEmail] = useState("");
+  const [username, setUsername] = useState("");
+  const [displayName, setDisplayName] = useState("");
+  const [dob, setDob] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [acceptedPrivacy, setAcceptedPrivacy] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [pendingEmail, setPendingEmail] = useState("");
+  const [verificationCode, setVerificationCode] = useState("");
+  const [verificationType, setVerificationType] = useState<"signup" | "email_change">("email_change");
+  const [resendCooldown, setResendCooldown] = useState(0);
+  const [recoveryMode, setRecoveryMode] = useState(false);
+  const [upgradeEmail, setUpgradeEmail] = useState("");
+  const registrationFlowRef = useRef(false);
+  const passwordStrength = password.length >= 12 && /[A-Z]/.test(password) && /[a-z]/.test(password) && /[0-9]/.test(password) && /[^A-Za-z0-9]/.test(password) ? "Strong" : password.length >= 8 && /[A-Za-z]/.test(password) && /[0-9]/.test(password) ? "Fair" : "Weak";
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const timer = window.setTimeout(() => setResendCooldown(value => Math.max(0, value - 1)), 1000);
+    return () => window.clearTimeout(timer);
+  }, [resendCooldown]);
+
+  useEffect(() => {
+    const openUpgrade = async () => {
+      setError(""); setNotice("");
+      const { data, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError) { setError(messageFor(sessionError)); return; }
+      if (!data.session) { setError("Your current Passogram session could not be found. Please refresh and try again."); return; }
+      if (data.session.user.is_anonymous) {
+        setUpgradeEmail("");
+        setScreen("secureAccount");
+      } else if (data.session.user.email && data.session.user.email_confirmed_at) {
+        setScreen("accountSecured");
+      } else {
+        setError("This account already has an email sign-in in progress. Check your inbox to finish verification.");
+        setScreen("verify");
+        setPendingEmail(data.session.user.email ?? "");
+        setVerificationType("signup");
+      }
+      setHasAppSession(false);
+      setForceAuthPreview(false);
+    };
+    window.addEventListener("passogram:secure-account", openUpgrade);
+    return () => window.removeEventListener("passogram:secure-account", openUpgrade);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    supabase.auth.getSession().then(({ data, error: sessionError }) => {
+      if (!active) return;
+      if (sessionError) setError("We couldn't restore your session. Please try again.");
+      const session = data.session;
+      if (!session) {
+        setHasAppSession(false);
+      } else if (session.user.user_metadata?.passogram_registration_pending) {
+        setPendingEmail(session.user.email ?? "");
+        setVerificationType("email_change");
+        setScreen(session.user.email_confirmed_at ? "setPassword" : "verify");
+      } else if (session.user.is_anonymous) {
+        // Existing anonymous Passogram accounts keep their original user ID and content.
+        setHasAppSession(true);
+      } else if (session.user.email && session.user.email_confirmed_at) {
+        setHasAppSession(true);
+      } else {
+        setPendingEmail(session.user.email ?? "");
+        setScreen("verify");
+      }
+      setChecking(false);
+    }).catch(() => { if (active) { setError("We couldn't connect to Passogram."); setChecking(false); } });
+    const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
+      if (!active) return;
+      if (event === "SIGNED_OUT") {
+        setHasAppSession(false);
+        setScreen("login");
+        setPassword("");
+        setConfirmPassword("");
+        setError("");
+        setNotice("");
+        setChecking(false);
+        return;
+      }
+      if (event === "PASSWORD_RECOVERY") {
+        setRecoveryMode(true); setScreen("setPassword"); setHasAppSession(false); setChecking(false);
+      } else if (session?.user.user_metadata?.passogram_registration_pending) {
+        setPendingEmail(session.user.email ?? ""); setVerificationType("email_change"); setScreen(session.user.email_confirmed_at ? "setPassword" : "verify"); setHasAppSession(false); setChecking(false);
+      } else if (session?.user.is_anonymous && !registrationFlowRef.current) {
+        setHasAppSession(true); setChecking(false);
+      } else if (session?.user.email && session.user.email_confirmed_at && finishingRegistrationRef.current) {
+        setScreen("welcomeComplete"); setHasAppSession(false); setChecking(false);
+      } else if (session?.user.email && session.user.email_confirmed_at) {
+        setHasAppSession(true);
+        setChecking(false);
+      } else if (session?.user.email) {
+        setPendingEmail(session.user.email);
+        setVerificationType("signup");
+        setHasAppSession(false);
+        setScreen("verify");
+        setChecking(false);
+      }
+    });
+    return () => { active = false; listener.subscription.unsubscribe(); };
+  }, []);
+
+  async function ensureAnonymousSession() {
+    const { data, error: sessionError } = await supabase.auth.getSession();
+    if (sessionError) throw sessionError;
+    if (data.session) return data.session.user.id;
+    const { data: anonymous, error: anonymousError } = await supabase.auth.signInAnonymously();
+    if (anonymousError) throw anonymousError;
+    if (!anonymous.user) throw new Error("Passogram couldn't prepare your account. Please try again.");
+    return anonymous.user.id;
+  }
+
+  async function submitLogin(event: FormEvent) {
+    event.preventDefault();
+    if (busy) return;
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const cleanIdentifier = identifier.trim();
+      if (!cleanIdentifier || !password) throw new Error("Enter your email or username and password.");
+      if (cleanIdentifier.includes("@")) {
+        const { error: loginError } = await supabase.auth.signInWithPassword({ email: cleanIdentifier, password });
+        if (loginError) throw loginError;
+      } else {
+        const { data, error: loginError } = await supabase.functions.invoke("login-by-username", {
+          body: { username: cleanIdentifier.toLowerCase(), password }
+        });
+        if (loginError) throw loginError;
+        if (!data?.access_token || !data?.refresh_token) throw new Error("We couldn't sign you in with that username. Check your details and try again.");
+        const { error: sessionError } = await supabase.auth.setSession({ access_token: data.access_token, refresh_token: data.refresh_token });
+        if (sessionError) throw sessionError;
+      }
+      try { localStorage.setItem(LAST_LOGIN_KEY, cleanIdentifier); } catch { /* optional convenience */ }
+      const { data: sessionData } = await supabase.auth.getSession();
+      if (sessionData.session?.user.email && !sessionData.session.user.email_confirmed_at) {
+        setPendingEmail(sessionData.session.user.email); setVerificationType("signup"); setScreen("verify");
+      } else setHasAppSession(true);
+    } catch (cause) {
+      setError(messageFor(cause));
+    } finally { setBusy(false); }
+  }
+
+  async function submitRegistration(event: FormEvent) {
+    event.preventDefault();
+    if (busy) return;
+    setError(""); setNotice("");
+    const cleanEmail = email.trim().toLowerCase();
+    const cleanUsername = username.trim().toLowerCase();
+    const cleanName = displayName.trim();
+    if (!cleanEmail || !cleanUsername || !cleanName || !dob || !password) { setError("Complete all required fields."); return; }
+    if (!/^[a-z0-9._]{3,25}$/.test(cleanUsername)) { setError("Usernames must be 3–25 characters and use lowercase letters, numbers, dots or underscores."); return; }
+    if (password.length < 8) { setError("Use a password with at least 8 characters."); return; }
+    if (password !== confirmPassword) { setError("Your passwords don't match."); return; }
+    if (!acceptedTerms || !acceptedPrivacy) { setError("Please accept both the Terms of Service and Privacy Policy."); return; }
+    if (new Date(dob).getTime() >= new Date(new Date().toDateString()).getTime()) { setError("Enter a valid date of birth."); return; }
+    setBusy(true);
+    registrationFlowRef.current = true;
+    try {
+      const currentSessionId = await ensureAnonymousSession();
+      const { data: existing, error: lookupError } = await supabase.from("profiles").select("id").eq("username", cleanUsername).maybeSingle();
+      if (lookupError) throw lookupError;
+      if (existing && existing.id !== currentSessionId) throw new Error("That username is already taken. Try another one.");
+      const { data: current } = await supabase.auth.getSession();
+      const { data: updated, error: updateError } = await supabase.auth.updateUser({
+        email: cleanEmail,
+        data: {
+          username: cleanUsername,
+          full_name: cleanName,
+          passogram_registration_pending: true
+        }
+      });
+      if (updateError) throw updateError;
+      const userId = updated.user?.id ?? currentSessionId;
+      const { error: profileError } = await supabase.from("profiles").upsert(
+        { id: userId, username: cleanUsername, full_name: cleanName },
+        { onConflict: "id" }
+      );
+      if (profileError) throw profileError;
+      const acceptedAt = new Date().toISOString();
+      const { error: privateDetailsError } = await supabase.from("account_private").upsert({
+        id: userId,
+        date_of_birth: dob,
+        terms_accepted_at: acceptedAt,
+        privacy_accepted_at: acceptedAt,
+        updated_at: acceptedAt
+      }, { onConflict: "id" });
+      if (privateDetailsError) throw privateDetailsError;
+      try { localStorage.setItem(LAST_LOGIN_KEY, cleanEmail); } catch { /* optional convenience */ }
+      setPendingEmail(cleanEmail);
+      setVerificationType("email_change");
+      setVerificationCode("");
+      setResendCooldown(60);
+      setScreen("verify");
+      setNotice("Your existing Passogram session and content stay attached while you verify your email. After verification, you will set your password.");
+      if (current.session?.user.id !== userId) throw new Error("Your account identity changed unexpectedly. Please contact support before continuing.");
+    } catch (cause) {
+      setError(messageFor(cause));
+    } finally { setBusy(false); registrationFlowRef.current = false; }
+  }
+
+  async function resendVerification() {
+    if (!pendingEmail || busy || resendCooldown > 0) return;
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const { error: resendError } = await supabase.auth.resend({ type: verificationType, email: pendingEmail });
+      if (resendError) throw resendError;
+      setResendCooldown(60);
+      setNotice("A new six-digit code has been sent. Check your inbox and spam folder.");
+    } catch (cause) { setError(messageFor(cause)); }
+    finally { setBusy(false); }
+  }
+
+  async function submitVerification(event: FormEvent) {
+    event.preventDefault();
+    if (busy) return;
+    const token = verificationCode.replace(/\D/g, "").slice(0, 6);
+    if (!pendingEmail || !/^\d{6}$/.test(token)) {
+      setError("Enter the six-digit code from your email.");
+      return;
+    }
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const { error: verifyError } = await supabase.auth.verifyOtp({
+        email: pendingEmail,
+        token,
+        type: verificationType
+      });
+      if (verifyError) throw verifyError;
+      setVerificationCode("");
+      setScreen("setPassword");
+      setNotice("Email verified. Now choose a password for your Passogram account.");
+    } catch (cause) { setError(messageFor(cause)); }
+    finally { setBusy(false); }
+  }
+
+  async function submitAccountUpgrade(event: FormEvent) {
+    event.preventDefault();
+    if (busy) return;
+    const cleanEmail = upgradeEmail.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setError("Enter a valid email address."); return;
+    }
+    setBusy(true); setError(""); setNotice("");
+    registrationFlowRef.current = true;
+    try {
+      const { data: current, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError) throw sessionError;
+      if (!current.session?.user.is_anonymous) {
+        throw new Error("This upgrade is only for an existing guest account. Your account may already be secured.");
+      }
+      const { data: updated, error: updateError } = await supabase.auth.updateUser({
+        email: cleanEmail,
+        data: { ...current.session.user.user_metadata, passogram_registration_pending: true, passogram_account_upgrade: true }
+      }, { emailRedirectTo: window.location.origin + window.location.pathname });
+      if (updateError) throw updateError;
+      if (updated.user?.id !== current.session.user.id) {
+        throw new Error("Passogram could not confirm that your original account identity was preserved. Stop here and contact support.");
+      }
+      setPendingEmail(cleanEmail);
+      setVerificationType("email_change");
+      setVerificationCode("");
+      setResendCooldown(60);
+      setScreen("verify");
+      setNotice("A six-digit code is on its way. Your existing account ID and content remain in place. After verification, you'll create its password.");
+      try { localStorage.setItem(LAST_LOGIN_KEY, cleanEmail); } catch { /* optional convenience */ }
+    } catch (cause) {
+      setError(messageFor(cause));
+    } finally {
+      setBusy(false);
+      registrationFlowRef.current = false;
+    }
+  }
+
+  async function submitNewPassword(event: FormEvent) {
+    event.preventDefault();
+    if (busy) return;
+    if (password.length < 8) { setError("Use a password with at least 8 characters."); return; }
+    if (password !== confirmPassword) { setError("Your passwords don't match."); return; }
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const { error: passwordError } = await supabase.auth.updateUser({ password });
+      if (passwordError) throw passwordError;
+      if (!recoveryMode) {
+        finishingRegistrationRef.current = true;
+        const { data } = await supabase.auth.getUser();
+        const metadata = data.user?.user_metadata ?? {};
+        const { error: metadataError } = await supabase.auth.updateUser({
+          data: { ...metadata, passogram_registration_pending: false }
+        });
+        if (metadataError) throw metadataError;
+        setWelcomeName(String(metadata.full_name ?? ""));
+        setPassword(""); setConfirmPassword(""); setScreen("welcomeComplete"); setHasAppSession(false);
+      } else {
+        setPassword(""); setConfirmPassword(""); setForceAuthPreview(false); setHasAppSession(true);
+      }
+    } catch (cause) { setError(messageFor(cause)); }
+    finally { setBusy(false); }
+  }
+
+  async function submitForgot(event: FormEvent) {
+    event.preventDefault();
+    if (!identifier.trim() || busy) return;
+    setBusy(true); setError(""); setNotice("");
+    try {
+      if (!identifier.includes("@")) throw new Error("Enter the email address linked to your account to reset your password.");
+      const { error: resetError } = await supabase.auth.resetPasswordForEmail(identifier.trim(), {
+        redirectTo: window.location.origin + window.location.pathname
+      });
+      if (resetError) throw resetError;
+      setNotice("If an account exists for that email, a password-reset link is on its way.");
+    } catch (cause) { setError(messageFor(cause)); }
+    finally { setBusy(false); }
+  }
+
+  if (checking) return <div className="auth-loading"><span className="auth-orbit" />Opening Passogram…</div>;
+  if (hasAppSession && !forceAuthPreview) return <>{children}</>;
+
+  const go = (next: Screen) => { setError(""); setNotice(""); setScreen(next); };
+  return (
+    <main className="auth-shell">
+      <div className="auth-nebula auth-nebula-one" />
+      <div className="auth-nebula auth-nebula-two" />
+      <section className="auth-panel">
+        {screen !== "welcomeComplete" && <div className="auth-brand">
+          <img className="auth-logo-image" src={import.meta.env.BASE_URL + "passogram-logo.jpg"} alt="Passogram logo" />
+          <div className="auth-wordmark">Passogram</div>
+          <p>Share. Connect. Express.</p>
+        </div>}
+
+        {screen === "welcomeComplete" && <>
+          <div className="auth-brand auth-complete-brand">
+            <img className="auth-logo-image" src={import.meta.env.BASE_URL + "passogram-logo.jpg"} alt="Passogram logo" />
+            <div className="auth-wordmark">Passogram</div>
+          </div>
+          <div className="auth-complete-copy"><span className="auth-eyebrow">YOU'RE ALL SET</span><h1>Welcome to Passogram{welcomeName ? "," : ""}</h1>{welcomeName && <h2>{welcomeName}</h2>}<p>Your account is ready. Your next chapter starts here.</p></div>
+          <button className="auth-primary" onClick={() => { finishingRegistrationRef.current = false; setForceAuthPreview(false); setHasAppSession(true); }}>Enter Passogram</button>
+        </>}
+
+        {screen === "secureAccount" && <>
+          <div className="auth-intro"><span className="auth-eyebrow">KEEP YOUR PASSOGRAM</span><h1>Secure your account.</h1><p>Add an email and password to the account you're already using. Your profile, posts and connections stay with this account.</p></div>
+          <form className="auth-form" onSubmit={submitAccountUpgrade}>
+            <label>Email address<div className="auth-input-wrap"><Mail size={18}/><input type="email" autoComplete="email" value={upgradeEmail} onChange={event=>setUpgradeEmail(event.target.value)} placeholder="you@example.com" required/></div></label>
+            <button className="auth-primary" disabled={busy}>{busy ? "Sending verification…" : "Verify email"}</button>
+          </form>
+          <p className="auth-helper">We'll verify your email first. You'll create your password afterwards.</p>
+          <button className="auth-back-link" type="button" onClick={()=>{setHasAppSession(true);setScreen("welcome");}}>Cancel and return to Passogram</button>
+        </>}
+
+        {screen === "accountSecured" && <>
+          <div className="auth-intro"><span className="auth-eyebrow">ACCOUNT SECURITY</span><h1>Your account is already secured.</h1><p>This Passogram account already has permanent sign-in credentials.</p></div>
+          <button className="auth-primary" onClick={()=>setHasAppSession(true)}>Return to Passogram</button>
+        </>}
+
+        {screen === "welcome" && <>
+          <div className="auth-intro"><span className="auth-eyebrow">YOUR SPACE TO CONNECT</span><h1>Every moment has a story.</h1><p>Meet people, share what matters and keep the conversation moving.</p></div>
+          <div className="auth-actions">
+            <button className="auth-primary" onClick={() => go("login")}>Log in</button>
+            <button className="auth-secondary" onClick={() => go("register")}>Create account</button>
+          </div>
+          <div className="auth-footer">A little closer, wherever you are.</div>
+        </>}
+
+        {screen === "login" && <>
+          <button className="auth-back" onClick={() => go("welcome")}><ArrowLeft size={17}/> Back</button>
+          <div className="auth-heading"><span className="auth-eyebrow">WELCOME BACK</span><h1>Log in</h1><p>Pick up right where you left off.</p></div>
+          <form className="auth-form" onSubmit={submitLogin}>
+            <label>Email or username<div className="auth-input-wrap"><UserRound size={18}/><input autoComplete="username" value={identifier} onChange={e=>setIdentifier(e.target.value)} placeholder="Email or username" required /></div></label>
+            <label>Password<div className="auth-input-wrap"><LockKeyhole size={18}/><input autoComplete="current-password" type={showPassword?"text":"password"} value={password} onChange={e=>setPassword(e.target.value)} placeholder="Your password" required/><button type="button" className="auth-eye" onClick={()=>setShowPassword(v=>!v)} aria-label={showPassword?"Hide password":"Show password"}>{showPassword?<EyeOff size={18}/>:<Eye size={18}/>}</button></div></label>
+            <button type="button" className="auth-text-link auth-forgot" onClick={()=>go("forgot")}>Forgot password?</button>
+            <button className="auth-primary" disabled={busy}>{busy?"Signing in…":"Log in"}</button>
+          </form>
+          <div className="auth-switch">New to Passogram? <button onClick={()=>go("register")}>Create account</button></div>
+        </>}
+
+        {screen === "register" && <>
+          <button className="auth-back" onClick={() => go("welcome")}><ArrowLeft size={17}/> Back</button>
+          <div className="auth-heading"><span className="auth-eyebrow">JOIN THE CONVERSATION</span><h1>Create account</h1><p>Your Passogram journey starts here.</p></div>
+          <form className="auth-form auth-register-form" onSubmit={submitRegistration}>
+            <label>Email address<div className="auth-input-wrap"><Mail size={18}/><input type="email" autoComplete="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@example.com" required /></div></label>
+            <label>Username<div className="auth-input-wrap"><span className="auth-at">@</span><input autoComplete="username" value={username} onChange={e=>setUsername(e.target.value.toLowerCase())} placeholder="yourusername" minLength={3} maxLength={25} required /></div></label>
+            <label>Display name<div className="auth-input-wrap"><UserRound size={18}/><input autoComplete="name" value={displayName} onChange={e=>setDisplayName(e.target.value)} placeholder="How people see you" maxLength={50} required /></div></label>
+            <label>Date of birth<input className="auth-date" type="date" value={dob} onChange={e=>setDob(e.target.value)} required /></label>
+            <label>Password<div className="auth-input-wrap"><LockKeyhole size={18}/><input autoComplete="new-password" type={showPassword?"text":"password"} value={password} onChange={e=>setPassword(e.target.value)} placeholder="At least 8 characters" minLength={8} required/><button type="button" className="auth-eye" onClick={()=>setShowPassword(v=>!v)} aria-label={showPassword?"Hide password":"Show password"}>{showPassword?<EyeOff size={18}/>:<Eye size={18}/>}</button></div><small className="auth-helper">Use a unique password you don't use elsewhere.</small><div className={"auth-strength auth-strength-" + passwordStrength.toLowerCase()}><span /><span /><span /><small>Password strength: {password ? passwordStrength : "Not entered"}</small></div></label>
+            <label>Confirm password<div className="auth-input-wrap"><LockKeyhole size={18}/><input autoComplete="new-password" type={showPassword?"text":"password"} value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} placeholder="Enter password again" required/></div></label>
+            <label className="auth-consent"><input type="checkbox" checked={acceptedTerms} onChange={e=>setAcceptedTerms(e.target.checked)}/><span>I agree to the <a href={import.meta.env.BASE_URL + "terms.html"} target="_blank" rel="noreferrer">Terms of Service</a>.</span></label>
+            <label className="auth-consent"><input type="checkbox" checked={acceptedPrivacy} onChange={e=>setAcceptedPrivacy(e.target.checked)}/><span>I have read the <a href={import.meta.env.BASE_URL + "privacy.html"} target="_blank" rel="noreferrer">Privacy Policy</a>.</span></label>
+            <button className="auth-primary" disabled={busy}>{busy?"Creating account…":"Create account"}</button>
+          </form>
+          <div className="auth-switch">Already a member? <button onClick={()=>go("login")}>Log in</button></div>
+        </>}
+
+        {screen === "verify" && <>
+          <div className="auth-verify-icon"><KeyRound size={27}/></div>
+          <div className="auth-heading"><span className="auth-eyebrow">ONE LAST STEP</span><h1>Enter your code</h1><p>We sent a six-digit verification code to <strong>{pendingEmail}</strong>. Your existing Passogram content stays safe while you verify.</p></div>
+          <form className="auth-form auth-otp-form" onSubmit={submitVerification}>
+            <label htmlFor="passogram-email-code">Verification code</label>
+            <input id="passogram-email-code" className="auth-otp-input" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={verificationCode} onChange={event=>setVerificationCode(event.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="000000" aria-label="Six-digit email verification code" required />
+            <button className="auth-primary" disabled={busy || verificationCode.length !== 6}>{busy?"Verifying…":"Verify email"}</button>
+          </form>
+          <button className="auth-text-link auth-otp-resend" onClick={resendVerification} disabled={busy || resendCooldown > 0}>{busy?"Please wait…":resendCooldown > 0 ? "Resend code in " + resendCooldown + "s" : "Resend code"}</button>
+          <button className="auth-secondary auth-verify-back" onClick={()=>go("login")}>Back to log in</button>
+        </>}
+
+        {screen === "setPassword" && <>
+          <div className="auth-verify-icon"><LockKeyhole size={27}/></div>
+          <div className="auth-heading"><span className="auth-eyebrow">{recoveryMode ? "ACCOUNT RECOVERY" : "EMAIL VERIFIED"}</span><h1>{recoveryMode ? "Choose a new password" : "Secure your account"}</h1><p>{recoveryMode ? "Choose a new password for your Passogram account." : "Your email is verified. Set a password to finish creating your account."}</p></div>
+          <form className="auth-form" onSubmit={submitNewPassword}>
+            <label>New password<div className="auth-input-wrap"><LockKeyhole size={18}/><input autoComplete="new-password" type={showPassword?"text":"password"} value={password} onChange={e=>setPassword(e.target.value)} placeholder="At least 8 characters" minLength={8} required/><button type="button" className="auth-eye" onClick={()=>setShowPassword(v=>!v)} aria-label={showPassword?"Hide password":"Show password"}>{showPassword?<EyeOff size={18}/>:<Eye size={18}/>}</button></div></label>
+            <label>Confirm new password<div className="auth-input-wrap"><LockKeyhole size={18}/><input autoComplete="new-password" type={showPassword?"text":"password"} value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} required/></div></label>
+            <button className="auth-primary" disabled={busy}>{busy?"Saving…":"Save password"}</button>
+          </form>
+        </>}
+
+        {screen === "forgot" && <>
+          <button className="auth-back" onClick={() => go("login")}><ArrowLeft size={17}/> Back to login</button>
+          <div className="auth-heading"><span className="auth-eyebrow">ACCOUNT RECOVERY</span><h1>Reset password</h1><p>We'll send a secure reset link to your account email.</p></div>
+          <form className="auth-form" onSubmit={submitForgot}>
+            <label>Email address<div className="auth-input-wrap"><Mail size={18}/><input type="email" value={identifier} onChange={e=>setIdentifier(e.target.value)} placeholder="you@example.com" required/></div></label>
+            <button className="auth-primary" disabled={busy}>{busy?"Sending…":"Send reset link"}</button>
+          </form>
+        </>}
+
+        {error && <div className="auth-message auth-error" role="alert">{error}</div>}
+        {notice && <div className="auth-message auth-notice" role="status">{notice}</div>}
+      </section>
+      <div className="auth-bottom-note"><Sparkles size={14}/> Made for meaningful connections</div>
+    </main>
+  );
+}
