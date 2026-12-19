@@ -143,11 +143,25 @@ async function runJob(job) {
     throw new Error("Target and source bucket do not match.");
   }
 
-  if (job.target_type === "spotlight") {
-    const { data: row, error } = await db.from("spotlights")
-      .select("expires_at").eq("id", job.target_id).eq("owner_id", job.owner_id).single();
-    if (error || !row) throw error || new Error("Spotlight not found.");
-    if (new Date(row.expires_at).getTime() <= Date.now()) throw new Error("Spotlight expired before processing.");
+  if (!job.source_path.startsWith(`${job.owner_id}/`)) {
+    throw new Error("Source object belongs to another owner.");
+  }
+
+  const targetTable = job.target_type === "media_item" ? "media_items" : "spotlights";
+  const targetFields = job.target_type === "media_item"
+    ? "media_path, media_mime_type"
+    : "media_path, media_type, expires_at";
+  const { data: row, error: targetError } = await db.from(targetTable)
+    .select(targetFields).eq("id", job.target_id).eq("owner_id", job.owner_id).maybeSingle();
+  if (targetError) throw targetError;
+  if (!row) throw new Error("Source media record is unavailable.");
+  if (row.media_path !== job.source_path) throw new Error("Source media path changed after enqueue.");
+  const mimeType = job.target_type === "media_item" ? row.media_mime_type : row.media_type;
+  if (!String(mimeType || "").toLowerCase().startsWith("video/")) {
+    throw new Error("Source record is not a video.");
+  }
+  if (job.target_type === "spotlight" && new Date(row.expires_at).getTime() <= Date.now()) {
+    throw new Error("Spotlight expired before processing.");
   }
 
   const temp = await mkdtemp(path.join(os.tmpdir(), "passogram-engine-"));
@@ -201,7 +215,7 @@ async function processOne() {
   } catch (error) {
     const message = String(error?.message || error).slice(0, 1000);
     if (job?.id && job?.claim_token) {
-      const permanent = /exceeds the configured size|duration is invalid|no video stream|expired before processing|invalid shared queue|invalid target type|invalid source bucket|do not match|invalid source storage path/i.test(message);
+      const permanent = /exceeds the configured size|duration is invalid|no video stream|expired before processing|invalid shared queue|invalid target type|invalid source bucket|do not match|invalid source storage path|belongs to another owner|record is unavailable|path changed after enqueue|record is not a video/i.test(message);
       try {
         const { data: status, error: failError } = await db.rpc("fail_passogram_video_job", {
           p_job_id: job.id,
