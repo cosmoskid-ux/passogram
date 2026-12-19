@@ -85,6 +85,7 @@ async function rewriteVariantPlaylist(
       continue;
     }
     const objectPath = safeRelativePath(parent, value);
+    if (!objectPath.startsWith(allowedPrefix)) throw new Error("HLS segment escaped its authorized media folder.");
     if (objectPath.endsWith(".m3u8")) throw new Error("Nested HLS playlists are not supported.");
     rewritten.push(await signedObjectUrl(storage, bucket, objectPath));
   }
