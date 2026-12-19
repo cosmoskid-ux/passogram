@@ -92,6 +92,8 @@ async function encode(source, output, audio) {
     "-map", "[vmid]", ...(audio ? ["-map", "0:a:0"] : []),
     "-map", "[vhigh]", ...(audio ? ["-map", "0:a:0"] : []),
     "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p",
+    // Force aligned keyframes so HLS can cut every rendition into ~4-second segments.
+    "-force_key_frames", "expr:gte(t,n_forced*4)",
     "-b:v:0", "350k", "-maxrate:v:0", "450k", "-bufsize:v:0", "700k",
     "-b:v:1", "900k", "-maxrate:v:1", "1100k", "-bufsize:v:1", "1800k",
     "-b:v:2", "1800k", "-maxrate:v:2", "2200k", "-bufsize:v:2", "3600k",
