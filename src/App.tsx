@@ -2517,7 +2517,7 @@ export default function App() {
       setSpotlightUploadStage("uploading");
       const preparation = (async () => {
         const userId = await requirePassogramUserId();
-        const muxUpload = await createMuxVideoUpload(detail.media, value => setSpotlightUploadProgress(Math.round(value * 90)), true, "spotlight-video");
+        const muxUpload = await createMuxVideoUpload(detail.media, value => setSpotlightUploadProgress(Math.round(value * 90)));
         const muxUploadId = muxUpload.uploadId;
         const mediaPath = `mux://upload/${muxUploadId}`;
         setSpotlightUploadProgress(92);
@@ -2569,7 +2569,7 @@ export default function App() {
                 spotlightPreparationsRef.current.delete(detail.media);
               } else {
                 userId = await requirePassogramUserId();
-                const muxUpload = await createMuxVideoUpload(detail.media, value => setSpotlightUploadProgress(Math.round(value * 90)), true, "spotlight-video");
+                const muxUpload = await createMuxVideoUpload(detail.media, value => setSpotlightUploadProgress(Math.round(value * 90)));
                 muxUploadId = muxUpload.uploadId;
                 mediaPath = `mux://upload/${muxUploadId}`;
                 setSpotlightUploadProgress(92);
