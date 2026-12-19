@@ -2,7 +2,7 @@ import { withSupabase } from "npm:@supabase/server";
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const ALLOWED_ORIGIN = "https://cosmoskid-ux.github.io";
-const URL_TTL_SECONDS = 300;
+const URL_TTL_SECONDS = 3600;
 const corsHeaders = {
   "Access-Control-Allow-Origin": ALLOWED_ORIGIN,
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
