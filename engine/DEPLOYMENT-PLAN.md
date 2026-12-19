@@ -25,12 +25,12 @@ Use these conservative settings for the first controlled test:
 | CPU | `1 vCPU` |
 | Memory | `2 GiB` |
 | Billing | Request-based (default); do not enable always-allocated CPU |
-| Request timeout | `45 minutes` |
+| Request timeout | `30 minutes` |
 | Input limit | `100 MiB` (matches the currently verified bucket limit) |
 | Video duration guardrail | `10 minutes` |
 | Runtime service identity | Dedicated service account; no broad project-owner role |
 
-The worker handles one queue item per request. One instance and concurrency one are intentional initial guardrails; the database claim/lease RPC remains the authoritative protection against duplicate job claims.
+The worker handles one queue item per request. Keep the Cloud Run request timeout within Cloud Scheduler's 30-minute HTTP-target deadline; the worker's FFmpeg step is capped at 20 minutes, leaving time for download, upload and completion. One instance and concurrency one are intentional initial guardrails; the database claim/lease RPC remains the authoritative protection against duplicate job claims.
 
 ## Region decision — not locked yet
 
