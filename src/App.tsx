@@ -222,7 +222,7 @@ async function uploadSpotlightToMux(media: Blob, onProgress: (value: number) => 
   try {
     await new Promise<void>((resolve, reject) => {
       const upload = new tus.Upload(media, {
-        endpoint: String(data.uploadUrl),
+        uploadUrl: String(data.uploadUrl),
         retryDelays: [0, 3000, 5000, 10000, 20000],
         uploadDataDuringCreation: true,
         removeFingerprintOnSuccess: true,
