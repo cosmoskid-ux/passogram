@@ -2520,8 +2520,8 @@ export default function App() {
             // Never attach this media to a session different from the one that began it.
             const confirmedUserId = await getOrCreatePassogramUserId();
             if (confirmedUserId !== userId) {
-              if (isVideo && muxUploadId) {
-                await supabase.functions.invoke("mux-cancel-upload", { body: { uploadId: muxUploadId } }).catch(() => undefined);
+              if (isVideo && uploadId) {
+                await supabase.functions.invoke("mux-cancel-upload", { body: { uploadId } }).catch(() => undefined);
               } else if (!isVideo) {
                 await supabase.storage.from("spotlight-media").remove([mediaPath!]);
               }
