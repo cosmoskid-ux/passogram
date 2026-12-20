@@ -7,3 +7,14 @@
 .auth-otp-resend{display:block;width:100%;margin:14px auto 2px;padding:8px 10px;font-weight:700}
 .auth-otp-resend:disabled{opacity:.55;cursor:wait}
 @media(max-width:360px){.auth-otp-input{min-height:58px;font-size:1.45rem;letter-spacing:.34em}}
+
+/* First-time profile setup and returning-member confirmation */
+.auth-profile-setup{gap:18px}
+.auth-profile-photo-picker{display:flex;align-items:center;flex-direction:column;gap:8px;cursor:pointer;text-align:center}
+.auth-profile-photo-picker>input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.auth-profile-photo-picker>strong{color:#f4edf9;font-size:.9rem}
+.auth-profile-photo-picker>small{color:rgba(218,204,232,.58);font-size:.72rem}
+.auth-profile-photo-preview{position:relative;display:grid;width:104px;height:104px;place-items:center;overflow:hidden;border:1px solid rgba(190,117,255,.42);border-radius:50%;color:#c8a8ed;background:rgba(255,255,255,.055)}
+.auth-profile-photo-preview>img{width:100%;height:100%;object-fit:cover}
+.auth-profile-photo-preview>i{position:absolute;right:1px;bottom:1px;display:grid;width:30px;height:30px;place-items:center;border:2px solid #171322;border-radius:50%;color:#fff;background:#8055bd}
+.auth-profile-photo-picker:focus-within .auth-profile-photo-preview{outline:2px solid rgba(190,117,255,.7);outline-offset:3px}
