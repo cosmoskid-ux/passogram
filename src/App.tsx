@@ -2478,7 +2478,8 @@ export default function App() {
               text_layers: detail.textLayers ?? [],
               stickers: detail.stickers ?? [],
               drawing_data_url: detail.drawingDataUrl ?? null,
-              processing_requested: false
+              processing_requested: false,
+              processing_status: isVideo ? "processing" : "ready"
             }).select("id, expires_at").single();
             if (insertError || !inserted) {
               if (uploadId) await supabase.functions.invoke("mux-cancel-upload", { body: { uploadId } }).catch(() => undefined);
