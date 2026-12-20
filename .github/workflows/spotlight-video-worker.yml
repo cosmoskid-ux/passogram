@@ -44,5 +44,6 @@ jobs:
           # but curl would otherwise request //functions/... and receive a 404.
           curl --fail-with-body --silent --show-error --request POST "https://pghvjyxjamcybnsokfmj.supabase.co/functions/v1/cleanup-expired-spotlights" \
             --header "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}" \
+            --header "apikey: ${SUPABASE_SERVICE_ROLE_KEY}" \
             --header "Content-Type: application/json" \
             --data '{}'
