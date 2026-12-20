@@ -83,12 +83,14 @@ const handler = async (req: Request) => {
     } else if (mediaPath) {
       const paths = [mediaPath];
       const base = mediaPath.replace(/\.[^/.]+$/, "");
+      let storageListFailed = false;
       for (const folder of ["adaptive", "adaptive/low", "adaptive/medium", "adaptive/high"]) {
         const { data, error: listError } = await db.storage.from("spotlight-media")
           .list(base + "/" + folder, { limit: 1000 });
-        if (listError) { summary.skipped++; continue; }
+        if (listError) { storageListFailed = true; break; }
         for (const item of data ?? []) if (item.id) paths.push(base + "/" + folder + "/" + item.name);
       }
+      if (storageListFailed) { summary.skipped++; continue; }
       const { error: storageError } = await db.storage.from("spotlight-media").remove(paths);
       if (storageError) { summary.skipped++; continue; }
       summary.storageFilesDeleted += paths.length;
