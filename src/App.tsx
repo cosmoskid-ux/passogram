@@ -206,7 +206,17 @@ async function uploadSpotlightToMux(media: Blob, onProgress: (value: number) => 
   const { data, error } = await supabase.functions.invoke("mux-create-upload", {
     body: { mimeType: media.type, size: media.size }
   });
-  if (error) throw error;
+  if (error) {
+    let message = error.message || "Mux upload preparation failed.";
+    const context = (error as { context?: unknown }).context;
+    if (context instanceof Response) {
+      try {
+        const payload = await context.clone().json() as { error?: string; message?: string };
+        message = payload.error || payload.message || message;
+      } catch { /* Keep the original Supabase error when no JSON body is available. */ }
+    }
+    throw new Error(message);
+  }
   if (!data?.uploadId || !data?.uploadUrl) throw new Error("Mux did not provide a secure upload URL.");
   const uploadId = String(data.uploadId);
   try {
@@ -2483,14 +2493,23 @@ export default function App() {
             const isVideo = detail.media.type.startsWith("video/");
             if (isVideo) {
               if (earlyPreparation) {
-                ({ userId, uploadId } = await earlyPreparation);
-                spotlightPreparationsRef.current.delete(detail.media);
+                try {
+                  ({ userId, uploadId } = await earlyPreparation);
+                } catch (preparationError) {
+                  // A failed background preparation must not poison publishing.
+                  // Retry once when the user explicitly taps Done.
+                  console.warn("Passogram early Spotlight preparation failed; retrying on publish:", preparationError);
+                  userId = await getOrCreatePassogramUserId();
+                  uploadId = await uploadSpotlightToMux(detail.media, value => setSpotlightUploadProgress(Math.round(value * 90)));
+                } finally {
+                  spotlightPreparationsRef.current.delete(detail.media);
+                }
               } else {
                 userId = await getOrCreatePassogramUserId();
                 uploadId = await uploadSpotlightToMux(detail.media, value => setSpotlightUploadProgress(Math.round(value * 90)));
-                setSpotlightUploadProgress(92);
-                setSpotlightUploadStage("preparing");
               }
+              setSpotlightUploadProgress(92);
+              setSpotlightUploadStage("preparing");
               mediaPath = "mux://upload/" + uploadId;
             } else {
               userId = await getOrCreatePassogramUserId();
