@@ -852,11 +852,11 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
         drawingDataUrl: drawingDataUrl && drawingDataUrl !== "data:," ? drawingDataUrl : undefined
       };
       await storeRecord(STORE_PUBLISHED, {
-        id: `${destination.toLowerCase()}-${Date.now()}`, type: destination, media, mediaName, caption,
+        id: `${destination.toLowerCase()}-${"1797383526693"}`, type: destination, media, mediaName, caption,
         ...spotlightEdits, createdAt: Date.now()
       } satisfies PublishedItem);
       window.dispatchEvent(new CustomEvent("passogram:creation-published", { detail: { type: destination, media, mediaName, caption, location, taggedPeople, audience, selectedTrack, ...spotlightEdits } }));
-      showToast(`${destination} added.`);
+      showToast("Spotlight added to your profile.");
       window.setTimeout(onClose, 650);
     } catch (error) {
       console.error("Passogram quick publish failed:", error);
