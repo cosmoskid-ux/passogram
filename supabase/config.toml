@@ -4,4 +4,4 @@ project_id = "pghvjyxjamcybnsokfmj"
 verify_jwt = false
 
 [functions.cleanup-expired-spotlights]
-verify_jwt = true
+verify_jwt = false
