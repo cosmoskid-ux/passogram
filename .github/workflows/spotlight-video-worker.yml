@@ -39,11 +39,13 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SPOTLIGHT_CLEANUP_SECRET: ${{ secrets.SPOTLIGHT_CLEANUP_SECRET }}
         run: |
           # Normalize the project URL: Supabase client tolerates a trailing slash,
           # but curl would otherwise request //functions/... and receive a 404.
           curl --fail-with-body --silent --show-error --request POST "https://pghvjyxjamcybnsokfmj.supabase.co/functions/v1/cleanup-expired-spotlights" \
-            --header "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}" \
+            --header "Authorization: Bearer sb_publishable_0Inhuii6EtHS0QSqUIpHHw_ok-dG7FU" \
             --header "apikey: sb_publishable_0Inhuii6EtHS0QSqUIpHHw_ok-dG7FU" \
+            --header "x-cleanup-secret: ${SPOTLIGHT_CLEANUP_SECRET}" \
             --header "Content-Type: application/json" \
             --data '{}'
