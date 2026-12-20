@@ -35,6 +35,7 @@ jobs:
         run: node scripts/process-spotlight-video.mjs
 
       - name: Clean expired Spotlights and abandoned uploads
+        if: always()
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
