@@ -202,6 +202,36 @@ async function uploadSpotlightToStorage(media: Blob, mediaPath: string, onProgre
   onProgress(1);
 }
 
+async function uploadSpotlightToMux(media: Blob, onProgress: (value: number) => void): Promise<string> {
+  const { data, error } = await supabase.functions.invoke("mux-create-upload", {
+    body: { mimeType: media.type, size: media.size }
+  });
+  if (error) throw error;
+  if (!data?.uploadId || !data?.uploadUrl) throw new Error("Mux did not provide a secure upload URL.");
+  const uploadId = String(data.uploadId);
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const upload = new tus.Upload(media, {
+        endpoint: String(data.uploadUrl),
+        retryDelays: [0, 3000, 5000, 10000, 20000],
+        uploadDataDuringCreation: true,
+        removeFingerprintOnSuccess: true,
+        chunkSize: 5 * 1024 * 1024,
+        onError(error) { reject(error); },
+        onProgress(bytesUploaded, bytesTotal) {
+          onProgress(bytesTotal > 0 ? bytesUploaded / bytesTotal : 0);
+        },
+        onSuccess() { onProgress(1); resolve(); }
+      });
+      upload.start();
+    });
+    return uploadId;
+  } catch (error) {
+    await supabase.functions.invoke("mux-cancel-upload", { body: { uploadId } }).catch(() => undefined);
+    throw error;
+  }
+}
+
 type CachedEnginePlayback = { url: string; blobUrls: string[]; expiresAt: number };
 const enginePlaybackCache = new Map<string, CachedEnginePlayback>();
 const ENGINE_PLAYBACK_CACHE_TTL_MS = 50 * 60 * 1000;
@@ -2369,7 +2399,7 @@ export default function App() {
   const [profileEditOpen, setProfileEditOpen] = useState(false);
   const [profileContentTab, setProfileContentTab] = useState<"Post" | "Reels" | "Saved" | "Repost">("Post");
   const [profileCollectionKind, setProfileCollectionKind] = useState<"Post" | "Reels">("Post");
-  const spotlightPreparationsRef = useRef(new WeakMap<Blob, Promise<{ userId: string; mediaPath: string }>>());
+  const spotlightPreparationsRef = useRef(new WeakMap<Blob, Promise<{ userId: string; uploadId: string }>>());
 
   useEffect(() => {
     const handleSpotlightMediaSelected = (event: Event) => {
@@ -2379,11 +2409,10 @@ export default function App() {
       setSpotlightUploadStage("uploading");
       const preparation = (async () => {
         const userId = await getOrCreatePassogramUserId();
-        const mediaPath = userId + "/" + crypto.randomUUID() + "-" + (detail.mediaName || "spotlight-video").replace(/[^a-zA-Z0-9._-]/g, "-");
-        await uploadSpotlightToStorage(detail.media, mediaPath, value => setSpotlightUploadProgress(Math.round(value * 90)));
+        const uploadId = await uploadSpotlightToMux(detail.media, value => setSpotlightUploadProgress(Math.round(value * 90)));
         setSpotlightUploadProgress(92);
         setSpotlightUploadStage("preparing");
-        return { userId, mediaPath };
+        return { userId, uploadId };
       })();
       spotlightPreparationsRef.current.set(detail.media, preparation);
       void preparation.catch(error => console.error("Passogram early Spotlight upload failed:", error));
@@ -2395,9 +2424,9 @@ export default function App() {
       setSpotlightUploadStage(null);
       const preparation = spotlightPreparationsRef.current.get(detail.media);
       spotlightPreparationsRef.current.delete(detail.media);
-      if (preparation) void preparation.then(async ({ mediaPath }) => {
-        const { error: removeError } = await supabase.storage.from("spotlight-media").remove([mediaPath]);
-        if (removeError) console.warn("Passogram could not clean up a cancelled Spotlight upload:", removeError);
+      if (preparation) void preparation.then(async ({ uploadId }) => {
+        const { error: cancelError } = await supabase.functions.invoke("mux-cancel-upload", { body: { uploadId } });
+        if (cancelError) console.warn("Passogram could not cancel the pending Mux upload:", cancelError);
       }).catch(error => console.warn("Passogram could not clean up a cancelled Spotlight upload:", error));
     };
     window.addEventListener("passogram:spotlight-media-selected", handleSpotlightMediaSelected);
@@ -2418,18 +2447,19 @@ export default function App() {
             const earlyPreparation = spotlightPreparationsRef.current.get(detail.media);
             let userId: string;
             let mediaPath: string;
+            let uploadId: string | null = null;
             const isVideo = detail.media.type.startsWith("video/");
             if (isVideo) {
               if (earlyPreparation) {
-                ({ userId, mediaPath } = await earlyPreparation);
+                ({ userId, uploadId } = await earlyPreparation);
                 spotlightPreparationsRef.current.delete(detail.media);
               } else {
                 userId = await getOrCreatePassogramUserId();
-                mediaPath = userId + "/" + crypto.randomUUID() + "-" + (detail.mediaName || "spotlight-video").replace(/[^a-zA-Z0-9._-]/g, "-");
-                await uploadSpotlightToStorage(detail.media, mediaPath, value => setSpotlightUploadProgress(Math.round(value * 90)));
+                uploadId = await uploadSpotlightToMux(detail.media, value => setSpotlightUploadProgress(Math.round(value * 90)));
                 setSpotlightUploadProgress(92);
                 setSpotlightUploadStage("preparing");
               }
+              mediaPath = "mux://upload/" + uploadId;
             } else {
               userId = await getOrCreatePassogramUserId();
               mediaPath = `${userId}/${crypto.randomUUID()}-${(detail.mediaName || "spotlight-photo").replace(/[^a-zA-Z0-9._-]/g, "-")}`;
@@ -2437,7 +2467,7 @@ export default function App() {
             }
             const { data: inserted, error: insertError } = await supabase.from("spotlights").insert({
               owner_id: userId,
-              media_path: mediaPath!,
+              media_path: mediaPath,
               media_type: detail.media.type,
               caption: detail.caption ?? "",
               trim_start: detail.trimStart ?? null,
@@ -2448,23 +2478,25 @@ export default function App() {
               text_layers: detail.textLayers ?? [],
               stickers: detail.stickers ?? [],
               drawing_data_url: detail.drawingDataUrl ?? null,
-              processing_requested: false
+              processing_requested: false,
+              processing_status: isVideo ? "processing" : "ready"
             }).select("id, expires_at").single();
-            if (insertError) {
-              await supabase.storage.from("spotlight-media").remove([mediaPath!]);
-              throw insertError;
+            if (insertError || !inserted) {
+              if (uploadId) await supabase.functions.invoke("mux-cancel-upload", { body: { uploadId } }).catch(() => undefined);
+              else await supabase.storage.from("spotlight-media").remove([mediaPath]);
+              throw insertError ?? new Error("Passogram could not save your Spotlight.");
             }
-            if (isVideo) {
-              const { error: queueError } = await supabase.rpc("enqueue_passogram_video_job", {
-                p_target_type: "spotlight", p_target_id: inserted.id
+            if (uploadId) {
+              const { data: linkData, error: linkError } = await supabase.functions.invoke("mux-link-spotlight", {
+                body: { spotlightId: inserted.id, uploadId }
               });
-              if (queueError) {
+              if (linkError || !linkData?.linked) {
                 await supabase.from("spotlights").delete().eq("id", inserted.id).eq("owner_id", userId);
-                await supabase.storage.from("spotlight-media").remove([mediaPath!]);
-                throw queueError;
+                await supabase.functions.invoke("mux-cancel-upload", { body: { uploadId } }).catch(() => undefined);
+                throw linkError ?? new Error("Passogram could not connect the video to your Spotlight.");
               }
             }
-            const playbackUrl = isVideo ? "" : await getSpotlightSignedUrl(mediaPath!, 24 * 60 * 60);
+            const playbackUrl = isVideo ? "" : await getSpotlightSignedUrl(mediaPath, 24 * 60 * 60);
             const uploadedSpotlight: SpotlightContent = {
               id: inserted.id, mediaPath: mediaPath!, ownerId: userId, owner: myProfileName, handle: myProfileHandle, image: playbackUrl,
               caption: detail.caption ?? "", mediaType: detail.media.type, trimStart: detail.trimStart,
