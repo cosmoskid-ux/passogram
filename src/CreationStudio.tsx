@@ -386,13 +386,20 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
   const refreshDrafts = useCallback(async () => {
     try {
       const rows = await readRecords<SavedDraft>(STORE_DRAFTS);
-      setDrafts(rows.sort((a, b) => b.updatedAt - a.updatedAt));
+      const cutoff = Date.now() - 24 * 60 * 60 * 1000;
+      const expired = rows.filter(draft => !Number.isFinite(draft.updatedAt) || draft.updatedAt <= cutoff);
+      await Promise.all(expired.map(draft => deleteRecord(STORE_DRAFTS, draft.id)));
+      const active = rows.filter(draft => Number.isFinite(draft.updatedAt) && draft.updatedAt > cutoff);
+      setDrafts(active.sort((a, b) => b.updatedAt - a.updatedAt));
     } catch (error) {
-      console.error("Passogram drafts could not be loaded:", error);
+      console.error("Passogram drafts could not be loaded or cleaned:", error);
       setSaveError("Draft storage isn't available in this browser.");
     }
   }, []);
 
+  // Drafts are stored on this device. Purge abandoned drafts after 24 hours
+  // whenever the creation studio opens, and refresh again when the Drafts view is shown.
+  useEffect(() => { void refreshDrafts(); }, [refreshDrafts]);
   useEffect(() => { if (stage === "drafts") void refreshDrafts(); }, [stage, refreshDrafts]);
 
   useEffect(() => {

@@ -2,3 +2,6 @@ project_id = "pghvjyxjamcybnsokfmj"
 
 [functions.mux-webhook]
 verify_jwt = false
+
+[functions.cleanup-expired-spotlights]
+verify_jwt = false
