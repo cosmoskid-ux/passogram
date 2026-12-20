@@ -782,6 +782,60 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
   async function finishDone() {
     if (!media || !destination) return;
     if (destination === "Moments") { setSelectedMomentCollectionId(""); setNewMomentTitle(""); setMomentCoverMedia(null); setMomentCoverMediaName(""); setStage("moment-destination"); return; }
+    if (destination === "Spotlight") {
+      setBusy(true);
+      setSaveError("");
+      setPublishStatus("Saving your Spotlight…");
+      try {
+        const drawingDataUrl = drawCanvasRef.current?.toDataURL("image/png");
+        const spotlightEdits = {
+          trimStart: mediaKind === "video" ? trimStart : 0,
+          trimEnd: mediaKind === "video" ? trimEnd : 0,
+          videoMuted,
+          filterStyle: String(previewStyle.filter ?? ""),
+          transformStyle: String(previewStyle.transform ?? ""),
+          textLayers: [...textLayers],
+          stickers: [...stickers],
+          stickerTransforms: {...stickerTransforms},
+          drawingDataUrl: drawingDataUrl && drawingDataUrl !== "data:," ? drawingDataUrl : undefined
+        };
+        await new Promise<void>((resolve, reject) => {
+          let settled = false;
+          const timeout = window.setTimeout(() => {
+            if (settled) return;
+            settled = true;
+            reject(new Error("Spotlight saving is taking longer than expected. Your video is still here; please try again."));
+          }, 10 * 60 * 1000);
+          const complete = (error?: Error) => {
+            if (settled) return;
+            settled = true;
+            window.clearTimeout(timeout);
+            if (error) reject(error);
+            else resolve();
+          };
+          window.dispatchEvent(new CustomEvent("passogram:creation-published", {
+            detail: {
+              type: "Spotlight", media, mediaName, caption, location, taggedPeople, audience, selectedTrack, ...spotlightEdits,
+              onProgress: (message: string) => setPublishStatus(message),
+              onComplete: complete
+            }
+          }));
+        });
+        await storeRecord(STORE_PUBLISHED, {
+          id: `${destination.toLowerCase()}-${Date.now()}`, type: destination, media, mediaName, caption,
+          ...spotlightEdits, createdAt: Date.now()
+        } satisfies PublishedItem);
+        showToast("Spotlight added to your profile.");
+        window.setTimeout(onClose, 650);
+      } catch (error) {
+        console.error("Passogram Spotlight publish failed:", error);
+        setSaveError(error instanceof Error ? error.message : "Your Spotlight couldn't be saved. Please try again.");
+      } finally {
+        setBusy(false);
+        setPublishStatus("");
+      }
+      return;
+    }
     setBusy(true);
     setSaveError("");
     try {
@@ -798,11 +852,11 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
         drawingDataUrl: drawingDataUrl && drawingDataUrl !== "data:," ? drawingDataUrl : undefined
       };
       await storeRecord(STORE_PUBLISHED, {
-        id: `${destination.toLowerCase()}-${"1797383526693"}`, type: destination, media, mediaName, caption,
+        id: `${destination.toLowerCase()}-${Date.now()}`, type: destination, media, mediaName, caption,
         ...spotlightEdits, createdAt: Date.now()
       } satisfies PublishedItem);
       window.dispatchEvent(new CustomEvent("passogram:creation-published", { detail: { type: destination, media, mediaName, caption, location, taggedPeople, audience, selectedTrack, ...spotlightEdits } }));
-      showToast("Spotlight added to your profile.");
+      showToast(`${destination} added.`);
       window.setTimeout(onClose, 650);
     } catch (error) {
       console.error("Passogram quick publish failed:", error);
