@@ -2516,6 +2516,17 @@ export default function App() {
               mediaPath = `${userId}/${crypto.randomUUID()}-${(detail.mediaName || "spotlight-photo").replace(/[^a-zA-Z0-9._-]/g, "-")}`;
               await uploadSpotlightToStorage(detail.media, mediaPath, value => setSpotlightUploadProgress(Math.round(value * 90)));
             }
+            // The user may have switched accounts while a video was uploading.
+            // Never attach this media to a session different from the one that began it.
+            const confirmedUserId = await getOrCreatePassogramUserId();
+            if (confirmedUserId !== userId) {
+              if (isVideo && uploadId) {
+                await supabase.functions.invoke("mux-cancel-upload", { body: { uploadId } }).catch(() => undefined);
+              } else if (!isVideo) {
+                await supabase.storage.from("spotlight-media").remove([mediaPath!]);
+              }
+              throw new Error("Your Passogram account changed during upload. Please select the Spotlight again.");
+            }
             const { data: inserted, error: insertError } = await supabase.from("spotlights").insert({
               owner_id: userId,
               media_path: mediaPath,
@@ -2788,6 +2799,7 @@ export default function App() {
     let active = true;
     let profileChannel: ReturnType<typeof supabase.channel> | null = null;
     let currentUserId: string | null = null;
+    let profileLoadGeneration = 0;
 
     const applyCloudProfile = (data: {
       full_name?: string | null;
@@ -2808,16 +2820,26 @@ export default function App() {
     };
 
     async function loadCloudProfile() {
+      const loadGeneration = ++profileLoadGeneration;
       try {
-        const userId = currentUserId ?? await getOrCreatePassogramUserId();
-        currentUserId = userId;
+        // Always resolve the current auth session. A cached ID can become stale
+        // when the user signs into a different Passogram account in this tab.
+        const userId = await getOrCreatePassogramUserId();
+        if (currentUserId !== userId) {
+          if (profileChannel) {
+            void supabase.removeChannel(profileChannel);
+            profileChannel = null;
+          }
+          currentUserId = userId;
+        }
         const { data, error } = await supabase
           .from("profiles")
           .select("full_name, username, bio, avatar_url, profile_theme_id, is_private")
           .eq("id", userId)
           .maybeSingle();
         if (error) throw error;
-        if (active && data) {
+        if (!active || loadGeneration !== profileLoadGeneration) return;
+        if (data) {
           const isFallbackProfile =
             data.username === `member_${userId.replace(/-/g, "").slice(0, 8)}` &&
             data.full_name === "Passogram Member";
@@ -2854,20 +2876,20 @@ export default function App() {
                   .single();
 
                 if (migrationError) throw migrationError;
-                if (active && migrated) applyCloudProfile(migrated);
+                if (active && loadGeneration === profileLoadGeneration && migrated) applyCloudProfile(migrated);
               } else {
                 applyCloudProfile(data);
               }
             } catch (migrationError) {
               console.warn("Passogram could not migrate this device's saved profile:", migrationError);
-              if (active) applyCloudProfile(data);
+              if (active && loadGeneration === profileLoadGeneration) applyCloudProfile(data);
             }
           } else {
             applyCloudProfile(data);
           }
         }
 
-        if (active && !profileChannel) {
+        if (active && loadGeneration === profileLoadGeneration && !profileChannel) {
           profileChannel = supabase
             .channel("passogram-profile-" + userId)
             .on("postgres_changes", {
@@ -2893,6 +2915,12 @@ export default function App() {
     const refreshWhenVisible = () => {
       if (document.visibilityState === "visible") void loadCloudProfile();
     };
+    const { data: authStateListener } = supabase.auth.onAuthStateChange(event => {
+      if (event === "SIGNED_IN" || event === "USER_UPDATED") {
+        // Defer Supabase queries until after the auth callback has completed.
+        window.setTimeout(() => { if (active) void loadCloudProfile(); }, 0);
+      }
+    });
     window.addEventListener("focus", refreshWhenVisible);
     document.addEventListener("visibilitychange", refreshWhenVisible);
     void loadCloudProfile();
@@ -2901,6 +2929,7 @@ export default function App() {
       active = false;
       window.removeEventListener("focus", refreshWhenVisible);
       document.removeEventListener("visibilitychange", refreshWhenVisible);
+      authStateListener.subscription.unsubscribe();
       if (profileChannel) void supabase.removeChannel(profileChannel);
     };
   }, []);
