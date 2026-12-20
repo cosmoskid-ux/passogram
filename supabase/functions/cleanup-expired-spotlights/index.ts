@@ -15,19 +15,20 @@ const handler = withSupabase({ auth: "user" }, async (req, ctx) => {
   const now = new Date().toISOString();
   const summary = { expiredSpotlightsDeleted: 0, muxAssetsDeleted: 0, abandonedUploadsDeleted: 0, storageFilesDeleted: 0, skipped: 0 };
 
-  async function deleteMuxAsset(assetId: string): Promise<boolean> {
+  async function deleteMuxAsset(assetId: string): Promise<"deleted" | "shared" | "failed"> {
     // A Reel may share an asset in future; never delete an asset still referenced by media_items.
-    const { data: reel } = await ctx.supabaseAdmin.from("media_items")
+    const { data: reel, error: reelError } = await ctx.supabaseAdmin.from("media_items")
       .select("id").eq("mux_asset_id", assetId).limit(1).maybeSingle();
-    if (reel) return false;
+    if (reelError) return "failed";
+    if (reel) return "shared";
     const response = await fetch(`https://api.mux.com/video/v1/assets/${encodeURIComponent(assetId)}`, {
       method: "DELETE", headers: { Authorization: authorization }
     });
-    return response.ok || response.status === 404;
+    return response.ok || response.status === 404 ? "deleted" : "failed";
   }
 
   async function cancelOrDeleteUpload(uploadId: string, knownAssetId?: string | null): Promise<boolean> {
-    if (knownAssetId) return await deleteMuxAsset(knownAssetId);
+    if (knownAssetId) return (await deleteMuxAsset(knownAssetId)) !== "failed";
     const response = await fetch(`https://api.mux.com/video/v1/uploads/${encodeURIComponent(uploadId)}`, {
       headers: { Authorization: authorization }
     });
@@ -41,7 +42,7 @@ const handler = withSupabase({ auth: "user" }, async (req, ctx) => {
       });
       return cancel.ok || cancel.status === 404;
     }
-    if (upload?.asset_id) return await deleteMuxAsset(String(upload.asset_id));
+    if (upload?.asset_id) return (await deleteMuxAsset(String(upload.asset_id))) !== "failed";
     return upload?.status === "cancelled" || upload?.status === "errored" || upload?.status === "timed_out";
   }
 
@@ -70,10 +71,11 @@ const handler = withSupabase({ auth: "user" }, async (req, ctx) => {
         if (uploadError || !await cancelOrDeleteUpload(uploadId, uploadRow?.mux_asset_id ?? null)) {
           summary.skipped++; continue;
         }
-      } else if (assetId && !await deleteMuxAsset(assetId)) {
-        summary.skipped++; continue;
+      } else if (assetId) {
+        const deletion = await deleteMuxAsset(assetId);
+        if (deletion === "failed") { summary.skipped++; continue; }
+        if (deletion === "deleted") summary.muxAssetsDeleted++;
       }
-      if (assetId) summary.muxAssetsDeleted++;
     } else if (mediaPath) {
       const paths = [mediaPath];
       const base = mediaPath.replace(/\\.[^/.]+$/, "");
@@ -88,6 +90,8 @@ const handler = withSupabase({ auth: "user" }, async (req, ctx) => {
       summary.storageFilesDeleted += paths.length;
     }
 
+    await ctx.supabaseAdmin.from("passogram_video_jobs")
+      .delete().eq("target_type", "spotlight").eq("target_id", spotlight.id);
     const { error: deleteError } = await ctx.supabaseAdmin.from("spotlights").delete().eq("id", spotlight.id);
     if (deleteError) { summary.skipped++; continue; }
     summary.expiredSpotlightsDeleted++;
@@ -112,12 +116,6 @@ const handler = withSupabase({ auth: "user" }, async (req, ctx) => {
     if (removeError) summary.skipped++;
     else summary.abandonedUploadsDeleted++;
   }
-
-  // Remove orphaned queue entries left behind by expired Spotlight rows.
-  const { error: jobsError } = await ctx.supabaseAdmin.from("passogram_video_jobs")
-    .delete().eq("target_type", "spotlight")
-    .not("target_id", "in", `(${(expiredSpotlights ?? []).map(item => item.id).join(",") || "00000000-0000-0000-0000-000000000000"})`);
-  if (jobsError) console.warn("Passogram expired Spotlight queue cleanup warning:", jobsError.message);
 
   return json({ success: true, summary });
 });
