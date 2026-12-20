@@ -6,7 +6,7 @@ const json = (body: unknown, status = 200) =>
 const handler = async (req: Request) => {
   if (req.method !== "POST") return json({ error: "Method not allowed." }, 405);
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
-  const suppliedKey = (req.headers.get("authorization") ?? "").replace(/^Bearer\\s+/i, "");
+  const suppliedKey = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
   if (!serviceKey || suppliedKey !== serviceKey) return json({ error: "Unauthorized." }, 401);
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
   if (!supabaseUrl) return json({ error: "Supabase is not configured." }, 503);
@@ -82,7 +82,7 @@ const handler = async (req: Request) => {
       }
     } else if (mediaPath) {
       const paths = [mediaPath];
-      const base = mediaPath.replace(/\\.[^/.]+$/, "");
+      const base = mediaPath.replace(/\.[^/.]+$/, "");
       for (const folder of ["adaptive", "adaptive/low", "adaptive/medium", "adaptive/high"]) {
         const { data, error: listError } = await db.storage.from("spotlight-media")
           .list(base + "/" + folder, { limit: 1000 });
