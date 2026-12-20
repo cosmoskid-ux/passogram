@@ -883,8 +883,40 @@ function RepostersDisplay({ kind, itemId, count, className = "" }: {
 }
 
 function ReelsScreen({ reels, creatorProfiles, onStartSpotlight, selectedReelId, onClose }: { reels: SharedMediaItem[]; creatorProfiles: Record<string, { username: string | null; full_name: string | null; avatar_url: string | null }>; onStartSpotlight: (sourceUrl: string, sourceName: string, caption: string) => void; selectedReelId?: string; onClose?: () => void }) {
-  const currentReel = (selectedReelId ? reels.find(item => item.id === selectedReelId) : reels[0]) ?? null;
+  const [reelIndex, setReelIndex] = useState(0);
+  const touchStartY = useRef<number | null>(null);
+  const lastReelNavigationAt = useRef(0);
+  const currentReel = (selectedReelId ? reels.find(item => item.id === selectedReelId) : reels[reelIndex]) ?? null;
   const activeReelId = currentReel?.id ?? "demo-reel-001";
+
+  useEffect(() => {
+    setReelIndex(index => Math.min(index, Math.max(0, reels.length - 1)));
+  }, [reels.length]);
+
+  function navigateReel(direction: -1 | 1) {
+    if (selectedReelId || reels.length < 2) return;
+    const now = Date.now();
+    if (now - lastReelNavigationAt.current < 420) return;
+    lastReelNavigationAt.current = now;
+    setReelIndex(index => Math.max(0, Math.min(reels.length - 1, index + direction)));
+  }
+
+  function handleReelWheel(event: React.WheelEvent<HTMLElement>) {
+    if (Math.abs(event.deltaY) < 24) return;
+    navigateReel(event.deltaY > 0 ? 1 : -1);
+  }
+
+  function handleReelTouchStart(event: React.TouchEvent<HTMLElement>) {
+    touchStartY.current = event.touches[0]?.clientY ?? null;
+  }
+
+  function handleReelTouchEnd(event: React.TouchEvent<HTMLElement>) {
+    if (touchStartY.current === null) return;
+    const endY = event.changedTouches[0]?.clientY ?? touchStartY.current;
+    const distance = touchStartY.current - endY;
+    touchStartY.current = null;
+    if (Math.abs(distance) > 48) navigateReel(distance > 0 ? 1 : -1);
+  }
   const reelSource = currentReel?.mediaUrl ?? "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4";
   const reelCaption = currentReel?.caption || "";
   const reelCreator = currentReel ? creatorProfiles[currentReel.owner_id] : null;
@@ -1317,7 +1349,7 @@ function ReelsScreen({ reels, creatorProfiles, onStartSpotlight, selectedReelId,
   }
 
   return (
-    <section className="reels-screen" aria-label="Reels">
+    <section className="reels-screen" aria-label="Reels" onWheel={handleReelWheel} onTouchStart={handleReelTouchStart} onTouchEnd={handleReelTouchEnd}>
       <video
         ref={node => { videoRef.current = node; }}
         className="reel-video"
@@ -1342,7 +1374,7 @@ function ReelsScreen({ reels, creatorProfiles, onStartSpotlight, selectedReelId,
       {!playing && !buffering && <button className="reel-play-indicator" type="button" onClick={togglePlayback} aria-label="Resume Reel">▶</button>}
       <div className="reel-topbar">
         {onClose && <button type="button" className="reel-collection-back" onClick={onClose} aria-label="Back to collection"><ArrowLeft size={21}/></button>}
-        <span className="reel-heading">{onClose ? "Reel" : "Reels"}</span>
+        <span className="reel-heading">{onClose ? "Reel" : "Reels"}{!onClose && reels.length > 1 ? <small className="reel-feed-position">{reelIndex + 1} / {reels.length}</small> : null}</span>
         <button className="reel-speed" type="button" onClick={() => setSpeed(current => current === "1" ? "1.5" : current === "1.5" ? "2" : current === "2" ? "0.5" : "1")} aria-label={`Playback speed ${speed} times. Tap to change.`}><Gauge size={16} /> {speed}×</button>
       </div>
       <div className="reel-gradient" />
