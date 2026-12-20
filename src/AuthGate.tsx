@@ -24,6 +24,17 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
   const [welcomeName, setWelcomeName] = useState("");
   const finishingRegistrationRef = useRef(false);
   const [hasAppSession, setHasAppSession] = useState(false);
+  const expiryCleanupStartedRef = useRef(false);
+
+  useEffect(() => {
+    if (!hasAppSession || forceAuthPreview || expiryCleanupStartedRef.current) return;
+    expiryCleanupStartedRef.current = true;
+    void supabase.functions.invoke("cleanup-expired-spotlights")
+      .then(({ error: cleanupError }) => {
+        if (cleanupError) console.warn("Passogram expiry cleanup will retry on a later app open:", cleanupError);
+      })
+      .catch(error => console.warn("Passogram expiry cleanup will retry on a later app open:", error));
+  }, [hasAppSession, forceAuthPreview]);
   const [identifier, setIdentifier] = useState(() => {
     try { return localStorage.getItem(LAST_LOGIN_KEY) ?? ""; } catch { return ""; }
   });
