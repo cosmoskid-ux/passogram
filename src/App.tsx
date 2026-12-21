@@ -901,6 +901,9 @@ function RepostersDisplay({ kind, itemId, count, className = "" }: {
 
 function ReelsScreen({ reels, creatorProfiles, onStartSpotlight, selectedReelId, onClose }: { reels: SharedMediaItem[]; creatorProfiles: Record<string, { username: string | null; full_name: string | null; avatar_url: string | null }>; onStartSpotlight: (sourceUrl: string, sourceName: string, caption: string) => void; selectedReelId?: string; onClose?: () => void }) {
   const [reelIndex, setReelIndex] = useState(0);
+  const [transitionPhase, setTransitionPhase] = useState<"idle" | "exit" | "enter">("idle");
+  const [transitionDirection, setTransitionDirection] = useState<"up" | "down">("up");
+  const transitionTimer = useRef<number | null>(null);
   const touchStartY = useRef<number | null>(null);
   const lastReelNavigationAt = useRef(0);
   const currentReel = (selectedReelId ? reels.find(item => item.id === selectedReelId) : reels[reelIndex]) ?? null;
@@ -911,12 +914,28 @@ function ReelsScreen({ reels, creatorProfiles, onStartSpotlight, selectedReelId,
   }, [reels.length]);
 
   function navigateReel(direction: -1 | 1) {
-    if (selectedReelId || reels.length < 2) return;
+    if (selectedReelId || reels.length < 2 || transitionPhase !== "idle") return;
+    const nextIndex = Math.max(0, Math.min(reels.length - 1, reelIndex + direction));
+    if (nextIndex === reelIndex) return;
     const now = Date.now();
-    if (now - lastReelNavigationAt.current < 420) return;
+    if (now - lastReelNavigationAt.current < 720) return;
     lastReelNavigationAt.current = now;
-    setReelIndex(index => Math.max(0, Math.min(reels.length - 1, index + direction)));
+    setTransitionDirection(direction > 0 ? "up" : "down");
+    setTransitionPhase("exit");
+    videoRef.current?.pause();
+    transitionTimer.current = window.setTimeout(() => {
+      setReelIndex(nextIndex);
+      setTransitionPhase("enter");
+      transitionTimer.current = window.setTimeout(() => {
+        setTransitionPhase("idle");
+        transitionTimer.current = null;
+      }, 560);
+    }, 220);
   }
+
+  useEffect(() => () => {
+    if (transitionTimer.current !== null) window.clearTimeout(transitionTimer.current);
+  }, []);
 
   function handleReelWheel(event: React.WheelEvent<HTMLElement>) {
     if (Math.abs(event.deltaY) < 24) return;
@@ -1366,7 +1385,7 @@ function ReelsScreen({ reels, creatorProfiles, onStartSpotlight, selectedReelId,
   }
 
   return (
-    <section className="reels-screen" aria-label="Reels" onWheel={handleReelWheel} onTouchStart={handleReelTouchStart} onTouchEnd={handleReelTouchEnd}>
+    <section className={`reels-screen reel-transition-${transitionPhase} reel-transition-${transitionDirection}`} aria-label="Reels" onWheel={handleReelWheel} onTouchStart={handleReelTouchStart} onTouchEnd={handleReelTouchEnd}>
       <video
         ref={node => { videoRef.current = node; }}
         className="reel-video"
