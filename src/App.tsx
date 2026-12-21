@@ -4663,7 +4663,7 @@ export default function App() {
                   <div className="post-author-row">
                     <button className="post-author post-author-button" type="button" onClick={() => openProfile(post.ownerId ? {
                       id: post.ownerId, name: post.name, handle: post.handle, initials: post.initials ?? "P",
-                      tone: post.tone ?? "violet", avatarUrl: post.avatarUrl ?? null
+                      tone: post.tone ?? "violet", bio: "", avatarUrl: post.avatarUrl ?? null
                     } : profiles.find(profile => profile.name === post.name) ?? profiles[0])}>
                       <Avatar profile={{ initials: post.initials ?? "P", tone: post.tone ?? "violet", avatarUrl: post.avatarUrl ?? null }} />
                       <span className="author-copy"><strong>{post.name}</strong><span>{post.handle} · {post.location}</span></span>
