@@ -1834,7 +1834,7 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileAvatarUrl }: 
         const handle = "@" + (profile.username || "member");
         return {
           name, handle,
-          initials: name.split(/\\s+/).slice(0, 2).map((part: string) => part[0]).join("").toUpperCase() || "P",
+          initials: name.split(/\s+/).slice(0, 2).map((part: string) => part[0]).join("").toUpperCase() || "P",
           tone: "violet",
           avatarUrl: profile.avatar_url ?? null,
           bio: profile.bio ?? "",
