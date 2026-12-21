@@ -3313,7 +3313,7 @@ export default function App() {
               id: profile.id,
               name,
               handle: "@" + profile.username,
-              initials: name.trim().split(/\\s+/).slice(0, 2).map(part => part[0]).join("").toUpperCase() || "P",
+              initials: name.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join("").toUpperCase() || "P",
               tone: "violet",
               bio: profile.bio || "",
               avatarUrl: profile.avatar_url
