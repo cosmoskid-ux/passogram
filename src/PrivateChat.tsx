@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 
 export type ChatPerson = {
+  userId?: string;
   name: string;
   handle: string;
   initials: string;
