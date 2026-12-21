@@ -1787,20 +1787,138 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileAvatarUrl }: 
     try { localStorage.setItem("passogram-inbox-conversations", JSON.stringify(conversations)); }
     catch (error) { console.warn("Passogram couldn't save the inbox locally:", error); }
   }, [conversations]);
+
+  useEffect(() => {
+    let active = true;
+    let channel: ReturnType<typeof supabase.channel> | null = null;
+
+    async function loadRemoteInbox() {
+      const { data: authData, error: authError } = await supabase.auth.getUser();
+      if (authError) throw authError;
+      const userId = authData.user?.id;
+      if (!userId || !active) return;
+
+      const { data: rows, error: messagesError } = await supabase.from("direct_messages")
+        .select("id,sender_id,recipient_id,body,created_at,read_at")
+        .or(`sender_id.eq.${userId},recipient_id.eq.${userId}`)
+        .order("created_at", { ascending: false }).limit(300);
+      if (messagesError) throw messagesError;
+      if (!active) return;
+
+      const latestByPeer = new Map<string, {
+        id: string; sender_id: string; recipient_id: string;
+        body: string; created_at: string; read_at: string | null;
+      }>();
+      const unreadByPeer = new Map<string, number>();
+      for (const row of rows ?? []) {
+        const peerId = row.sender_id === userId ? row.recipient_id : row.sender_id;
+        if (!latestByPeer.has(peerId)) latestByPeer.set(peerId, row);
+        if (row.recipient_id === userId && !row.read_at) {
+          unreadByPeer.set(peerId, (unreadByPeer.get(peerId) ?? 0) + 1);
+        }
+      }
+      const peerIds = [...latestByPeer.keys()];
+      if (!peerIds.length) {
+        setConversations([]);
+        return;
+      }
+      const { data: people, error: peopleError } = await supabase.from("profiles")
+        .select("id,username,full_name,avatar_url,bio")
+        .in("id", peerIds);
+      if (peopleError) throw peopleError;
+      if (!active) return;
+
+      const peopleById = new Map((people ?? []).map(person => [person.id, person]));
+      const nextConversations: InboxConversation[] = peerIds.flatMap(peerId => {
+        const row = latestByPeer.get(peerId)!;
+        const profile = peopleById.get(peerId);
+        if (!profile) return [];
+        const name = profile.full_name?.trim() || profile.username || "Passogram member";
+        const handle = "@" + (profile.username || "member");
+        return [{
+          userId: profile.id,
+          name, handle,
+          initials: name.split(/\s+/).slice(0, 2).map((part: string) => part[0]).join("").toUpperCase() || "P",
+          tone: "violet",
+          avatarUrl: profile.avatar_url ?? null,
+          bio: profile.bio ?? "",
+          pinned: false,
+          message: row.sender_id === userId ? "You: " + row.body : row.body,
+          time: new Date(row.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+          unread: unreadByPeer.get(peerId) ?? 0
+        }];
+      });
+      setConversations(previous => {
+        const previousByHandle = new Map(previous.map(item => [item.handle, item]));
+        return nextConversations.map(item => ({
+          ...item, pinned: previousByHandle.get(item.handle)?.pinned ?? false
+        }));
+      });
+    }
+
+    void loadRemoteInbox().catch(error => {
+      console.error("Passogram inbox could not sync:", error);
+    });
+
+    void supabase.auth.getUser().then(({ data, error }) => {
+      if (error || !active || !data.user) return;
+      const userId = data.user.id;
+      channel = supabase.channel(`inbox-sync:${userId}`)
+        .on("postgres_changes", {
+          event: "INSERT", schema: "public", table: "direct_messages",
+          filter: `recipient_id=eq.${userId}`
+        }, () => { void loadRemoteInbox().catch(error => console.warn("Inbox refresh failed:", error)); })
+        .on("postgres_changes", {
+          event: "INSERT", schema: "public", table: "direct_messages",
+          filter: `sender_id=eq.${userId}`
+        }, () => { void loadRemoteInbox().catch(error => console.warn("Inbox refresh failed:", error)); })
+        .subscribe();
+    });
+
+    return () => {
+      active = false;
+      if (channel) void supabase.removeChannel(channel);
+    };
+  }, []);
   const filtered = conversations.filter(chat =>
     `${chat.name} ${chat.handle} ${chat.message}`.toLowerCase().includes(query.trim().toLowerCase())
   );
-  const chatContacts: ChatPerson[] = profiles.slice(1).map(profile => ({
-    name: profile.name, handle: profile.handle, initials: profile.initials, tone: profile.tone, avatarUrl: profile.avatarUrl,
-    online: profile.online, bio: profile.bio,
-    displayName: profile.name === "Amara" ? "Amara K" : profile.name,
-    joinedDate: profile.name === "Amara" ? "9th December 2026" : undefined,
-    followers: profile.name === "Amara" ? "688" : undefined,
-    posts: profile.name === "Amara" ? "6" : undefined,
-    gender: "Not specified",
-    verified: false,
-    mutualConnections: profile.name === "Amara" ? "You both follow Jayden" : undefined
-  }));
+  const [chatContacts, setChatContacts] = useState<ChatPerson[]>([]);
+  useEffect(() => {
+    let active = true;
+    async function loadChatContacts() {
+      try {
+        const { data: authData, error: authError } = await supabase.auth.getUser();
+        if (authError) throw authError;
+        const userId = authData.user?.id;
+        if (!userId) return;
+        const { data, error } = await supabase.from("profiles")
+          .select("id,username,full_name,bio,avatar_url")
+          .neq("id", userId).order("full_name", { ascending: true }).limit(100);
+        if (error) throw error;
+        if (!active) return;
+        setChatContacts((data ?? []).map(profile => {
+          const name = profile.full_name?.trim() || profile.username || "Passogram member";
+          return {
+            userId: profile.id,
+            name,
+            handle: "@" + (profile.username || "member"),
+            initials: name.split(/\s+/).slice(0, 2).map((part: string) => part[0]).join("").toUpperCase() || "P",
+            tone: "violet",
+            avatarUrl: profile.avatar_url ?? null,
+            bio: profile.bio ?? "",
+            displayName: name,
+            gender: "Not specified",
+            verified: false
+          };
+        }));
+      } catch (error) {
+        console.error("Passogram contacts could not be loaded:", error);
+      }
+    }
+    void loadChatContacts();
+    return () => { active = false; };
+  }, []);
   const existingHandles = conversations.map(chat => chat.handle);
 
   if (groupsOpen) return <Suspense fallback={<ScreenLoading />}><GroupChatsScreen onBack={() => setGroupsOpen(false)} /></Suspense>;
@@ -4428,7 +4546,14 @@ export default function App() {
       ) : activeTab === "Reels" ? (
         <ReelsScreen reels={remoteMedia.filter(item => item.content_type === "Reel" && item.media_mime_type.startsWith("video/"))} creatorProfiles={reelCreatorProfiles} onStartSpotlight={(url, name, caption) => void startSpotlightFromSource(url, name, caption)} />
       ) : activeTab === "Messages" ? (
-        <MessagesScreen ownProfileName={myProfileName} ownProfileAvatarUrl={myProfileAvatarUrl} onOpenProfile={person => openProfile(profiles.find(profile => profile.handle === person.handle) ?? profiles[0])} />
+        <MessagesScreen ownProfileName={myProfileName} ownProfileAvatarUrl={myProfileAvatarUrl} onOpenProfile={person => {
+          const existing = profiles.find(profile => profile.handle === person.handle);
+          openProfile(existing ?? {
+            id: person.userId,
+            name: person.name, handle: person.handle, initials: person.initials,
+            tone: person.tone, bio: person.bio ?? "", avatarUrl: person.avatarUrl ?? null
+          });
+        }} />
       ) : selectedProfile ? (
         <>
         <section className="screen-section profile-page" aria-label={`${selectedProfile.name} profile`}>
