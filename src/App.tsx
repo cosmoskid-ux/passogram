@@ -1898,7 +1898,7 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileAvatarUrl }: 
           return {
             name,
             handle: "@" + (profile.username || "member"),
-            initials: name.split(/\\s+/).slice(0, 2).map((part: string) => part[0]).join("").toUpperCase() || "P",
+            initials: name.split(/\s+/).slice(0, 2).map((part: string) => part[0]).join("").toUpperCase() || "P",
             tone: "violet",
             avatarUrl: profile.avatar_url ?? null,
             bio: profile.bio ?? "",
@@ -4541,7 +4541,13 @@ export default function App() {
       ) : activeTab === "Reels" ? (
         <ReelsScreen reels={remoteMedia.filter(item => item.content_type === "Reel" && item.media_mime_type.startsWith("video/"))} creatorProfiles={reelCreatorProfiles} onStartSpotlight={(url, name, caption) => void startSpotlightFromSource(url, name, caption)} />
       ) : activeTab === "Messages" ? (
-        <MessagesScreen ownProfileName={myProfileName} ownProfileAvatarUrl={myProfileAvatarUrl} onOpenProfile={person => openProfile(profiles.find(profile => profile.handle === person.handle) ?? profiles[0])} />
+        <MessagesScreen ownProfileName={myProfileName} ownProfileAvatarUrl={myProfileAvatarUrl} onOpenProfile={person => {
+          const existing = profiles.find(profile => profile.handle === person.handle);
+          openProfile(existing ?? {
+            name: person.name, handle: person.handle, initials: person.initials,
+            tone: person.tone, bio: person.bio ?? "", avatarUrl: person.avatarUrl ?? null
+          });
+        }} />
       ) : selectedProfile ? (
         <>
         <section className="screen-section profile-page" aria-label={`${selectedProfile.name} profile`}>
