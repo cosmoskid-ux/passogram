@@ -1836,6 +1836,7 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileAvatarUrl }: 
         const name = profile.full_name?.trim() || profile.username || "Passogram member";
         const handle = "@" + (profile.username || "member");
         return [{
+          userId: profile.id,
           name, handle,
           initials: name.split(/\s+/).slice(0, 2).map((part: string) => part[0]).join("").toUpperCase() || "P",
           tone: "violet",
@@ -1899,6 +1900,7 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileAvatarUrl }: 
         setChatContacts((data ?? []).map(profile => {
           const name = profile.full_name?.trim() || profile.username || "Passogram member";
           return {
+            userId: profile.id,
             name,
             handle: "@" + (profile.username || "member"),
             initials: name.split(/\s+/).slice(0, 2).map((part: string) => part[0]).join("").toUpperCase() || "P",
@@ -4547,6 +4549,7 @@ export default function App() {
         <MessagesScreen ownProfileName={myProfileName} ownProfileAvatarUrl={myProfileAvatarUrl} onOpenProfile={person => {
           const existing = profiles.find(profile => profile.handle === person.handle);
           openProfile(existing ?? {
+            id: person.userId,
             name: person.name, handle: person.handle, initials: person.initials,
             tone: person.tone, bio: person.bio ?? "", avatarUrl: person.avatarUrl ?? null
           });
