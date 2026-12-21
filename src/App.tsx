@@ -1391,7 +1391,7 @@ function ReelsScreen({ reels, creatorProfiles, onStartSpotlight, selectedReelId,
       {!playing && !buffering && <button className="reel-play-indicator" type="button" onClick={togglePlayback} aria-label="Resume Reel">▶</button>}
       <div className="reel-topbar">
         {onClose && <button type="button" className="reel-collection-back" onClick={onClose} aria-label="Back to collection"><ArrowLeft size={21}/></button>}
-        <span className="reel-heading">{onClose ? "Reel" : "Reels"}{!onClose && reels.length > 1 ? <small className="reel-feed-position">{reelIndex + 1} / {reels.length}</small> : null}</span>
+        <span className="reel-heading">{onClose ? "Reel" : "Reels"}</span>
         <button className="reel-speed" type="button" onClick={() => setSpeed(current => current === "1" ? "1.5" : current === "1.5" ? "2" : current === "2" ? "0.5" : "1")} aria-label={`Playback speed ${speed} times. Tap to change.`}><Gauge size={16} /> {speed}×</button>
       </div>
       <div className="reel-gradient" />
