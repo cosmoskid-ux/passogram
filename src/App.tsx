@@ -543,6 +543,7 @@ type SharedMediaItem = {
 type MusicTrack = { id: string; title: string; artist: string; duration: number; category: "Popular" | "Suggested"; keywords: string; artwork: string; };
 
 type Profile = {
+  id?: string;
   name: string;
   initials: string;
   tone: string;
@@ -3003,6 +3004,9 @@ export default function App() {
   }, [remoteMedia]);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  const [remoteAccountResults, setRemoteAccountResults] = useState<Profile[]>([]);
+  const [accountSearchLoading, setAccountSearchLoading] = useState(false);
+  const [accountSearchError, setAccountSearchError] = useState("");
   const [searchCategory, setSearchCategory] = useState<"Accounts" | "Reels" | "Posts" | "Verified users">("Accounts");
   const [selectedProfile, setSelectedProfile] = useState<Profile | null>(null);
   const [activeProfileMoment, setActiveProfileMoment] = useState<ProfileMoment | null>(null);
@@ -3284,9 +3288,62 @@ export default function App() {
     }
   }, [settingsOpen]);
 
-  const filteredProfiles = useMemo(() => profiles.filter(profile =>
-    `${profile.name} ${profile.handle}`.toLowerCase().includes(searchQuery.trim().toLowerCase())
-  ), [searchQuery]);
+  useEffect(() => {
+    if (!searchOpen || searchCategory !== "Accounts") return;
+    let active = true;
+    const query = searchQuery.trim().replace(/[%,_()]/g, " ").replace(/\\s+/g, " ");
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        setAccountSearchLoading(true);
+        setAccountSearchError("");
+        try {
+          let request = supabase.from("profiles")
+            .select("id, username, full_name, bio, avatar_url");
+          if (query) {
+            request = request.or(`username.ilike.%${query}%,full_name.ilike.%${query}%`);
+          } else {
+            request = request.order("updated_at", { ascending: false });
+          }
+          const { data, error } = await request.order("full_name", { ascending: true }).limit(25);
+          if (error) throw error;
+          if (!active) return;
+          const mapped = (data ?? []).map(profile => {
+            const name = profile.full_name?.trim() || profile.username;
+            return {
+              id: profile.id,
+              name,
+              handle: "@" + profile.username,
+              initials: name.trim().split(/\\s+/).slice(0, 2).map(part => part[0]).join("").toUpperCase() || "P",
+              tone: "violet",
+              bio: profile.bio || "",
+              avatarUrl: profile.avatar_url
+            } satisfies Profile;
+          });
+          const normalized = query.toLowerCase();
+          mapped.sort((a, b) => {
+            const aName = a.name.toLowerCase();
+            const aHandle = a.handle.toLowerCase();
+            const bName = b.name.toLowerCase();
+            const bHandle = b.handle.toLowerCase();
+            const aStarts = Number(aName.startsWith(normalized) || aHandle.startsWith("@" + normalized));
+            const bStarts = Number(bName.startsWith(normalized) || bHandle.startsWith("@" + normalized));
+            return bStarts - aStarts || aName.localeCompare(bName);
+          });
+          setRemoteAccountResults(mapped);
+        } catch (error) {
+          if (active) setAccountSearchError(error instanceof Error ? error.message : "Accounts couldn't be loaded. Please try again.");
+        } finally {
+          if (active) setAccountSearchLoading(false);
+        }
+      })();
+    }, query ? 140 : 0);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [searchOpen, searchCategory, searchQuery]);
+
+  const filteredProfiles = remoteAccountResults;
   const filteredPosts = useMemo(() => posts.filter(post =>
     `${post.name} ${post.handle} ${post.caption} ${post.location}`.toLowerCase().includes(searchQuery.trim().toLowerCase())
   ), [searchQuery]);
@@ -4281,7 +4338,9 @@ export default function App() {
             <div className="search-category-heading"><span className="section-kicker">SEARCHING IN</span><h2>{searchCategory}</h2></div>
             {searchCategory === "Accounts" ? (
               <div className="search-results">
-                {filteredProfiles.length ? filteredProfiles.map(profile => (
+                {accountSearchLoading ? <p className="empty-state" role="status">Searching accounts…</p> :
+                  accountSearchError ? <p className="empty-state" role="alert">{accountSearchError}</p> :
+                  filteredProfiles.length ? filteredProfiles.map(profile => (
                   <button className="search-account" type="button" key={profile.handle} onClick={() => openProfile(profile)}>
                     <Avatar profile={profile}/>
                     <span className="search-account-copy"><strong>{profile.name}</strong><small>{profile.handle}</small></span>
@@ -4482,12 +4541,18 @@ export default function App() {
           ) : (
             <>
               <div className="profile-hero">
-                <div className="profile-hero-avatar"><Avatar profile={selectedProfile} large />{selectedProfile.spotlight && <span className="spotlight-star">⭐</span>}</div>
+                <div className="profile-hero-avatar">{selectedProfile.avatarUrl ? <img className="profile-avatar-image" src={selectedProfile.avatarUrl} alt={selectedProfile.name}/> : <Avatar profile={selectedProfile} large />}{selectedProfile.spotlight && <span className="spotlight-star">⭐</span>}</div>
                 <h1>{selectedProfile.name}</h1>
                 <p className="profile-handle">{selectedProfile.handle}</p>
                 <p className="profile-bio">{selectedProfile.bio}</p>
-                <div className="profile-stats"><span><strong>2</strong> Posts</span><span><strong>0</strong> Followers</span><span><strong>0</strong> Following</span></div>
-                <button className="follow-button" type="button" onClick={event => { const button = event.currentTarget; const following = button.dataset.following === "true"; button.dataset.following = String(!following); button.textContent = following ? "Follow" : "Following"; }}>Follow</button>
+                {selectedProfile.id ? (
+                  <div className="profile-stats"><span><strong>{remoteMedia.filter(item => item.owner_id === selectedProfile.id && item.content_type === "Post").length}</strong> Posts</span></div>
+                ) : (
+                  <>
+                    <div className="profile-stats"><span><strong>2</strong> Posts</span><span><strong>0</strong> Followers</span><span><strong>0</strong> Following</span></div>
+                    <button className="follow-button" type="button" onClick={event => { const button = event.currentTarget; const following = button.dataset.following === "true"; button.dataset.following = String(!following); button.textContent = following ? "Follow" : "Following"; }}>Follow</button>
+                  </>
+                )}
               </div>
               <div className="profile-moments profile-moments-other">
                 <div className="profile-moments-heading">Moments</div>
@@ -4505,7 +4570,13 @@ export default function App() {
                 </div>
               </div>
               <div className="profile-posts-heading">Posts</div>
-              {posts.filter(post => post.name === selectedProfile.name).length ? (
+              {selectedProfile.id ? (
+                remoteMedia.filter(item => item.owner_id === selectedProfile.id && item.content_type === "Post").length ? (
+                  <div className="profile-post-grid">{remoteMedia.filter(item => item.owner_id === selectedProfile.id && item.content_type === "Post").map(item => (
+                    <div className="profile-grid-preview" key={item.id}>{item.media_mime_type.startsWith("video/") ? <video src={item.mediaUrl} muted playsInline preload="metadata"/> : <img src={item.mediaUrl} alt={item.caption || "Post"} loading="lazy" decoding="async"/>}</div>
+                  ))}</div>
+                ) : <p className="empty-state">Posts will appear here when shared.</p>
+              ) : posts.filter(post => post.name === selectedProfile.name).length ? (
                 <div className="profile-post-grid">{posts.filter(post => post.name === selectedProfile.name).map(post => <img key={post.id} src={post.image} alt={post.alt} loading="lazy" decoding="async"/>)}</div>
               ) : <p className="empty-state">Posts will appear here when shared.</p>}
             </>
