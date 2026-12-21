@@ -195,7 +195,7 @@ export function NewMessageScreen({
 }
 
 export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfile, onMessageSent, contacts, onForwardMessage, ownProfileName, ownProfileAvatarUrl }: PrivateChatProps) {
-  const [showFirstContactIntro] = useState(() => !initialPreview);
+  const [showFirstContactIntro, setShowFirstContactIntro] = useState(() => !initialPreview);
   const [messages, setMessages] = useState<ChatMessage[]>(() => initialPreview ? [{
     id: "opening-message",
     text: initialPreview.replace(/^You:\s*/, ""),
@@ -235,6 +235,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
   const [callHistory, setCallHistory] = useState<Array<{id:string;kind:CallKind;duration:number;time:string;status:"completed"|"cancelled"}>>([]);
   const callBackArmed = useRef(false);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+  const [messagePeerId, setMessagePeerId] = useState<string | null>(null);
   const [incomingCall, setIncomingCall] = useState<{ id: string; callerId: string; kind: CallKind; callerName: string } | null>(null);
   const [callId, setCallId] = useState<string | null>(null);
   const [callPerson, setCallPerson] = useState<ChatPerson | null>(null);
@@ -283,6 +284,83 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
       if (userChannel) void supabase.removeChannel(userChannel);
     };
   }, []);
+
+  useEffect(() => {
+    if (!currentUserId) return;
+    let active = true;
+    let channel: RealtimeChannel | null = null;
+    async function loadDirectConversation() {
+      try {
+        const username = person.handle.replace(/^@/, "").trim();
+        const { data: peer, error: peerError } = await supabase.from("profiles")
+          .select("id").eq("username", username).maybeSingle();
+        if (peerError) throw peerError;
+        if (!peer?.id || peer.id === currentUserId) {
+          if (active) {
+            setMessagePeerId(null);
+            setMessages([]);
+            setShowFirstContactIntro(true);
+          }
+          return;
+        }
+        if (!active) return;
+        setMessagePeerId(peer.id);
+        const { data: rows, error: messagesError } = await supabase.from("direct_messages")
+          .select("id,sender_id,recipient_id,body,created_at,read_at")
+          .or(`and(sender_id.eq.${currentUserId},recipient_id.eq.${peer.id}),and(sender_id.eq.${peer.id},recipient_id.eq.${currentUserId})`)
+          .order("created_at", { ascending: true }).limit(500);
+        if (messagesError) throw messagesError;
+        if (!active) return;
+        const history = (rows ?? []).map(row => ({
+          id: row.id,
+          text: row.body,
+          fromMe: row.sender_id === currentUserId,
+          time: new Date(row.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+        } satisfies ChatMessage));
+        setMessages(history);
+        setShowFirstContactIntro(history.length === 0);
+        await supabase.from("direct_messages").update({ read_at: new Date().toISOString() })
+          .eq("sender_id", peer.id).eq("recipient_id", currentUserId).is("read_at", null);
+        if (!active) return;
+        channel = supabase.channel(`direct-messages:${currentUserId}:${peer.id}`)
+          .on("postgres_changes", {
+            event: "INSERT", schema: "public", table: "direct_messages",
+            filter: `recipient_id=eq.${currentUserId}`
+          }, payload => {
+            const row = payload.new as { id: string; sender_id: string; recipient_id: string; body: string; created_at: string };
+            if (row.sender_id !== peer.id || row.recipient_id !== currentUserId) return;
+            const incoming: ChatMessage = {
+              id: row.id, text: row.body, fromMe: false,
+              time: new Date(row.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+            };
+            setMessages(current => current.some(item => item.id === incoming.id) ? current : [...current, incoming]);
+            void supabase.from("direct_messages").update({ read_at: new Date().toISOString() })
+              .eq("id", row.id).eq("recipient_id", currentUserId);
+          })
+          .on("postgres_changes", {
+            event: "INSERT", schema: "public", table: "direct_messages",
+            filter: `sender_id=eq.${currentUserId}`
+          }, payload => {
+            const row = payload.new as { id: string; sender_id: string; recipient_id: string; body: string; created_at: string };
+            if (row.recipient_id !== peer.id || row.sender_id !== currentUserId) return;
+            const sent: ChatMessage = {
+              id: row.id, text: row.body, fromMe: true,
+              time: new Date(row.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+            };
+            setMessages(current => current.some(item => item.id === sent.id) ? current : [...current, sent]);
+          })
+          .subscribe();
+      } catch (error) {
+        console.error("Passogram direct messages could not be loaded:", error);
+        if (active) showToast("Messages couldn't load. Please try again.");
+      }
+    }
+    void loadDirectConversation();
+    return () => {
+      active = false;
+      if (channel) void supabase.removeChannel(channel);
+    };
+  }, [currentUserId, person.handle]);
 
   useEffect(() => {
     if (localVideoRef.current && localStreamRef.current) localVideoRef.current.srcObject = localStreamRef.current;
@@ -921,12 +999,29 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     setVoiceSeconds(0);
   }
 
-  function sendMessage(event?: FormEvent<HTMLFormElement>, textOverride?: string) {
+  async function sendMessage(event?: FormEvent<HTMLFormElement>, textOverride?: string) {
     event?.preventDefault();
     const text = (textOverride ?? draft).trim();
     if (!text) return;
-    const next: ChatMessage = { id: `message-${Date.now()}`, text, fromMe: true, time: timeNow() };
-    setMessages(current => [...current, next]);
+    if (!currentUserId || !messagePeerId) {
+      showToast("This Passogram conversation isn't ready yet. Please try again.");
+      return;
+    }
+    const { data, error } = await supabase.from("direct_messages")
+      .insert({ sender_id: currentUserId, recipient_id: messagePeerId, body: text })
+      .select("id,sender_id,recipient_id,body,created_at")
+      .single();
+    if (error || !data) {
+      console.error("Passogram message could not be sent:", error);
+      showToast("Your message couldn't be sent. Please try again.");
+      return;
+    }
+    const next: ChatMessage = {
+      id: data.id, text: data.body, fromMe: true,
+      time: new Date(data.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+    };
+    setMessages(current => current.some(item => item.id === next.id) ? current : [...current, next]);
+    setShowFirstContactIntro(false);
     onMessageSent(text, next.time);
     setDraft("");
     setReplyDraft(null);
