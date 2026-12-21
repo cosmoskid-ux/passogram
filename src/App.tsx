@@ -1787,6 +1787,94 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileAvatarUrl }: 
     try { localStorage.setItem("passogram-inbox-conversations", JSON.stringify(conversations)); }
     catch (error) { console.warn("Passogram couldn't save the inbox locally:", error); }
   }, [conversations]);
+
+  useEffect(() => {
+    let active = true;
+    let channel: ReturnType<typeof supabase.channel> | null = null;
+    let currentUserId: string | null = null;
+
+    async function loadRemoteInbox() {
+      const { data: authData, error: authError } = await supabase.auth.getUser();
+      if (authError) throw authError;
+      const userId = authData.user?.id;
+      if (!userId || !active) return;
+      currentUserId = userId;
+
+      const { data: rows, error: messagesError } = await supabase.from("direct_messages")
+        .select("id,sender_id,recipient_id,body,created_at,read_at")
+        .or(`sender_id.eq.${userId},recipient_id.eq.${userId}`)
+        .order("created_at", { ascending: false }).limit(300);
+      if (messagesError) throw messagesError;
+      if (!active) return;
+
+      const latestByPeer = new Map<string, typeof rows[number]>();
+      const unreadByPeer = new Map<string, number>();
+      for (const row of rows ?? []) {
+        const peerId = row.sender_id === userId ? row.recipient_id : row.sender_id;
+        if (!latestByPeer.has(peerId)) latestByPeer.set(peerId, row);
+        if (row.recipient_id === userId && !row.read_at) {
+          unreadByPeer.set(peerId, (unreadByPeer.get(peerId) ?? 0) + 1);
+        }
+      }
+      const peerIds = [...latestByPeer.keys()];
+      if (!peerIds.length) {
+        setConversations([]);
+        return;
+      }
+      const { data: people, error: peopleError } = await supabase.from("profiles")
+        .select("id,username,full_name,avatar_url,bio")
+        .in("id", peerIds);
+      if (peopleError) throw peopleError;
+      if (!active) return;
+
+      const peopleById = new Map((people ?? []).map(person => [person.id, person]));
+      const previousByHandle = new Map(conversations.map(item => [item.handle, item]));
+      const nextConversations = peerIds.map(peerId => {
+        const row = latestByPeer.get(peerId)!;
+        const profile = peopleById.get(peerId);
+        if (!profile) return null;
+        const name = profile.full_name?.trim() || profile.username || "Passogram member";
+        const handle = "@" + (profile.username || "member");
+        const previous = previousByHandle.get(handle);
+        return {
+          name, handle,
+          initials: name.split(/\\s+/).slice(0, 2).map((part: string) => part[0]).join("").toUpperCase() || "P",
+          tone: "violet",
+          avatarUrl: profile.avatar_url ?? null,
+          bio: profile.bio ?? "",
+          pinned: previous?.pinned ?? false,
+          message: row.sender_id === userId ? "You: " + row.body : row.body,
+          time: new Date(row.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+          unread: unreadByPeer.get(peerId) ?? 0
+        } satisfies InboxConversation;
+      }).filter((item): item is InboxConversation => item !== null);
+      setConversations(nextConversations);
+    }
+
+    void loadRemoteInbox().catch(error => {
+      console.error("Passogram inbox could not sync:", error);
+    });
+
+    void supabase.auth.getUser().then(({ data, error }) => {
+      if (error || !active || !data.user) return;
+      const userId = data.user.id;
+      channel = supabase.channel(`inbox-sync:${userId}`)
+        .on("postgres_changes", {
+          event: "INSERT", schema: "public", table: "direct_messages",
+          filter: `recipient_id=eq.${userId}`
+        }, () => { void loadRemoteInbox().catch(error => console.warn("Inbox refresh failed:", error)); })
+        .on("postgres_changes", {
+          event: "INSERT", schema: "public", table: "direct_messages",
+          filter: `sender_id=eq.${userId}`
+        }, () => { void loadRemoteInbox().catch(error => console.warn("Inbox refresh failed:", error)); })
+        .subscribe();
+    });
+
+    return () => {
+      active = false;
+      if (channel) void supabase.removeChannel(channel);
+    };
+  }, []);
   const filtered = conversations.filter(chat =>
     `${chat.name} ${chat.handle} ${chat.message}`.toLowerCase().includes(query.trim().toLowerCase())
   );
