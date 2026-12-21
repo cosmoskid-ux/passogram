@@ -4764,3 +4764,83 @@ button:focus:not(:focus-visible) {
 }
 .reel-actions::-webkit-scrollbar { display: none; }
 .reel-details { right: 76px; }
+
+
+/* Slow, cinematic Reel-to-Reel movement. The feed stays immersive while each
+   video and its controls travel together; playback begins when the new media is ready. */
+.reels-screen.reel-transition-exit { pointer-events: none; }
+.reels-screen.reel-transition-enter { pointer-events: none; }
+.reels-screen.reel-transition-exit .reel-video,
+.reels-screen.reel-transition-exit .reel-gradient,
+.reels-screen.reel-transition-exit .reel-topbar,
+.reels-screen.reel-transition-exit .reel-details,
+.reels-screen.reel-transition-exit .reel-actions,
+.reels-screen.reel-transition-exit .reel-progress-wrap,
+.reels-screen.reel-transition-exit .reel-buffering,
+.reels-screen.reel-transition-exit .reel-play-indicator {
+  animation: passogram-reel-slide-out 220ms cubic-bezier(.42, 0, .78, .25) both;
+}
+.reels-screen.reel-transition-exit.reel-transition-down .reel-video,
+.reels-screen.reel-transition-exit.reel-transition-down .reel-gradient,
+.reels-screen.reel-transition-exit.reel-transition-down .reel-topbar,
+.reels-screen.reel-transition-exit.reel-transition-down .reel-details,
+.reels-screen.reel-transition-exit.reel-transition-down .reel-actions,
+.reels-screen.reel-transition-exit.reel-transition-down .reel-progress-wrap,
+.reels-screen.reel-transition-exit.reel-transition-down .reel-buffering,
+.reels-screen.reel-transition-exit.reel-transition-down .reel-play-indicator {
+  animation-name: passogram-reel-slide-out-down;
+}
+.reels-screen.reel-transition-enter .reel-video,
+.reels-screen.reel-transition-enter .reel-gradient,
+.reels-screen.reel-transition-enter .reel-topbar,
+.reels-screen.reel-transition-enter .reel-details,
+.reels-screen.reel-transition-enter .reel-actions,
+.reels-screen.reel-transition-enter .reel-progress-wrap,
+.reels-screen.reel-transition-enter .reel-buffering,
+.reels-screen.reel-transition-enter .reel-play-indicator {
+  animation: passogram-reel-slide-in 560ms cubic-bezier(.18, .72, .18, 1) both;
+}
+.reels-screen.reel-transition-enter.reel-transition-down .reel-video,
+.reels-screen.reel-transition-enter.reel-transition-down .reel-gradient,
+.reels-screen.reel-transition-enter.reel-transition-down .reel-topbar,
+.reels-screen.reel-transition-enter.reel-transition-down .reel-details,
+.reels-screen.reel-transition-enter.reel-transition-down .reel-actions,
+.reels-screen.reel-transition-enter.reel-transition-down .reel-progress-wrap,
+.reels-screen.reel-transition-enter.reel-transition-down .reel-buffering,
+.reels-screen.reel-transition-enter.reel-transition-down .reel-play-indicator {
+  animation-name: passogram-reel-slide-in-down;
+}
+@keyframes passogram-reel-slide-out {
+  to { transform: translate3d(0, -100%, 0); opacity: .82; }
+}
+@keyframes passogram-reel-slide-out-down {
+  to { transform: translate3d(0, 100%, 0); opacity: .82; }
+}
+@keyframes passogram-reel-slide-in {
+  from { transform: translate3d(0, 100%, 0); opacity: .82; }
+  to { transform: translate3d(0, 0, 0); opacity: 1; }
+}
+@keyframes passogram-reel-slide-in-down {
+  from { transform: translate3d(0, -100%, 0); opacity: .82; }
+  to { transform: translate3d(0, 0, 0); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .reels-screen.reel-transition-exit .reel-video,
+  .reels-screen.reel-transition-exit .reel-gradient,
+  .reels-screen.reel-transition-exit .reel-topbar,
+  .reels-screen.reel-transition-exit .reel-details,
+  .reels-screen.reel-transition-exit .reel-actions,
+  .reels-screen.reel-transition-exit .reel-progress-wrap,
+  .reels-screen.reel-transition-exit .reel-buffering,
+  .reels-screen.reel-transition-exit .reel-play-indicator,
+  .reels-screen.reel-transition-enter .reel-video,
+  .reels-screen.reel-transition-enter .reel-gradient,
+  .reels-screen.reel-transition-enter .reel-topbar,
+  .reels-screen.reel-transition-enter .reel-details,
+  .reels-screen.reel-transition-enter .reel-actions,
+  .reels-screen.reel-transition-enter .reel-progress-wrap,
+  .reels-screen.reel-transition-enter .reel-buffering,
+  .reels-screen.reel-transition-enter .reel-play-indicator {
+    animation-duration: 1ms;
+  }
+}
