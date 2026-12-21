@@ -1829,13 +1829,13 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileAvatarUrl }: 
       if (!active) return;
 
       const peopleById = new Map((people ?? []).map(person => [person.id, person]));
-      const nextConversations = peerIds.map(peerId => {
+      const nextConversations: InboxConversation[] = peerIds.flatMap(peerId => {
         const row = latestByPeer.get(peerId)!;
         const profile = peopleById.get(peerId);
-        if (!profile) return null;
+        if (!profile) return [];
         const name = profile.full_name?.trim() || profile.username || "Passogram member";
         const handle = "@" + (profile.username || "member");
-        return {
+        return [{
           name, handle,
           initials: name.split(/\s+/).slice(0, 2).map((part: string) => part[0]).join("").toUpperCase() || "P",
           tone: "violet",
@@ -1845,8 +1845,8 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileAvatarUrl }: 
           message: row.sender_id === userId ? "You: " + row.body : row.body,
           time: new Date(row.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
           unread: unreadByPeer.get(peerId) ?? 0
-        } satisfies InboxConversation;
-      }).filter((item): item is InboxConversation => item !== null);
+        }];
+      });
       setConversations(previous => {
         const previousByHandle = new Map(previous.map(item => [item.handle, item]));
         return nextConversations.map(item => ({
