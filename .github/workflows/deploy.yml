@@ -1,6 +1,6 @@
 name: Build and deploy Passogram
 
-# The editor preview is built from feature/editor-foundation and published alongside production.
+# Production is built exclusively from main so every visitor receives the same app.
 
 on:
   push:
@@ -22,38 +22,20 @@ jobs:
     steps:
       - name: Check out production source
         uses: actions/checkout@v4
-      - name: Check out editor preview source
-        uses: actions/checkout@v4
-        with:
-          ref: feature/editor-foundation
-          path: editor
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Install production dependencies
+      - name: Install dependencies
         run: npm install --no-audit --no-fund
-      - name: Build unchanged production app
+      - name: Type-check and build production app
         run: npm run build
-      - name: Install editor dependencies
-        working-directory: editor
-        run: npm install --no-audit --no-fund
-      - name: Type-check editor
-        working-directory: editor
-        run: npm run typecheck
-      - name: Build editor preview without a competing service worker
-        working-directory: editor
-        run: npx vite build --mode preview --base=/passogram/preview/ --outDir ../site/preview --emptyOutDir
-      - name: Assemble production and preview site
-        run: |
-          mkdir -p site
-          cp -a dist/. site/
-          test -f site/index.html
-          test -f site/preview/index.html
+      - name: Verify production entry point
+        run: test -f dist/index.html
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: site
+          path: dist
 
   deploy:
     environment:
