@@ -188,7 +188,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
     try {
       const { data: current, error: sessionError } = await supabase.auth.getSession();
       if (sessionError) throw sessionError;
-      const redirectTo = "https://cosmoskid-ux.github.io/passogram/preview/";
+      const redirectTo = new URL(import.meta.env.BASE_URL, window.location.origin).toString();
       if (!current.session?.user.is_anonymous) {
         try { sessionStorage.setItem(OAUTH_ENTRY_KEY, "1"); } catch { /* OAuth still works without the marker */ }
       }
