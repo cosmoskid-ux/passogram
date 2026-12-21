@@ -1857,7 +1857,7 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileAvatarUrl }: 
             <button className={`thought-bubble-item own-thought ${ownThought ? "has-active-thought" : "is-empty-thought"}`} type="button" onClick={() => void openOwnThought()} aria-label={ownThought ? "Open your Thought: " + ownThought.content : "Add a thought"}>
               <span className="thought-bubble-trail" aria-hidden="true"><i /><i /></span>
               <span className="thought-note-bubble" style={ownThought ? { color: ownThought.text_color, background: ownThought.thought_background, textAlign: ownThought.text_align, fontFamily: thoughtFontFamily(ownThought.font_style) } : undefined}>{ownThought ? ownThought.content : "Add a thought"}</span>
-              <span className="thought-avatar-wrap"><Avatar profile={profiles[0]} large /></span>
+              <span className="thought-avatar-wrap"><Avatar profile={{ ...profiles[0], initials: ownProfileName.trim().charAt(0).toUpperCase() || "Y", avatarUrl: ownProfileAvatarUrl }} large /></span>
               <span className="thought-name">{ownThought ? "Your thought" : "Add a thought"}</span>
             </button>
             {profiles.slice(1).filter(profile => Boolean(profile.thought || profile.musicTitle || profile.musicArtist)).map(profile => {
