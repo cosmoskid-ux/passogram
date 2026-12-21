@@ -3291,7 +3291,7 @@ export default function App() {
   useEffect(() => {
     if (!searchOpen || searchCategory !== "Accounts") return;
     let active = true;
-    const query = searchQuery.trim().replace(/[%,_()]/g, " ").replace(/\\s+/g, " ");
+    const query = searchQuery.trim().replace(/^@/, "").replace(/[%,_()]/g, " ").replace(/\s+/g, " ");
     const timer = window.setTimeout(() => {
       void (async () => {
         setAccountSearchLoading(true);
