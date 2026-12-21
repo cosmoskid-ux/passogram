@@ -1805,7 +1805,10 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileAvatarUrl }: 
       if (messagesError) throw messagesError;
       if (!active) return;
 
-      const latestByPeer = new Map<string, typeof rows[number]>();
+      const latestByPeer = new Map<string, {
+        id: string; sender_id: string; recipient_id: string;
+        body: string; created_at: string; read_at: string | null;
+      }>();
       const unreadByPeer = new Map<string, number>();
       for (const row of rows ?? []) {
         const peerId = row.sender_id === userId ? row.recipient_id : row.sender_id;
