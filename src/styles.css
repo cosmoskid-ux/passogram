@@ -4852,7 +4852,7 @@ button:focus:not(:focus-visible) {
 .thought-paper-preview .thought-text-input::placeholder{color:rgba(220,220,238,.62)}
 .thought-editor-controls{display:grid;grid-template-columns:1fr 1fr;gap:13px;margin-top:22px;align-items:start}
 .thought-control-item{position:relative;min-width:0}
-.thought-style-button,.thought-alignment-button{display:flex;width:100%;min-height:46px;align-items:center;justify-content:space-between;gap:8px;padding:0 13px;border:1px solid rgba(217,182,107,.27);border-radius:14px;color:#f1e9ff;background:linear-gradient(145deg,rgba(255,255,255,.075),rgba(128,96,213,.1));font:600 .76rem/1.2 inherit;text-align:left;cursor:pointer}
+.thought-style-button,.thought-alignment-button{display:flex;width:100%;min-height:46px;align-items:center;justify-content:space-between;gap:8px;padding:0 13px;border:1px solid rgba(217,182,107,.27);border-radius:14px;color:#f1e9ff;background:linear-gradient(145deg,rgba(255,255,255,.075),rgba(128,96,213,.1));font-family:inherit;font-size:.76rem;font-weight:600;line-height:1.2;text-align:left;cursor:pointer}
 .thought-style-button svg{flex:0 0 auto;color:#d9bd82}
 .thought-alignment-button{justify-content:center;gap:10px}
 .thought-style-popover{position:absolute;z-index:8;top:calc(100% + 8px);left:0;width:min(290px,calc(100vw - 48px));padding:34px 11px 11px;border:1px solid rgba(217,182,107,.32);border-radius:17px;background:linear-gradient(155deg,#17152b,#0b1026 85%);box-shadow:0 18px 42px rgba(0,0,0,.48);animation:thought-popover-in .18s ease-out both}
@@ -4861,6 +4861,7 @@ button:focus:not(:focus-visible) {
 .thought-font-option.is-selected{border-color:rgba(217,182,107,.45);background:rgba(217,182,107,.11)}
 .thought-control-done{position:absolute;top:7px;right:7px;display:grid;width:27px;height:27px;place-items:center;border:1px solid rgba(135,210,167,.38);border-radius:9px;color:#a9e5bd;background:rgba(45,117,79,.2);cursor:pointer}
 .thought-colour-popover{width:min(294px,calc(100vw - 48px))}
+.thought-control-item:nth-child(2) .thought-colour-popover{left:auto;right:0}
 .thought-colour-grid{display:grid;max-height:226px;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;overflow-y:auto;overscroll-behavior:contain;padding:4px 3px 7px;scrollbar-width:thin;scrollbar-color:rgba(217,182,107,.5) transparent}
 .thought-colour-swatch{display:grid;width:31px;height:31px;place-items:center;justify-self:center;border:2px solid rgba(255,255,255,.28);border-radius:50%;color:#fff;box-shadow:0 2px 8px rgba(0,0,0,.28);cursor:pointer}
 .thought-colour-swatch.is-selected{outline:2px solid #e5c77d;outline-offset:3px}
