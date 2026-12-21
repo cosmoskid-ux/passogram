@@ -4748,3 +4748,19 @@ button:focus:not(:focus-visible) {
 .settings-logout-card{margin-top:22px;border-color:rgba(220,142,164,.2)}
 .settings-signout-action{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;min-height:46px;padding:0 16px;border:1px solid rgba(220,142,164,.34);border-radius:14px;background:rgba(120,45,75,.12);color:#f0c2ce;font:600 .9rem/1.2 inherit;cursor:pointer;transition:background .18s ease,border-color .18s ease}
 .settings-signout-action:active{background:rgba(145,54,86,.24);border-color:rgba(230,157,177,.55)}
+
+
+/* Reels: keep engagement controls in a clean vertical rail on the screen edge. */
+.reel-actions {
+  top: 50%;
+  right: max(8px, env(safe-area-inset-right));
+  bottom: auto;
+  max-height: 72dvh;
+  overflow-y: auto;
+  padding: 8px 2px;
+  gap: 10px;
+  transform: translateY(-50%);
+  scrollbar-width: none;
+}
+.reel-actions::-webkit-scrollbar { display: none; }
+.reel-details { right: 76px; }
