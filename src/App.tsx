@@ -1542,6 +1542,7 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileAvatarUrl }: 
     thought_background: string; font_style: string;
   };
   const [ownThought, setOwnThought] = useState<ThoughtRecord | null>(null);
+  const [sharedThoughts, setSharedThoughts] = useState<Array<{ thought: ThoughtRecord; profile: Profile }>>([]);
   const [thoughtViewerOpen, setThoughtViewerOpen] = useState(false);
   const [musicProfileOpen, setMusicProfileOpen] = useState<Profile | null>(null);
   const [thoughtLiked, setThoughtLiked] = useState(false);
@@ -1561,31 +1562,67 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileAvatarUrl }: 
 
   useEffect(() => {
     let active = true;
-    (async () => {
+    let channel: ReturnType<typeof supabase.channel> | null = null;
+    async function refreshThoughts() {
       try {
         const userId = await getOrCreatePassogramUserId();
         const { data, error } = await supabase.from("thoughts")
           .select("id,user_id,content,song_title,song_artist,lyrics,song_start_seconds,song_end_seconds,created_at,expires_at,text_color,text_size,text_align,thought_background,font_style")
-          .eq("user_id", userId).gt("expires_at", new Date().toISOString())
-          .order("created_at", { ascending: false }).limit(1).maybeSingle();
+          .gt("expires_at", new Date().toISOString())
+          .order("created_at", { ascending: false }).limit(100);
         if (error) throw error;
-        if (active && data) {
-          setOwnThought(data);
-          setThoughtText(data.content);
-          setSongTitle(data.song_title ?? "");
-          setSongArtist(data.song_artist ?? "");
-          setLyrics(data.lyrics ?? "");
-          setSongStart(Number(data.song_start_seconds ?? 0));
-          setSongEnd(Number(data.song_end_seconds ?? 30));
-          setTextColor(data.text_color ?? "#f7fbfd");
-          setTextSize(data.text_size ?? "1.35rem");
-          setTextAlign(data.text_align ?? "center");
-          setThoughtBackground(data.thought_background ?? "#171e3a");
-          setFontStyle(data.font_style ?? "classic");
+        const rows = (data ?? []) as ThoughtRecord[];
+        const ownerIds = [...new Set(rows.map(row => row.user_id))];
+        const { data: memberProfiles, error: profilesError } = ownerIds.length
+          ? await supabase.from("profiles").select("id,username,full_name,avatar_url,bio").in("id", ownerIds)
+          : { data: [], error: null };
+        if (profilesError) throw profilesError;
+        if (!active) return;
+        const profileById = new Map((memberProfiles ?? []).map(profile => [profile.id, profile]));
+        const own = rows.find(row => row.user_id === userId) ?? null;
+        setOwnThought(own);
+        if (own) {
+          setThoughtText(own.content);
+          setSongTitle(own.song_title ?? "");
+          setSongArtist(own.song_artist ?? "");
+          setLyrics(own.lyrics ?? "");
+          setSongStart(Number(own.song_start_seconds ?? 0));
+          setSongEnd(Number(own.song_end_seconds ?? 30));
+          setTextColor(own.text_color ?? "#f7fbfd");
+          setTextSize(own.text_size ?? "1.35rem");
+          setTextAlign(own.text_align ?? "center");
+          setThoughtBackground(own.thought_background ?? "#171e3a");
+          setFontStyle(own.font_style ?? "classic");
         }
-      } catch (error) { console.error("Thought could not load:", error); }
-    })();
-    return () => { active = false; };
+        setSharedThoughts(rows.filter(row => row.user_id !== userId).flatMap(thought => {
+          const member = profileById.get(thought.user_id);
+          if (!member) return [];
+          const name = member.full_name?.trim() || member.username || "Passogram member";
+          return [{
+            thought,
+            profile: {
+              id: member.id, name, initials: name.slice(0, 1).toUpperCase(),
+              tone: "violet", handle: "@" + (member.username || "member"),
+              bio: member.bio ?? "", avatarUrl: member.avatar_url ?? null
+            }
+          }];
+        }));
+      } catch (error) {
+        console.error("Thoughts could not load:", error);
+      }
+    }
+    void refreshThoughts();
+    void getOrCreatePassogramUserId().then(userId => {
+      if (!active) return;
+      channel = supabase.channel("passogram-thoughts-header-" + userId)
+        .on("postgres_changes", { event: "*", schema: "public", table: "thoughts" }, () => {
+          void refreshThoughts();
+        }).subscribe();
+    }).catch(error => console.error("Thought updates could not subscribe:", error));
+    return () => {
+      active = false;
+      if (channel) void supabase.removeChannel(channel);
+    };
   }, []);
 
   async function submitThought() {
@@ -1978,26 +2015,27 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileAvatarUrl }: 
               <span className="thought-avatar-wrap"><Avatar profile={{ ...profiles[0], initials: ownProfileName.trim().charAt(0).toUpperCase() || "Y", avatarUrl: ownProfileAvatarUrl }} large /></span>
               <span className="thought-name">{ownThought ? "Your thought" : "Add a thought"}</span>
             </button>
-            {profiles.slice(1).filter(profile => Boolean(profile.thought || profile.musicTitle || profile.musicArtist)).map(profile => {
-              const hasThought = Boolean(profile.thought);
-              const bubbleText = hasThought
-                ? profile.thought!
-                : [profile.musicTitle, profile.musicArtist].filter(Boolean).join(" · ");
-              return (
-                <button
-                  className={hasThought ? "thought-bubble-item has-note" : "thought-bubble-item has-music"}
-                  key={profile.handle}
-                  type="button"
-                  onClick={() => { if (!hasThought) setMusicProfileOpen(profile); }}
-                  aria-label={hasThought ? profile.name + " Thought: " + bubbleText : profile.name + " music: " + bubbleText}
-                >
-                  <span className="thought-bubble-trail" aria-hidden="true"><i /><i /></span>
-                  <span className="thought-note-bubble">{bubbleText}</span>
-                  <span className="thought-avatar-wrap"><Avatar profile={profile} large />{profile.online && <span className="thought-online-dot" />}</span>
-                  <span className="thought-name">{profile.name}</span>
-                </button>
-              );
-            })}
+            {sharedThoughts.map(({ thought, profile }) => (
+              <button
+                className="thought-bubble-item has-note"
+                key={thought.id}
+                type="button"
+                onClick={() => onOpenProfile({
+                  userId: profile.id, name: profile.name, handle: profile.handle,
+                  initials: profile.initials, tone: profile.tone,
+                  avatarUrl: profile.avatarUrl, bio: profile.bio
+                })}
+                aria-label={profile.name + " Thought: " + thought.content}
+              >
+                <span className="thought-bubble-trail" aria-hidden="true"><i /><i /></span>
+                <span className="thought-note-bubble" style={{
+                  color: thought.text_color, background: thought.thought_background,
+                  textAlign: thought.text_align, fontFamily: thoughtFontFamily(thought.font_style)
+                }}>{thought.content}</span>
+                <span className="thought-avatar-wrap"><Avatar profile={profile} large /></span>
+                <span className="thought-name">{profile.name}</span>
+              </button>
+            ))}
           </div>
         </div>
       </div>
