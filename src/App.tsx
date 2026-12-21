@@ -221,19 +221,25 @@ async function uploadSpotlightToMux(media: Blob, onProgress: (value: number) => 
   const uploadId = String(data.uploadId);
   try {
     await new Promise<void>((resolve, reject) => {
-      const upload = new tus.Upload(media, {
-        uploadUrl: String(data.uploadUrl),
-        retryDelays: [0, 3000, 5000, 10000, 20000],
-        uploadDataDuringCreation: true,
-        removeFingerprintOnSuccess: true,
-        chunkSize: 5 * 1024 * 1024,
-        onError(error) { reject(error); },
-        onProgress(bytesUploaded, bytesTotal) {
-          onProgress(bytesTotal > 0 ? bytesUploaded / bytesTotal : 0);
-        },
-        onSuccess() { onProgress(1); resolve(); }
-      });
-      upload.start();
+      const xhr = new XMLHttpRequest();
+      xhr.open("PUT", String(data.uploadUrl));
+      xhr.setRequestHeader("Content-Type", media.type || "application/octet-stream");
+      xhr.timeout = 60 * 60 * 1000;
+      xhr.upload.onprogress = event => {
+        if (event.lengthComputable && event.total > 0) onProgress(event.loaded / event.total);
+      };
+      xhr.onload = () => {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          onProgress(1);
+          resolve();
+        } else {
+          reject(new Error("Mux video upload failed with status " + xhr.status + "."));
+        }
+      };
+      xhr.onerror = () => reject(new Error("Mux video upload connection was interrupted."));
+      xhr.ontimeout = () => reject(new Error("Mux video upload timed out. Please try again."));
+      xhr.onabort = () => reject(new Error("Mux video upload was cancelled."));
+      xhr.send(media);
     });
     return uploadId;
   } catch (error) {
