@@ -1879,17 +1879,41 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileAvatarUrl }: 
   const filtered = conversations.filter(chat =>
     `${chat.name} ${chat.handle} ${chat.message}`.toLowerCase().includes(query.trim().toLowerCase())
   );
-  const chatContacts: ChatPerson[] = profiles.slice(1).map(profile => ({
-    name: profile.name, handle: profile.handle, initials: profile.initials, tone: profile.tone, avatarUrl: profile.avatarUrl,
-    online: profile.online, bio: profile.bio,
-    displayName: profile.name === "Amara" ? "Amara K" : profile.name,
-    joinedDate: profile.name === "Amara" ? "9th December 2026" : undefined,
-    followers: profile.name === "Amara" ? "688" : undefined,
-    posts: profile.name === "Amara" ? "6" : undefined,
-    gender: "Not specified",
-    verified: false,
-    mutualConnections: profile.name === "Amara" ? "You both follow Jayden" : undefined
-  }));
+  const [chatContacts, setChatContacts] = useState<ChatPerson[]>([]);
+  useEffect(() => {
+    let active = true;
+    async function loadChatContacts() {
+      try {
+        const { data: authData, error: authError } = await supabase.auth.getUser();
+        if (authError) throw authError;
+        const userId = authData.user?.id;
+        if (!userId) return;
+        const { data, error } = await supabase.from("profiles")
+          .select("id,username,full_name,bio,avatar_url")
+          .neq("id", userId).order("full_name", { ascending: true }).limit(100);
+        if (error) throw error;
+        if (!active) return;
+        setChatContacts((data ?? []).map(profile => {
+          const name = profile.full_name?.trim() || profile.username || "Passogram member";
+          return {
+            name,
+            handle: "@" + (profile.username || "member"),
+            initials: name.split(/\\s+/).slice(0, 2).map((part: string) => part[0]).join("").toUpperCase() || "P",
+            tone: "violet",
+            avatarUrl: profile.avatar_url ?? null,
+            bio: profile.bio ?? "",
+            displayName: name,
+            gender: "Not specified",
+            verified: false
+          };
+        }));
+      } catch (error) {
+        console.error("Passogram contacts could not be loaded:", error);
+      }
+    }
+    void loadChatContacts();
+    return () => { active = false; };
+  }, []);
   const existingHandles = conversations.map(chat => chat.handle);
 
   if (groupsOpen) return <Suspense fallback={<ScreenLoading />}><GroupChatsScreen onBack={() => setGroupsOpen(false)} /></Suspense>;
