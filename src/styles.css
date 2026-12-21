@@ -4811,18 +4811,18 @@ button:focus:not(:focus-visible) {
   animation-name: passogram-reel-slide-in-down;
 }
 @keyframes passogram-reel-slide-out {
-  to { transform: translate3d(0, -100%, 0); opacity: .82; }
+  to { translate: 0 -100%; opacity: .82; }
 }
 @keyframes passogram-reel-slide-out-down {
-  to { transform: translate3d(0, 100%, 0); opacity: .82; }
+  to { translate: 0 100%; opacity: .82; }
 }
 @keyframes passogram-reel-slide-in {
-  from { transform: translate3d(0, 100%, 0); opacity: .82; }
-  to { transform: translate3d(0, 0, 0); opacity: 1; }
+  from { translate: 0 100%; opacity: .82; }
+  to { translate: 0 0; opacity: 1; }
 }
 @keyframes passogram-reel-slide-in-down {
-  from { transform: translate3d(0, -100%, 0); opacity: .82; }
-  to { transform: translate3d(0, 0, 0); opacity: 1; }
+  from { translate: 0 -100%; opacity: .82; }
+  to { translate: 0 0; opacity: 1; }
 }
 @media (prefers-reduced-motion: reduce) {
   .reels-screen.reel-transition-exit .reel-video,
