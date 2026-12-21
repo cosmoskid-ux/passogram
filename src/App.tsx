@@ -2127,7 +2127,7 @@ export default function App() {
   const [myMomentCollections, setMyMomentCollections] = useState<MomentCollection[]>([]);
   const [remoteMedia, setRemoteMedia] = useState<SharedMediaItem[]>([]);
   const [currentUserIdForFeed, setCurrentUserIdForFeed] = useState("");
-  const [reelCreatorProfiles, setReelCreatorProfiles] = useState<Record<string, { username: string | null; full_name: string | null; avatar_url: string | null }>>({});
+  const [reelCreatorProfiles, setReelCreatorProfiles] = useState<Record<string, { username: string | null; full_name: string | null; avatar_url: string | null; bio: string | null }>>({});
   useEffect(() => {
     let active = true;
     let channel: ReturnType<typeof supabase.channel> | null = null;
@@ -2364,18 +2364,19 @@ export default function App() {
     let active = true;
     async function loadReelCreators() {
       const { data, error } = await supabase.from("profiles")
-        .select("id, username, full_name, avatar_url")
+        .select("id, username, full_name, avatar_url, bio")
         .in("id", ownerIds);
       if (error) {
         console.warn("Passogram Reel creator profiles could not be loaded:", error);
         return;
       }
       if (!active) return;
-      const mapped: Record<string, { username: string | null; full_name: string | null; avatar_url: string | null }> = {};
+      const mapped: Record<string, { username: string | null; full_name: string | null; avatar_url: string | null; bio: string | null }> = {};
       for (const profile of data ?? []) mapped[profile.id] = {
         username: profile.username ?? null,
         full_name: profile.full_name ?? null,
-        avatar_url: profile.avatar_url ?? null
+        avatar_url: profile.avatar_url ?? null,
+        bio: profile.bio ?? null
       };
       setReelCreatorProfiles(previous => ({ ...previous, ...mapped }));
     }
@@ -4645,17 +4646,28 @@ export default function App() {
 
           <section className="feed-section" aria-label="Your feed">
             <div className="posts-list">
-              {[...remoteMedia.filter(item => item.content_type === "Post").map(item => ({
-                id: item.id, ownerId: item.owner_id, name: item.owner_id === currentUserIdForFeed ? myProfileName : "Passogram Member",
-                handle: item.owner_id === currentUserIdForFeed ? myProfileHandle : "@member", initials: "P", tone: "violet",
-                location: item.location || "", image: item.mediaUrl, alt: item.caption || "Passogram post",
-                caption: item.caption, track: item.selected_track || "", mediaType: item.media_mime_type, videoMuted: item.video_muted,
-                trimStart: item.trim_start, trimEnd: item.trim_end, processingStatus: item.processing_status
-              })), ...posts].map(post => (
+              {[...remoteMedia.filter(item => item.content_type === "Post").map(item => {
+                const creator = reelCreatorProfiles[item.owner_id];
+                const isMine = item.owner_id === currentUserIdForFeed;
+                const creatorName = isMine ? myProfileName : creator?.full_name || creator?.username || "Passogram Member";
+                const creatorHandle = isMine ? myProfileHandle : creator?.username ? "@" + creator.username : "@member";
+                return {
+                  id: item.id, ownerId: item.owner_id, name: creatorName, handle: creatorHandle,
+                  initials: creatorName.trim().charAt(0).toUpperCase() || "P", tone: "violet",
+                  avatarUrl: isMine ? myProfileAvatarUrl : creator?.avatar_url ?? null,
+                  bio: isMine ? myProfileBio : creator?.bio ?? "",
+                  location: item.location || "", image: item.mediaUrl, alt: item.caption || "Passogram post",
+                  caption: item.caption, track: item.selected_track || "", mediaType: item.media_mime_type, videoMuted: item.video_muted,
+                  trimStart: item.trim_start, trimEnd: item.trim_end, processingStatus: item.processing_status
+                };
+              }), ...posts].map(post => (
                 <article className="post-card" id={post.id} key={post.id}>
                   <div className="post-author-row">
-                    <button className="post-author post-author-button" type="button" onClick={() => openProfile(profiles.find(profile => profile.name === post.name) ?? profiles[0])}>
-                      <Avatar profile={{ initials: post.initials ?? "P", tone: post.tone ?? "violet" }} />
+                    <button className="post-author post-author-button" type="button" onClick={() => openProfile(post.ownerId ? {
+                      id: post.ownerId, name: post.name, handle: post.handle, initials: post.initials ?? "P",
+                      tone: post.tone ?? "violet", bio: post.bio ?? "", avatarUrl: post.avatarUrl ?? null
+                    } : profiles.find(profile => profile.name === post.name) ?? profiles[0])}>
+                      <Avatar profile={{ initials: post.initials ?? "P", tone: post.tone ?? "violet", avatarUrl: post.avatarUrl ?? null }} />
                       <span className="author-copy"><strong>{post.name}</strong><span>{post.handle} · {post.location}</span></span>
                     </button>
                     <button className="post-more-trigger" type="button" aria-label="Post options" aria-haspopup="menu" onClick={() => { setPostMenu(post); setPostMenuMessage(""); }}><MoreHorizontal size={21} /></button>
