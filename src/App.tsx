@@ -11,6 +11,7 @@ import { MomentEngagement } from "./MomentEngagement";
 import {
   ArrowLeft, Bookmark, Heart, House, MessageCircle, MoreHorizontal, Plus,
   Repeat2, Search, Send, Share2, Star, UserRound, Video, Volume2, Gauge,
+  AlignLeft, AlignCenter, AlignRight,
   ImagePlus, Clapperboard, Sparkles, Camera, Users, Gamepad2, DoorOpen,
   GraduationCap, Pin, Paintbrush, Music2, Pencil, Eye, Check, BadgeCheck, Flame,
   Download, FolderPlus, Flag, Trash2, Edit3, MessageSquare, ChevronDown, Bell, Settings, LogOut
@@ -1492,6 +1493,20 @@ function ReelsScreen({ reels, creatorProfiles, onStartSpotlight, selectedReelId,
 }
 
 
+const THOUGHT_FONT_STYLES = [
+  { id: "elegant-serif", label: "Elegant Serif", family: '"Iowan Old Style", "Palatino Linotype", Georgia, serif' },
+  { id: "modern-sans", label: "Modern Sans", family: 'Inter, "Helvetica Neue", Arial, sans-serif' },
+  { id: "handwritten", label: "Handwritten", family: '"Brush Script MT", "Segoe Script", cursive' },
+  { id: "classic", label: "Classic", family: 'Georgia, "Times New Roman", serif' },
+  { id: "minimal", label: "Minimal", family: '"Avenir Next", "Helvetica Neue", Arial, sans-serif' }
+] as const;
+const THOUGHT_COLOURS = ["#17172B","#242044","#33265F","#49327A","#67439A","#8755B5","#A76AC6","#C17BBE","#7D355D","#A84665","#C95C67","#E27B65","#D88C55","#E9B56B","#F0D58B","#F5E9C9","#FFFFFF","#E8EAF0","#BFC8D8","#8294AA","#52677F","#34566D","#397C82","#5D9B87","#8EAD79","#B7C98C","#D6DDAA","#353535","#242424","#101010"] as const;
+function thoughtFontFamily(style: string) {
+  if (style === "normal") return THOUGHT_FONT_STYLES[3].family;
+  if (style === "italic") return THOUGHT_FONT_STYLES[0].family;
+  return THOUGHT_FONT_STYLES.find(font => font.id === style)?.family || THOUGHT_FONT_STYLES[3].family;
+}
+
 function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileAvatarUrl }: { onOpenProfile: (person: ChatPerson) => void; ownProfileName: string; ownProfileAvatarUrl: string | null }) {
   const [query, setQuery] = useState("");
   const [activeChat, setActiveChat] = useState<{ person: ChatPerson; preview?: string; hasHistory: boolean } | null>(null);
@@ -1518,12 +1533,13 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileAvatarUrl }: 
   const [textSize, setTextSize] = useState("1.35rem");
   const [textAlign, setTextAlign] = useState<"left" | "center" | "right">("center");
   const [thoughtBackground, setThoughtBackground] = useState("#171e3a");
-  const [fontStyle, setFontStyle] = useState("normal");
+  const [fontStyle, setFontStyle] = useState("classic");
+  const [thoughtControlOpen, setThoughtControlOpen] = useState<"font" | "background" | "colour" | "alignment" | null>(null);
   type ThoughtRecord = {
     id: string; user_id: string; content: string; song_title: string | null;
     song_artist: string | null; lyrics: string | null; song_start_seconds?: number | null; song_end_seconds?: number | null; created_at: string; expires_at: string;
     text_color: string; text_size: string; text_align: "left" | "center" | "right";
-    thought_background: string; font_style: "normal" | "italic";
+    thought_background: string; font_style: string;
   };
   const [ownThought, setOwnThought] = useState<ThoughtRecord | null>(null);
   const [thoughtViewerOpen, setThoughtViewerOpen] = useState(false);
@@ -1565,7 +1581,7 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileAvatarUrl }: 
           setTextSize(data.text_size ?? "1.35rem");
           setTextAlign(data.text_align ?? "center");
           setThoughtBackground(data.thought_background ?? "#171e3a");
-          setFontStyle(data.font_style ?? "normal");
+          setFontStyle(data.font_style ?? "classic");
         }
       } catch (error) { console.error("Thought could not load:", error); }
     })();
@@ -1573,7 +1589,7 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileAvatarUrl }: 
   }, []);
 
   async function submitThought() {
-    const content = thoughtText.trim();
+    const content = thoughtText.trim().slice(0, 83);
     if (!content || thoughtBusy) return;
     setThoughtBusy(true); setThoughtError(""); setThoughtStatus("");
     try {
@@ -1650,7 +1666,8 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileAvatarUrl }: 
     setTextSize("1.35rem");
     setTextAlign("center");
     setThoughtBackground("#171e3a");
-    setFontStyle("normal");
+    setFontStyle("classic");
+    setThoughtControlOpen(null);
     setThoughtError("");
     setThoughtReplyError("");
     setThoughtMenuOpen(false);
@@ -1924,7 +1941,7 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileAvatarUrl }: 
                 <button type="button" className="thought-menu-option" onClick={startNewThought}>Add a new note</button>
               </div>
             )}
-            <div className="thought-message" style={{color:ownThought.text_color,fontSize:ownThought.text_size,textAlign:ownThought.text_align,fontStyle:ownThought.font_style}}>
+            <div className="thought-message" style={{color:ownThought.text_color,fontSize:ownThought.text_size,textAlign:ownThought.text_align,fontFamily:thoughtFontFamily(ownThought.font_style),background:ownThought.thought_background}}>
               {ownThought.content}
             </div>
             <div className="thought-viewer-creator">
@@ -2022,8 +2039,10 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileAvatarUrl }: 
               <strong>Your Thought</strong>
               <button type="button" className="thought-submit" onClick={() => void submitThought()} disabled={!thoughtText.trim() || thoughtBusy}>{thoughtBusy ? "Sharing…" : "Submit"}</button>
             </header>
-            <textarea className="thought-text-input" value={thoughtText} maxLength={150} onChange={event => setThoughtText(event.target.value)} placeholder="What's on your mind?" aria-label="Write your thought"/>
-            <div className="thought-char-count">{thoughtText.length} / 150</div>
+            <div className="thought-paper-preview" style={{ background: thoughtBackground }}>
+              <textarea className="thought-text-input" value={thoughtText} maxLength={83} onChange={event => setThoughtText(event.target.value)} placeholder="What's on your mind?" aria-label="Write your thought" style={{ color: textColor, textAlign, fontFamily: thoughtFontFamily(fontStyle) }}/>
+            </div>
+            <div className="thought-char-count">{thoughtText.length} / 83</div>
             <div className="thought-composer-tools">
               <button type="button" className="thought-song-disc" onClick={openMusicScreen} aria-label="Open music library"><span>𝅘𝅥𝅯</span></button>
               <button type="button" className="thought-edit-button" onClick={() => setThoughtEditOpen(true)} aria-label="Edit Thought"><Paintbrush size={23}/></button>
@@ -2078,21 +2097,32 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileAvatarUrl }: 
         <div className="thought-editor-backdrop">
           <section className="thought-editor" aria-label="Edit Thought">
             <header className="thought-composer-header">
-              <button type="button" onClick={() => setThoughtEditOpen(false)} aria-label="Back"><ArrowLeft size={21}/></button>
+              <button type="button" onClick={() => { setThoughtEditOpen(false); setThoughtControlOpen(null); }} aria-label="Back"><ArrowLeft size={21}/></button>
               <strong>Edit Thought</strong>
               <button type="button" className="thought-submit" onClick={() => setThoughtEditOpen(false)}>Done</button>
             </header>
             <span className="thought-preview-label">LIVE PREVIEW</span>
             <div className="thought-live-preview" style={{background:thoughtBackground}}>
-              <p style={{color:textColor,fontSize:textSize,textAlign:textAlign,fontStyle:fontStyle as "normal"|"italic"}}>{thoughtText || "Your thought appears here"}</p>
+              <p style={{color:textColor,fontSize:textSize,textAlign:textAlign,fontFamily:thoughtFontFamily(fontStyle)}}>{thoughtText || "Your thought appears here"}</p>
               {(songTitle || songArtist) && <small>{songTitle}{songArtist ? ` · ${songArtist}` : ""}</small>}
             </div>
-            <div className="thought-editor-controls">
-              <label>Font style<select value={fontStyle} onChange={event => setFontStyle(event.target.value)}><option value="normal">Regular</option><option value="italic">Italic</option></select></label>
-              <label>Text colour<input type="color" value={textColor} onChange={event => setTextColor(event.target.value)}/></label>
-              <label>Text size<select value={textSize} onChange={event => setTextSize(event.target.value)}><option value="1rem">Small</option><option value="1.35rem">Medium</option><option value="1.7rem">Large</option><option value="2rem">Extra large</option></select></label>
-              <label>Alignment<select value={textAlign} onChange={event => setTextAlign(event.target.value as "left"|"center"|"right")}><option value="left">Left</option><option value="center">Center</option><option value="right">Right</option></select></label>
-              <label>Background<input type="color" value={thoughtBackground} onChange={event => setThoughtBackground(event.target.value)}/></label>
+            <div className="thought-editor-controls" aria-label="Thought styling controls">
+              <div className="thought-control-item">
+                <button type="button" className="thought-style-button" onClick={() => setThoughtControlOpen(current => current === "font" ? null : "font")} aria-expanded={thoughtControlOpen === "font"}><span>Font Style</span><ChevronDown size={16}/></button>
+                {thoughtControlOpen === "font" && <div className="thought-style-popover thought-font-popover"><button type="button" className="thought-control-done" onClick={() => setThoughtControlOpen(null)} aria-label="Done with font style"><Check size={17}/></button>{THOUGHT_FONT_STYLES.map(font => <button type="button" key={font.id} className={fontStyle === font.id ? "thought-font-option is-selected" : "thought-font-option"} style={{fontFamily:font.family}} onClick={() => setFontStyle(font.id)}>{font.label}{fontStyle === font.id && <Check size={15}/>}</button>)}</div>}
+              </div>
+              <div className="thought-control-item">
+                <button type="button" className="thought-style-button" onClick={() => setThoughtControlOpen(current => current === "background" ? null : "background")} aria-expanded={thoughtControlOpen === "background"}><span>Text Background</span><ChevronDown size={16}/></button>
+                {thoughtControlOpen === "background" && <div className="thought-style-popover thought-colour-popover"><button type="button" className="thought-control-done" onClick={() => setThoughtControlOpen(null)} aria-label="Done with text background"><Check size={17}/></button><div className="thought-colour-grid">{THOUGHT_COLOURS.map(colour => <button type="button" key={colour} className={thoughtBackground.toLowerCase() === colour.toLowerCase() ? "thought-colour-swatch is-selected" : "thought-colour-swatch"} style={{background:colour}} onClick={() => setThoughtBackground(colour)} aria-label={"Background colour " + colour} aria-pressed={thoughtBackground.toLowerCase() === colour.toLowerCase()}>{thoughtBackground.toLowerCase() === colour.toLowerCase() && <Check size={15}/>}</button>)}</div></div>}
+              </div>
+              <div className="thought-control-item">
+                <button type="button" className="thought-style-button" onClick={() => setThoughtControlOpen(current => current === "colour" ? null : "colour")} aria-expanded={thoughtControlOpen === "colour"}><span>Text Colour</span><ChevronDown size={16}/></button>
+                {thoughtControlOpen === "colour" && <div className="thought-style-popover thought-colour-popover"><button type="button" className="thought-control-done" onClick={() => setThoughtControlOpen(null)} aria-label="Done with text colour"><Check size={17}/></button><div className="thought-colour-grid">{THOUGHT_COLOURS.map(colour => <button type="button" key={colour} className={textColor.toLowerCase() === colour.toLowerCase() ? "thought-colour-swatch is-selected" : "thought-colour-swatch"} style={{background:colour}} onClick={() => setTextColor(colour)} aria-label={"Text colour " + colour} aria-pressed={textColor.toLowerCase() === colour.toLowerCase()}>{textColor.toLowerCase() === colour.toLowerCase() && <Check size={15}/>}</button>)}</div></div>}
+              </div>
+              <div className="thought-control-item thought-alignment-control">
+                <button type="button" className="thought-alignment-button" onClick={() => setThoughtControlOpen(current => current === "alignment" ? null : "alignment")} aria-label="Text alignment" aria-expanded={thoughtControlOpen === "alignment"}>{textAlign === "left" ? <AlignLeft size={21}/> : textAlign === "right" ? <AlignRight size={21}/> : <AlignCenter size={21}/>}<ChevronDown size={14}/></button>
+                {thoughtControlOpen === "alignment" && <div className="thought-style-popover thought-alignment-popover"><button type="button" className="thought-control-done" onClick={() => setThoughtControlOpen(null)} aria-label="Done with alignment"><Check size={17}/></button><div className="thought-alignment-options"><button type="button" className={textAlign === "left" ? "is-selected" : ""} onClick={() => setTextAlign("left")} aria-label="Align left"><AlignLeft size={20}/></button><button type="button" className={textAlign === "center" ? "is-selected" : ""} onClick={() => setTextAlign("center")} aria-label="Align center"><AlignCenter size={20}/></button><button type="button" className={textAlign === "right" ? "is-selected" : ""} onClick={() => setTextAlign("right")} aria-label="Align right"><AlignRight size={20}/></button></div></div>}
+              </div>
             </div>
           </section>
         </div>
