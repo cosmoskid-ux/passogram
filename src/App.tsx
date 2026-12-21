@@ -590,6 +590,7 @@ type FeedPost = {
   track?: string;
   alt?: string;
   ownerId?: string;
+  bio?: string;
   processingStatus?: "processing" | "ready" | "failed";
 };
 
