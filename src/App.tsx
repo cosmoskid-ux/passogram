@@ -1543,6 +1543,7 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileAvatarUrl }: 
   };
   const [ownThought, setOwnThought] = useState<ThoughtRecord | null>(null);
   const [sharedThoughts, setSharedThoughts] = useState<Array<{ thought: ThoughtRecord; profile: Profile }>>([]);
+  const [selectedSharedThought, setSelectedSharedThought] = useState<{ thought: ThoughtRecord; profile: Profile } | null>(null);
   const [thoughtViewerOpen, setThoughtViewerOpen] = useState(false);
   const [musicProfileOpen, setMusicProfileOpen] = useState<Profile | null>(null);
   const [thoughtLiked, setThoughtLiked] = useState(false);
@@ -2020,11 +2021,7 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileAvatarUrl }: 
                 className="thought-bubble-item has-note"
                 key={thought.id}
                 type="button"
-                onClick={() => onOpenProfile({
-                  userId: profile.id, name: profile.name, handle: profile.handle,
-                  initials: profile.initials, tone: profile.tone,
-                  avatarUrl: profile.avatarUrl, bio: profile.bio
-                })}
+                onClick={() => setSelectedSharedThought({ thought, profile })}
                 aria-label={profile.name + " Thought: " + thought.content}
               >
                 <span className="thought-bubble-trail" aria-hidden="true"><i /><i /></span>
@@ -2156,6 +2153,38 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileAvatarUrl }: 
               </section>
             )}
             {thoughtReplies.length > 0 && <div className="thought-private-replies"><strong>Your replies received</strong>{thoughtReplies.map(reply=><p key={reply.id}>{reply.content}</p>)}</div>}
+          </section>
+        </div>
+      )}
+
+      {selectedSharedThought && (
+        <div className="thought-viewer-backdrop" role="presentation" onClick={() => setSelectedSharedThought(null)}>
+          <section className="thought-viewer thought-viewer-sheet" role="dialog" aria-modal="true" aria-label={selectedSharedThought.profile.name + " Thought"} onClick={event => event.stopPropagation()}>
+            <div className="thought-sheet-drag-area"><span className="thought-sheet-drag-handle" /></div>
+            <header className="thought-viewer-topbar">
+              <button type="button" onClick={() => setSelectedSharedThought(null)} aria-label="Close Thought">×</button>
+              <span>THOUGHT</span>
+              <span aria-hidden="true" />
+            </header>
+            <div className="thought-message" style={{color:selectedSharedThought.thought.text_color,fontSize:selectedSharedThought.thought.text_size,textAlign:selectedSharedThought.thought.text_align,fontFamily:thoughtFontFamily(selectedSharedThought.thought.font_style),background:selectedSharedThought.thought.thought_background}}>
+              {selectedSharedThought.thought.content}
+            </div>
+            <div className="thought-viewer-creator">
+              <Avatar profile={selectedSharedThought.profile} large />
+              <div><strong>{selectedSharedThought.profile.name}</strong><span>{selectedSharedThought.profile.handle}</span></div>
+            </div>
+            {(selectedSharedThought.thought.song_title || selectedSharedThought.thought.song_artist) && (
+              <div className="thought-song-line">
+                <span className="thought-song-note" aria-hidden="true">𝅘𝅥𝅯</span>
+                <div className="thought-song-line-meta">
+                  <strong>{selectedSharedThought.thought.song_title || "Untitled song"}</strong>
+                  <span>{selectedSharedThought.thought.song_artist || "Artist not added"}</span>
+                </div>
+              </div>
+            )}
+            {selectedSharedThought.thought.lyrics?.trim() && (
+              <div className="thought-lyrics"><p>{selectedSharedThought.thought.lyrics}</p></div>
+            )}
           </section>
         </div>
       )}
