@@ -4557,16 +4557,29 @@ export default function App() {
               <div className="profile-moments profile-moments-other">
                 <div className="profile-moments-heading">Moments</div>
                 <div className="profile-moments-row">
-                  {profileMoments.filter(moment => moment.owner === selectedProfile.handle).map(moment => (
+                  {selectedProfile.id ? (
+                    remoteMedia.filter(item => item.owner_id === selectedProfile.id && item.content_type === "Moments").map(item => (
+                      <button className="profile-moment-tile profile-moment-image" type="button" key={item.id}
+                        onClick={() => setActiveProfileMoment({
+                          id: item.id, owner: selectedProfile.handle, image: item.mediaUrl,
+                          caption: item.caption, createdAt: new Date(item.created_at).toLocaleDateString(),
+                          mediaType: item.media_mime_type, videoMuted: item.video_muted,
+                          trimStart: item.trim_start, trimEnd: item.trim_end
+                        })} aria-label={`View ${selectedProfile.name}'s moment`}>
+                        {item.media_mime_type.startsWith("video/") ? <video src={item.mediaUrl} muted playsInline preload="metadata"/> : <img src={item.mediaUrl} alt="" loading="lazy"/>}
+                        <span className="profile-moment-view"><Eye size={14}/></span>
+                      </button>
+                    ))
+                  ) : profileMoments.filter(moment => moment.owner === selectedProfile.handle).map(moment => (
                     <button className="profile-moment-tile profile-moment-image" type="button" key={moment.id}
                       onClick={() => setActiveProfileMoment(moment)} aria-label={`View ${selectedProfile.name}'s moment`}>
                       <img src={moment.image} alt="" loading="lazy"/>
                       <span className="profile-moment-view"><Eye size={14}/></span>
                     </button>
                   ))}
-                  {!profileMoments.some(moment => moment.owner === selectedProfile.handle) && (
-                    <div className="profile-moment-tile profile-moment-empty"><span>No Moments yet</span></div>
-                  )}
+                  {selectedProfile.id
+                    ? !remoteMedia.some(item => item.owner_id === selectedProfile.id && item.content_type === "Moments") && <div className="profile-moment-tile profile-moment-empty"><span>No Moments yet</span></div>
+                    : !profileMoments.some(moment => moment.owner === selectedProfile.handle) && <div className="profile-moment-tile profile-moment-empty"><span>No Moments yet</span></div>}
                 </div>
               </div>
               <div className="profile-posts-heading">Posts</div>
