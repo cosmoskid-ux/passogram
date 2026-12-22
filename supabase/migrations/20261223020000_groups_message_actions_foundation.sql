@@ -106,15 +106,4 @@ create policy "Reporters and group admins can view reports"
     or private.is_passogram_group_admin(group_id)
   );
 
-do $
-begin
-  if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
-     and not exists (
-       select 1 from pg_publication_tables
-       where pubname = 'supabase_realtime'
-         and schemaname = 'public'
-         and tablename = 'passogram_group_message_reactions'
-     ) then
-    alter publication supabase_realtime add table public.passogram_group_message_reactions;
-  end if;
-end $$;
+alter publication supabase_realtime add table public.passogram_group_message_reactions;
