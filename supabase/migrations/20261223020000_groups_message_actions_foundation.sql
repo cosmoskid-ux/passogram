@@ -9,16 +9,17 @@ create index if not exists passogram_group_messages_pinned_idx
   where pinned_at is not null;
 
 drop policy if exists "Senders can delete their own group messages" on public.passogram_group_messages;
+drop policy if exists "Registered senders can delete their own group messages" on public.passogram_group_messages;
 create policy "Senders can unsend recent messages or remove own drawings"
   on public.passogram_group_messages
   for delete
   to authenticated
   using (
     sender_id = (select auth.uid())
-    and private.is_passogram_group_member(group_id)
+    and private.is_passogram_group_member(group_id, (select auth.uid()))
     and (
-      attachment_type = 'drawing'
-      or created_at >= now() - interval '14 minutes'
+      deleted_at is null
+      and (attachment_type = 'drawing' or created_at >= now() - interval '14 minutes')
     )
   );
 
@@ -103,7 +104,7 @@ create policy "Reporters and group admins can view reports"
   to authenticated
   using (
     reporter_id = (select auth.uid())
-    or private.is_passogram_group_admin(group_id)
+    or private.is_passogram_group_admin(group_id, (select auth.uid()))
   );
 
 alter publication supabase_realtime add table public.passogram_group_message_reactions;
