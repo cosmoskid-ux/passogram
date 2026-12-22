@@ -4968,3 +4968,18 @@ body:has(.group-chat-screen) .dock {
   color: #9993ad;
   font-size: .7rem;
 }
+
+
+/* Group photo attachments: show the original image edge-to-edge without cropping or themed side gutters. */
+.group-message > img.private-message-drawing {
+  display:block;
+  width:calc(100% + 24px);
+  max-width:none;
+  height:auto;
+  max-height:min(62vh,560px);
+  margin:0 -12px;
+  border:0;
+  border-radius:0;
+  object-fit:contain;
+  background:transparent;
+}
