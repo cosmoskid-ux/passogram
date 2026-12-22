@@ -1210,6 +1210,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
   async function handleMessageAction(action: string, message: ChatMessage) {
     if (action === "Reply") setReplyDraft(message.text);
     if (action === "Copy") void navigator.clipboard?.writeText(message.text).then(() => showToast("Message copied.")).catch(() => showToast("Copy unavailable here."));
+    if (action === "Pin") setPinnedMessages(current => current.includes(message.id) ? current : [...current, message.id]);
     if (action === "Forward") { setForwardingMessage(message); setSelectedMessage(null); setMessageMenuMore(false); }
     if (action === "Translate") { setTranslatingMessage(message); setTranslationResult(""); setTranslationError(""); setSelectedMessage(null); setMessageMenuMore(false); }
     if (action === "Delete" || action === "Delete for everyone") {
