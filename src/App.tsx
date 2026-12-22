@@ -1810,7 +1810,6 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileHandle, ownPr
   }
 
   const shortcuts = [
-    { label: "New Group", icon: Users },
     { label: "Groups", icon: Users },
     { label: "Games", icon: Gamepad2 },
     { label: "Rooms", icon: DoorOpen },
@@ -2003,7 +2002,7 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileHandle, ownPr
       <div className="messages-header">
         <div className="messages-shortcuts" aria-label="Message shortcuts">
           {shortcuts.map(({ label, icon: Icon }) => (
-            <button type="button" className="messages-shortcut" key={label} onClick={() => { if (label === "New Group" || label === "Groups") setGroupsOpen(true); }}>
+            <button type="button" className="messages-shortcut" key={label} onClick={() => { if (label === "Groups") setGroupsOpen(true); }}>
               <span className="messages-shortcut-icon"><Icon size={19} strokeWidth={1.75} /></span>
               <span>{label}</span>
             </button>
