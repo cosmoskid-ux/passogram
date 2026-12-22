@@ -54,7 +54,7 @@ create policy "Members can react as themselves"
     and exists (
       select 1 from public.passogram_group_messages m
       where m.id = message_id
-        and m.group_id = group_id
+        and m.group_id = passogram_group_message_reactions.group_id
         and m.deleted_at is null
     )
   );
