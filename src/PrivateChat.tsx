@@ -1211,7 +1211,10 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     if (action === "Reply") setReplyDraft(message.text);
     if (action === "Copy") void navigator.clipboard?.writeText(message.text).then(() => showToast("Message copied.")).catch(() => showToast("Copy unavailable here."));
     if (action === "Pin") setPinnedMessages(current => current.includes(message.id) ? current : [...current, message.id]);
-    if (action === "Delete") setMessages(current => current.filter(item => item.id !== message.id));
+    if (action === "Delete") {
+      if (!message.fromMe) { showToast("You can only delete messages you sent."); setSelectedMessage(null); setMessageMenuMore(false); return; }
+      setMessages(current => current.filter(item => item.id !== message.id));
+    }
     if (action === "Forward") { setForwardingMessage(message); setSelectedMessage(null); setMessageMenuMore(false); }
     if (action === "Translate") { setTranslatingMessage(message); setTranslationResult(""); setTranslationError(""); setSelectedMessage(null); setMessageMenuMore(false); }
     if (action === "Edit") {
@@ -1413,8 +1416,8 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
 
       {selectedMessage && messages.find(message => message.id === selectedMessage) && (() => {
         const activeMessage = messages.find(message => message.id === selectedMessage)!;
-        const primaryActions = [{ label: "Reply", icon: Reply }, { label: "Copy", icon: Copy }, { label: "Forward", icon: Forward }, { label: "Delete", icon: Trash2 }, { label: "Pin", icon: Pin }, { label: "More", icon: MoreVertical }];
-        const extraActions = [...(activeMessage.fromMe ? [{ label: "Edit", icon: Pencil }] : []), { label: "Save", icon: Bookmark }, { label: "Select", icon: ListChecks }, { label: "Details", icon: Info }, { label: "Translate", icon: Languages }, { label: "Report", icon: Flag }];
+        const primaryActions = [{ label: "Reply", icon: Reply }, { label: "Copy", icon: Copy }, { label: "Forward", icon: Forward }, ...(activeMessage.fromMe ? [{ label: "Delete", icon: Trash2 }, { label: "Pin", icon: Pin }] : []), { label: "More", icon: MoreVertical }];
+        const extraActions = [...(activeMessage.fromMe ? [{ label: "Edit", icon: Pencil }] : []), { label: "Save", icon: Bookmark }, { label: "Select", icon: ListChecks }, { label: "Details", icon: Info }, { label: "Translate", icon: Languages }, ...(!activeMessage.fromMe ? [{ label: "Report", icon: Flag }] : [])];
         return <div className="private-context-backdrop" onClick={() => { setSelectedMessage(null); setMessageMenuMore(false); }}>
           <div className="private-context-sheet" onClick={event => event.stopPropagation()}>
             <div className="private-reaction-bar" aria-label="Quick reactions">
