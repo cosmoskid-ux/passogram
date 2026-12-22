@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ChangeEvent, type CSSProperties } from "react";
-import { ArrowLeft, Plus, Users, Square, Settings2, Camera, ClipboardList, Vote, ImagePlus, CalendarDays, MessageCircle, Shield, Crown, Trash2, X, Pin, UserPlus, Play, Pause } from "lucide-react";
+import { ArrowLeft, Plus, Users, Square, Settings2, Camera, ClipboardList, Vote, ImagePlus, CalendarDays, MessageCircle, Shield, Crown, Trash2, X, Pin, UserPlus, Play, Pause, Bookmark } from "lucide-react";
 import { GroupMessageComposer } from "./GroupMessageComposer";
 import { supabase } from "./lib/supabase";
 
