@@ -43,7 +43,7 @@ create policy "Group members can view message reactions"
   on public.passogram_group_message_reactions
   for select
   to authenticated
-  using (private.is_passogram_group_member(group_id));
+  using (private.is_passogram_group_member(group_id, (select auth.uid())));
 
 create policy "Members can react as themselves"
   on public.passogram_group_message_reactions
@@ -51,7 +51,7 @@ create policy "Members can react as themselves"
   to authenticated
   with check (
     user_id = (select auth.uid())
-    and private.is_passogram_group_member(group_id)
+    and private.is_passogram_group_member(group_id, (select auth.uid()))
     and exists (
       select 1 from public.passogram_group_messages m
       where m.id = message_id
@@ -66,7 +66,7 @@ create policy "Members can remove their own reactions"
   to authenticated
   using (
     user_id = (select auth.uid())
-    and private.is_passogram_group_member(group_id)
+    and private.is_passogram_group_member(group_id, (select auth.uid()))
   );
 
 
@@ -89,7 +89,7 @@ create policy "Members can report messages in their groups"
   to authenticated
   with check (
     reporter_id = (select auth.uid())
-    and private.is_passogram_group_member(group_id)
+    and private.is_passogram_group_member(group_id, (select auth.uid()))
     and exists (
       select 1 from public.passogram_group_messages m
       where m.id = message_id
