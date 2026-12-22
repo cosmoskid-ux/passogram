@@ -1507,7 +1507,8 @@ function thoughtFontFamily(style: string) {
   return THOUGHT_FONT_STYLES.find(font => font.id === style)?.family || THOUGHT_FONT_STYLES[3].family;
 }
 
-function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileAvatarUrl }: { onOpenProfile: (person: ChatPerson) => void; ownProfileName: string; ownProfileAvatarUrl: string | null }) {
+function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileHandle, ownProfileBio, ownProfileAvatarUrl }: { onOpenProfile: (person: ChatPerson) => void; ownProfileName: string; ownProfileHandle: string; ownProfileBio: string; ownProfileAvatarUrl: string | null }) {
+  const ownProfile: Profile = { ...profiles[0], name: ownProfileName, handle: ownProfileHandle, initials: ownProfileName.trim().charAt(0).toUpperCase() || "Y", bio: ownProfileBio, avatarUrl: ownProfileAvatarUrl };
   const [query, setQuery] = useState("");
   const [activeChat, setActiveChat] = useState<{ person: ChatPerson; preview?: string; hasHistory: boolean } | null>(null);
   const [groupsOpen, setGroupsOpen] = useState(false);
@@ -2013,7 +2014,7 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileAvatarUrl }: 
             <button className={`thought-bubble-item own-thought ${ownThought ? "has-active-thought" : "is-empty-thought"}`} type="button" onClick={() => void openOwnThought()} aria-label={ownThought ? "Open your Thought: " + ownThought.content : "Add a thought"}>
               <span className="thought-bubble-trail" aria-hidden="true"><i /><i /></span>
               <span className="thought-note-bubble" style={ownThought ? { color: ownThought.text_color, background: ownThought.thought_background, textAlign: ownThought.text_align, fontFamily: thoughtFontFamily(ownThought.font_style) } : undefined}>{ownThought ? ownThought.content : "Add a thought"}</span>
-              <span className="thought-avatar-wrap"><Avatar profile={{ ...profiles[0], initials: ownProfileName.trim().charAt(0).toUpperCase() || "Y", avatarUrl: ownProfileAvatarUrl }} large /></span>
+              <span className="thought-avatar-wrap"><Avatar profile={ownProfile} large /></span>
               <span className="thought-name">{ownThought ? "Your thought" : "Add a thought"}</span>
             </button>
             {sharedThoughts.map(({ thought, profile }) => (
@@ -2098,8 +2099,8 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileAvatarUrl }: 
               {ownThought.content}
             </div>
             <div className="thought-viewer-creator">
-              <Avatar profile={profiles[0]} large />
-              <div><strong>Your profile</strong><span>@you</span></div>
+              <Avatar profile={ownProfile} large />
+              <div><strong>{ownProfile.name}</strong><span>{ownProfile.handle}</span></div>
             </div>
             {(ownThought.song_title || ownThought.song_artist) && (
               <div className="thought-song-line">
@@ -2678,6 +2679,7 @@ export default function App() {
   const [myProfileBio, setMyProfileBio] = useState("A little introduction about yourself.");
   const [myProfileAvatarUrl, setMyProfileAvatarUrl] = useState<string | null>(null);
   const [myProfileThemeId, setMyProfileThemeId] = useState("midnight");
+  const ownProfile: Profile = { ...profiles[0], name: myProfileName, handle: myProfileHandle, initials: myProfileName.trim().charAt(0).toUpperCase() || "Y", bio: myProfileBio, avatarUrl: myProfileAvatarUrl };
   const [profileStorageReady, setProfileStorageReady] = useState(false);
   const [profileEditOpen, setProfileEditOpen] = useState(false);
   const [profileContentTab, setProfileContentTab] = useState<"Post" | "Reels" | "Saved" | "Repost">("Post");
@@ -4613,7 +4615,7 @@ export default function App() {
       ) : activeTab === "Reels" ? (
         <ReelsScreen reels={remoteMedia.filter(item => item.content_type === "Reel" && item.media_mime_type.startsWith("video/"))} creatorProfiles={reelCreatorProfiles} onStartSpotlight={(url, name, caption) => void startSpotlightFromSource(url, name, caption)} />
       ) : activeTab === "Messages" ? (
-        <MessagesScreen ownProfileName={myProfileName} ownProfileAvatarUrl={myProfileAvatarUrl} onOpenProfile={person => {
+        <MessagesScreen ownProfileName={myProfileName} ownProfileHandle={myProfileHandle} ownProfileBio={myProfileBio} ownProfileAvatarUrl={myProfileAvatarUrl} onOpenProfile={person => {
           const existing = profiles.find(profile => profile.handle === person.handle);
           openProfile(existing ?? {
             id: person.userId,
@@ -4752,7 +4754,7 @@ export default function App() {
                       posts.filter(post => repostedPostIds.includes(post.id)).length || remoteMedia.some(item => item.content_type === "Post" && repostedPostIds.includes(item.id)) ? (
                         <div className="profile-repost-grid">
                           {posts.filter(post => repostedPostIds.includes(post.id)).map(post => {
-                            const creator = profiles.find(profile => profile.handle === post.handle) ?? profiles[0];
+                            const creator = profiles.find(profile => profile.handle === post.handle) ?? ownProfile;
                             return <article className="profile-repost-tile" key={post.id} role="button" tabIndex={0} onClick={() => openHomePostById(post.id)} onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openHomePostById(post.id); } }} aria-label={"Open original reposted post in Home by " + post.name}><div className="profile-repost-media"><img src={post.image} alt={post.caption || "Reposted post"} loading="lazy"/><span className="profile-repost-mark"><Repeat2 size={13}/></span></div><div className="profile-repost-creator"><Avatar profile={creator}/><span><strong>{post.name}</strong><small>{post.handle}</small></span></div></article>;
                           })}
                           {remoteMedia.filter(item => item.content_type === "Post" && repostedPostIds.includes(item.id)).map(item => {
@@ -4848,7 +4850,7 @@ export default function App() {
               aria-controls="home-profiles-dashboard"
               onClick={() => setProfilesDashboardOpen(open => !open)}
             >
-              <Avatar profile={{ initials: myProfileName.trim().charAt(0).toUpperCase() || "Y", tone: profiles[0].tone, avatarUrl: myProfileAvatarUrl }} />
+              <Avatar profile={ownProfile} />
               {!profilesDashboardOpen && <span>Profiles</span>}
               <ChevronDown size={16} aria-hidden="true" />
             </button>
@@ -4905,7 +4907,7 @@ export default function App() {
                     <button className="post-author post-author-button" type="button" onClick={() => openProfile(post.ownerId ? {
                       id: post.ownerId, name: post.name, handle: post.handle, initials: post.initials ?? "P",
                       tone: post.tone ?? "violet", bio: "", avatarUrl: post.avatarUrl ?? null
-                    } : profiles.find(profile => profile.name === post.name) ?? profiles[0])}>
+                    } : profiles.find(profile => profile.name === post.name) ?? ownProfile)}>
                       <Avatar profile={{ initials: post.initials ?? "P", tone: post.tone ?? "violet", avatarUrl: post.avatarUrl ?? null }} />
                       <span className="author-copy"><strong>{post.name}</strong><span>{post.handle} · {post.location}</span></span>
                     </button>
@@ -5119,7 +5121,7 @@ export default function App() {
                 comments.filter(comment => !comment.parent_id).map(comment => (
                   <div className="comment-thread" key={comment.id}>
                     <div className="comment-row">
-                      <Avatar profile={profiles[0]} />
+                      <Avatar profile={ownProfile} />
                       <div className="comment-copy">
                         <strong>{comment.user_id === commentUserId ? "You" : "Passogram member"}</strong>
                         <p>{comment.content}</p>
@@ -5156,7 +5158,7 @@ export default function App() {
           <button className={activeTab === label || (label === "Create" && createOpen) ? "dock-item active" : "dock-item"} key={label} type="button" aria-label={label} onClick={() => {
             if (label === "Home") goHome();
             else if (label === "Create") { setCreateOpen(true); }
-            else if (label === "My Page") openProfile(profiles[0]);
+            else if (label === "My Page") openProfile(ownProfile);
             else { setSelectedProfile(null); setActiveTab(label); }
           }}>
             <Icon size={20} strokeWidth={1.8} /><span>{label}</span>
