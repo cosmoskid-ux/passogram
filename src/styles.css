@@ -4874,3 +4874,36 @@ button:focus:not(:focus-visible) {
 @media(max-width:380px){.thought-editor-controls{gap:10px}.thought-style-button{padding:0 10px;font-size:.7rem}.thought-colour-grid{gap:8px}.thought-colour-swatch{width:28px;height:28px}}
 @media(prefers-reduced-motion:reduce){.thought-style-popover{animation:none}}
 \n\n/* Groups opens as a focused full-screen conversation, without the app dock or global header. */\n.group-hub-screen,.group-chat-screen{position:fixed;inset:0;z-index:100;width:100%;max-width:none;height:100dvh;min-height:100dvh;margin:0;padding: max(8px,env(safe-area-inset-top)) 14px max(8px,env(safe-area-inset-bottom));overflow:hidden;}\n.group-chat-screen{display:flex;flex-direction:column;}\n.group-chat-header{flex:0 0 auto;margin-top:0;}\n.group-tabs{flex:0 0 auto;}\n.group-messages{flex:1 1 auto;height:auto;min-height:0;}\n.group-composer-wrap{flex:0 0 auto;position:relative;}\n.group-chat-screen .private-composer-row{padding-left:0;padding-right:0;}\n
+
+/* Groups is a standalone full-screen destination, not an overlay inside the app shell. */
+body:has(.group-hub-screen) .topbar,
+body:has(.group-hub-screen) .dock,
+body:has(.group-chat-screen) .topbar,
+body:has(.group-chat-screen) .dock {
+  display: none !important;
+}
+.group-hub-screen,
+.group-chat-screen {
+  position: fixed;
+  z-index: 100;
+  inset: 0;
+  width: min(100%, 760px);
+  height: 100dvh;
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding: max(10px, env(safe-area-inset-top)) 14px max(18px, env(safe-area-inset-bottom));
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.group-chat-screen {
+  display: flex;
+  flex-direction: column;
+}
+.group-chat-screen .group-messages {
+  min-height: 0;
+  flex: 1 1 auto;
+}
+.group-chat-screen .group-composer-wrap {
+  flex: 0 0 auto;
+}
