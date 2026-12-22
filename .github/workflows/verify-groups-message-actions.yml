@@ -1,0 +1,31 @@
+name: Verify Groups Message Actions
+
+on:
+  push:
+    branches:
+      - feature/groups-message-actions
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "src/GroupChats.tsx"
+      - "supabase/migrations/*groups_message_actions*"
+      - ".github/workflows/verify-groups-message-actions.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out feature branch
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Type-check and production build
+        run: npm run build
