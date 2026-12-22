@@ -1207,20 +1207,47 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     setMessageMenuMore(false);
   }
 
-  function handleMessageAction(action: string, message: ChatMessage) {
+  async function handleMessageAction(action: string, message: ChatMessage) {
     if (action === "Reply") setReplyDraft(message.text);
     if (action === "Copy") void navigator.clipboard?.writeText(message.text).then(() => showToast("Message copied.")).catch(() => showToast("Copy unavailable here."));
-    if (action === "Pin") setPinnedMessages(current => current.includes(message.id) ? current : [...current, message.id]);
-    if (action === "Delete") {
-      if (!message.fromMe) { showToast("You can only delete messages you sent."); setSelectedMessage(null); setMessageMenuMore(false); return; }
-      setMessages(current => current.filter(item => item.id !== message.id));
-    }
     if (action === "Forward") { setForwardingMessage(message); setSelectedMessage(null); setMessageMenuMore(false); }
     if (action === "Translate") { setTranslatingMessage(message); setTranslationResult(""); setTranslationError(""); setSelectedMessage(null); setMessageMenuMore(false); }
+    if (action === "Delete" || action === "Delete for everyone") {
+      if (!message.fromMe || !currentUserId) { showToast("You can only delete messages you sent."); setSelectedMessage(null); setMessageMenuMore(false); return; }
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(message.id)) {
+        showToast("This message is not saved to your account yet.");
+        setSelectedMessage(null); setMessageMenuMore(false); return;
+      }
+      try {
+        const { data, error } = await supabase.from("direct_messages").delete()
+          .eq("id", message.id).eq("sender_id", currentUserId).select("id").maybeSingle();
+        if (error || !data) throw error ?? new Error("Message ownership could not be verified.");
+        setMessages(current => current.filter(item => item.id !== message.id));
+        showToast("Message deleted for everyone.");
+      } catch (error) {
+        console.error("Passogram message could not be deleted:", error);
+        showToast("Message couldn't be deleted. Please try again.");
+      }
+    }
     if (action === "Edit") {
-      if (!message.fromMe) { showToast("You can only edit messages you sent."); setSelectedMessage(null); return; }
+      if (!message.fromMe || !currentUserId) { showToast("You can only edit messages you sent."); setSelectedMessage(null); return; }
       const revised = window.prompt("Edit your message", message.text);
-      if (revised !== null && revised.trim()) setMessages(current => current.map(item => item.id === message.id ? { ...item, text: revised.trim() } : item));
+      if (revised !== null && revised.trim() && revised.trim() !== message.text) {
+        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(message.id)) {
+          showToast("This message is not saved to your account yet.");
+        } else {
+          try {
+            const { data, error } = await supabase.from("direct_messages").update({ body: revised.trim() })
+              .eq("id", message.id).eq("sender_id", currentUserId).select("id,body").maybeSingle();
+            if (error || !data) throw error ?? new Error("Message ownership could not be verified.");
+            setMessages(current => current.map(item => item.id === message.id ? { ...item, text: data.body } : item));
+            showToast("Message updated.");
+          } catch (error) {
+            console.error("Passogram message could not be edited:", error);
+            showToast("Message couldn't be edited. Please try again.");
+          }
+        }
+      }
     }
     if (action === "Save") showToast("Message saved to your collection.");
     if (action === "Select") showToast("Message selection mode is ready.");
@@ -1416,7 +1443,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
 
       {selectedMessage && messages.find(message => message.id === selectedMessage) && (() => {
         const activeMessage = messages.find(message => message.id === selectedMessage)!;
-        const primaryActions = [{ label: "Reply", icon: Reply }, { label: "Copy", icon: Copy }, { label: "Forward", icon: Forward }, ...(activeMessage.fromMe ? [{ label: "Delete", icon: Trash2 }, { label: "Pin", icon: Pin }] : []), { label: "More", icon: MoreVertical }];
+        const primaryActions = [{ label: "Reply", icon: Reply }, { label: "Copy", icon: Copy }, { label: "Forward", icon: Forward }, ...(activeMessage.fromMe ? [{ label: "Delete for everyone", icon: Trash2 }, { label: "Select", icon: ListChecks }] : []), { label: "More", icon: MoreVertical }];
         const extraActions = [...(activeMessage.fromMe ? [{ label: "Edit", icon: Pencil }] : []), { label: "Save", icon: Bookmark }, { label: "Select", icon: ListChecks }, { label: "Details", icon: Info }, { label: "Translate", icon: Languages }, ...(!activeMessage.fromMe ? [{ label: "Report", icon: Flag }] : [])];
         return <div className="private-context-backdrop" onClick={() => { setSelectedMessage(null); setMessageMenuMore(false); }}>
           <div className="private-context-sheet" onClick={event => event.stopPropagation()}>
@@ -1425,7 +1452,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
               <button type="button" aria-label="React with a sticker" title="React with a sticker" onClick={() => { setReactionStickerTarget(activeMessage.id); setSelectedMessage(null); setMessageMenuMore(false); }} style={{display:"inline-flex",alignItems:"center",gap:6,padding:"8px 12px",borderRadius:18,background:"rgba(128,96,213,.16)",color:"#e5d9ff",border:"1px solid rgba(160,130,230,.3)"}}><Sticker size={17}/> Sticker</button>
             </div>
             <div className="private-context-menu">
-              {messageMenuMore ? <><button type="button" className="private-context-back" onClick={() => setMessageMenuMore(false)}><ArrowLeft size={16}/> Back</button>{extraActions.map(({label,icon:Icon}) => <button type="button" key={label} onClick={() => handleMessageAction(label, activeMessage)}><Icon size={16}/> {label}</button>)}</> : primaryActions.map(({label,icon:Icon}) => <button type="button" key={label} className={label === "Delete" ? "is-destructive" : ""} onClick={() => label === "More" ? setMessageMenuMore(true) : handleMessageAction(label, activeMessage)}><Icon size={16}/> {label}</button>)}
+              {messageMenuMore ? <><button type="button" className="private-context-back" onClick={() => setMessageMenuMore(false)}><ArrowLeft size={16}/> Back</button>{extraActions.map(({label,icon:Icon}) => <button type="button" key={label} onClick={() => handleMessageAction(label, activeMessage)}><Icon size={16}/> {label}</button>)}</> : primaryActions.map(({label,icon:Icon}) => <button type="button" key={label} className={label === "Delete for everyone" ? "is-destructive" : ""} onClick={() => label === "More" ? setMessageMenuMore(true) : handleMessageAction(label, activeMessage)}><Icon size={16}/> {label}</button>)}
             </div>
           </div>
         </div>;
