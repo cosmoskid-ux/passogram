@@ -5121,7 +5121,7 @@ export default function App() {
                 comments.filter(comment => !comment.parent_id).map(comment => (
                   <div className="comment-thread" key={comment.id}>
                     <div className="comment-row">
-                      <Avatar profile={ownProfile} />
+                      <Avatar profile={comment.user_id === commentUserId ? ownProfile : { initials: "P", tone: "plum" }} />
                       <div className="comment-copy">
                         <strong>{comment.user_id === commentUserId ? "You" : "Passogram member"}</strong>
                         <p>{comment.content}</p>
