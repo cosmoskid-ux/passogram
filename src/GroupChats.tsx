@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ChangeEvent, type CSSProperties } from "react";
-import { ArrowLeft, Plus, Users, Send, Mic, Square, Settings2, Camera, ClipboardList, Vote, ImagePlus, CalendarDays, MessageCircle, Shield, Crown, Trash2, X, Pin, UserPlus, Play, Pause } from "lucide-react";
+import { ArrowLeft, Plus, Users, Square, Settings2, Camera, ClipboardList, Vote, ImagePlus, CalendarDays, MessageCircle, Shield, Crown, Trash2, X, Pin, UserPlus, Play, Pause } from "lucide-react";
 import { GroupMessageComposer } from "./GroupMessageComposer";
 
 type Member={id:string;name:string;role:"Admin"|"Moderator"|"Member";online:boolean};
