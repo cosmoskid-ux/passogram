@@ -68,7 +68,45 @@ create policy "Members can remove their own reactions"
     and private.is_passogram_group_member(group_id)
   );
 
-do $$
+
+create table if not exists public.passogram_group_message_reports (
+  id uuid primary key default gen_random_uuid(),
+  message_id uuid not null references public.passogram_group_messages(id) on delete cascade,
+  group_id uuid not null references public.passogram_groups(id) on delete cascade,
+  reporter_id uuid not null references auth.users(id) on delete cascade,
+  reason text not null default 'Other' check (char_length(reason) between 1 and 120),
+  created_at timestamptz not null default now(),
+  unique (message_id, reporter_id)
+);
+
+alter table public.passogram_group_message_reports enable row level security;
+grant select, insert on public.passogram_group_message_reports to authenticated;
+
+create policy "Members can report messages in their groups"
+  on public.passogram_group_message_reports
+  for insert
+  to authenticated
+  with check (
+    reporter_id = (select auth.uid())
+    and private.is_passogram_group_member(group_id)
+    and exists (
+      select 1 from public.passogram_group_messages m
+      where m.id = message_id
+        and m.group_id = passogram_group_message_reports.group_id
+        and m.sender_id <> (select auth.uid())
+    )
+  );
+
+create policy "Reporters and group admins can view reports"
+  on public.passogram_group_message_reports
+  for select
+  to authenticated
+  using (
+    reporter_id = (select auth.uid())
+    or private.is_passogram_group_admin(group_id)
+  );
+
+do $
 begin
   if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
      and not exists (
