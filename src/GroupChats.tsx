@@ -96,7 +96,7 @@ export default function GroupChatsScreen({onBack}:{onBack:()=>void}){
   }
   const {error}=await supabase.from("passogram_group_messages").insert({group_id:group.id,sender_id:currentUserId,body:payload.text||"",attachment_path:path,attachment_type:type,attachment_mime_type:mime,reply_to:reply?.id||null});
   if(error){if(path)await supabase.storage.from("passogram-group-media").remove([path]);throw error;}
-  await loadCloudGroups();return true;
+  try{await loadCloudGroups();}catch{notify("Message sent. Group view will refresh when the connection returns.");}return true;
  }
  function change(fn:(item:Group)=>Group){if(activeId)setGroups(current=>current.map(item=>{if(item.id!==activeId)return item;const next=fn(item);if(item.cloud&&(next.name!==item.name||next.title!==item.title||next.theme!==item.theme))void supabase.from("passogram_groups").update({name:next.name,description:next.title,theme:next.theme}).eq("id",item.id);return next;}))}
  async function createGroup(event:FormEvent){
@@ -117,7 +117,7 @@ export default function GroupChatsScreen({onBack}:{onBack:()=>void}){
  }
  async function sendAttachment(item:{text:string;imageUrl?:string;videoUrl?:string;kind?:"sticker"|"drawing"}){
   if(!group)return;
-  if(group.cloud){try{await persistCloudMessage(item);setReply(null);}catch(error){notify(error instanceof Error?error.message:"Attachment could not be sent. Please retry.");}return;}
+  if(group.cloud){await persistCloudMessage(item);setReply(null);return;}
   const {text,...attachment}=item;const message:Msg={id:id("msg"),sender:"You",text,time:Date.now(),...attachment,reply:reply?.text};change(g=>({...g,messages:[...g.messages,message]}));setReply(null);
  }
  async function addGroupMember(){
