@@ -522,11 +522,13 @@ type FollowRequestItem = {
   created_at: string;
   requester: { username: string; full_name: string; avatar_url: string | null } | null;
 };
+type PassogramAnnouncement = { id: string; title: string; body: string; published_at: string };
 type ActivityNotification = {
   id: string; recipient_id: string; actor_id: string | null; type: string;
   entity_type: string | null; entity_id: string | null; created_at: string;
-  read_at: string | null;
+  read_at: string | null; announcement_id?: string | null;
   actor?: { id: string; username: string | null; full_name: string | null; avatar_url: string | null } | null;
+  announcement?: PassogramAnnouncement | null;
 };
 type ThoughtEngagementMember = { user_id: string; username: string; avatar_url: string | null; created_at: string; viewed_at?: string; };
 type ProfileMoment = { id: string; owner: string; image: string; caption: string; createdAt: string; mediaType?: string; videoMuted?: boolean; trimStart?: number | null; trimEnd?: number | null; collectionId?: string | null; };
@@ -617,9 +619,24 @@ function notificationTime(value: string) {
   return new Date(value).toLocaleDateString();
 }
 
-function NotificationsScreen({ items, loading, error, onBack, onMarkAllRead, onOpen }: {
+function AnnouncementDetail({ announcement, onClose }: { announcement: PassogramAnnouncement; onClose: () => void }) {
+  return (
+    <div className="announcement-detail-backdrop" role="presentation" onClick={onClose}>
+      <article className="announcement-detail-card" role="dialog" aria-modal="true" aria-labelledby="announcement-detail-title" onClick={event => event.stopPropagation()}>
+        <button type="button" className="announcement-detail-close" onClick={onClose}>Close</button>
+        <span className="announcement-detail-kicker">PASSOGRAM UPDATE</span>
+        <h2 id="announcement-detail-title">{announcement.title}</h2>
+        <p>{announcement.body}</p>
+        <small>{new Date(announcement.published_at).toLocaleDateString([], { year: "numeric", month: "long", day: "numeric" })}</small>
+      </article>
+    </div>
+  );
+}
+
+function NotificationsScreen({ items, loading, error, onBack, onMarkAllRead, onOpen, activeAnnouncement, onCloseAnnouncement }: {
   items: ActivityNotification[]; loading: boolean; error: string;
   onBack: () => void; onMarkAllRead: () => void; onOpen: (item: ActivityNotification) => void;
+  activeAnnouncement: PassogramAnnouncement | null; onCloseAnnouncement: () => void;
 }) {
   const unreadCount = items.filter(item => !item.read_at).length;
   const descriptions: Record<string, string> = {
@@ -649,18 +666,23 @@ function NotificationsScreen({ items, loading, error, onBack, onMarkAllRead, onO
         items.length === 0 ? <div className="notifications-empty"><Bell size={30}/><strong>You're all caught up</strong><span>When someone follows or interacts with you, you'll see it here.</span></div> :
         <div className="notifications-list">
           {items.map(item => {
-            const actorName = item.actor?.full_name || item.actor?.username || "A Passogram member";
+            const isAnnouncement = item.type === "announcement";
+            const actorName = isAnnouncement ? "Passogram" : item.actor?.full_name || item.actor?.username || "A Passogram member";
             const initials = actorName.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join("").toUpperCase() || "P";
+            const notificationText = isAnnouncement
+              ? item.announcement?.title || "A new Passogram update is available"
+              : descriptions[item.type] || "interacted with you";
             return (
               <button type="button" key={item.id} className={item.read_at ? "notification-item" : "notification-item is-unread"} onClick={() => onOpen(item)}>
-                <Avatar profile={{ initials, tone: "plum", avatarUrl: item.actor?.avatar_url ?? null }}/>
-                <span className="notification-copy"><strong>{actorName}</strong><span>{descriptions[item.type] || "interacted with you"}</span><small>{notificationTime(item.created_at)}</small></span>
+                <Avatar profile={{ initials, tone: isAnnouncement ? "gold" : "plum", avatarUrl: isAnnouncement ? null : item.actor?.avatar_url ?? null }}/>
+                <span className="notification-copy"><strong>{actorName}</strong><span>{notificationText}</span><small>{notificationTime(item.created_at)}</small></span>
                 {!item.read_at && <i className="notification-unread-dot" aria-label="Unread"/>}
               </button>
             );
           })}
         </div>
       }
+      {activeAnnouncement && <AnnouncementDetail announcement={activeAnnouncement} onClose={onCloseAnnouncement}/>}
     </section>
   );
 }
@@ -2334,6 +2356,7 @@ export default function App() {
   const [notificationsLoading, setNotificationsLoading] = useState(false);
   const [notificationsError, setNotificationsError] = useState("");
   const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
+  const [activeAnnouncement, setActiveAnnouncement] = useState<PassogramAnnouncement | null>(null);
   const [profilesDashboardOpen, setProfilesDashboardOpen] = useState(() => {
     try { return localStorage.getItem("passogram:profiles-dashboard-open:v1") === "true"; }
     catch { return false; }
@@ -2398,19 +2421,31 @@ export default function App() {
         setNotificationsError("");
         const userId = await getOrCreatePassogramUserId();
         const { data, error } = await supabase.from("notifications")
-          .select("id, recipient_id, actor_id, type, entity_type, entity_id, created_at, read_at")
-          .eq("recipient_id", userId).order("created_at", { ascending: false }).limit(100);
+          .select("id, recipient_id, actor_id, type, entity_type, entity_id, announcement_id, created_at, read_at")
+          .eq("recipient_id", userId).order("created_at", { ascending: false }).limit(1000);
         if (error) throw error;
-        const rows = (data ?? []) as Omit<ActivityNotification, "actor">[];
+        const rows = (data ?? []) as Omit<ActivityNotification, "actor" | "announcement">[];
         const actorIds = [...new Set(rows.map(row => row.actor_id).filter((id): id is string => Boolean(id)))];
+        const announcementIds = [...new Set(rows.map(row => row.announcement_id).filter((id): id is string => Boolean(id)))];
         let actorMap = new Map<string, NonNullable<ActivityNotification["actor"]>>();
+        let announcementMap = new Map<string, PassogramAnnouncement>();
         if (actorIds.length) {
           const { data: actors, error: actorError } = await supabase.from("profiles")
             .select("id, username, full_name, avatar_url").in("id", actorIds);
           if (actorError) throw actorError;
           actorMap = new Map((actors ?? []).map(actor => [actor.id, actor]));
         }
-        if (active) setNotifications(rows.map(row => ({ ...row, actor: row.actor_id ? actorMap.get(row.actor_id) ?? null : null })));
+        if (announcementIds.length) {
+          const { data: announcements, error: announcementError } = await supabase.from("announcements")
+            .select("id, title, body, published_at").in("id", announcementIds);
+          if (announcementError) throw announcementError;
+          announcementMap = new Map((announcements ?? []).map(announcement => [announcement.id, announcement as PassogramAnnouncement]));
+        }
+        if (active) setNotifications(rows.map(row => ({
+          ...row,
+          actor: row.actor_id ? actorMap.get(row.actor_id) ?? null : null,
+          announcement: row.announcement_id ? announcementMap.get(row.announcement_id) ?? null : null
+        })));
       } catch (error) {
         if (active) setNotificationsError(error instanceof Error ? error.message : "Notifications couldn't be loaded.");
       } finally {
@@ -4182,6 +4217,10 @@ export default function App() {
 
   function openNotification(item: ActivityNotification) {
     void markNotificationRead(item.id);
+    if (item.type === "announcement" && item.announcement) {
+      setActiveAnnouncement(item.announcement);
+      return;
+    }
     if (item.type === "follow" && item.actor) {
       const actorName = item.actor.full_name || item.actor.username || "Passogram member";
       const initials = actorName.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join("").toUpperCase() || "P";
@@ -4470,8 +4509,9 @@ export default function App() {
 
       {activeTab === "Notifications" ? (
         <NotificationsScreen items={notifications} loading={notificationsLoading} error={notificationsError}
-          onBack={() => setActiveTab("Home")} onMarkAllRead={() => void markAllNotificationsRead()}
-          onOpen={openNotification}/>
+          onBack={() => { setActiveAnnouncement(null); setActiveTab("Home"); }} onMarkAllRead={() => void markAllNotificationsRead()}
+          onOpen={openNotification} activeAnnouncement={activeAnnouncement}
+          onCloseAnnouncement={() => setActiveAnnouncement(null)}/>
       ) : settingsOpen ? (
         <section className="screen-section appearance-settings" aria-label="Universal appearance settings">
           <button className="back-button" type="button" onClick={goBack}><ArrowLeft size={19}/> Back to My Page</button>
