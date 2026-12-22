@@ -4627,7 +4627,7 @@ export default function App() {
         <>
         <section className="screen-section profile-page" aria-label={`${selectedProfile.name} profile`}>
           <button className="back-button" type="button" onClick={goBack}><ArrowLeft size={19} /> Back</button>
-          {selectedProfile.name === "Your profile" ? (
+          {selectedProfile.handle === myProfileHandle ? (
             profileEditOpen ? (
               <Suspense fallback={<ScreenLoading />}><ProfileEditor
                 name={myProfileName}
@@ -5130,7 +5130,7 @@ export default function App() {
                     </div>
                     {comments.filter(reply => reply.parent_id === comment.id).map(reply => (
                       <div className="comment-row comment-reply" key={reply.id}>
-                        <Avatar profile={profiles[0]} />
+                        <Avatar profile={reply.user_id === commentUserId ? ownProfile : { initials: "P", tone: "plum" }} />
                         <div className="comment-copy">
                           <strong>{reply.user_id === commentUserId ? "You" : "Passogram member"}</strong>
                           <p>{reply.content}</p>
