@@ -4907,3 +4907,64 @@ body:has(.group-chat-screen) .dock {
 .group-chat-screen .group-composer-wrap {
   flex: 0 0 auto;
 }
+
+
+/* Persistent Passogram announcement detail opened from notification history. */
+.announcement-detail-backdrop {
+  position: fixed;
+  z-index: 140;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 22px;
+  background: rgba(3, 5, 16, .78);
+  backdrop-filter: blur(12px);
+}
+.announcement-detail-card {
+  width: min(100%, 440px);
+  max-height: min(82vh, 720px);
+  overflow: auto;
+  padding: 24px;
+  border: 1px solid rgba(211, 185, 255, .24);
+  border-radius: 22px;
+  color: #f5f1ff;
+  background: linear-gradient(150deg, #1b1c38, #0d1327);
+  box-shadow: 0 24px 80px rgba(0, 0, 0, .48);
+}
+.announcement-detail-close {
+  display: block;
+  margin: 0 0 22px auto;
+  padding: 7px 13px;
+  border: 1px solid rgba(211, 185, 255, .24);
+  border-radius: 999px;
+  color: #e2d6ff;
+  background: rgba(128, 96, 213, .12);
+  font: inherit;
+  font-size: .72rem;
+  font-weight: 700;
+}
+.announcement-detail-kicker {
+  color: #dfc27e;
+  font-size: .66rem;
+  font-weight: 800;
+  letter-spacing: .16em;
+}
+.announcement-detail-card h2 {
+  margin: 10px 0 14px;
+  color: #fff;
+  font-size: 1.35rem;
+  line-height: 1.25;
+}
+.announcement-detail-card p {
+  margin: 0;
+  color: #d2cde0;
+  font-size: .9rem;
+  line-height: 1.7;
+  white-space: pre-wrap;
+}
+.announcement-detail-card > small {
+  display: block;
+  margin-top: 22px;
+  color: #9993ad;
+  font-size: .7rem;
+}
