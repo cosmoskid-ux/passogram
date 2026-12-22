@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState, type FormEvent, type ChangeEvent, type CSSProperties } from "react";
 import { ArrowLeft, Plus, Users, Square, Settings2, Camera, ClipboardList, Vote, ImagePlus, CalendarDays, MessageCircle, Shield, Crown, Trash2, X, Pin, UserPlus, Play, Pause } from "lucide-react";
 import { GroupMessageComposer } from "./GroupMessageComposer";
+import { supabase } from "./lib/supabase";
 
-type Member={id:string;name:string;role:"Admin"|"Moderator"|"Member";online:boolean};
-type Msg={id:string;sender:string;text:string;time:number;audio?:string;imageUrl?:string;videoUrl?:string;kind?:"sticker"|"drawing";reactions?:string[];reply?:string};
+type Member={id:string;name:string;role:"Admin"|"Moderator"|"Member";online:boolean;username?:string;avatarUrl?:string};
+type Msg={id:string;sender:string;text:string;time:number;audio?:string;imageUrl?:string;videoUrl?:string;kind?:"sticker"|"drawing";reactions?:string[];reply?:string;senderId?:string;senderUsername?:string;senderAvatarUrl?:string;attachmentPath?:string};
 type Poll={id:string;question:string;options:string[];votes:Record<string,string[]>;closed:boolean};
 type EventItem={id:string;title:string;date:string;place:string;description:string;response:string};
 type BoardItem={id:string;kind:string;title:string;body:string};
 type AlbumItem={id:string;name:string;src:string;video:boolean};
-type Group={id:string;name:string;title:string;avatar:string;theme:string;pinned:boolean;members:Member[];messages:Msg[];polls:Poll[];events:EventItem[];board:BoardItem[];album:AlbumItem[]};
+type Group={id:string;name:string;title:string;avatar:string;theme:string;pinned:boolean;members:Member[];messages:Msg[];polls:Poll[];events:EventItem[];board:BoardItem[];album:AlbumItem[];cloud?:boolean;createdBy?:string};
 const KEY="passogram-group-prototype-v1";
 const THEMES=[{id:"midnight",label:"Midnight",bg:"#080d20",panel:"#151b32",accent:"#9a7be8"},{id:"violet",label:"Violet glass",bg:"#130e25",panel:"#241a3a",accent:"#b18af5"},{id:"gold",label:"Golden hour",bg:"#171522",panel:"#292538",accent:"#dfbd72"},{id:"ocean",label:"Ocean",bg:"#091a25",panel:"#18313e",accent:"#7bc9d5"},{id:"rose",label:"Rose dusk",bg:"#21121e",panel:"#382236",accent:"#e3a0c4"}];
 const MEMBERS:Member[]=[{id:"you",name:"You",role:"Admin",online:true},{id:"amara",name:"Amara",role:"Moderator",online:true},{id:"nia",name:"Nia",role:"Member",online:false},{id:"kai",name:"Kai",role:"Member",online:true}];
@@ -30,23 +31,147 @@ function GroupVoicePlayer({src}:{src:string}){
 // Local-first group feature prototype; backend sync and calling providers remain separate integrations.
 export default function GroupChatsScreen({onBack}:{onBack:()=>void}){
  const [groups,setGroups]=useState<Group[]>(readGroups),[activeId,setActiveId]=useState<string|null>(null),[tab,setTab]=useState("Chat");
+ const [currentUserId,setCurrentUserId]=useState<string|null>(null),[currentProfile,setCurrentProfile]=useState<{username:string;full_name:string;avatar_url:string|null}|null>(null);
+ const [selectedDrawing,setSelectedDrawing]=useState<Msg|null>(null),[drawingProfile,setDrawingProfile]=useState<Member|null>(null),[drawingBusy,setDrawingBusy]=useState(false);
+ const [addMemberUsername,setAddMemberUsername]=useState(""),[addMemberBusy,setAddMemberBusy]=useState(false),[screenAnnotation,setScreenAnnotation]=useState<string|null>(null);
  const [createOpen,setCreateOpen]=useState(false),[name,setName]=useState(""),[title,setTitle]=useState(""),[draft,setDraft]=useState("");
  const [settings,setSettings]=useState(false),[reply,setReply]=useState<Msg|null>(null),[toast,setToast]=useState("");
  const [pollOpen,setPollOpen]=useState(false),[question,setQuestion]=useState(""),[options,setOptions]=useState(["",""]);
  const [eventOpen,setEventOpen]=useState(false),[eventName,setEventName]=useState(""),[eventDate,setEventDate]=useState(""),[eventPlace,setEventPlace]=useState(""),[eventDescription,setEventDescription]=useState("");
  const [boardOpen,setBoardOpen]=useState(false),[boardKind,setBoardKind]=useState("Announcement"),[boardTitle,setBoardTitle]=useState(""),[boardBody,setBoardBody]=useState("");
  const [recording,setRecording]=useState(false),[seconds,setSeconds]=useState(0);
- const recorder=useRef<MediaRecorder|null>(null),chunks=useRef<Blob[]>([]),started=useRef(0),fileInput=useRef<HTMLInputElement>(null),avatarInput=useRef<HTMLInputElement>(null),messageEnd=useRef<HTMLDivElement>(null);
- const group=groups.find(item=>item.id===activeId)||null,theme=THEMES.find(item=>item.id===group?.theme)||THEMES[0],admin=group?.members.some(member=>member.id==="you"&&member.role==="Admin")||false;
- useEffect(()=>{try{localStorage.setItem(KEY,JSON.stringify(groups))}catch{setToast("Device storage is full; some changes may not persist.")}},[groups]);
+ const recorder=useRef<MediaRecorder|null>(null),chunks=useRef<Blob[]>([]),started=useRef(0),fileInput=useRef<HTMLInputElement>(null),avatarInput=useRef<HTMLInputElement>(null),messageEnd=useRef<HTMLDivElement>(null),drawingLongPress=useRef<number|null>(null);
+ const group=groups.find(item=>item.id===activeId)||null,theme=THEMES.find(item=>item.id===group?.theme)||THEMES[0],admin=group?.cloud?group.createdBy===currentUserId||!!group.members.some(member=>member.id===currentUserId&&member.role==="Admin"):!!group?.members.some(member=>member.id==="you"&&member.role==="Admin");
+ useEffect(()=>{try{localStorage.setItem(KEY,JSON.stringify(groups.filter(item=>!item.cloud)))}catch{setToast("Device storage is full; some changes may not persist.")}},[groups]);
  useEffect(()=>{if(!recording)return;const timer=window.setInterval(()=>setSeconds(Math.floor((Date.now()-started.current)/1000)),250);return()=>window.clearInterval(timer)},[recording]);
  useEffect(()=>{messageEnd.current?.scrollIntoView({behavior:"smooth"})},[group?.messages.length,tab]);
  useEffect(()=>()=>{if(recorder.current?.state==="recording")recorder.current.stop()},[]);
  function notify(text:string){setToast(text);window.setTimeout(()=>setToast(""),2400)}
- function change(fn:(item:Group)=>Group){if(activeId)setGroups(current=>current.map(item=>item.id===activeId?fn(item):item))}
- function createGroup(event:FormEvent){event.preventDefault();if(!name.trim())return;const item:Group={...SEED,id:id("group"),name:name.trim(),title:title.trim()||"A space for our group",avatar:name.trim().slice(0,2).toUpperCase(),pinned:false,members:[MEMBERS[0]],messages:[],polls:[],events:[],board:[],album:[]};setGroups(current=>[item,...current]);setActiveId(item.id);setCreateOpen(false);setName("");setTitle("");setTab("Chat")}
- function send(event?:FormEvent){event?.preventDefault();if(!draft.trim())return;const item:Msg={id:id("msg"),sender:"You",text:draft.trim(),time:Date.now(),reply:reply?.text};change(g=>({...g,messages:[...g.messages,item]}));setDraft("");setReply(null)}
- function sendAttachment(item:{text:string;imageUrl?:string;videoUrl?:string;kind?:"sticker"|"drawing"}){if(!group)return;const {text,...attachment}=item;const message:Msg={id:id("msg"),sender:"You",text,time:Date.now(),...attachment,reply:reply?.text};change(g=>({...g,messages:[...g.messages,message]}));setReply(null)}
+ async function loadCloudGroups(){
+  const {data:authData}=await supabase.auth.getUser();const user=authData.user;
+  if(!user||user.is_anonymous)return;
+  setCurrentUserId(user.id);
+  const {data:me}=await supabase.from("profiles").select("username,full_name,avatar_url").eq("id",user.id).maybeSingle();
+  if(me)setCurrentProfile(me as {username:string;full_name:string;avatar_url:string|null});
+  const {data:rows,error}=await supabase.from("passogram_groups").select("id,name,description,avatar_path,theme,created_by,created_at").order("created_at",{ascending:false});
+  if(error)throw error;
+  const groupRows=rows??[];if(!groupRows.length){setGroups(current=>current.filter(item=>!item.cloud));return;}
+  const groupIds=groupRows.map((item:any)=>item.id);
+  const {data:memberRows,error:memberError}=await supabase.from("passogram_group_members").select("group_id,user_id,role").in("group_id",groupIds);
+  if(memberError)throw memberError;
+  const userIds=[...new Set((memberRows??[]).map((item:any)=>item.user_id))];
+  const {data:profileRows,error:profileError}=await supabase.from("profiles").select("id,username,full_name,avatar_url").in("id",userIds);
+  if(profileError)throw profileError;
+  const profileMap=new Map((profileRows??[]).map((item:any)=>[item.id,item]));
+  const {data:messageRows,error:messageError}=await supabase.from("passogram_group_messages").select("id,group_id,sender_id,body,attachment_path,attachment_type,created_at,reply_to").in("group_id",groupIds).order("created_at",{ascending:true});
+  if(messageError)throw messageError;
+  const messagesByGroup=new Map<string,Msg[]>();
+  for(const row of messageRows??[]){
+   const profile=profileMap.get(row.sender_id) as any;
+   let mediaUrl:string|undefined;
+   if(row.attachment_path){const {data:signed}=await supabase.storage.from("passogram-group-media").createSignedUrl(row.attachment_path,3600);mediaUrl=signed?.signedUrl;}
+   const msg:Msg={id:row.id,sender:profile?.full_name||profile?.username||"Passogram member",senderId:row.sender_id,senderUsername:profile?.username||undefined,senderAvatarUrl:profile?.avatar_url||undefined,text:row.body||row.attachment_type,time:new Date(row.created_at).getTime(),reply:row.reply_to?((messageRows??[]).find((m:any)=>m.id===row.reply_to)?.body||undefined):undefined,attachmentPath:row.attachment_path||undefined,kind:row.attachment_type==="drawing"?"drawing":row.attachment_type==="sticker"?"sticker":undefined,audio:row.attachment_type==="voice"?mediaUrl:undefined,imageUrl:["image","drawing","sticker"].includes(row.attachment_type)?mediaUrl:undefined,videoUrl:row.attachment_type==="video"?mediaUrl:undefined};
+   const list=messagesByGroup.get(row.group_id)||[];list.push(msg);messagesByGroup.set(row.group_id,list);
+  }
+  const cloudGroups:Group[]=[];
+  for(const row of groupRows as any[]){
+   const members=(memberRows??[]).filter((m:any)=>m.group_id===row.id).map((m:any)=>{const p=profileMap.get(m.user_id) as any;return {id:m.user_id,name:p?.full_name||p?.username||"Passogram member",username:p?.username||"",avatarUrl:p?.avatar_url||undefined,role:m.role,online:false} as Member;});
+   let avatar=row.name.slice(0,2).toUpperCase();
+   if(row.avatar_path){const {data:signed}=await supabase.storage.from("passogram-group-media").createSignedUrl(row.avatar_path,3600);if(signed?.signedUrl)avatar=signed.signedUrl;}
+   cloudGroups.push({id:row.id,name:row.name,title:row.description||"A space for our group",avatar,theme:row.theme||"midnight",pinned:false,members,messages:messagesByGroup.get(row.id)||[],polls:[],events:[],board:[],album:[],cloud:true,createdBy:row.created_by});
+  }
+  setGroups(current=>[...cloudGroups,...current.filter(item=>!item.cloud)]);
+ }
+ async function persistCloudMessage(payload:{text:string;imageUrl?:string;videoUrl?:string;audio?:string;kind?:"sticker"|"drawing"}){
+  if(!group?.cloud||!currentUserId)return false;
+  let path:string|null=null,type:"text"|"image"|"video"|"drawing"|"sticker"|"voice"="text",mime:string|null=null;
+  const source=payload.imageUrl||payload.videoUrl||payload.audio;
+  if(source){
+   const blob=await (await fetch(source)).blob();mime=blob.type||"application/octet-stream";
+   type=payload.audio?"voice":payload.videoUrl?"video":payload.kind==="drawing"?"drawing":payload.kind==="sticker"?"sticker":"image";
+   const extension=type==="voice"?(mime.includes("ogg")?"ogg":"webm"):type==="video"?(mime.includes("webm")?"webm":"mp4"):"png";
+   path=group.id+"/"+currentUserId+"/"+crypto.randomUUID()+"."+extension;
+   const {error:uploadError}=await supabase.storage.from("passogram-group-media").upload(path,blob,{contentType:mime,upsert:false});
+   if(uploadError)throw uploadError;
+  }
+  const {error}=await supabase.from("passogram_group_messages").insert({group_id:group.id,sender_id:currentUserId,body:payload.text||"",attachment_path:path,attachment_type:type,attachment_mime_type:mime,reply_to:reply?.id||null});
+  if(error){if(path)await supabase.storage.from("passogram-group-media").remove([path]);throw error;}
+  await loadCloudGroups();return true;
+ }
+ function change(fn:(item:Group)=>Group){if(activeId)setGroups(current=>current.map(item=>{if(item.id!==activeId)return item;const next=fn(item);if(item.cloud&&(next.name!==item.name||next.title!==item.title||next.theme!==item.theme))void supabase.from("passogram_groups").update({name:next.name,description:next.title,theme:next.theme}).eq("id",item.id);return next;}))}
+ async function createGroup(event:FormEvent){
+  event.preventDefault();if(!name.trim())return;if(!currentUserId){notify("Sign in with your Passogram account to create a shared group.");return;}
+  const groupName=name.trim(),description=title.trim()||"A space for our group";
+  const {data:created,error}=await supabase.from("passogram_groups").insert({name:groupName,description,created_by:currentUserId}).select("id,name,description,theme,created_by").single();
+  if(error||!created){notify(error?.message||"The group could not be created.");return;}
+  const {error:memberError}=await supabase.from("passogram_group_members").insert({group_id:created.id,user_id:currentUserId,role:"Admin",added_by:currentUserId});
+  if(memberError){await supabase.from("passogram_groups").delete().eq("id",created.id);notify("The group was created but membership could not be saved. Please try again.");return;}
+  const me=currentProfile;
+  const item:Group={id:created.id,name:created.name,title:created.description||description,avatar:created.name.slice(0,2).toUpperCase(),theme:created.theme||"midnight",pinned:false,members:[{id:currentUserId,name:me?.full_name||me?.username||"You",username:me?.username||"",avatarUrl:me?.avatar_url||undefined,role:"Admin",online:true}],messages:[],polls:[],events:[],board:[],album:[],cloud:true,createdBy:currentUserId};
+  setGroups(current=>[item,...current.filter(g=>g.id!==item.id)]);setActiveId(item.id);setCreateOpen(false);setName("");setTitle("");setTab("Chat");
+ }
+ async function send(event?:FormEvent){
+  event?.preventDefault();if(!draft.trim())return;
+  if(group?.cloud){try{await persistCloudMessage({text:draft.trim()});setDraft("");setReply(null);}catch(error){notify(error instanceof Error?error.message:"Message could not be sent. Please retry.");}return;}
+  const item:Msg={id:id("msg"),sender:"You",text:draft.trim(),time:Date.now(),reply:reply?.text};change(g=>({...g,messages:[...g.messages,item]}));setDraft("");setReply(null);
+ }
+ async function sendAttachment(item:{text:string;imageUrl?:string;videoUrl?:string;kind?:"sticker"|"drawing"}){
+  if(!group)return;
+  if(group.cloud){try{await persistCloudMessage(item);setReply(null);}catch(error){notify(error instanceof Error?error.message:"Attachment could not be sent. Please retry.");}return;}
+  const {text,...attachment}=item;const message:Msg={id:id("msg"),sender:"You",text,time:Date.now(),...attachment,reply:reply?.text};change(g=>({...g,messages:[...g.messages,message]}));setReply(null);
+ }
+ async function addGroupMember(){
+  if(!group?.cloud||!admin||!currentUserId)return;
+  const username=addMemberUsername.trim().replace(/^@/,"").toLowerCase();if(!username)return;
+  setAddMemberBusy(true);
+  const {data:profile,error:profileError}=await supabase.from("profiles").select("id,username").eq("username",username).maybeSingle();
+  if(profileError||!profile){notify("No Passogram account was found with that username.");setAddMemberBusy(false);return;}
+  const {error}=await supabase.from("passogram_group_members").insert({group_id:group.id,user_id:profile.id,role:"Member",added_by:currentUserId});
+  if(error){notify(error.code==="23505"?"That member is already in this group.":error.message||"Member could not be added.");setAddMemberBusy(false);return;}
+  setAddMemberUsername("");await loadCloudGroups();notify("@"+username+" was added to the group.");setAddMemberBusy(false);
+ }
+ function startDrawingLongPress(message:Msg){
+  if(message.kind!=="drawing")return;
+  if(drawingLongPress.current!==null)window.clearTimeout(drawingLongPress.current);
+  drawingLongPress.current=window.setTimeout(()=>{
+   drawingLongPress.current=null;
+   if(message.senderId===currentUserId||message.sender==="You"){setSelectedDrawing(message);setDrawingProfile(null);}
+   else{const member=group?.members.find(item=>item.id===message.senderId)||{id:message.senderId||"",name:message.sender,username:message.senderUsername||"",avatarUrl:message.senderAvatarUrl,role:"Member" as const,online:false};setDrawingProfile(member);setSelectedDrawing(null);}
+  },480);
+ }
+ function cancelDrawingLongPress(){if(drawingLongPress.current!==null)window.clearTimeout(drawingLongPress.current);drawingLongPress.current=null;}
+ async function saveDrawingAsSticker(message:Msg){
+  if(!currentUserId||!message.imageUrl||drawingBusy)return;setDrawingBusy(true);
+  let path="";
+  try{
+   const blob=await(await fetch(message.imageUrl)).blob();path=currentUserId+"/"+crypto.randomUUID()+".png";
+   const {error:uploadError}=await supabase.storage.from("passogram-user-stickers").upload(path,blob,{contentType:"image/png",upsert:false});
+   if(uploadError)throw uploadError;
+   const {error}=await supabase.from("passogram_user_saved_stickers").insert({user_id:currentUserId,name:"Group drawing",storage_path:path});
+   if(error){await supabase.storage.from("passogram-user-stickers").remove([path]);throw error;}
+   setSelectedDrawing(null);notify("Drawing saved to My Saved stickers.");
+  }catch(error){notify(error instanceof Error?error.message:"Drawing could not be saved as a sticker.");}
+  finally{setDrawingBusy(false);}
+ }
+ async function deleteGroupDrawing(message:Msg){
+  if(drawingBusy)return;
+  if(group?.cloud){
+   if(!currentUserId||message.senderId!==currentUserId){notify("You can only delete a drawing you sent.");return;}
+   setDrawingBusy(true);
+   const {data,error}=await supabase.from("passogram_group_messages").delete().eq("id",message.id).eq("sender_id",currentUserId).select("id").maybeSingle();
+   if(error||!data){notify("Drawing could not be deleted. Ownership could not be verified.");setDrawingBusy(false);return;}
+   if(message.attachmentPath)await supabase.storage.from("passogram-group-media").remove([message.attachmentPath]);
+   setGroups(current=>current.map(item=>item.id===group.id?{...item,messages:item.messages.filter(m=>m.id!==message.id)}:item));
+   setSelectedDrawing(null);notify("Drawing deleted for everyone.");setDrawingBusy(false);return;
+  }
+  change(g=>({...g,messages:g.messages.filter(m=>m.id!==message.id)}));setSelectedDrawing(null);notify("Drawing deleted from this device.");
+ }
+ function applyScreenDrawing(imageUrl:string){
+  if(!group)return;setScreenAnnotation(imageUrl);try{localStorage.setItem("passogram-group-annotation-"+group.id,imageUrl);}catch{notify("Drawing is visible for this session but could not be saved on this device.");}
+ }
+ useEffect(()=>{if(!group?.id){setScreenAnnotation(null);return;}try{setScreenAnnotation(localStorage.getItem("passogram-group-annotation-"+group.id));}catch{setScreenAnnotation(null);}},[group?.id]);
+ useEffect(()=>{let active=true;void loadCloudGroups().catch(error=>{if(active)notify(error instanceof Error?error.message:"Shared groups could not be loaded.");});return()=>{active=false;}},[]);
+ useEffect(()=>{if(!group?.cloud||!currentUserId)return;const channel=supabase.channel("passogram-group-"+group.id).on("postgres_changes",{event:"*",schema:"public",table:"passogram_group_messages",filter:"group_id=eq."+group.id},()=>{void loadCloudGroups().catch(()=>notify("New group messages could not be refreshed."));}).subscribe();return()=>{void supabase.removeChannel(channel);};},[group?.id,group?.cloud,currentUserId]);
  async function startRecording(){if(!navigator.mediaDevices?.getUserMedia||typeof MediaRecorder==="undefined"){notify("Voice recording is not supported in this browser.");return}try{const stream=await navigator.mediaDevices.getUserMedia({audio:true}),mediaRecorder=new MediaRecorder(stream);recorder.current=mediaRecorder;chunks.current=[];started.current=Date.now();setSeconds(0);mediaRecorder.ondataavailable=e=>{if(e.data.size)chunks.current.push(e.data)};mediaRecorder.onstop=()=>{stream.getTracks().forEach(track=>track.stop());const blob=new Blob(chunks.current,{type:mediaRecorder.mimeType||"audio/webm"});if(blob.size>3500000){notify("Recording too large for this preview. Try a shorter note.");setRecording(false);return}const reader=new FileReader();reader.onload=()=>{const item:Msg={id:id("voice"),sender:"You",text:"Voice message · "+seconds+"s",time:Date.now(),audio:String(reader.result)};change(g=>({...g,messages:[...g.messages,item]}))};reader.readAsDataURL(blob);setRecording(false)};mediaRecorder.start();setRecording(true)}catch{notify("Microphone permission was not granted. Check Android site permissions.")}}
  function react(messageId:string,emoji:string){change(g=>({...g,messages:g.messages.map(m=>m.id!==messageId?m:{...m,reactions:m.reactions?.includes(emoji)?m.reactions.filter(x=>x!==emoji):[...(m.reactions||[]),emoji]})}))}
  function createPoll(event:FormEvent){event.preventDefault();const choices=options.map(x=>x.trim()).filter(Boolean);if(!question.trim()||choices.length<2)return;const item:Poll={id:id("poll"),question:question.trim(),options:choices,votes:{},closed:false};change(g=>({...g,polls:[item,...g.polls]}));setQuestion("");setOptions(["",""]);setPollOpen(false);setTab("Polls")}
