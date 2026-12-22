@@ -1444,7 +1444,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
       {selectedMessage && messages.find(message => message.id === selectedMessage) && (() => {
         const activeMessage = messages.find(message => message.id === selectedMessage)!;
         const primaryActions = [{ label: "Reply", icon: Reply }, { label: "Copy", icon: Copy }, { label: "Forward", icon: Forward }, ...(activeMessage.fromMe ? [{ label: "Delete for everyone", icon: Trash2 }, { label: "Select", icon: ListChecks }] : []), { label: "More", icon: MoreVertical }];
-        const extraActions = [...(activeMessage.fromMe ? [{ label: "Edit", icon: Pencil }] : []), { label: "Save", icon: Bookmark }, { label: "Select", icon: ListChecks }, { label: "Details", icon: Info }, { label: "Translate", icon: Languages }, ...(!activeMessage.fromMe ? [{ label: "Report", icon: Flag }] : [])];
+        const extraActions = [...(activeMessage.fromMe ? [{ label: "Edit", icon: Pencil }, { label: "Pin", icon: Pin }] : []), { label: "Save", icon: Bookmark }, ...(!activeMessage.fromMe ? [{ label: "Select", icon: ListChecks }] : []), { label: "Details", icon: Info }, { label: "Translate", icon: Languages }, ...(!activeMessage.fromMe ? [{ label: "Report", icon: Flag }] : [])];
         return <div className="private-context-backdrop" onClick={() => { setSelectedMessage(null); setMessageMenuMore(false); }}>
           <div className="private-context-sheet" onClick={event => event.stopPropagation()}>
             <div className="private-reaction-bar" aria-label="Quick reactions">
