@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent, type CSSProperties, type CSSProperties } from "react";
 import { PlusCircle, X, Send, Mic, Paintbrush, Sticker, Smile, Image, Images } from "lucide-react";
 import { StickerLibrary } from "./StickerLibrary";
 import { PhotoQuickEditor } from "./PhotoQuickEditor";
