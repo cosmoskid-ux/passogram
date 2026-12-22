@@ -15,6 +15,8 @@ const formatCount=(value:number)=>new Intl.NumberFormat().format(value);
 export function StickerLibrary({mode,onSelect,onClose}:Props) {
   const [items,setItems]=useState<StickerRow[]>([]);
   const [activeStickers,setActiveStickers]=useState<Array<{id:string;name:string;preview:string;url:string}>>([]);
+  const [savedStickers,setSavedStickers]=useState<Array<{id:string;name:string;url:string}>>([]);
+  const [savedLoading,setSavedLoading]=useState(false);
   const [activeLoading,setActiveLoading]=useState(false);
   const [activeError,setActiveError]=useState("");
   const [query,setQuery]=useState("");
@@ -103,7 +105,8 @@ export function StickerLibrary({mode,onSelect,onClose}:Props) {
     return()=>window.removeEventListener("popstate",handleBack);
   },[]);
   useEffect(()=>{void load()},[]);
-  useEffect(()=>{if(category==="Active")return;let alive=true;void supabase.rpc("get_category_sticker_rewards",{category_name:category}).then(({data,error})=>{if(!alive)return;if(error){console.warn("Sticker reward markers could not be loaded:",error.message);return}setCategoryRewards((data??[]) as Reward[])});return()=>{alive=false}},[category]);
+  useEffect(()=>{if(category==="Active"||category==="My Saved")return;let alive=true;void supabase.rpc("get_category_sticker_rewards",{category_name:category}).then(({data,error})=>{if(!alive)return;if(error){console.warn("Sticker reward markers could not be loaded:",error.message);return}setCategoryRewards((data??[]) as Reward[])});return()=>{alive=false}},[category]);
+  useEffect(()=>{if(category!=="My Saved"||!userId){setSavedStickers([]);return;}let alive=true;setSavedLoading(true);void (async()=>{const {data,error}=await supabase.from("passogram_user_saved_stickers").select("id,name,storage_path").eq("user_id",userId).order("created_at",{ascending:false});if(error)throw error;const saved=await Promise.all((data??[]).map(async(item:any)=>{const {data:signed}=await supabase.storage.from("passogram-user-stickers").createSignedUrl(item.storage_path,3600);return signed?.signedUrl?{id:item.id,name:item.name,url:signed.signedUrl}:null;}));if(alive)setSavedStickers(saved.filter(Boolean) as Array<{id:string;name:string;url:string}>);})().catch(()=>{if(alive)setMessage("Your saved stickers could not be loaded. Please try again.");}).finally(()=>{if(alive)setSavedLoading(false)});return()=>{alive=false}},[category,userId]);
   useEffect(()=>{if(screen==="track")void loadAnalytics();if(screen==="submissions")void loadSubmissions();if(screen==="moderation")void loadModeration()},[screen,userId,isModerator]);
   useEffect(()=>{
     if(category!=="Active")return;
@@ -176,12 +179,14 @@ export function StickerLibrary({mode,onSelect,onClose}:Props) {
       {screen==="studio"?<>
         <header><div><strong>Sticker Studio</strong><small>Your stickers, your community.</small></div><button onClick={onClose} aria-label="Close"><X/></button></header>
         <label className="pg-sticker-search"><Search size={17}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search stickers"/></label>
-        <div className="pg-sticker-categories">{categories.map(c=><button className={category===c?"active":""} key={c} onClick={()=>setCategory(c)}>{c}</button>)}</div>
+        <div className="pg-sticker-categories">{categories.map(c=><button className={category===c?"active":""} key={c} onClick={()=>setCategory(c)}>{c}</button>)}<button className={category==="My Saved"?"active":""} onClick={()=>setCategory("My Saved")}>My Saved</button></div>
         {badge&&<div className="pg-sticker-badge"><BadgeCheck size={17}/> Verified Passogram Sticker Donator</div>}
-        {category==="Active"?<div className="pg-sticker-grid">{activeStickers.filter(item=>item.name.toLowerCase().includes(query.toLowerCase())).map(item=><button key={item.id} onClick={()=>onSelect({id:"giphy-"+item.id,name:item.name,url:item.url})} title={item.name}><img src={item.preview} alt={item.name} loading="lazy"/><small>{item.name}</small></button>)}</div>:<div className="pg-sticker-grid">{visible.map(item=><button key={item.id} onClick={()=>void choose(item)} title={item.name}><img src={publicUrl(item.storage_path)} alt={item.name} loading="lazy"/><small>{item.name}</small>{(rewardById.get(item.id)?.distinct_users??0)>=1000&&<span className="pg-sticker-card-star" aria-label={(rewardById.get(item.id)?.repeat_users??0)>=1000?"Verified star watermark":"Star watermark"}>⭐{(rewardById.get(item.id)?.repeat_users??0)>=1000&&<b>✓</b>}</span>}</button>)}</div>}
+        {category==="Active"?<div className="pg-sticker-grid">{activeStickers.filter(item=>item.name.toLowerCase().includes(query.toLowerCase())).map(item=><button key={item.id} onClick={()=>onSelect({id:"giphy-"+item.id,name:item.name,url:item.url})} title={item.name}><img src={item.preview} alt={item.name} loading="lazy"/><small>{item.name}</small></button>)}</div>:category==="My Saved"?<div className="pg-sticker-grid">{savedStickers.filter(item=>item.name.toLowerCase().includes(query.toLowerCase())).map(item=><button key={item.id} onClick={()=>onSelect({id:item.id,name:item.name,url:item.url})} title={item.name}><img src={item.url} alt={item.name} loading="lazy"/><small>{item.name}</small></button>)}</div>:<div className="pg-sticker-grid">{visible.map(item=><button key={item.id} onClick={()=>void choose(item)} title={item.name}><img src={publicUrl(item.storage_path)} alt={item.name} loading="lazy"/><small>{item.name}</small>{(rewardById.get(item.id)?.distinct_users??0)>=1000&&<span className="pg-sticker-card-star" aria-label={(rewardById.get(item.id)?.repeat_users??0)>=1000?"Verified star watermark":"Star watermark"}>⭐{(rewardById.get(item.id)?.repeat_users??0)>=1000&&<b>✓</b>}</span>}</button>)}</div>}
         {category==="Active"&&activeLoading&&<p className="pg-sticker-empty">Loading active stickers…</p>}
         {category==="Active"&&activeError&&<p className="pg-sticker-empty">{activeError}</p>}
-        {category!=="Active"&&!visible.length&&<p className="pg-sticker-empty">No approved stickers in this section yet.</p>}
+        {category==="My Saved"&&savedLoading&&<p className="pg-sticker-empty">Loading your saved stickers…</p>}
+        {category==="My Saved"&&!savedLoading&&!savedStickers.length&&<p className="pg-sticker-empty">Your saved drawings will appear here.</p>}
+        {category!=="Active"&&category!=="My Saved"&&!visible.length&&<p className="pg-sticker-empty">No approved stickers in this section yet.</p>}
         <div className="pg-sticker-actions"><button onClick={()=>openContributor(false)}><Upload size={17}/> Upload stickers</button><button onClick={()=>openContributor(true)}><Gift size={17}/> Donate stickers</button></div>
         <button className="pg-sticker-track-button" onClick={()=>{setMessage("");navigate("submissions")}}>View submission process</button>
         {isModerator&&<button className="pg-sticker-track-button pg-sticker-moderation-entry" onClick={()=>{setMessage("");navigate("moderation")}}><ShieldCheck size={18}/> Moderation Centre</button>}

@@ -4993,3 +4993,30 @@ body:has(.group-chat-screen) .dock {
   object-fit: contain;
   background: transparent;
 }
+
+
+/* Groups drawing ownership and account identity. */
+.group-messages{position:relative;}
+.group-chat-screen .private-chat-annotation-layer{position:fixed;inset:0;z-index:181;}
+.group-drawing-pressable{display:block;max-width:100%;padding:0;border:0;background:transparent;touch-action:pan-y;}
+.group-drawing-pressable .private-message-drawing{display:block;max-width:100%;height:auto;object-fit:contain;}
+.group-member-avatar{overflow:hidden;flex:0 0 36px;}
+.group-member-avatar img{width:100%;height:100%;object-fit:cover;border-radius:50%;}
+.group-member-add{display:flex;align-items:flex-end;gap:9px;margin:14px 0;padding:11px;border:1px solid #ffffff16;border-radius:14px;background:var(--group-panel);}
+.group-member-add label{display:grid;flex:1;gap:6px;color:#c9c2df;font-size:.68rem;}
+.group-member-add input{width:100%;min-width:0;padding:10px 11px;border:1px solid #ffffff22;border-radius:10px;color:#f7f4ff;background:#0d1428;font:inherit;}
+.group-member-add button{white-space:nowrap;}
+.group-drawing-menu-backdrop{position:fixed;inset:0;z-index:230;display:grid;place-items:center;padding:20px;background:rgba(4,7,18,.72);backdrop-filter:blur(10px);}
+.group-drawing-menu,.group-drawing-profile-card{position:relative;width:min(100%,340px);padding:20px;border:1px solid rgba(205,187,255,.2);border-radius:20px;background:#11182d;box-shadow:0 20px 60px rgba(0,0,0,.45);color:#f8f5ff;}
+.group-drawing-menu{display:grid;gap:10px;}
+.group-drawing-menu>strong{margin-bottom:4px;color:#e4cc8e;font-size:.95rem;}
+.group-drawing-menu>button{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 13px;border:1px solid rgba(205,187,255,.15);border-radius:12px;color:#f6f1ff;background:rgba(255,255,255,.055);font:inherit;text-align:left;}
+.group-drawing-menu>button.destructive{color:#ffb5bd;border-color:rgba(240,115,130,.25);}
+.group-drawing-menu>button:last-child{justify-content:center;color:#aaa9bb;background:transparent;}
+.group-drawing-profile-card{display:flex;align-items:center;flex-direction:column;gap:9px;padding:26px 20px 20px;text-align:center;}
+.group-drawing-profile-card>img,.group-drawing-profile-avatar{display:grid;place-items:center;width:78px;height:78px;border:2px solid rgba(217,180,95,.7);border-radius:50%;object-fit:cover;color:#f1d99a;background:#30294b;font-size:1.8rem;font-weight:800;}
+.group-drawing-profile-card>strong{font-size:1rem;}
+.group-drawing-profile-card>span:not(.group-drawing-profile-avatar){color:#d8c18a;font-size:.8rem;}
+.group-drawing-profile-card>small{color:#9fa8bf;font-size:.68rem;}
+.group-drawing-profile-close{position:absolute;top:10px;right:10px;display:grid;place-items:center;width:34px;height:34px;border:0;border-radius:50%;color:#e9e3f8;background:#ffffff12;}
+@media(max-width:430px){.group-member-add{align-items:stretch;flex-direction:column;}.group-member-add button{width:100%;justify-content:center;}}
