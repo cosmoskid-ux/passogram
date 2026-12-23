@@ -5082,7 +5082,7 @@ body:has(.group-chat-screen) .dock {
 .group-message-bubble>p{margin:0;color:#f3f0fa;font:inherit;font-size:.82rem;line-height:1.42;overflow-wrap:anywhere}
 .group-message-bubble>.private-message-drawing,.group-message-bubble>video{display:block;width:auto;max-width:min(100%,min(72vw,400px));height:auto;max-height:min(58vh,520px);margin:2px 0 4px;border:0;border-radius:12px;object-fit:contain;background:transparent}
 .group-message-bubble .group-drawing-pressable{display:block;max-width:100%;padding:0;border:0;border-radius:12px;background:transparent}
-.group-message-bubble .group-drawing-pressable .private-message-drawing{display:block;width:auto;max-width:min(78vw,420px);height:auto;max-height:min(62vh,560px);object-fit:contain}
+.group-message-bubble .group-drawing-pressable .private-message-drawing{display:block;width:auto;max-width:min(100%,min(72vw,400px));height:auto;max-height:min(58vh,520px);margin:2px 0 4px;object-fit:contain}
 .group-message-bubble .group-message-footer{display:flex;align-items:center;justify-content:flex-end;gap:7px;margin-top:2px}
 .group-message-bubble .group-message-footer time{margin-right:0;margin-left:auto}
 .group-message-bubble .group-reactions{display:flex;flex-wrap:wrap;gap:5px;margin:2px 0 0}
