@@ -9,6 +9,7 @@ on:
       - main
     paths:
       - "src/GroupChats.tsx"
+      - "src/styles.css"
       - "supabase/migrations/*groups_message_actions*"
       - ".github/workflows/verify-groups-message-actions.yml"
 
