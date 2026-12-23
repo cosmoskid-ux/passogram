@@ -3194,14 +3194,17 @@ button:focus:not(:focus-visible) {
 .private-reaction-bar {
   display: flex;
   align-items: center;
-  justify-content: space-around;
-  gap: 8px;
-  padding: 8px 12px;
+  justify-content: flex-start;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 8px 10px;
   border: 1px solid rgba(190,169,255,.2);
   border-radius: 17px;
   background: rgba(23,29,53,.97);
   box-shadow: 0 12px 30px rgba(0,0,0,.3);
+  scrollbar-width: none;
 }
+.private-reaction-bar::-webkit-scrollbar { display:none; }
 .private-reaction-bar button {
   display: grid;
   width: 48px;
