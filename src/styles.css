@@ -5149,3 +5149,147 @@ body:has(.group-chat-screen) .dock {
 .group-chat-screen .group-message-bubble .group-drawing-pressable .private-message-drawing {
   margin: 5px 0 7px;
 }
+
+
+/* Chat layout correction: reserve real space for every Direct Photo and let the
+   conversation surface itself scroll vertically on touch screens. */
+.private-chat-screen {
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.private-chat-screen .private-chat-header {
+  position: sticky;
+  top: 0;
+  flex: 0 0 auto;
+}
+.private-chat-screen .private-chat-history {
+  position: relative;
+  display: flex;
+  flex: 0 0 auto;
+  min-height: 0;
+  overflow: visible;
+  overscroll-behavior: auto;
+}
+.private-chat-screen .private-composer-row {
+  position: sticky;
+  bottom: 0;
+  flex: 0 0 auto;
+}
+.private-message-list {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: 18px;
+  width: 100%;
+  min-width: 0;
+  padding: 4px 0 18px;
+}
+.private-message-row {
+  position: relative;
+  display: flex;
+  flex: 0 0 auto;
+  min-width: 0;
+  align-items: flex-end;
+  margin-block: 3px;
+}
+.private-message-stack {
+  position: relative;
+  display: flex;
+  flex: 0 0 auto;
+  min-width: 0;
+  max-width: min(78%, 420px);
+  flex-direction: column;
+  gap: 8px;
+}
+.private-message-bubble.private-message-image-bubble {
+  position: relative;
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-self: flex-start;
+  width: auto;
+  min-width: 0;
+  max-width: min(100%, 420px);
+  height: auto;
+  min-height: 0;
+  margin: 5px 0;
+  padding: 0;
+  overflow: visible;
+  line-height: 0;
+  contain: layout paint;
+}
+.private-message-row.is-outgoing .private-message-image-bubble {
+  align-self: flex-end;
+}
+.private-message-image-bubble .private-message-drawing {
+  position: relative;
+  display: block;
+  flex: 0 0 auto;
+  width: auto;
+  min-width: 0;
+  max-width: min(100%, 420px);
+  height: auto;
+  max-height: min(58dvh, 520px);
+  margin: 0;
+  object-fit: contain;
+  border-radius: 12px;
+}
+.private-chat-screen .private-message-row,
+.private-chat-screen .private-message-stack,
+.private-chat-screen .private-message-image-bubble {
+  box-sizing: border-box;
+}
+
+/* Groups: make the full conversation page vertically scrollable, not a clipped
+   fixed-height message window. Keep the composer available at the lower edge. */
+.group-chat-screen {
+  height: 100dvh;
+  min-height: 100dvh;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.group-chat-screen .group-messages {
+  position: relative;
+  display: flex;
+  flex: 0 0 auto;
+  height: auto;
+  min-height: 0;
+  overflow: visible;
+  gap: 18px;
+  padding-bottom: 18px;
+}
+.group-chat-screen .group-message {
+  position: relative;
+  flex: 0 0 auto;
+  min-width: 0;
+  margin-block: 4px;
+}
+.group-chat-screen .group-message-bubble {
+  position: relative;
+  flex: 0 0 auto;
+  min-width: 0;
+  gap: 9px;
+}
+.group-chat-screen .group-message-bubble > .private-message-drawing,
+.group-chat-screen .group-message-bubble > video,
+.group-chat-screen .group-message-bubble .group-drawing-pressable .private-message-drawing {
+  position: relative;
+  display: block;
+  flex: 0 0 auto;
+  width: auto;
+  max-width: min(100%, 400px);
+  height: auto;
+  max-height: min(58dvh, 520px);
+  margin: 7px 0 9px;
+  object-fit: contain;
+}
+.group-chat-screen .group-composer-wrap {
+  position: sticky;
+  z-index: 5;
+  bottom: 0;
+  flex: 0 0 auto;
+}
