@@ -92,7 +92,8 @@ export default function GroupChatsScreen({onBack}:{onBack:()=>void}){
   setGroups(current=>[...cloudGroups,...current.filter(item=>!item.cloud)]);
  }
  async function persistCloudMessage(payload:{text:string;imageUrl?:string;videoUrl?:string;audio?:string;kind?:"sticker"|"drawing"}){
-  if(!group?.cloud||!currentUserId)return false;
+  if(!group?.cloud)return false;
+  if(!currentUserId)throw new Error("Your Passogram session is not ready. Please retry the upload.");
   let path:string|null=null,type:"text"|"image"|"video"|"drawing"|"sticker"|"voice"="text",mime:string|null=null;
   const source=payload.imageUrl||payload.videoUrl||payload.audio;
   if(source){
@@ -127,12 +128,12 @@ export default function GroupChatsScreen({onBack}:{onBack:()=>void}){
    else change(g=>({...g,messages:g.messages.map(m=>m.id===editingMessage.id?{...m,text:nextText,editedAt:new Date().toISOString()}:m.replyToId===editingMessage.id?{...m,reply:nextText}:m)}));
    setDraft("");setEditingMessage(null);notify("Message edited.");return;
   }
-  if(group?.cloud){try{await persistCloudMessage({text:draft.trim()});setDraft("");setReply(null);}catch(error){notify(error instanceof Error?error.message:"Message could not be sent. Please retry.");}return;}
+  if(group?.cloud){try{const sent=await persistCloudMessage({text:draft.trim()});if(!sent)throw new Error("Your group session is not ready. Please retry.");setDraft("");setReply(null);}catch(error){notify(error instanceof Error?error.message:"Message could not be sent. Please retry.");}return;}
   const item:Msg={id:id("msg"),sender:"You",text:draft.trim(),time:Date.now(),reply:reply?.text,replyToId:reply?.id,replyToSender:reply?.sender};change(g=>({...g,messages:[...g.messages,item]}));setDraft("");setReply(null);
  }
  async function sendAttachment(item:{text:string;imageUrl?:string;videoUrl?:string;kind?:"sticker"|"drawing"}){
   if(!group)return;
-  if(group.cloud){await persistCloudMessage(item);setReply(null);return;}
+  if(group.cloud){const sent=await persistCloudMessage(item);if(!sent)throw new Error("Your group session is not ready. Please retry the upload.");setReply(null);return;}
   const {text,...attachment}=item;const message:Msg={id:id("msg"),sender:"You",text,time:Date.now(),...attachment,reply:reply?.text};change(g=>({...g,messages:[...g.messages,message]}));setReply(null);
  }
  async function addGroupMember(){
