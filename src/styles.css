@@ -5072,7 +5072,7 @@ body:has(.group-chat-screen) .dock {
 
 
 /* Passogram Groups: compact chat bubbles with sender avatars beside them. */
-.group-message{display:flex;align-items:flex-end;align-self:stretch;justify-content:flex-start;gap:6px;width:100%;max-width:100%;min-width:0;padding:0;border:0;border-radius:0;background:transparent}
+.group-message{position:relative;display:flex;align-items:flex-end;align-self:stretch;justify-content:flex-start;gap:6px;width:100%;max-width:100%;min-width:0;padding:0;border:0;border-radius:0;background:transparent}
 .group-message.own{flex-direction:row-reverse;justify-content:flex-start;border:0;border-radius:0;background:transparent}
 .group-message-identity{display:flex;flex:0 0 28px;align-items:center;justify-content:center;width:28px;min-height:28px;margin:0}
 .group-message-identity img,.group-message-identity .group-message-avatar-fallback{width:28px;height:28px;flex:0 0 28px;border-radius:50%;object-fit:cover}
