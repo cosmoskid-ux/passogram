@@ -14,7 +14,9 @@ create index if not exists passogram_group_board_items_group_created_idx
   on public.passogram_group_board_items(group_id, created_at desc);
 
 alter table public.passogram_group_board_items enable row level security;
-grant select, insert, update, delete on public.passogram_group_board_items to authenticated;
+grant select, insert, delete on public.passogram_group_board_items to authenticated;
+revoke update on public.passogram_group_board_items from authenticated;
+grant update (metadata) on public.passogram_group_board_items to authenticated;
 
 create policy "Registered group members can read board items"
 on public.passogram_group_board_items for select to authenticated
@@ -41,22 +43,14 @@ with check (
   )
 );
 
-create policy "Board item creators or admins can update board items"
+create policy "Registered group members can update board metadata"
 on public.passogram_group_board_items for update to authenticated
 using (
   (select auth.jwt()->>'is_anonymous') is distinct from 'true'
   and (select private.is_passogram_group_member(group_id, (select auth.uid())))
-  and (
-    created_by = (select auth.uid())
-    or (select private.is_passogram_group_admin(group_id, (select auth.uid())))
-  )
 )
 with check (
   (select private.is_passogram_group_member(group_id, (select auth.uid())))
-  and (
-    created_by = (select auth.uid())
-    or (select private.is_passogram_group_admin(group_id, (select auth.uid())))
-  )
 );
 
 create policy "Board item creators or admins can delete board items"
