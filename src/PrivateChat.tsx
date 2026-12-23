@@ -701,6 +701,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
   const [translationBusy, setTranslationBusy] = useState(false);
   const [translationError, setTranslationError] = useState("");
   const [messageReactions, setMessageReactions] = useState<Record<string, string>>({});
+  const [unsendRemaining, setUnsendRemaining] = useState(9);
   const [reactionStickerTarget, setReactionStickerTarget] = useState<string | null>(null);
   const longPressTimerRef = useRef<number | null>(null);
   const suppressMessageClickRef = useRef(false);
@@ -1189,6 +1190,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     suppressMessageClickRef.current = true;
     setSelectedMessage(messageId);
     setMessageMenuMore(false);
+    void supabase.rpc("get_passogram_unsend_status").then(({ data, error }) => { if (!error) setUnsendRemaining(Number(data?.remaining ?? 9)); });
   }
 
   function startMessageLongPress(messageId: string) {
@@ -1223,9 +1225,11 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
         const { data, error } = await supabase.rpc("unsend_passogram_message", { p_message_id: message.id, p_message_type: "direct" });
         if (error) throw error;
         setMessages(current => current.filter(item => item.id !== message.id));
+        setUnsendRemaining(Number(data ?? 0));
         showToast("Message unsent. " + data + " unsends remain this hour.");
       } catch (error) {
         const messageText = error instanceof Error ? error.message : String(error);
+        if (messageText.includes("UNSEND_LIMIT_REACHED")) setUnsendRemaining(0);
         showToast(messageText.includes("UNSEND_LIMIT_REACHED") ? "You've used all 9 unsends this hour. Try again as earlier unsends pass the hour." : "Message couldn't be unsent. Please try again.");
       }
       setSelectedMessage(null); setMessageMenuMore(false); return;
@@ -1469,7 +1473,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
               <button type="button" aria-label="React with a sticker" title="React with a sticker" onClick={() => { setReactionStickerTarget(activeMessage.id); setSelectedMessage(null); setMessageMenuMore(false); }} style={{display:"inline-flex",alignItems:"center",gap:6,padding:"8px 12px",borderRadius:18,background:"rgba(128,96,213,.16)",color:"#e5d9ff",border:"1px solid rgba(160,130,230,.3)"}}><Sticker size={17}/> Sticker</button>
             </div>
             <div className="private-context-menu">
-              {messageMenuMore ? <><button type="button" className="private-context-back" onClick={() => setMessageMenuMore(false)}><ArrowLeft size={16}/> Back</button>{extraActions.map(({label,icon:Icon}) => <button type="button" key={label} onClick={() => handleMessageAction(label, activeMessage)}><Icon size={16}/> {label}</button>)}</> : primaryActions.map(({label,icon:Icon}) => <button type="button" key={label} className={label === "Delete for everyone" || label === "Unsend" ? "is-destructive" : ""} onClick={() => label === "More" ? setMessageMenuMore(true) : handleMessageAction(label, activeMessage)}><Icon size={16}/> {label}</button>)}
+              {messageMenuMore ? <><button type="button" className="private-context-back" onClick={() => setMessageMenuMore(false)}><ArrowLeft size={16}/> Back</button>{extraActions.map(({label,icon:Icon}) => <button type="button" key={label} onClick={() => handleMessageAction(label, activeMessage)}><Icon size={16}/> {label}</button>)}</> : primaryActions.map(({label,icon:Icon}) => <button type="button" key={label} disabled={label === "Unsend" && unsendRemaining <= 0} className={label === "Delete for everyone" || label === "Unsend" ? "is-destructive" : ""} onClick={() => label === "More" ? setMessageMenuMore(true) : handleMessageAction(label, activeMessage)}><Icon size={16}/> {label === "Unsend" && unsendRemaining <= 0 ? "Unsend · Limit reached" : label}</button>)}
             </div>
           </div>
         </div>;
