@@ -350,6 +350,18 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
             };
             setMessages(current => current.some(item => item.id === sent.id) ? current : [...current, sent]);
           })
+          .on("postgres_changes", {
+            event: "DELETE", schema: "public", table: "direct_messages"
+          }, payload => {
+            const row = payload.old as { id?: string; sender_id?: string; recipient_id?: string };
+            if (!row.id || !row.sender_id || !row.recipient_id) return;
+            const belongsToOpenConversation =
+              (row.sender_id === currentUserId && row.recipient_id === peer.id) ||
+              (row.sender_id === peer.id && row.recipient_id === currentUserId);
+            if (belongsToOpenConversation) {
+              setMessages(current => current.filter(item => item.id !== row.id));
+            }
+          })
           .subscribe();
       } catch (error) {
         console.error("Passogram direct messages could not be loaded:", error);
