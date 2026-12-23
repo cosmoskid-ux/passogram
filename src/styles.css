@@ -5043,9 +5043,19 @@ body:has(.group-chat-screen) .dock {
 
 
 /* Passogram Groups: compact organic bubbles and intentional reaction controls. */
-.group-message{width:fit-content;max-width:min(80%,440px);padding:8px 11px;border-radius:20px 20px 20px 7px}
+.group-message{width:fit-content;max-width:min(80%,440px);padding:5px 9px;border-radius:20px 20px 20px 7px;min-height:0}
 .group-message.own{border-radius:20px 20px 7px 20px}
-.group-message p{line-height:1.42}
+.group-message p{line-height:1.32;font-size:.82rem}
+.group-message-identity{display:flex;align-items:center;gap:6px;margin-bottom:3px;min-height:20px}
+.group-message-identity img,.group-message-avatar-fallback{width:20px;height:20px;flex:0 0 20px;border-radius:50%;object-fit:cover}
+.group-message-avatar-fallback{display:grid;place-items:center;color:#f2e8ff;background:#66558c;font-size:.65rem;font-weight:800}
+.group-message-author{margin:0;font-size:.64rem}
+.group-message-footer{margin-top:3px}
+.group-add-reaction{font-size:1.35rem!important;font-weight:400}
+.group-custom-reaction{display:grid;gap:14px;width:min(90vw,340px);padding:20px;border:1px solid #d9b45f55;border-radius:20px;color:#f8f5ff;background:#11182d;box-shadow:0 20px 60px #0009}
+.group-custom-reaction input{width:100%;padding:12px;border:1px solid #ffffff24;border-radius:12px;color:#fff;background:#ffffff0d;font:inherit;font-size:1.25rem}
+.group-custom-reaction>div{display:flex;justify-content:flex-end;gap:8px}
+.group-custom-reaction button{padding:9px 13px;border:1px solid #d9b45f55;border-radius:10px;color:#f0d99a;background:#d9b45f12;font:inherit}
 .group-message-footer{margin-top:5px;gap:7px}
 .group-message-footer button{display:none}
 .group-reactions{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0 0}

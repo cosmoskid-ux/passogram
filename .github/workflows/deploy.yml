@@ -29,6 +29,8 @@ jobs:
       - name: Install dependencies
         run: npm install --no-audit --no-fund
       - name: Type-check and build production app
+        env:
+          VITE_GIPHY_API_KEY: ${{ secrets.VITE_GIPHY_API_KEY }}
         run: npm run build
       - name: Verify production entry point
         run: test -f dist/index.html
