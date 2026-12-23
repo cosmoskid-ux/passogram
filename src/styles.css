@@ -5099,3 +5099,53 @@ body:has(.group-chat-screen) .dock {
 .group-reaction-grid button:active{background:#9b7be855;transform:scale(1.04)}
 .group-custom-reaction>div:last-child{display:flex;justify-content:flex-end}
 @media(max-width:420px){.group-message-bubble{max-width:min(78%,420px)}.group-message-bubble>.private-message-drawing,.group-message-bubble>video,.group-message-bubble .group-drawing-pressable .private-message-drawing{max-width:min(78vw,420px)}}
+
+
+/* Direct Photo messages: keep captured photos distinct from adjacent chat items. */
+.private-message-list {
+  gap: 16px;
+}
+.private-message-stack {
+  gap: 8px;
+}
+.private-message-bubble.private-message-image-bubble {
+  display: block;
+  width: fit-content;
+  max-width: min(100%, 420px);
+  margin-block: 4px;
+  overflow: visible;
+  border-radius: 14px;
+}
+.private-message-image-bubble .private-message-drawing {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  max-height: min(62vh, 560px);
+  margin: 0;
+  border-radius: 14px;
+  object-fit: contain;
+}
+.private-message-image-bubble video.private-message-drawing {
+  width: auto;
+  max-width: 100%;
+  margin: 0;
+}
+
+/* The same clear separation for Direct Photos sent to Groups. */
+.group-chat-screen .group-messages {
+  display: flex;
+  flex-direction: column;
+  row-gap: 16px;
+}
+.group-chat-screen .group-message {
+  margin-block: 2px;
+}
+.group-chat-screen .group-message-bubble {
+  gap: 8px;
+}
+.group-chat-screen .group-message-bubble > .private-message-drawing,
+.group-chat-screen .group-message-bubble > video,
+.group-chat-screen .group-message-bubble .group-drawing-pressable .private-message-drawing {
+  margin: 5px 0 7px;
+}
