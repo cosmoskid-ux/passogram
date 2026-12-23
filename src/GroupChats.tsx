@@ -75,7 +75,9 @@ export default function GroupChatsScreen({onBack}:{onBack:()=>void}){
    const replyTargetProfile=replyTarget?profileMap.get(replyTarget.sender_id) as any:null;
    let mediaUrl:string|undefined;
    if(row.attachment_path){const {data:signed}=await supabase.storage.from("passogram-group-media").createSignedUrl(row.attachment_path,3600);mediaUrl=signed?.signedUrl;}
-   const messageReactions=(reactionRows??[]).filter((reaction:any)=>reaction.message_id===row.id);\n   const reactionDetails=Array.from(new Set(messageReactions.map((reaction:any)=>reaction.emoji))).map(emoji=>({emoji,users:messageReactions.filter((reaction:any)=>reaction.emoji===emoji).map((reaction:any)=>{const reactor=profileMap.get(reaction.user_id) as any;return {id:reaction.user_id,name:reactor?.full_name||reactor?.username||"Passogram member"};})}));\n   const msg:Msg={id:row.id,sender:profile?.full_name||profile?.username||"Passogram member",senderId:row.sender_id,senderUsername:profile?.username||undefined,senderAvatarUrl:profile?.avatar_url||undefined,text:row.deleted_at?"This message was deleted":(row.body||row.attachment_type),deletedAt:row.deleted_at||undefined,editedAt:row.edited_at||undefined,pinnedAt:row.pinned_at||undefined,reactions:reactionDetails.map(item=>item.emoji),reactionDetails,time:new Date(row.created_at).getTime(),reply:row.reply_to?(replyTarget?.deleted_at?"This message was deleted":replyTarget?.body||undefined):undefined,replyToId:row.reply_to||undefined,replyToSender:replyTargetProfile?.full_name||replyTargetProfile?.username||undefined,attachmentPath:row.attachment_path||undefined,kind:row.attachment_type==="drawing"?"drawing":row.attachment_type==="sticker"?"sticker":undefined,audio:row.attachment_type==="voice"?mediaUrl:undefined,imageUrl:["image","drawing","sticker"].includes(row.attachment_type)?mediaUrl:undefined,videoUrl:row.attachment_type==="video"?mediaUrl:undefined};
+   const messageReactions=(reactionRows??[]).filter((reaction:any)=>reaction.message_id===row.id);
+   const reactionDetails=Array.from(new Set(messageReactions.map((reaction:any)=>reaction.emoji))).map(emoji=>({emoji,users:messageReactions.filter((reaction:any)=>reaction.emoji===emoji).map((reaction:any)=>{const reactor=profileMap.get(reaction.user_id) as any;return {id:reaction.user_id,name:reactor?.full_name||reactor?.username||"Passogram member"};})}));
+   const msg:Msg={id:row.id,sender:profile?.full_name||profile?.username||"Passogram member",senderId:row.sender_id,senderUsername:profile?.username||undefined,senderAvatarUrl:profile?.avatar_url||undefined,text:row.deleted_at?"This message was deleted":(row.body||row.attachment_type),deletedAt:row.deleted_at||undefined,editedAt:row.edited_at||undefined,pinnedAt:row.pinned_at||undefined,reactions:reactionDetails.map(item=>item.emoji),reactionDetails,time:new Date(row.created_at).getTime(),reply:row.reply_to?(replyTarget?.deleted_at?"This message was deleted":replyTarget?.body||undefined):undefined,replyToId:row.reply_to||undefined,replyToSender:replyTargetProfile?.full_name||replyTargetProfile?.username||undefined,attachmentPath:row.attachment_path||undefined,kind:row.attachment_type==="drawing"?"drawing":row.attachment_type==="sticker"?"sticker":undefined,audio:row.attachment_type==="voice"?mediaUrl:undefined,imageUrl:["image","drawing","sticker"].includes(row.attachment_type)?mediaUrl:undefined,videoUrl:row.attachment_type==="video"?mediaUrl:undefined};
    const list=messagesByGroup.get(row.group_id)||[];list.push(msg);messagesByGroup.set(row.group_id,list);
   }
   const cloudGroups:Group[]=[];
@@ -196,16 +198,13 @@ export default function GroupChatsScreen({onBack}:{onBack:()=>void}){
   setSelectedMessage(null);notify("Message deleted for everyone.");
  }
  async function unsendGroupMessage(message:Msg){
-  if(message.senderId!==currentUserId&&message.sender!=="You"){notify("You can only unsend your own messages.");return;}
-  if(Date.now()-message.time>14*60*1000){notify("The 14-minute Unsend window has expired.");setSelectedMessage(null);return;}
-  if(group?.cloud){
-   const cutoff=new Date(Date.now()-14*60*1000).toISOString();
-   const {data,error}=await supabase.from("passogram_group_messages").delete().eq("id",message.id).eq("sender_id",currentUserId).gte("created_at",cutoff).select("id").maybeSingle();
-   if(error||!data){notify("Unsend was not allowed. The 14-minute window may have expired.");return;}
-   if(message.attachmentPath)await supabase.storage.from("passogram-group-media").remove([message.attachmentPath]);
-   await loadCloudGroups();
-  }else change(g=>({...g,messages:g.messages.filter(m=>m.id!==message.id)}));
-  setSelectedMessage(null);notify("Message unsent.");
+  if(message.senderId!==currentUserId){notify("You can only unsend your own messages.");return;}
+  if(!group?.cloud||!currentUserId){notify("Account-wide Unsend is available in shared groups.");return;}
+  const {data,error}=await supabase.rpc("unsend_passogram_message",{p_message_id:message.id,p_message_type:"group"});
+  if(error){notify(error.message?.includes("UNSEND_LIMIT_REACHED")?"You have used all 9 unsends this hour. Try again as earlier unsends pass the hour.":"Message could not be unsent. Check your connection and ownership.");return;}
+  if(message.attachmentPath)await supabase.storage.from("passogram-group-media").remove([message.attachmentPath]);
+  await loadCloudGroups();
+  setSelectedMessage(null);notify("Message unsent. "+data+" unsends remain this hour.");
  }
 
  async function saveDrawingAsSticker(message:Msg){
