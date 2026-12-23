@@ -5314,3 +5314,8 @@ body:has(.group-chat-screen) .dock {
 .private-attachment-more button{display:flex;min-width:0;min-height:54px;align-items:center;justify-content:center;flex-direction:column;gap:6px;padding:8px 5px;border:1px solid rgba(205,187,255,.14);border-radius:12px;color:#eeeaf9;background:rgba(255,255,255,.055);font:inherit;font-size:.68rem;text-align:center;}
 .private-attachment-more button svg{color:#dfc47e;}
 .private-attachment-more button:active{background:#383251;}
+
+/* The attachment tray is a vertical stack; the expanded More panel spans its own width. */
+.private-attachment-more{align-self:flex-end;width:min(286px,calc(100vw - 36px));grid-column:auto;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:10px;border:1px solid rgba(205,187,255,.18);border-radius:15px;background:linear-gradient(145deg,rgba(28,31,55,.99),rgba(15,21,40,.99));box-shadow:0 12px 30px rgba(0,0,0,.34);}
+.private-attachment-more button{width:100%;min-height:52px;align-items:center;justify-content:center;flex-direction:column;gap:5px;padding:7px 5px;text-align:center;}
+.private-attachment-tray.has-more-open{gap:9px;}
