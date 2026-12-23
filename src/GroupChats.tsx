@@ -15,7 +15,7 @@ const KEY="passogram-group-prototype-v1";
 const THEMES=[{id:"midnight",label:"Midnight",bg:"#080d20",panel:"#151b32",accent:"#9a7be8"},{id:"violet",label:"Violet glass",bg:"#130e25",panel:"#241a3a",accent:"#b18af5"},{id:"gold",label:"Golden hour",bg:"#171522",panel:"#292538",accent:"#dfbd72"},{id:"ocean",label:"Ocean",bg:"#091a25",panel:"#18313e",accent:"#7bc9d5"},{id:"rose",label:"Rose dusk",bg:"#21121e",panel:"#382236",accent:"#e3a0c4"}];
 const MEMBERS:Member[]=[{id:"you",name:"You",role:"Admin",online:true},{id:"amara",name:"Amara",role:"Moderator",online:true},{id:"nia",name:"Nia",role:"Member",online:false},{id:"kai",name:"Kai",role:"Member",online:true}];
 const SEED:Group={id:"passogram-friends",name:"Passogram Friends",title:"Little moments, shared together",avatar:"PF",theme:"midnight",pinned:true,members:MEMBERS,messages:[{id:"m1",sender:"Amara",text:"Welcome to our group ✨",time:Date.now()-3600000,},{id:"m2",sender:"You",text:"Let's plan something fun!",time:Date.now()-1800000}],polls:[],events:[],board:[{id:"b1",kind:"Announcement",title:"Welcome",body:"Use this board for plans, links and important group updates."}],album:[]};
-function readGroups():Group[]{try{const value=JSON.parse(localStorage.getItem(KEY)||"null");return Array.isArray(value)&&value.length?value:[SEED]}catch{return [SEED]}}
+function readGroups():Group[]{try{const raw=localStorage.getItem(KEY);if(raw===null)return [SEED];const value=JSON.parse(raw);return Array.isArray(value)?value:[SEED]}catch{return [SEED]}}
 function id(prefix:string){return prefix+"-"+Math.random().toString(36).slice(2,9)}
 function clock(time:number){return new Date(time).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})}
 function fileData(file:File):Promise<string>{return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=()=>reject(reader.error);reader.readAsDataURL(file)})}
@@ -37,18 +37,81 @@ export default function GroupChatsScreen({onBack}:{onBack:()=>void}){
  const [addMemberUsername,setAddMemberUsername]=useState(""),[addMemberBusy,setAddMemberBusy]=useState(false),[screenAnnotation,setScreenAnnotation]=useState<ScreenDrawing|null>(null),[screenDrawingMenuOpen,setScreenDrawingMenuOpen]=useState(false);
  const [createOpen,setCreateOpen]=useState(false),[name,setName]=useState(""),[title,setTitle]=useState(""),[draft,setDraft]=useState("");
  const [settings,setSettings]=useState(false),[reply,setReply]=useState<Msg|null>(null),[toast,setToast]=useState("");
+ const [groupActionTarget,setGroupActionTarget]=useState<Group|null>(null),[groupActionBusy,setGroupActionBusy]=useState(false),[pendingGroupAction,setPendingGroupAction]=useState<"clear"|"delete"|"leave"|null>(null);
  const [selectedMessage,setSelectedMessage]=useState<Msg|null>(null),[selectedReactionList,setSelectedReactionList]=useState<{emoji:string;users:Array<{id:string;name:string}>}|null>(null),[customReactionTarget,setCustomReactionTarget]=useState<Msg|null>(null),[unsendRemaining,setUnsendRemaining]=useState(9),[editingMessage,setEditingMessage]=useState<Msg|null>(null),[swipeMessageId,setSwipeMessageId]=useState<string|null>(null),[swipeOffset,setSwipeOffset]=useState(0);
  const [pollOpen,setPollOpen]=useState(false),[question,setQuestion]=useState(""),[options,setOptions]=useState(["",""]);
  const [eventOpen,setEventOpen]=useState(false),[eventName,setEventName]=useState(""),[eventDate,setEventDate]=useState(""),[eventPlace,setEventPlace]=useState(""),[eventDescription,setEventDescription]=useState("");
  const [boardOpen,setBoardOpen]=useState(false),[boardKind,setBoardKind]=useState("Announcement"),[boardTitle,setBoardTitle]=useState(""),[boardBody,setBoardBody]=useState("");
  const [recording,setRecording]=useState(false),[seconds,setSeconds]=useState(0);
- const recorder=useRef<MediaRecorder|null>(null),chunks=useRef<Blob[]>([]),started=useRef(0),fileInput=useRef<HTMLInputElement>(null),avatarInput=useRef<HTMLInputElement>(null),messageEnd=useRef<HTMLDivElement>(null),drawingLongPress=useRef<number|null>(null),screenDrawingLongPress=useRef<number|null>(null),screenAnnotationRef=useRef<ScreenDrawing|null>(null),messageLongPress=useRef<number|null>(null),messageGesture=useRef<{id:string;pointerId:number;startX:number;startY:number;swiping:boolean}|null>(null);
+ const recorder=useRef<MediaRecorder|null>(null),chunks=useRef<Blob[]>([]),started=useRef(0),fileInput=useRef<HTMLInputElement>(null),avatarInput=useRef<HTMLInputElement>(null),messageEnd=useRef<HTMLDivElement>(null),drawingLongPress=useRef<number|null>(null),screenDrawingLongPress=useRef<number|null>(null),screenAnnotationRef=useRef<ScreenDrawing|null>(null),messageLongPress=useRef<number|null>(null),messageGesture=useRef<{id:string;pointerId:number;startX:number;startY:number;swiping:boolean}|null>(null),groupLongPressTimer=useRef<number|null>(null),groupLongPressOrigin=useRef<{x:number;y:number;pointerId:number}|null>(null),suppressGroupOpen=useRef(false);
  const group=groups.find(item=>item.id===activeId)||null,theme=THEMES.find(item=>item.id===group?.theme)||THEMES[0],admin=group?.cloud?group.createdBy===currentUserId||!!group.members.some(member=>member.id===currentUserId&&member.role==="Admin"):!!group?.members.some(member=>member.id==="you"&&member.role==="Admin");
  useEffect(()=>{try{localStorage.setItem(KEY,JSON.stringify(groups.filter(item=>!item.cloud)))}catch{setToast("Device storage is full; some changes may not persist.")}},[groups]);
  useEffect(()=>{if(!recording)return;const timer=window.setInterval(()=>setSeconds(Math.floor((Date.now()-started.current)/1000)),250);return()=>window.clearInterval(timer)},[recording]);
  useEffect(()=>{messageEnd.current?.scrollIntoView({behavior:"smooth"})},[group?.messages.length,tab]);
  useEffect(()=>()=>{if(recorder.current?.state==="recording")recorder.current.stop()},[]);
  function notify(text:string){setToast(text);window.setTimeout(()=>setToast(""),2400)}
+ function startGroupLongPress(event:ReactPointerEvent<HTMLButtonElement>,item:Group){
+  if(event.button!==0)return;
+  if(groupLongPressTimer.current!==null)window.clearTimeout(groupLongPressTimer.current);
+  groupLongPressOrigin.current={x:event.clientX,y:event.clientY,pointerId:event.pointerId};
+  groupLongPressTimer.current=window.setTimeout(()=>{groupLongPressTimer.current=null;groupLongPressOrigin.current=null;suppressGroupOpen.current=true;setPendingGroupAction(null);setGroupActionTarget(item);},520);
+ }
+ function cancelGroupLongPress(){
+  if(groupLongPressTimer.current!==null)window.clearTimeout(groupLongPressTimer.current);
+  groupLongPressTimer.current=null;groupLongPressOrigin.current=null;
+ }
+ function moveGroupLongPress(event:ReactPointerEvent<HTMLButtonElement>){
+  const origin=groupLongPressOrigin.current;if(!origin||origin.pointerId!==event.pointerId)return;
+  if(Math.abs(event.clientX-origin.x)>12||Math.abs(event.clientY-origin.y)>12)cancelGroupLongPress();
+ }
+ function openGroup(item:Group){
+  if(suppressGroupOpen.current){suppressGroupOpen.current=false;return;}
+  setActiveId(item.id);setTab("Chat");
+ }
+ async function runGroupAction(action:"clear"|"delete"|"leave"){
+  const target=groupActionTarget;if(!target||groupActionBusy)return;
+  setGroupActionBusy(true);
+  try{
+   if(action==="clear"){
+    if(target.cloud){
+     const canClear=target.createdBy===currentUserId||target.members.some(member=>member.id===currentUserId&&member.role==="Admin");
+     if(!currentUserId||!canClear)throw new Error("Only a group admin can clear this chat.");
+     const {error}=await supabase.rpc("clear_passogram_group_chat",{target_group_id:target.id});
+     if(error)throw error;
+     setGroups(current=>current.map(item=>item.id===target.id?{...item,messages:[]}:item));
+     await loadCloudGroups();
+     notify("Group chat cleared for everyone.");
+    }else{
+     setGroups(current=>current.map(item=>item.id===target.id?{...item,messages:[]}:item));
+     notify("Chat cleared on this device.");
+    }
+   }else if(action==="delete"){
+    if(target.cloud){
+     if(!currentUserId||target.createdBy!==currentUserId)throw new Error("Only the group creator can delete this group.");
+     const {data,error}=await supabase.from("passogram_groups").delete().eq("id",target.id).eq("created_by",currentUserId).select("id").maybeSingle();
+     if(error||!data)throw error??new Error("Group deletion was not authorized.");
+     setGroups(current=>current.filter(item=>item.id!==target.id));
+     notify("Group deleted for everyone.");
+    }else{
+     setGroups(current=>current.filter(item=>item.id!==target.id));
+     notify("Group removed from this device.");
+    }
+   }else{
+    if(target.cloud){
+     if(!currentUserId||target.createdBy===currentUserId)throw new Error("The group creator must delete the group or transfer ownership before leaving.");
+     const {data,error}=await supabase.from("passogram_group_members").delete().eq("group_id",target.id).eq("user_id",currentUserId).select("group_id").maybeSingle();
+     if(error||!data)throw error??new Error("You could not be removed from this group.");
+     setGroups(current=>current.filter(item=>item.id!==target.id));
+     notify("You left the group.");
+    }else{
+     setGroups(current=>current.filter(item=>item.id!==target.id));
+     notify("Group removed from this device.");
+    }
+   }
+   setGroupActionTarget(null);
+  }catch(error){notify(error instanceof Error?error.message:"The group action could not be completed.");}
+  finally{setGroupActionBusy(false);setPendingGroupAction(null);}
+ }
  async function loadCloudGroups(){
   const {data:authData}=await supabase.auth.getUser();const user=authData.user;
   if(!user||user.is_anonymous)return;
@@ -283,7 +346,7 @@ export default function GroupChatsScreen({onBack}:{onBack:()=>void}){
  function createBoard(event:FormEvent){event.preventDefault();if(!boardTitle.trim()||!boardBody.trim())return;const item:BoardItem={id:id("board"),kind:boardKind,title:boardTitle.trim(),body:boardBody.trim()};change(g=>({...g,board:[item,...g.board]}));setBoardTitle("");setBoardBody("");setBoardOpen(false);setTab("Board")}
  async function addMedia(event:ChangeEvent<HTMLInputElement>){const files=Array.from(event.target.files||[]);event.target.value="";for(const file of files.slice(0,6)){if((!file.type.startsWith("image/")&&!file.type.startsWith("video/"))||file.size>1200000)continue;const src=await fileData(file);change(g=>({...g,album:[...g.album,{id:id("album"),name:file.name,src,video:file.type.startsWith("video/")}]}))}notify("Added media to this device's group album preview.")}
  async function setAvatar(event:ChangeEvent<HTMLInputElement>){const file=event.target.files?.[0];event.target.value="";if(!file||!file.type.startsWith("image/")||file.size>1200000){notify("Choose an image under 1.2 MB.");return}const src=await fileData(file);change(g=>({...g,avatar:src}))}
- if(!group)return <section className="group-hub-screen"><header className="group-hub-header"><button className="group-back" onClick={onBack} aria-label="Back"><ArrowLeft size={20}/></button><div><h1>Your groups</h1></div><button className="group-create-icon" onClick={()=>setCreateOpen(true)} aria-label="Create group"><Plus size={20}/></button></header><p className="group-hub-intro"><Users size={19}/> Shared spaces for conversations, plans and memories.</p><div className="group-list">{[...groups].sort((a,b)=>Number(b.pinned)-Number(a.pinned)).map(item=><button className="group-list-row" key={item.id} onClick={()=>{setActiveId(item.id);setTab("Chat")}}><span className="group-list-avatar">{item.avatar.startsWith("data:")?<img src={item.avatar} alt=""/>:item.avatar}</span><span className="group-list-copy"><strong>{item.name}</strong><small>{item.title}</small><small>{item.members.length} members · {item.messages.length} messages</small></span>{item.pinned&&<Pin size={15}/>}</button>)}</div><button className="group-primary-action" onClick={()=>setCreateOpen(true)}><Plus size={17}/> Create a group</button>{createOpen&&<div className="group-modal-backdrop"><form className="group-modal" onSubmit={createGroup}><div className="group-modal-head"><strong>Create a group</strong><button type="button" onClick={()=>setCreateOpen(false)}><X size={18}/></button></div><label>Group name<input value={name} onChange={e=>setName(e.target.value)} required/></label><label>Group title<input value={title} onChange={e=>setTitle(e.target.value)} placeholder="Optional description"/></label><button className="group-primary-action" type="submit">Create group</button></form></div>}{toast&&<div className="group-toast">{toast}</div>}</section>;
+ if(!group)return <section className="group-hub-screen"><header className="group-hub-header"><button className="group-back" onClick={onBack} aria-label="Back"><ArrowLeft size={20}/></button><div><h1>Your groups</h1></div><button className="group-create-icon" onClick={()=>setCreateOpen(true)} aria-label="Create group"><Plus size={20}/></button></header><p className="group-hub-intro"><Users size={19}/> Shared spaces for conversations, plans and memories.</p><div className="group-list">{[...groups].sort((a,b)=>Number(b.pinned)-Number(a.pinned)).map(item=><button className="group-list-row" key={item.id} onPointerDown={event=>startGroupLongPress(event,item)} onPointerUp={cancelGroupLongPress} onPointerMove={moveGroupLongPress} onPointerLeave={cancelGroupLongPress} onPointerCancel={cancelGroupLongPress} onContextMenu={event=>{event.preventDefault();cancelGroupLongPress();setPendingGroupAction(null);setGroupActionTarget(item);}} onClick={()=>openGroup(item)}><span className="group-list-avatar">{item.avatar.startsWith("data:")?<img src={item.avatar} alt=""/>:item.avatar}</span><span className="group-list-copy"><strong>{item.name}</strong><small>{item.title}</small><small>{item.members.length} members · {item.messages.length} messages</small></span>{item.pinned&&<Pin size={15}/>}</button>)}</div><button className="group-primary-action" onClick={()=>setCreateOpen(true)}><Plus size={17}/> Create a group</button>{createOpen&&<div className="group-modal-backdrop"><form className="group-modal" onSubmit={createGroup}><div className="group-modal-head"><strong>Create a group</strong><button type="button" onClick={()=>setCreateOpen(false)}><X size={18}/></button></div><label>Group name<input value={name} onChange={e=>setName(e.target.value)} required/></label><label>Group title<input value={title} onChange={e=>setTitle(e.target.value)} placeholder="Optional description"/></label><button className="group-primary-action" type="submit">Create group</button></form></div>}{groupActionTarget&&<div className="group-drawing-menu-backdrop" onClick={()=>{if(!groupActionBusy){setGroupActionTarget(null);setPendingGroupAction(null);}}}><section className="group-drawing-menu" role="dialog" aria-modal="true" aria-label={"Group options for "+groupActionTarget.name} onClick={event=>event.stopPropagation()}><strong>{groupActionTarget.name}</strong>{!pendingGroupAction?<>{(!groupActionTarget.cloud||groupActionTarget.createdBy===currentUserId||groupActionTarget.members.some(member=>member.id===currentUserId&&member.role==="Admin"))&&<button type="button" disabled={groupActionBusy||!groupActionTarget.messages.length} onClick={()=>setPendingGroupAction("clear")}><Trash2 size={17}/>Clear chat</button>}{(!groupActionTarget.cloud||groupActionTarget.createdBy===currentUserId)&&<button type="button" className="destructive" disabled={groupActionBusy} onClick={()=>setPendingGroupAction("delete")}><Trash2 size={17}/>Delete group</button>}{groupActionTarget.cloud&&groupActionTarget.createdBy!==currentUserId&&<button type="button" className="destructive" disabled={groupActionBusy} onClick={()=>setPendingGroupAction("leave")}><ArrowLeft size={17}/>Leave group</button>}</>:<><p>{pendingGroupAction==="clear"?"This removes all messages for everyone in this group.":pendingGroupAction==="delete"?"This permanently deletes the group and removes it for all members.":"You will leave this group and lose access to its messages."}</p><button type="button" className="destructive" disabled={groupActionBusy} onClick={()=>void runGroupAction(pendingGroupAction)}>{pendingGroupAction==="clear"?"Confirm clear chat":pendingGroupAction==="delete"?"Confirm delete group":"Confirm leave group"}</button><button type="button" disabled={groupActionBusy} onClick={()=>setPendingGroupAction(null)}>Go back</button></>}{groupActionBusy&&<small>Working…</small>}<button type="button" disabled={groupActionBusy} onClick={()=>{setGroupActionTarget(null);setPendingGroupAction(null);}}>Cancel</button></section></div>}{toast&&<div className="group-toast">{toast}</div>}</section>;
  return <section className="group-chat-screen" style={{"--group-bg":theme.bg,"--group-panel":theme.panel,"--group-accent":theme.accent} as CSSProperties}>
  <header className="group-chat-header"><button className="group-back" onClick={()=>{setActiveId(null);setSettings(false)}} aria-label="Back to groups"><ArrowLeft size={20}/></button><button className="group-heading-button" onClick={()=>setSettings(!settings)}><span className="group-chat-avatar">{group.avatar.startsWith("data:")?<img src={group.avatar} alt=""/>:group.avatar}</span><span><strong>{group.name}</strong><small>{group.members.length} members · {group.title}</small></span></button><button className="group-settings-button" onClick={()=>setSettings(!settings)} aria-label="Group settings"><Settings2 size={19}/></button></header>
  {settings&&<div className="group-settings-panel"><div className="group-settings-top"><strong>Group customization</strong><button onClick={()=>setSettings(false)}><X size={17}/></button></div><label>Group name<input value={group.name} onChange={e=>change(g=>({...g,name:e.target.value}))}/></label><label>Group title<input value={group.title} onChange={e=>change(g=>({...g,title:e.target.value}))}/></label><div className="group-theme-options"><span>Group theme</span>{THEMES.map(t=><button key={t.id} title={t.label} aria-label={t.label} className={group.theme===t.id?"selected":""} style={{background:t.accent}} onClick={()=>change(g=>({...g,theme:t.id}))}/>)}</div><button className="group-settings-row" onClick={()=>avatarInput.current?.click()}><Camera size={16}/> Change group picture</button><button className="group-settings-row" onClick={()=>change(g=>({...g,pinned:!g.pinned}))}><Pin size={16}/>{group.pinned?"Unpin group":"Pin group"}</button><input ref={avatarInput} type="file" accept="image/*" hidden onChange={e=>void setAvatar(e)}/></div>}
