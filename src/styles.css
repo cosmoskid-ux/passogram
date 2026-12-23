@@ -5098,4 +5098,4 @@ body:has(.group-chat-screen) .dock {
 .group-reaction-grid button{display:grid;aspect-ratio:1;min-width:0;place-items:center;padding:0;border:1px solid #ffffff16;border-radius:10px;color:#fff;background:#ffffff0a;font-size:1.3rem}
 .group-reaction-grid button:active{background:#9b7be855;transform:scale(1.04)}
 .group-custom-reaction>div:last-child{display:flex;justify-content:flex-end}
-@media(max-width:420px){.group-message-bubble{max-width:calc(100% - 34px)}.group-message-bubble>.private-message-drawing,.group-message-bubble>video,.group-message-bubble .group-drawing-pressable .private-message-drawing{max-width:min(78vw,420px)}}
+@media(max-width:420px){.group-message-bubble{max-width:min(78%,420px)}.group-message-bubble>.private-message-drawing,.group-message-bubble>video,.group-message-bubble .group-drawing-pressable .private-message-drawing{max-width:min(78vw,420px)}}
