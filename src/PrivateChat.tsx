@@ -9,7 +9,7 @@ import {
   ChevronRight, BellOff, Palette, Clock, ShieldCheck, UserRound, X, Check,
   Copy, Forward, Trash2, Reply, Sticker, Smile, Paintbrush, Sparkles,
   Bookmark, Languages, Info, Pencil, ListChecks, Flag, MoreVertical,
-  PhoneOff, UserPlus, Volume2, VolumeX, MicOff, Maximize2
+  PhoneOff, UserPlus, Volume2, VolumeX, MicOff, Maximize2, Undo2
 } from "lucide-react";
 
 export type ChatPerson = {
@@ -1213,6 +1213,23 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     if (action === "Pin") setPinnedMessages(current => current.includes(message.id) ? current : [...current, message.id]);
     if (action === "Forward") { setForwardingMessage(message); setSelectedMessage(null); setMessageMenuMore(false); }
     if (action === "Translate") { setTranslatingMessage(message); setTranslationResult(""); setTranslationError(""); setSelectedMessage(null); setMessageMenuMore(false); }
+    if (action === "Unsend") {
+      if (!message.fromMe || !currentUserId) { showToast("You can only unsend messages you sent."); setSelectedMessage(null); setMessageMenuMore(false); return; }
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(message.id)) {
+        showToast("This message is not saved to your account yet.");
+        setSelectedMessage(null); setMessageMenuMore(false); return;
+      }
+      try {
+        const { data, error } = await supabase.rpc("unsend_passogram_message", { p_message_id: message.id, p_message_type: "direct" });
+        if (error) throw error;
+        setMessages(current => current.filter(item => item.id !== message.id));
+        showToast("Message unsent. " + data + " unsends remain this hour.");
+      } catch (error) {
+        const messageText = error instanceof Error ? error.message : String(error);
+        showToast(messageText.includes("UNSEND_LIMIT_REACHED") ? "You've used all 9 unsends this hour. Try again as earlier unsends pass the hour." : "Message couldn't be unsent. Please try again.");
+      }
+      setSelectedMessage(null); setMessageMenuMore(false); return;
+    }
     if (action === "Delete" || action === "Delete for everyone") {
       if (!message.fromMe || !currentUserId) { showToast("You can only delete messages you sent."); setSelectedMessage(null); setMessageMenuMore(false); return; }
       if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(message.id)) {
@@ -1220,8 +1237,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
         setSelectedMessage(null); setMessageMenuMore(false); return;
       }
       try {
-        const { data, error } = await supabase.from("direct_messages").delete()
-          .eq("id", message.id).eq("sender_id", currentUserId).select("id").maybeSingle();
+        const { data, error } = await supabase.rpc("delete_passogram_direct_message", { p_message_id: message.id });
         if (error || !data) throw error ?? new Error("Message ownership could not be verified.");
         setMessages(current => current.filter(item => item.id !== message.id));
         showToast("Message deleted for everyone.");
@@ -1444,16 +1460,16 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
 
       {selectedMessage && messages.find(message => message.id === selectedMessage) && (() => {
         const activeMessage = messages.find(message => message.id === selectedMessage)!;
-        const primaryActions = [{ label: "Reply", icon: Reply }, { label: "Copy", icon: Copy }, { label: "Forward", icon: Forward }, ...(activeMessage.fromMe ? [{ label: "Delete for everyone", icon: Trash2 }, { label: "Select", icon: ListChecks }] : []), { label: "More", icon: MoreVertical }];
+        const primaryActions = [{ label: "Reply", icon: Reply }, { label: "Copy", icon: Copy }, { label: "Forward", icon: Forward }, ...(activeMessage.fromMe ? [{ label: "Unsend", icon: Undo2 }, { label: "Delete for everyone", icon: Trash2 }, { label: "Select", icon: ListChecks }] : []), { label: "More", icon: MoreVertical }];
         const extraActions = [...(activeMessage.fromMe ? [{ label: "Edit", icon: Pencil }, { label: "Pin", icon: Pin }] : []), { label: "Save", icon: Bookmark }, ...(!activeMessage.fromMe ? [{ label: "Select", icon: ListChecks }] : []), { label: "Details", icon: Info }, { label: "Translate", icon: Languages }, ...(!activeMessage.fromMe ? [{ label: "Report", icon: Flag }] : [])];
         return <div className="private-context-backdrop" onClick={() => { setSelectedMessage(null); setMessageMenuMore(false); }}>
           <div className="private-context-sheet" onClick={event => event.stopPropagation()}>
             <div className="private-reaction-bar" aria-label="Quick reactions">
-              {["❤️","😂","😮","😢"].map(reaction => <button type="button" key={reaction} aria-label={"React " + reaction} onClick={() => handleMessageReaction(reaction, activeMessage)}>{reaction}</button>)}
+              {["❤️","😂","👍","😮","😢","🔥","👏"].map(reaction => <button type="button" key={reaction} aria-label={"React " + reaction} onClick={() => handleMessageReaction(reaction, activeMessage)}>{reaction}</button>)}
               <button type="button" aria-label="React with a sticker" title="React with a sticker" onClick={() => { setReactionStickerTarget(activeMessage.id); setSelectedMessage(null); setMessageMenuMore(false); }} style={{display:"inline-flex",alignItems:"center",gap:6,padding:"8px 12px",borderRadius:18,background:"rgba(128,96,213,.16)",color:"#e5d9ff",border:"1px solid rgba(160,130,230,.3)"}}><Sticker size={17}/> Sticker</button>
             </div>
             <div className="private-context-menu">
-              {messageMenuMore ? <><button type="button" className="private-context-back" onClick={() => setMessageMenuMore(false)}><ArrowLeft size={16}/> Back</button>{extraActions.map(({label,icon:Icon}) => <button type="button" key={label} onClick={() => handleMessageAction(label, activeMessage)}><Icon size={16}/> {label}</button>)}</> : primaryActions.map(({label,icon:Icon}) => <button type="button" key={label} className={label === "Delete for everyone" ? "is-destructive" : ""} onClick={() => label === "More" ? setMessageMenuMore(true) : handleMessageAction(label, activeMessage)}><Icon size={16}/> {label}</button>)}
+              {messageMenuMore ? <><button type="button" className="private-context-back" onClick={() => setMessageMenuMore(false)}><ArrowLeft size={16}/> Back</button>{extraActions.map(({label,icon:Icon}) => <button type="button" key={label} onClick={() => handleMessageAction(label, activeMessage)}><Icon size={16}/> {label}</button>)}</> : primaryActions.map(({label,icon:Icon}) => <button type="button" key={label} className={label === "Delete for everyone" || label === "Unsend" ? "is-destructive" : ""} onClick={() => label === "More" ? setMessageMenuMore(true) : handleMessageAction(label, activeMessage)}><Icon size={16}/> {label}</button>)}
             </div>
           </div>
         </div>;
