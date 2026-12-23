@@ -3194,14 +3194,17 @@ button:focus:not(:focus-visible) {
 .private-reaction-bar {
   display: flex;
   align-items: center;
-  justify-content: space-around;
-  gap: 8px;
-  padding: 8px 12px;
+  justify-content: flex-start;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 8px 10px;
   border: 1px solid rgba(190,169,255,.2);
   border-radius: 17px;
   background: rgba(23,29,53,.97);
   box-shadow: 0 12px 30px rgba(0,0,0,.3);
+  scrollbar-width: none;
 }
+.private-reaction-bar::-webkit-scrollbar { display:none; }
 .private-reaction-bar button {
   display: grid;
   width: 48px;
@@ -5037,3 +5040,22 @@ body:has(.group-chat-screen) .dock {
 .group-replying-copy strong{overflow:hidden;color:#e3c477;font-size:.68rem;text-overflow:ellipsis;white-space:nowrap}
 .group-replying-copy small{overflow:hidden;color:#c7c0d9;font-size:.66rem;text-overflow:ellipsis;white-space:nowrap}
 .group-replying.group-editing{border-left-color:#e3c477}
+
+
+/* Passogram Groups: compact organic bubbles and intentional reaction controls. */
+.group-message{width:fit-content;max-width:min(80%,440px);padding:8px 11px;border-radius:20px 20px 20px 7px}
+.group-message.own{border-radius:20px 20px 7px 20px}
+.group-message p{line-height:1.42}
+.group-message-footer{margin-top:5px;gap:7px}
+.group-message-footer button{display:none}
+.group-reactions{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0 0}
+.group-reaction{display:inline-flex;align-items:center;gap:4px;min-height:25px;margin:0;padding:2px 8px;border:1px solid #ffffff1a;border-radius:999px;color:#f8f4ff;background:#ffffff12;font:inherit;font-size:.76rem}
+.group-reaction small{color:#c9c3dc;font-size:.62rem;font-weight:700}
+.group-quick-reactions{display:flex;flex-wrap:nowrap;gap:5px;overflow-x:auto;margin:0 0 4px;padding:2px 0 8px;scrollbar-width:none}
+.group-quick-reactions::-webkit-scrollbar{display:none}
+.group-quick-reactions button{display:grid;flex:0 0 39px;width:39px;height:39px;place-items:center;padding:0;border:1px solid #ffffff20;border-radius:50%;color:#fff;background:#ffffff10;font-size:1.28rem}
+.group-quick-reactions button:active{background:#9b7be855;transform:scale(1.06)}
+.group-reaction-people{display:grid;gap:10px;width:min(100%,340px);max-height:70dvh;overflow:auto;padding:20px;border:1px solid #d9b45f44;border-radius:20px;color:#f8f5ff;background:#11182d;box-shadow:0 20px 60px #0009}
+.group-reaction-people>strong{margin-bottom:3px;color:#e4cc8e;font-size:.92rem}
+.group-reaction-person{padding:10px 11px;border:1px solid #ffffff15;border-radius:11px;color:#e9e5f4;background:#ffffff08;font-size:.78rem}
+.group-reaction-people>button{min-height:40px;border:1px solid #d9b45f44;border-radius:11px;color:#f0d99a;background:#d9b45f12;font:inherit}
