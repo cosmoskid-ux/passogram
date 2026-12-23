@@ -50,7 +50,7 @@ export default function GroupChatsScreen({onBack}:{onBack:()=>void}){
  useEffect(()=>{messageEnd.current?.scrollIntoView({behavior:"smooth"})},[group?.messages.length,tab]);
  useEffect(()=>()=>{if(recorder.current?.state==="recording")recorder.current.stop()},[]);
  function notify(text:string){setToast(text);window.setTimeout(()=>setToast(""),2400)}
- function openBoardAction(action:string){if(action==="Polls"){setTab("Polls");setPollOpen(true);return}if(action==="Events"){setTab("Events");setEventOpen(true);return}setBoardKind(action);setBoardTitle("");setBoardBody("");setBoardLocation(null);setTab("Board");setBoardOpen(true)}
+ function openBoardAction(action:string){if(action==="Polls"){setTab("Polls");setPollOpen(true);return}if(action==="Events"){setTab("Events");setEventOpen(true);return}setBoardKind(action==="Links"?"Link":action);setBoardTitle("");setBoardBody("");setBoardLocation(null);setTab("Board");setBoardOpen(true)}
  function shareCurrentLocation(){if(!navigator.geolocation){notify("Location sharing is not supported by this browser.");return}navigator.geolocation.getCurrentPosition(position=>{const location={latitude:position.coords.latitude,longitude:position.coords.longitude};setBoardLocation(location);setBoardBody("Location shared with this group.");notify("Location ready. Add a title, then save it to the group.")},()=>notify("Location permission was not granted. You can enter a place manually."),{enableHighAccuracy:true,timeout:12000,maximumAge:30000})}
  function startGroupLongPress(event:ReactPointerEvent<HTMLButtonElement>,item:Group){
   if(event.button!==0)return;
