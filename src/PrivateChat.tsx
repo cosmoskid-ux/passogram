@@ -350,6 +350,20 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
             };
             setMessages(current => current.some(item => item.id === sent.id) ? current : [...current, sent]);
           })
+          .on("postgres_changes", {
+            event: "DELETE", schema: "public", table: "direct_messages"
+          }, payload => {
+            // Supabase sends only the primary key for DELETE with the table's
+            // default replica identity. Remove it only if it exists in this
+            // already-loaded conversation; do not expose other participants'
+            // sender/recipient metadata by switching the whole table to FULL.
+            const deletedId = (payload.old as { id?: string }).id;
+            if (deletedId) {
+              setMessages(current => current.some(item => item.id === deletedId)
+                ? current.filter(item => item.id !== deletedId)
+                : current);
+            }
+          })
           .subscribe();
       } catch (error) {
         console.error("Passogram direct messages could not be loaded:", error);
