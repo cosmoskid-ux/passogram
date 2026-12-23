@@ -353,13 +353,15 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
           .on("postgres_changes", {
             event: "DELETE", schema: "public", table: "direct_messages"
           }, payload => {
-            const row = payload.old as { id?: string; sender_id?: string; recipient_id?: string };
-            if (!row.id || !row.sender_id || !row.recipient_id) return;
-            const belongsToOpenConversation =
-              (row.sender_id === currentUserId && row.recipient_id === peer.id) ||
-              (row.sender_id === peer.id && row.recipient_id === currentUserId);
-            if (belongsToOpenConversation) {
-              setMessages(current => current.filter(item => item.id !== row.id));
+            // Supabase sends only the primary key for DELETE with the table's
+            // default replica identity. Remove it only if it exists in this
+            // already-loaded conversation; do not expose other participants'
+            // sender/recipient metadata by switching the whole table to FULL.
+            const deletedId = (payload.old as { id?: string }).id;
+            if (deletedId) {
+              setMessages(current => current.some(item => item.id === deletedId)
+                ? current.filter(item => item.id !== deletedId)
+                : current);
             }
           })
           .subscribe();
