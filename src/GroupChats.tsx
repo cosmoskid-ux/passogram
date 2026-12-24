@@ -213,10 +213,10 @@ export default function GroupChatsScreen({onBack}:{onBack:()=>void}){
   setChatBackgrounds(current=>({...current,...loaded}));
   setBackgroundsHydrated(true);
  }
- async function persistCloudMessage(payload:{text:string;imageUrl?:string;videoUrl?:string;audio?:string;kind?:"sticker"|"drawing"}){
+ async function persistCloudMessage(payload:{text:string;imageUrl?:string;videoUrl?:string;audio?:string;kind?:"sticker"|"drawing"},replyOverride?:Msg|null){
   if(!group?.cloud)return false;
   if(!currentUserId)throw new Error("Your Passogram session is not ready. Please retry the upload.");
-  const targetGroupId=group.id,replySnapshot=reply,optimisticId=id("pending");
+  const targetGroupId=group.id,replySnapshot=replyOverride===undefined?reply:replyOverride,optimisticId=id("pending");
   const optimistic:Msg={id:optimisticId,sender:currentProfile?.full_name||currentProfile?.username||"You",senderId:currentUserId,senderUsername:currentProfile?.username||undefined,senderAvatarUrl:currentProfile?.avatar_url||undefined,text:payload.text||"",time:Date.now(),imageUrl:payload.imageUrl,videoUrl:payload.videoUrl,audio:payload.audio,kind:payload.kind,reply:replySnapshot?.text,replyToId:replySnapshot?.id,replyToSender:replySnapshot?.sender,pending:true};
   setGroups(current=>current.map(item=>item.id===targetGroupId?{...item,messages:[...item.messages,optimistic]}:item));
   let path:string|null=null,type:"text"|"image"|"video"|"drawing"|"sticker"|"voice"="text",mime:string|null=null;
@@ -315,13 +315,19 @@ export default function GroupChatsScreen({onBack}:{onBack:()=>void}){
    }else change(g=>({...g,messages:g.messages.map(m=>m.id===targetId?{...m,text:nextText,editedAt}:m.replyToId===targetId?{...m,reply:nextText}:m)}));
    notify("Message edited.");return;
   }
-  if(group?.cloud){const messageText=draft.trim(),replySnapshot=reply;setDraft("");setReply(null);try{const sent=await persistCloudMessage({text:messageText});if(!sent)throw new Error("Your group session is not ready. Please retry.");}catch(error){setDraft(current=>current||messageText);setReply(current=>current||replySnapshot);notify(error instanceof Error?error.message:"Message could not be sent. Please retry.");}return;}
+  if(group?.cloud){const messageText=draft.trim(),replySnapshot=reply;setDraft("");setReply(null);try{const sent=await persistCloudMessage({text:messageText},replySnapshot);if(!sent)throw new Error("Your group session is not ready. Please retry.");}catch(error){setDraft(current=>current||messageText);setReply(current=>current||replySnapshot);notify(error instanceof Error?error.message:"Message could not be sent. Please retry.");}return;}
   const item:Msg={id:id("msg"),sender:"You",text:draft.trim(),time:Date.now(),reply:reply?.text,replyToId:reply?.id,replyToSender:reply?.sender};change(g=>({...g,messages:[...g.messages,item]}));setDraft("");setReply(null);
  }
  async function sendAttachment(item:{text:string;imageUrl?:string;videoUrl?:string;kind?:"sticker"|"drawing"}){
   if(!group)return;
-  if(group.cloud){const sent=await persistCloudMessage(item);if(!sent)throw new Error("Your group session is not ready. Please retry the upload.");setReply(null);return;}
-  const {text,...attachment}=item;const message:Msg={id:id("msg"),sender:"You",text,time:Date.now(),...attachment,reply:reply?.text};change(g=>({...g,messages:[...g.messages,message]}));setReply(null);
+  const replySnapshot=reply;
+  if(group.cloud){
+   const pending=persistCloudMessage(item,replySnapshot);setReply(null);
+   try{const sent=await pending;if(!sent)throw new Error("Your group session is not ready. Please retry the upload.");}
+   catch(error){setReply(current=>current||replySnapshot);notify(error instanceof Error?error.message:"Attachment could not be sent. Please retry.");throw error;}
+   return;
+  }
+  const {text,...attachment}=item;const message:Msg={id:id("msg"),sender:"You",text,time:Date.now(),...attachment,reply:replySnapshot?.text,replyToId:replySnapshot?.id,replyToSender:replySnapshot?.sender};change(g=>({...g,messages:[...g.messages,message]}));setReply(null);
  }
  async function addGroupMember(){
   if(!group?.cloud||!admin||!currentUserId)return;
@@ -368,7 +374,7 @@ export default function GroupChatsScreen({onBack}:{onBack:()=>void}){
   if(messageLongPress.current!==null)window.clearTimeout(messageLongPress.current);
   messageLongPress.current=null;messageGesture.current=null;setSwipeMessageId(null);setSwipeOffset(0);
  }
- async function copyGroupMessage(message:Msg){try{await navigator.clipboard.writeText(message.text);notify("Message copied.");}catch{notify("Clipboard access is unavailable in this browser.");}setSelectedMessage(null);}
+ function copyGroupMessage(message:Msg){setSelectedMessage(null);void navigator.clipboard.writeText(message.text).then(()=>notify("Message copied.")).catch(()=>notify("Clipboard access is unavailable in this browser."));}
  async function reportGroupMessage(message:Msg){
   if(!group?.cloud||!currentUserId){notify("Reporting is available in shared groups.");return;}
   const {error}=await supabase.from("passogram_group_message_reports").insert({message_id:message.id,group_id:group.id,reporter_id:currentUserId,reason:"Other"});
