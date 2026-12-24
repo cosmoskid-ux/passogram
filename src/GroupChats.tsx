@@ -37,14 +37,14 @@ export default function GroupChatsScreen({onBack}:{onBack:()=>void}){
  const [selectedDrawing,setSelectedDrawing]=useState<Msg|null>(null),[drawingProfile,setDrawingProfile]=useState<Member|null>(null),[drawingBusy,setDrawingBusy]=useState(false);
  const [addMemberUsername,setAddMemberUsername]=useState(""),[addMemberBusy,setAddMemberBusy]=useState(false),[screenAnnotation,setScreenAnnotation]=useState<ScreenDrawing|null>(null),[screenDrawingMenuOpen,setScreenDrawingMenuOpen]=useState(false);
  const [createOpen,setCreateOpen]=useState(false),[name,setName]=useState(""),[title,setTitle]=useState(""),[draft,setDraft]=useState("");
- const [profileOpen,setProfileOpen]=useState(false),[profileHeaderHidden,setProfileHeaderHidden]=useState(false),[themeMenuOpen,setThemeMenuOpen]=useState(false),[backgroundGalleryOpen,setBackgroundGalleryOpen]=useState(false),[editingProfile,setEditingProfile]=useState(false),[profileNameDraft,setProfileNameDraft]=useState(""),[profileTitleDraft,setProfileTitleDraft]=useState(""),[chatBackgrounds,setChatBackgrounds]=useState<Record<string,string>>(()=>{try{return JSON.parse(localStorage.getItem("passogram-group-chat-backgrounds-v1")||"{}")}catch{return {}}}),[backgroundsHydrated,setBackgroundsHydrated]=useState(false),[avatarBusy,setAvatarBusy]=useState(false),[reply,setReply]=useState<Msg|null>(null),[toast,setToast]=useState("");
+ const [profileOpen,setProfileOpen]=useState(false),[themeMenuOpen,setThemeMenuOpen]=useState(false),[backgroundGalleryOpen,setBackgroundGalleryOpen]=useState(false),[editingProfile,setEditingProfile]=useState(false),[profileNameDraft,setProfileNameDraft]=useState(""),[profileTitleDraft,setProfileTitleDraft]=useState(""),[chatBackgrounds,setChatBackgrounds]=useState<Record<string,string>>(()=>{try{return JSON.parse(localStorage.getItem("passogram-group-chat-backgrounds-v1")||"{}")}catch{return {}}}),[backgroundsHydrated,setBackgroundsHydrated]=useState(false),[avatarBusy,setAvatarBusy]=useState(false),[reply,setReply]=useState<Msg|null>(null),[toast,setToast]=useState("");
  const [groupActionTarget,setGroupActionTarget]=useState<Group|null>(null),[groupActionBusy,setGroupActionBusy]=useState(false),[pendingGroupAction,setPendingGroupAction]=useState<"clear"|"delete"|"leave"|null>(null);
  const [selectedMessage,setSelectedMessage]=useState<Msg|null>(null),[selectedReactionList,setSelectedReactionList]=useState<{emoji:string;users:Array<{id:string;name:string}>}|null>(null),[customReactionTarget,setCustomReactionTarget]=useState<Msg|null>(null),[unsendRemaining,setUnsendRemaining]=useState(9),[editingMessage,setEditingMessage]=useState<Msg|null>(null),[swipeMessageId,setSwipeMessageId]=useState<string|null>(null),[swipeOffset,setSwipeOffset]=useState(0);
  const [pollOpen,setPollOpen]=useState(false),[question,setQuestion]=useState(""),[options,setOptions]=useState(["",""]);
  const [eventOpen,setEventOpen]=useState(false),[eventName,setEventName]=useState(""),[eventDate,setEventDate]=useState(""),[eventPlace,setEventPlace]=useState(""),[eventDescription,setEventDescription]=useState("");
  const [boardOpen,setBoardOpen]=useState(false),[boardKind,setBoardKind]=useState("Announcement"),[boardTitle,setBoardTitle]=useState(""),[boardBody,setBoardBody]=useState(""),[boardLocation,setBoardLocation]=useState<{latitude:number;longitude:number}|null>(null);
  const [recording,setRecording]=useState(false),[seconds,setSeconds]=useState(0);
- const profileScroll=useRef<HTMLElement|null>(null),lastProfileScrollTop=useRef(0),recorder=useRef<MediaRecorder|null>(null),chunks=useRef<Blob[]>([]),started=useRef(0),fileInput=useRef<HTMLInputElement>(null),avatarInput=useRef<HTMLInputElement>(null),backgroundInput=useRef<HTMLInputElement>(null),memberInviteInput=useRef<HTMLInputElement>(null),messageEnd=useRef<HTMLDivElement>(null),drawingLongPress=useRef<number|null>(null),screenDrawingLongPress=useRef<number|null>(null),screenDrawingPointer=useRef<{pointerId:number;x:number;y:number;drawingId:string}|null>(null),screenAnnotationRef=useRef<ScreenDrawing|null>(null),messageLongPress=useRef<number|null>(null),messageGesture=useRef<{id:string;pointerId:number;startX:number;startY:number;swiping:boolean}|null>(null),groupLongPressTimer=useRef<number|null>(null),groupLongPressOrigin=useRef<{x:number;y:number;pointerId:number}|null>(null),suppressGroupOpen=useRef(false);
+ const recorder=useRef<MediaRecorder|null>(null),chunks=useRef<Blob[]>([]),started=useRef(0),fileInput=useRef<HTMLInputElement>(null),avatarInput=useRef<HTMLInputElement>(null),backgroundInput=useRef<HTMLInputElement>(null),memberInviteInput=useRef<HTMLInputElement>(null),messageEnd=useRef<HTMLDivElement>(null),drawingLongPress=useRef<number|null>(null),screenDrawingLongPress=useRef<number|null>(null),screenDrawingPointer=useRef<{pointerId:number;x:number;y:number;drawingId:string}|null>(null),screenAnnotationRef=useRef<ScreenDrawing|null>(null),messageLongPress=useRef<number|null>(null),messageGesture=useRef<{id:string;pointerId:number;startX:number;startY:number;swiping:boolean}|null>(null),groupLongPressTimer=useRef<number|null>(null),groupLongPressOrigin=useRef<{x:number;y:number;pointerId:number}|null>(null),suppressGroupOpen=useRef(false);
  const group=groups.find(item=>item.id===activeId)||null,theme=THEMES.find(item=>item.id===group?.theme)||THEMES[0],admin=group?.cloud?group.createdBy===currentUserId||!!group.members.some(member=>member.id===currentUserId&&member.role==="Admin"):!!group?.members.some(member=>member.id==="you"&&member.role==="Admin");
  useEffect(()=>{try{localStorage.setItem(KEY,JSON.stringify(groups.filter(item=>!item.cloud)))}catch{setToast("Device storage is full; some changes may not persist.")}},[groups]);
  useEffect(()=>{if(!backgroundsHydrated)return;try{const localOnly:Record<string,string>={};for(const item of groups){if(!item.cloud&&chatBackgrounds[item.id])localOnly[item.id]=chatBackgrounds[item.id];}localStorage.setItem("passogram-group-chat-backgrounds-v1",JSON.stringify(localOnly));}catch{notify("A device-only background could not be saved. Choose a smaller image.")}},[groups,chatBackgrounds,backgroundsHydrated]);
@@ -120,48 +120,63 @@ export default function GroupChatsScreen({onBack}:{onBack:()=>void}){
   const {data:authData}=await supabase.auth.getUser();const user=authData.user;
   if(!user||user.is_anonymous)return;
   setCurrentUserId(user.id);
-  const {data:me}=await supabase.from("profiles").select("username,full_name,avatar_url").eq("id",user.id).maybeSingle();
+  const [{data:me},{data:rows,error}]=await Promise.all([
+   supabase.from("profiles").select("username,full_name,avatar_url").eq("id",user.id).maybeSingle(),
+   supabase.from("passogram_groups").select("id,name,description,avatar_path,theme,created_by,created_at").order("created_at",{ascending:false})
+  ]);
   if(me)setCurrentProfile(me as {username:string;full_name:string;avatar_url:string|null});
-  const {data:rows,error}=await supabase.from("passogram_groups").select("id,name,description,avatar_path,theme,created_by,created_at").order("created_at",{ascending:false});
   if(error)throw error;
   const groupRows=rows??[];if(!groupRows.length){setGroups(current=>current.filter(item=>!item.cloud));setBackgroundsHydrated(true);return;}
   const groupIds=groupRows.map((item:any)=>item.id);
-  const {data:memberRows,error:memberError}=await supabase.from("passogram_group_members").select("group_id,user_id,role").in("group_id",groupIds);
-  if(memberError)throw memberError;
+  const [membersResult,messagesResult,reactionsResult,boardResult]=await Promise.all([
+   supabase.from("passogram_group_members").select("group_id,user_id,role").in("group_id",groupIds),
+   supabase.from("passogram_group_messages").select("id,group_id,sender_id,body,attachment_path,attachment_type,created_at,reply_to,deleted_at,edited_at,pinned_at").in("group_id",groupIds).order("created_at",{ascending:true}),
+   supabase.from("passogram_group_message_reactions").select("message_id,user_id,emoji").in("group_id",groupIds),
+   supabase.from("passogram_group_board_items").select("id,group_id,kind,title,body,metadata,created_at").in("group_id",groupIds).order("created_at",{ascending:false})
+  ]);
+  const {data:memberRows,error:memberError}=membersResult;
+  const {data:messageRows,error:messageError}=messagesResult;
+  const {data:reactionRows,error:reactionError}=reactionsResult;
+  const {data:boardRows,error:boardError}=boardResult;
+  if(memberError)throw memberError;if(messageError)throw messageError;if(reactionError)throw reactionError;if(boardError)throw boardError;
   const userIds=[...new Set((memberRows??[]).map((item:any)=>item.user_id))];
   const {data:profileRows,error:profileError}=await supabase.from("profiles").select("id,username,full_name,avatar_url").in("id",userIds);
   if(profileError)throw profileError;
   const profileMap=new Map((profileRows??[]).map((item:any)=>[item.id,item]));
-  const {data:messageRows,error:messageError}=await supabase.from("passogram_group_messages").select("id,group_id,sender_id,body,attachment_path,attachment_type,created_at,reply_to,deleted_at,edited_at,pinned_at").in("group_id",groupIds).order("created_at",{ascending:true});
-  if(messageError)throw messageError;
-  const {data:reactionRows,error:reactionError}=await supabase.from("passogram_group_message_reactions").select("message_id,user_id,emoji").in("group_id",groupIds);
-  if(reactionError)throw reactionError;
-  const {data:boardRows,error:boardError}=await supabase.from("passogram_group_board_items").select("id,group_id,kind,title,body,metadata,created_at").in("group_id",groupIds).order("created_at",{ascending:false});
-  if(boardError)throw boardError;
+  const mediaUrls=new Map<string,string>();
+  await Promise.all((messageRows??[]).filter((row:any)=>row.attachment_path).map(async(row:any)=>{
+   const {data:signed}=await supabase.storage.from("passogram-group-media").createSignedUrl(row.attachment_path,3600);
+   if(signed?.signedUrl)mediaUrls.set(row.attachment_path,signed.signedUrl);
+  }));
   const messagesByGroup=new Map<string,Msg[]>();
   for(const row of messageRows??[]){
    const profile=profileMap.get(row.sender_id) as any;
    const replyTarget=row.reply_to?(messageRows??[]).find((candidate:any)=>candidate.id===row.reply_to):null;
    const replyTargetProfile=replyTarget?profileMap.get(replyTarget.sender_id) as any:null;
    const replyTargetMessage=replyTarget?(messagesByGroup.get(row.group_id)||[]).find(message=>message.id===replyTarget.id):undefined;
-   let mediaUrl:string|undefined;
-   if(row.attachment_path){const {data:signed}=await supabase.storage.from("passogram-group-media").createSignedUrl(row.attachment_path,3600);mediaUrl=signed?.signedUrl;}
+   const mediaUrl:string|undefined=row.attachment_path?mediaUrls.get(row.attachment_path):undefined;
    const messageReactions=(reactionRows??[]).filter((reaction:any)=>reaction.message_id===row.id);
    const reactionDetails=Array.from(new Set(messageReactions.map((reaction:any)=>reaction.emoji))).map(emoji=>({emoji,users:messageReactions.filter((reaction:any)=>reaction.emoji===emoji).map((reaction:any)=>{const reactor=profileMap.get(reaction.user_id) as any;return {id:reaction.user_id,name:reactor?.full_name||reactor?.username||"Passogram member"};})}));
    const msg:Msg={id:row.id,sender:profile?.full_name||profile?.username||"Passogram member",senderId:row.sender_id,senderUsername:profile?.username||undefined,senderAvatarUrl:profile?.avatar_url||undefined,text:row.deleted_at?"This message was deleted":(row.body||row.attachment_type),deletedAt:row.deleted_at||undefined,editedAt:row.edited_at||undefined,pinnedAt:row.pinned_at||undefined,reactions:reactionDetails.map(item=>item.emoji),reactionDetails,time:new Date(row.created_at).getTime(),reply:row.reply_to?(replyTarget?.deleted_at?"This message was deleted":replyTarget?.body||undefined):undefined,replyToId:row.reply_to||undefined,replyToSender:replyTargetProfile?.full_name||replyTargetProfile?.username||undefined,replyToImageUrl:replyTargetMessage?.imageUrl,attachmentPath:row.attachment_path||undefined,kind:row.attachment_type==="drawing"?"drawing":row.attachment_type==="sticker"?"sticker":undefined,audio:row.attachment_type==="voice"?mediaUrl:undefined,imageUrl:["image","drawing","sticker"].includes(row.attachment_type)?mediaUrl:undefined,videoUrl:row.attachment_type==="video"?mediaUrl:undefined};
    const list=messagesByGroup.get(row.group_id)||[];list.push(msg);messagesByGroup.set(row.group_id,list);
   }
+  const avatarUrls=new Map<string,string>();
+  await Promise.all((groupRows as any[]).filter(row=>row.avatar_path).map(async(row:any)=>{
+   const {data:signed}=await supabase.storage.from("passogram-group-media").createSignedUrl(row.avatar_path,3600);
+   if(signed?.signedUrl)avatarUrls.set(row.id,signed.signedUrl);
+  }));
   const cloudGroups:Group[]=[];
   for(const row of groupRows as any[]){
    const members=(memberRows??[]).filter((m:any)=>m.group_id===row.id).map((m:any)=>{const p=profileMap.get(m.user_id) as any;return {id:m.user_id,name:p?.full_name||p?.username||"Passogram member",username:p?.username||"",avatarUrl:p?.avatar_url||undefined,role:m.role,online:false} as Member;});
-   let avatar=row.name.slice(0,2).toUpperCase();
-   if(row.avatar_path){const {data:signed}=await supabase.storage.from("passogram-group-media").createSignedUrl(row.avatar_path,3600);if(signed?.signedUrl)avatar=signed.signedUrl;}
+   const avatar=avatarUrls.get(row.id)||row.name.slice(0,2).toUpperCase();
    const sharedItems=(boardRows??[]).filter((item:any)=>item.group_id===row.id);
    const polls:Poll[]=sharedItems.filter((item:any)=>item.kind==="Poll").map((item:any)=>({id:item.id,question:item.title,options:Array.isArray(item.metadata?.options)?item.metadata.options:[],votes:item.metadata?.votes&&typeof item.metadata.votes==="object"?item.metadata.votes:{},closed:!!item.metadata?.closed}));
    const events:EventItem[]=sharedItems.filter((item:any)=>item.kind==="Event").map((item:any)=>({id:item.id,title:item.title,date:item.metadata?.date||"",place:item.metadata?.place||"",description:item.body||"",response:item.metadata?.responses?.[user.id]||""}));
    const board:BoardItem[]=sharedItems.filter((item:any)=>item.kind!=="Poll"&&item.kind!=="Event").map((item:any)=>({id:item.id,kind:item.kind,title:item.title,body:item.body||"",metadata:item.metadata||{}}));
    cloudGroups.push({id:row.id,name:row.name,title:row.description||"A space for our group",avatar,theme:row.theme||"midnight",pinned:false,members,messages:messagesByGroup.get(row.id)||[],polls,events,board,album:[],cloud:true,createdBy:row.created_by});
   }
+  // Display shared groups immediately; personal background hydration continues afterwards.
+  setGroups(current=>[...cloudGroups,...current.filter(item=>!item.cloud)]);
   // Move old local selections into this member's protected Supabase preference.
   let legacy:Record<string,string>={};try{legacy=JSON.parse(localStorage.getItem("passogram-group-chat-backgrounds-v1")||"{}");}catch{}
   const {data:existingPrefs,error:prefLookupError}=await supabase.from("passogram_group_member_preferences").select("group_id").in("group_id",groupIds).eq("user_id",user.id);
@@ -195,7 +210,6 @@ export default function GroupChatsScreen({onBack}:{onBack:()=>void}){
    if(pref.background_preset){const preset=GROUP_BACKGROUNDS.find(item=>item.id===pref.background_preset);if(preset)loaded[pref.group_id]=preset.value;}
    else if(pref.background_path){const {data:signed,error}=await supabase.storage.from("passogram-group-member-backgrounds").createSignedUrl(pref.background_path,86400);if(!error&&signed?.signedUrl)loaded[pref.group_id]="url("+JSON.stringify(signed.signedUrl)+")";}
   }
-  setGroups(current=>[...cloudGroups,...current.filter(item=>!item.cloud)]);
   setChatBackgrounds(current=>({...current,...loaded}));
   setBackgroundsHydrated(true);
  }
@@ -494,9 +508,9 @@ export default function GroupChatsScreen({onBack}:{onBack:()=>void}){
   finally{setAvatarBusy(false);}
  }
  if(!group)return <section className="group-hub-screen"><header className="group-hub-header"><button className="group-back" onClick={onBack} aria-label="Back"><ArrowLeft size={20}/></button><div><h1>Your groups</h1></div><button className="group-create-icon" onClick={()=>setCreateOpen(true)} aria-label="Create group"><Plus size={20}/></button></header><p className="group-hub-intro"><Users size={19}/> Shared spaces for conversations, plans and memories.</p><div className="group-list">{[...groups].sort((a,b)=>Number(b.pinned)-Number(a.pinned)).map(item=><button className="group-list-row" key={item.id} onPointerDown={event=>startGroupLongPress(event,item)} onPointerUp={cancelGroupLongPress} onPointerMove={moveGroupLongPress} onPointerLeave={cancelGroupLongPress} onPointerCancel={cancelGroupLongPress} onContextMenu={event=>{event.preventDefault();cancelGroupLongPress();setPendingGroupAction(null);setGroupActionTarget(item);}} onClick={()=>openGroup(item)}><span className="group-list-avatar">{item.avatar.startsWith("data:")||item.avatar.startsWith("http")?<img src={item.avatar} alt=""/>:item.avatar}</span><span className="group-list-copy"><strong>{item.name}</strong><small>{item.title}</small><small>{item.members.length} members · {item.messages.length} messages</small></span>{item.pinned&&<Pin size={15}/>}</button>)}</div><button className="group-primary-action" onClick={()=>setCreateOpen(true)}><Plus size={17}/> Create a group</button>{createOpen&&<div className="group-modal-backdrop"><form className="group-modal" onSubmit={createGroup}><div className="group-modal-head"><strong>Create a group</strong><button type="button" onClick={()=>setCreateOpen(false)}><X size={18}/></button></div><label>Group name<input value={name} onChange={e=>setName(e.target.value)} required/></label><label>Group title<input value={title} onChange={e=>setTitle(e.target.value)} placeholder="Optional description"/></label><button className="group-primary-action" type="submit">Create group</button></form></div>}{groupActionTarget&&<div className="group-drawing-menu-backdrop" onClick={()=>{if(!groupActionBusy){setGroupActionTarget(null);setPendingGroupAction(null);}}}><section className="group-drawing-menu" role="dialog" aria-modal="true" aria-label={"Group options for "+groupActionTarget.name} onClick={event=>event.stopPropagation()}><strong>{groupActionTarget.name}</strong>{!pendingGroupAction?<>{(!groupActionTarget.cloud||groupActionTarget.createdBy===currentUserId||groupActionTarget.members.some(member=>member.id===currentUserId&&member.role==="Admin"))&&<button type="button" disabled={groupActionBusy||!groupActionTarget.messages.length} onClick={()=>setPendingGroupAction("clear")}><Trash2 size={17}/>Clear chat</button>}{(!groupActionTarget.cloud||groupActionTarget.createdBy===currentUserId)&&<button type="button" className="destructive" disabled={groupActionBusy} onClick={()=>setPendingGroupAction("delete")}><Trash2 size={17}/>Delete group</button>}{groupActionTarget.cloud&&groupActionTarget.createdBy!==currentUserId&&<button type="button" className="destructive" disabled={groupActionBusy} onClick={()=>setPendingGroupAction("leave")}><ArrowLeft size={17}/>Leave group</button>}</>:<><p>{pendingGroupAction==="clear"?"This removes all messages for everyone in this group.":pendingGroupAction==="delete"?"This permanently deletes the group and removes it for all members.":"You will leave this group and lose access to its messages."}</p><button type="button" className="destructive" disabled={groupActionBusy} onClick={()=>void runGroupAction(pendingGroupAction)}>{pendingGroupAction==="clear"?"Confirm clear chat":pendingGroupAction==="delete"?"Confirm delete group":"Confirm leave group"}</button><button type="button" disabled={groupActionBusy} onClick={()=>setPendingGroupAction(null)}>Go back</button></>}{groupActionBusy&&<small>Working…</small>}<button type="button" disabled={groupActionBusy} onClick={()=>{setGroupActionTarget(null);setPendingGroupAction(null);}}>Cancel</button></section></div>}{toast&&<div className="group-toast">{toast}</div>}</section>;
- if(profileOpen) return <section ref={profileScroll} onScroll={event=>{const next=event.currentTarget.scrollTop,delta=next-lastProfileScrollTop.current;if(next<12){setProfileHeaderHidden(false);}else if(delta>5){setProfileHeaderHidden(true);}else if(delta< -5){setProfileHeaderHidden(false);}lastProfileScrollTop.current=next;}} className="group-profile-screen" style={{"--group-bg":theme.bg,"--group-panel":theme.panel,"--group-accent":theme.accent} as CSSProperties}>
+ if(profileOpen) return <section className="group-profile-screen" style={{"--group-bg":theme.bg,"--group-panel":theme.panel,"--group-accent":theme.accent} as CSSProperties}>
   <header className="group-profile-topbar"><button type="button" className="group-back" onClick={()=>setProfileOpen(false)} aria-label="Back to group chat"><ArrowLeft size={20}/></button><div><span className="group-kicker">YOUR SHARED SPACE</span><strong>Group Profile</strong></div><button type="button" className="group-settings-button" onClick={()=>{setProfileOpen(false);setThemeMenuOpen(false);}} aria-label="Close profile"><X size={18}/></button></header>
-  <section className={`group-profile-identity${profileHeaderHidden?" is-hidden":""}`}>
+  <section className="group-profile-identity">
    <div className="group-profile-identity-main">
     <button type="button" className="group-profile-avatar" disabled={!admin||avatarBusy} onClick={()=>admin&&!avatarBusy&&avatarInput.current?.click()} aria-label={admin?"Change group picture":"Group picture"}>{group.avatar.startsWith("data:")||group.avatar.startsWith("http")?<img src={group.avatar} alt="Group"/>:<span>{group.avatar}</span>}{admin&&<i><Camera size={15}/></i>}</button>
     <div className="group-profile-copy"><h1>{group.name}</h1><p>{group.title||"A place to share moments and conversations."}</p><span>{group.members.length} members <i>·</i> {group.cloud?"Shared group":"On this device"}</span></div>
