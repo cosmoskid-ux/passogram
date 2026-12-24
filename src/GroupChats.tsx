@@ -378,28 +378,34 @@ export default function GroupChatsScreen({onBack}:{onBack:()=>void}){
  function editGroupMessage(message:Msg){if(message.deletedAt)return;setEditingMessage(message);setReply(null);setDraft(message.text);setSelectedMessage(null);}
  async function deleteGroupMessageForEveryone(message:Msg){
   if(message.senderId!==currentUserId&&message.sender!=="You"){notify("You can only delete your own messages.");return;}
-  const now=new Date().toISOString();
+  const targetGroupId=group?.id,now=new Date().toISOString(),previous=message;
+  setGroups(current=>current.map(item=>item.id===targetGroupId?{...item,messages:item.messages.map(m=>m.id===message.id?{...m,text:"This message was deleted",deletedAt:now,editedAt:undefined,audio:undefined,imageUrl:undefined,videoUrl:undefined,attachmentPath:undefined}:m)}:item));
+  setSelectedMessage(null);
   if(group?.cloud){
    const {data,error}=await supabase.from("passogram_group_messages").update({body:"This message was deleted",attachment_path:null,attachment_type:"text",deleted_at:now,edited_at:null}).eq("id",message.id).eq("sender_id",currentUserId).is("deleted_at",null).select("id").maybeSingle();
-   if(error||!data){notify("Message could not be deleted. Check your connection and ownership.");return;}
-   if(message.attachmentPath)await supabase.storage.from("passogram-group-media").remove([message.attachmentPath]);
-   await loadCloudGroups();
+   if(error||!data){setGroups(current=>current.map(item=>item.id===targetGroupId?{...item,messages:item.messages.map(m=>m.id===previous.id?previous:m)}:item));notify("Delete could not be saved. The original message has been restored.");return;}
+   if(message.attachmentPath)void supabase.storage.from("passogram-group-media").remove([message.attachmentPath]);
   }else change(g=>({...g,messages:g.messages.map(m=>m.id===message.id?{...m,text:"This message was deleted",deletedAt:now,editedAt:undefined,audio:undefined,imageUrl:undefined,videoUrl:undefined,attachmentPath:undefined}:m)}));
-  setSelectedMessage(null);notify("Message deleted for everyone.");
- }
- async function unsendGroupMessage(message:Msg){
+  notify("Message deleted for everyone.");
+}
+async function unsendGroupMessage(message:Msg){
   if(message.senderId!==currentUserId){notify("You can only unsend your own messages.");return;}
   if(!group?.cloud||!currentUserId){notify("Account-wide Unsend is available in shared groups.");return;}
+  const targetGroupId=group.id,previous=message;
+  setGroups(current=>current.map(item=>item.id===targetGroupId?{...item,messages:item.messages.filter(m=>m.id!==message.id)}:item));
+  setSelectedMessage(null);setSelectedDrawing(null);
   const {data,error}=await supabase.rpc("unsend_passogram_message",{p_message_id:message.id,p_message_type:"group"});
-  if(error){if(error.message?.includes("UNSEND_LIMIT_REACHED"))setUnsendRemaining(0);notify(error.message?.includes("UNSEND_LIMIT_REACHED")?"You have used all 9 unsends this hour. Try again as earlier unsends pass the hour.":error.message?.includes("MESSAGE_NOT_OWNED_OR_UNAVAILABLE")?"This message is no longer available to unsend.":"Message could not be unsent. Check your connection and ownership.");return;}
+  if(error){
+   setGroups(current=>current.map(item=>item.id===targetGroupId?{...item,messages:[...item.messages.filter(m=>m.id!==previous.id),previous].sort((a,b)=>a.time-b.time)}:item));
+   if(error.message?.includes("UNSEND_LIMIT_REACHED"))setUnsendRemaining(0);
+   notify(error.message?.includes("UNSEND_LIMIT_REACHED")?"You have used all 9 unsends this hour. Try again as earlier unsends pass the hour.":error.message?.includes("MESSAGE_NOT_OWNED_OR_UNAVAILABLE")?"This message is no longer available to unsend.":"Unsend could not be completed. The message has been restored.");
+   return;
+  }
   const remaining=Number(data??0);setUnsendRemaining(remaining);
-  setGroups(current=>current.map(item=>item.id===group.id?{...item,messages:item.messages.filter(m=>m.id!==message.id)}:item));
-  if(message.attachmentPath){const {error:storageError}=await supabase.storage.from("passogram-group-media").remove([message.attachmentPath]);if(storageError)console.warn("Unsent message media cleanup will need retry:",storageError.message);}
-  try{await loadCloudGroups();}catch{notify("Message unsent for everyone. The group view will refresh when the connection returns.");}
-  setSelectedMessage(null);setSelectedDrawing(null);notify("Message unsent for everyone. "+remaining+" unsends remain this hour.");
- }
-
- async function saveDrawingAsSticker(message:Msg){
+  if(message.attachmentPath)void supabase.storage.from("passogram-group-media").remove([message.attachmentPath]).then(({error:storageError})=>{if(storageError)console.warn("Unsent message media cleanup will need retry:",storageError.message);});
+  notify("Message unsent for everyone. "+remaining+" unsends remain this hour.");
+}
+async function saveDrawingAsSticker(message:Msg){
   if(!currentUserId||(!message.imageUrl&&!message.attachmentPath)||drawingBusy)return;setDrawingBusy(true);
   let path="";
   try{
