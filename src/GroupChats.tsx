@@ -118,7 +118,7 @@ export default function GroupChatsScreen({onBack}:{onBack:()=>void}){
  }
  async function loadCloudGroups(){
   const {data:authData}=await supabase.auth.getUser();const user=authData.user;
-  if(!user||user.is_anonymous){setBackgroundsHydrated(true);return;}
+  if(!user||user.is_anonymous)return;
   setCurrentUserId(user.id);
   const {data:me}=await supabase.from("profiles").select("username,full_name,avatar_url").eq("id",user.id).maybeSingle();
   if(me)setCurrentProfile(me as {username:string;full_name:string;avatar_url:string|null});
@@ -244,7 +244,10 @@ export default function GroupChatsScreen({onBack}:{onBack:()=>void}){
    if(saveError||!saved){if(uploadedPath)await supabase.storage.from("passogram-group-member-backgrounds").remove([uploadedPath]);throw saveError??new Error("Supabase did not confirm the background preference.");}
    if(previous?.background_path&&previous.background_path!==uploadedPath){const {error}=await supabase.storage.from("passogram-group-member-backgrounds").remove([previous.background_path]);if(error)console.warn("Old background cleanup failed:",error.message);}
    setChatBackgrounds(current=>({...current,[group.id]:displayValue}));
-  }else setChatBackgrounds(current=>({...current,[group.id]:value}));
+  }else{
+   setChatBackgrounds(current=>({...current,[group.id]:value}));
+   try{const local=JSON.parse(localStorage.getItem("passogram-group-chat-backgrounds-v1")||"{}");local[group.id]=value;localStorage.setItem("passogram-group-chat-backgrounds-v1",JSON.stringify(local));}catch{notify("This device could not save that background. Choose a smaller image.");}
+  }
   setBackgroundGalleryOpen(false);setThemeMenuOpen(false);notify("Your personal chat background has been saved.");
  }
  async function chooseGroupBackgroundImage(event:ChangeEvent<HTMLInputElement>){
@@ -262,6 +265,7 @@ export default function GroupChatsScreen({onBack}:{onBack:()=>void}){
    if(previous?.background_path){const {error:removeError}=await supabase.storage.from("passogram-group-member-backgrounds").remove([previous.background_path]);if(removeError)console.warn("Background cleanup failed:",removeError.message);}
   }
   setChatBackgrounds(current=>{const next={...current};delete next[group.id];return next;});
+  if(!group.cloud){try{const local=JSON.parse(localStorage.getItem("passogram-group-chat-backgrounds-v1")||"{}");delete local[group.id];localStorage.setItem("passogram-group-chat-backgrounds-v1",JSON.stringify(local));}catch{}}
   setBackgroundGalleryOpen(false);notify("Default background restored.");
  }
  async function createGroup(event:FormEvent){
