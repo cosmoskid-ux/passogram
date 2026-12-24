@@ -4,7 +4,7 @@ import { supabase } from "./lib/supabase";
 import { ArrowLeft, Camera, Eye, EyeOff, KeyRound, LockKeyhole, Mail, UserRound } from "lucide-react";
 import "./auth-otp.css";
 
-type Screen = "welcome" | "login" | "register" | "verify" | "forgot" | "setPassword" | "welcomeComplete" | "secureAccount" | "accountSecured" | "profileSetup" | "returning";
+type Screen = "welcome" | "login" | "register" | "verify" | "forgot" | "setPassword" | "welcomeComplete" | "secureAccount" | "accountSecured" | "profileSetup" | "returning" | "discoverMembers";
 const OAUTH_ENTRY_KEY = "passogram:oauth-entry:v1";
 const LAST_LOGIN_KEY = "passogram:last-login-identifier:v1";
 
@@ -47,6 +47,11 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
   const [upgradeEmail, setUpgradeEmail] = useState("");
   const [profileUsername, setProfileUsername] = useState("");
   const [returningUsername, setReturningUsername] = useState("");
+  const [discoverMembers, setDiscoverMembers] = useState<Array<{id:string;username:string;full_name:string|null;avatar_url:string|null;bio:string|null}>>([]);
+  const [discoverFollowingIds, setDiscoverFollowingIds] = useState<string[]>([]);
+  const [discoverLoading, setDiscoverLoading] = useState(false);
+  const [discoverBusyId, setDiscoverBusyId] = useState("");
+  const [discoverError, setDiscoverError] = useState("");
   const [expectedUsername, setExpectedUsername] = useState("");
   const [profileName, setProfileName] = useState("");
   const [profilePhoto, setProfilePhoto] = useState<File | null>(null);
@@ -137,6 +142,8 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
       } else if (session.user.user_metadata?.passogram_registration_pending) {
         setHasAppSession(false);
         setScreen("welcome");
+      } else if (session.user.user_metadata?.passogram_discovery_pending) {
+        setHasAppSession(false); setScreen("discoverMembers"); await loadDiscoverMembers();
       } else if (session.user.is_anonymous) {
         // Existing anonymous Passogram accounts keep their original user ID and content.
         setHasAppSession(true);
@@ -164,6 +171,8 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
         setRecoveryMode(true); setScreen("setPassword"); setHasAppSession(false); setChecking(false);
       } else if (session?.user.user_metadata?.passogram_registration_pending) {
         setScreen("welcome"); setHasAppSession(false); setChecking(false);
+      } else if (session?.user.user_metadata?.passogram_discovery_pending) {
+        setHasAppSession(false); setScreen("discoverMembers"); setChecking(false); void loadDiscoverMembers();
       } else if (session?.user.is_anonymous && !registrationFlowRef.current) {
         setHasAppSession(true); setChecking(false);
       } else if (session?.user.email && session.user.email_confirmed_at && finishingRegistrationRef.current) {
@@ -246,6 +255,53 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
     setHasAppSession(true);
   }
 
+  async function loadDiscoverMembers() {
+    setDiscoverLoading(true); setDiscoverError("");
+    try {
+      const { data: authData, error: authError } = await supabase.auth.getUser();
+      if (authError) throw authError;
+      const userId = authData.user?.id;
+      if (!userId) throw new Error("Your sign-in session expired. Please sign in again.");
+      const [peopleResult, followsResult] = await Promise.all([
+        supabase.from("profiles").select("id,username,full_name,avatar_url,bio").neq("id", userId).not("username", "is", null).order("full_name", { ascending: true }).limit(100),
+        supabase.from("follows").select("following_id").eq("follower_id", userId)
+      ]);
+      if (peopleResult.error) throw peopleResult.error;
+      if (followsResult.error) throw followsResult.error;
+      setDiscoverMembers((peopleResult.data ?? []).filter(person => Boolean(person.username)));
+      setDiscoverFollowingIds((followsResult.data ?? []).map(row => row.following_id));
+    } catch (cause) { setDiscoverError(messageFor(cause)); }
+    finally { setDiscoverLoading(false); }
+  }
+
+  async function followDiscoverMember(memberId: string) {
+    if (discoverBusyId) return;
+    setDiscoverBusyId(memberId); setDiscoverError("");
+    try {
+      const { data, error: authError } = await supabase.auth.getUser();
+      if (authError) throw authError;
+      const userId = data.user?.id;
+      if (!userId) throw new Error("Your sign-in session expired. Please sign in again.");
+      const { error } = await supabase.from("follows").upsert({ follower_id: userId, following_id: memberId }, { onConflict: "follower_id,following_id", ignoreDuplicates: true });
+      if (error) throw error;
+      setDiscoverFollowingIds(current => current.includes(memberId) ? current : [...current, memberId]);
+    } catch (cause) { setDiscoverError(messageFor(cause)); }
+    finally { setDiscoverBusyId(""); }
+  }
+
+  async function dismissDiscoverMembers(messageUserId?: string) {
+    try {
+      if (messageUserId) { try { sessionStorage.setItem("passogram:open-message-user:v1", messageUserId); } catch { /* optional handoff */ } }
+      const { data, error: authError } = await supabase.auth.getUser();
+      if (authError) throw authError;
+      if (data.user) {
+        const { error } = await supabase.auth.updateUser({ data: { ...((data.user.user_metadata ?? {}) as Record<string, unknown>), passogram_discovery_pending: false } });
+        if (error) throw error;
+      }
+      setForceAuthPreview(false); setHasAppSession(true);
+    } catch (cause) { setDiscoverError(messageFor(cause)); }
+  }
+
   async function submitProfileSetup(event: FormEvent) {
     event.preventDefault();
     if (busy) return;
@@ -298,10 +354,13 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
         ...((userData.user?.user_metadata ?? {}) as Record<string, unknown>),
         username: cleanUsername,
         full_name: displayName,
-        passogram_profile_setup_complete: true
+        passogram_profile_setup_complete: true,
+        passogram_discovery_pending: true
       } });
       setExpectedUsername(cleanUsername);
-      setHasAppSession(true);
+      setHasAppSession(false);
+      setScreen("discoverMembers");
+      await loadDiscoverMembers();
     } catch (cause) {
       if (uploadedPath) {
         await supabase.storage.from("profile-avatars").remove([uploadedPath]).catch(() => undefined);
@@ -569,6 +628,25 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
           </form>
         </>}
 
+        {screen === "discoverMembers" && <>
+          <div className="auth-intro"><span className="auth-eyebrow">FIND YOUR PEOPLE</span><h1>Discover Passogram members.</h1><p>These are real registered Passogram accounts. Follow anyone you would like to connect with.</p></div>
+          <div className="auth-discover-list" aria-live="polite">
+            {discoverLoading ? <p className="auth-helper">Finding real Passogram members…</p> : discoverMembers.length ? discoverMembers.map(member => {
+              const following = discoverFollowingIds.includes(member.id);
+              const name = member.full_name?.trim() || member.username;
+              return <div className="auth-discover-member" key={member.id}>
+                <span className="auth-discover-avatar">{member.avatar_url ? <img src={member.avatar_url} alt="" /> : (name?.charAt(0) || "P").toUpperCase()}</span>
+                <span className="auth-discover-copy"><strong>{name}</strong><small>@{member.username}</small>{member.bio && <small>{member.bio}</small>}</span>
+                <span className="auth-discover-actions">
+                  <button type="button" className={following ? "auth-following" : "auth-follow"} disabled={discoverBusyId === member.id} onClick={() => following ? undefined : void followDiscoverMember(member.id)}>{discoverBusyId === member.id ? "…" : following ? "Following" : "Follow"}</button>
+                  {following && <button type="button" className="auth-message" onClick={() => void dismissDiscoverMembers(member.id)}>Message</button>}
+                </span>
+              </div>;
+            }) : <p className="auth-helper">No other registered members are available yet. You can continue and discover members later.</p>}
+          </div>
+          {discoverError && <p className="auth-error" role="alert">{discoverError}</p>}
+          <button className="auth-primary" type="button" onClick={() => void dismissDiscoverMembers()} disabled={discoverLoading}>Dismiss and enter Passogram</button>
+        </>}
         {screen === "returning" && <>
           <div className="auth-intro"><span className="auth-eyebrow">WELCOME BACK</span><h1>Good to have you back.</h1><p>Enter the username already linked to this Google account to continue.</p></div>
           <form className="auth-form" onSubmit={submitReturningUsername}>
