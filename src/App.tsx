@@ -590,6 +590,8 @@ type FeedPost = {
   location?: string;
   mediaType?: string;
   videoMuted?: boolean;
+  trimStart?: number | null;
+  trimEnd?: number | null;
   track?: string;
   alt?: string;
   ownerId?: string;
@@ -740,7 +742,7 @@ function claimFirstPlaybackNotice(): boolean {
   }
 }
 
-function PostVideo({ src, muted, label, autoPlay = false }: { src: string; muted?: boolean; label?: string; autoPlay?: boolean }) {
+function PostVideo({ src, muted, label, autoPlay = false, trimStart = 0, trimEnd }: { src: string; muted?: boolean; label?: string; autoPlay?: boolean; trimStart?: number | null; trimEnd?: number | null }) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [loading, setLoading] = useState(false);
   const [showFirstNotice, setShowFirstNotice] = useState(false);
@@ -785,6 +787,36 @@ function PostVideo({ src, muted, label, autoPlay = false }: { src: string; muted
       video.load();
     };
   }, [src, attempt]);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || !src) return;
+    const start = Math.max(0, trimStart ?? 0);
+    const getEnd = () => Number.isFinite(video.duration)
+      ? (trimEnd != null && trimEnd > start ? Math.min(trimEnd, video.duration) : video.duration)
+      : trimEnd != null && trimEnd > start ? trimEnd : Number.POSITIVE_INFINITY;
+    const enforceTrim = () => {
+      if (!Number.isFinite(video.duration)) return;
+      const end = getEnd();
+      if (video.currentTime < start - 0.05 || video.currentTime > end) video.currentTime = Math.min(start, Math.max(0, video.duration - 0.05));
+    };
+    const stopAtTrimEnd = () => {
+      const end = getEnd();
+      if (Number.isFinite(end) && end > start && video.currentTime >= end - 0.04) {
+        video.pause();
+        video.currentTime = end;
+      }
+    };
+    video.addEventListener("loadedmetadata", enforceTrim);
+    video.addEventListener("seeking", enforceTrim);
+    video.addEventListener("timeupdate", stopAtTrimEnd);
+    if (video.readyState >= HTMLMediaElement.HAVE_METADATA) enforceTrim();
+    return () => {
+      video.removeEventListener("loadedmetadata", enforceTrim);
+      video.removeEventListener("seeking", enforceTrim);
+      video.removeEventListener("timeupdate", stopAtTrimEnd);
+    };
+  }, [src, trimStart, trimEnd, attempt]);
 
   return (
     <div className="post-video-shell">
@@ -931,6 +963,8 @@ function ReelsScreen({ reels, creatorProfiles, onStartSpotlight, selectedReelId,
   const lastReelNavigationAt = useRef(0);
   const currentReel = (selectedReelId ? reels.find(item => item.id === selectedReelId) : reels[reelIndex]) ?? null;
   const activeReelId = currentReel?.id ?? "demo-reel-001";
+  const reelTrimStart = Math.max(0, currentReel?.trim_start ?? 0);
+  const reelTrimEnd = currentReel?.trim_end ?? null;
 
   useEffect(() => {
     setReelIndex(index => Math.min(index, Math.max(0, reels.length - 1)));
@@ -1392,8 +1426,11 @@ function ReelsScreen({ reels, creatorProfiles, onStartSpotlight, selectedReelId,
   function seek(value: number) {
     const video = videoRef.current;
     if (!video || !Number.isFinite(video.duration)) return;
-    video.currentTime = value;
-    setProgress(value);
+    const start = Math.min(reelTrimStart, Math.max(0, video.duration - 0.05));
+    const end = reelTrimEnd != null && reelTrimEnd > start ? Math.min(reelTrimEnd, video.duration) : video.duration;
+    const relative = Math.max(0, Math.min(value, Math.max(0, end - start)));
+    video.currentTime = start + relative;
+    setProgress(relative);
   }
 
   async function shareReel() {
@@ -1423,8 +1460,30 @@ function ReelsScreen({ reels, creatorProfiles, onStartSpotlight, selectedReelId,
         onWaiting={() => setBuffering(true)}
         onCanPlay={handleReelCanPlay}
         onPause={() => setPlaying(false)}
-        onTimeUpdate={event => setProgress(event.currentTarget.currentTime)}
-        onLoadedMetadata={event => setDuration(event.currentTarget.duration || 0)}
+        onTimeUpdate={event => {
+          const video = event.currentTarget;
+          const start = Math.min(reelTrimStart, Math.max(0, video.duration - 0.05));
+          const end = reelTrimEnd != null && reelTrimEnd > start ? Math.min(reelTrimEnd, video.duration) : video.duration;
+          if (Number.isFinite(end) && end > start && video.currentTime >= end - 0.04) {
+            video.currentTime = start;
+            setProgress(0);
+          } else setProgress(Math.max(0, video.currentTime - start));
+        }}
+        onLoadedMetadata={event => {
+          const video = event.currentTarget;
+          const start = Math.min(reelTrimStart, Math.max(0, video.duration - 0.05));
+          const end = reelTrimEnd != null && reelTrimEnd > start ? Math.min(reelTrimEnd, video.duration) : video.duration;
+          if (video.currentTime < start || video.currentTime >= end) video.currentTime = start;
+          setDuration(Math.max(0.1, end - start));
+          setProgress(0);
+        }}
+        onSeeking={event => {
+          const video = event.currentTarget;
+          const start = Math.min(reelTrimStart, Math.max(0, video.duration - 0.05));
+          const end = reelTrimEnd != null && reelTrimEnd > start ? Math.min(reelTrimEnd, video.duration) : video.duration;
+          if (video.currentTime < start) video.currentTime = start;
+          else if (video.currentTime > end) video.currentTime = end;
+        }}
         onClick={handleReelVideoTap}
         aria-label="Reel video. Tap to pause or resume; double-tap to like."
       />
@@ -4953,7 +5012,7 @@ export default function App() {
                     <button className="post-more-trigger" type="button" aria-label="Post options" aria-haspopup="menu" onClick={() => { setPostMenu(post); setPostMenuMessage(""); }}><MoreHorizontal size={21} /></button>
                   </div>
                   <div className="post-media">
-                    {post.mediaType?.startsWith("video/") ? (post.image ? <PostVideo src={post.image} muted={post.videoMuted} label={post.alt} /> : <div className="post-video-preparing"><Video size={30}/><strong>{post.processingStatus === "failed" ? "Video needs attention" : "Preparing video…"}</strong><span>{post.processingStatus === "failed" ? "Your post is saved, but video processing failed." : "Your post is published. Playback will appear here when ready."}</span></div>) : <img src={post.image} alt={post.alt} loading="lazy" />}
+                    {post.mediaType?.startsWith("video/") ? (post.image ? <PostVideo src={post.image} muted={post.videoMuted} label={post.alt} trimStart={post.trimStart} trimEnd={post.trimEnd} /> : <div className="post-video-preparing"><Video size={30}/><strong>{post.processingStatus === "failed" ? "Video needs attention" : "Preparing video…"}</strong><span>{post.processingStatus === "failed" ? "Your post is saved, but video processing failed." : "Your post is published. Playback will appear here when ready."}</span></div>) : <img src={post.image} alt={post.alt} loading="lazy" />}
                     {post.image && <button className="sound-control" type="button" aria-label="Sound is off"><Volume2 size={17} /></button>}
                     <div className="media-caption"><p>{post.caption}</p><span>♫ {post.track}</span></div>
                     <RepostersDisplay kind="post" itemId={post.id} count={postEngagementCounts[post.id]?.reposts ?? 0} className="post-reposters-float" />
