@@ -5373,3 +5373,44 @@ body:has(.group-chat-screen) .dock {
 .group-composer-wrap .private-composer{background:var(--group-composer,#202b43)!important;border-color:color-mix(in srgb,var(--group-accent,#b5a1e8) 30%,transparent)!important}.group-composer-wrap .private-composer textarea{color:#f8f6fc!important}.group-composer-wrap .private-composer textarea::placeholder{color:#b4b9ca!important}.group-composer-wrap .private-send-button{background:linear-gradient(135deg,var(--group-accent,#b5a1e8),#e2d6f4)!important;color:#171326!important}.group-composer-wrap .private-composer-icon,.group-composer-wrap .private-icon-button{color:var(--group-accent,#b5a1e8)!important}
 .group-messages{background-repeat:no-repeat;background-attachment:local;border-radius:12px}
 @media(max-width:380px){.group-profile-identity-main{gap:10px}.group-profile-avatar{flex-basis:76px;width:76px;height:76px}.group-profile-actions{gap:5px}.group-profile-actions button{font-size:.61rem}.group-background-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+
+/* Keep the group identity header and destination tabs fixed while only the
+   conversation history scrolls. This applies to every group, including new ones. */
+.group-chat-screen {
+  display: flex !important;
+  flex-direction: column !important;
+  height: 100dvh !important;
+  min-height: 100dvh !important;
+  max-height: 100dvh !important;
+  overflow: hidden !important;
+  overscroll-behavior: none;
+}
+.group-chat-screen .group-chat-header {
+  position: relative !important;
+  z-index: 12;
+  flex: 0 0 auto !important;
+  min-height: 58px;
+}
+.group-chat-screen .group-tabs {
+  position: relative !important;
+  z-index: 11;
+  top: auto !important;
+  flex: 0 0 auto !important;
+  margin-top: 8px;
+}
+.group-chat-screen .group-messages {
+  flex: 1 1 0 !important;
+  min-height: 0 !important;
+  height: auto !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.group-chat-screen .group-composer-wrap {
+  position: relative !important;
+  z-index: 10;
+  flex: 0 0 auto !important;
+  bottom: auto !important;
+}
