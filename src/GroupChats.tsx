@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ChangeEvent, type CSSProperties, type PointerEvent as ReactPointerEvent, type MouseEvent as ReactMouseEvent } from "react";
-import { ArrowLeft, Plus, Users, Square, Settings2, Camera, ClipboardList, ImagePlus, MessageCircle, Shield, Crown, Trash2, X, Pin, UserPlus, Play, Pause, Bookmark, Copy, Pencil, Flag, MapPin, ExternalLink } from "lucide-react";
+import { ArrowLeft, Plus, Users, Square, Settings2, Camera, ClipboardList, ImagePlus, MessageCircle, Shield, Crown, Trash2, X, Pin, UserPlus, Play, Pause, Bookmark, Copy, Pencil, Flag, MapPin, ExternalLink, Share2, Palette, ChevronRight, Check } from "lucide-react";
 import { GroupMessageComposer } from "./GroupMessageComposer";
 import { supabase } from "./lib/supabase";
 
