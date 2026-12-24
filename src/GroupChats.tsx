@@ -4,7 +4,7 @@ import { GroupMessageComposer } from "./GroupMessageComposer";
 import { supabase } from "./lib/supabase";
 
 type Member={id:string;name:string;role:"Admin"|"Moderator"|"Member";online:boolean;username?:string;avatarUrl?:string};
-type Msg={id:string;sender:string;text:string;time:number;audio?:string;imageUrl?:string;videoUrl?:string;kind?:"sticker"|"drawing";reactions?:string[];reactionDetails?:Array<{emoji:string;users:Array<{id:string;name:string}>}>;reply?:string;replyToId?:string;replyToSender?:string;replyToImageUrl?:string;senderId?:string;senderUsername?:string;senderAvatarUrl?:string;attachmentPath?:string;deletedAt?:string;editedAt?:string;pinnedAt?:string};
+type Msg={id:string;sender:string;text:string;time:number;audio?:string;imageUrl?:string;videoUrl?:string;kind?:"sticker"|"drawing";reactions?:string[];reactionDetails?:Array<{emoji:string;users:Array<{id:string;name:string}>}>;reply?:string;replyToId?:string;replyToSender?:string;replyToImageUrl?:string;senderId?:string;senderUsername?:string;senderAvatarUrl?:string;attachmentPath?:string;deletedAt?:string;editedAt?:string;pinnedAt?:string;pending?:boolean};
 type Poll={id:string;question:string;options:string[];votes:Record<string,string[]>;closed:boolean};
 type EventItem={id:string;title:string;date:string;place:string;description:string;response:string};
 type BoardItem={id:string;kind:string;title:string;body:string;metadata?:Record<string,any>};
@@ -217,7 +217,7 @@ export default function GroupChatsScreen({onBack}:{onBack:()=>void}){
   if(!group?.cloud)return false;
   if(!currentUserId)throw new Error("Your Passogram session is not ready. Please retry the upload.");
   const targetGroupId=group.id,replySnapshot=reply,optimisticId=id("pending");
-  const optimistic:Msg={id:optimisticId,sender:currentProfile?.full_name||currentProfile?.username||"You",senderId:currentUserId,senderUsername:currentProfile?.username||undefined,senderAvatarUrl:currentProfile?.avatar_url||undefined,text:payload.text||"",time:Date.now(),imageUrl:payload.imageUrl,videoUrl:payload.videoUrl,audio:payload.audio,kind:payload.kind,reply:replySnapshot?.text,replyToId:replySnapshot?.id,replyToSender:replySnapshot?.sender};
+  const optimistic:Msg={id:optimisticId,sender:currentProfile?.full_name||currentProfile?.username||"You",senderId:currentUserId,senderUsername:currentProfile?.username||undefined,senderAvatarUrl:currentProfile?.avatar_url||undefined,text:payload.text||"",time:Date.now(),imageUrl:payload.imageUrl,videoUrl:payload.videoUrl,audio:payload.audio,kind:payload.kind,reply:replySnapshot?.text,replyToId:replySnapshot?.id,replyToSender:replySnapshot?.sender,pending:true};
   setGroups(current=>current.map(item=>item.id===targetGroupId?{...item,messages:[...item.messages,optimistic]}:item));
   let path:string|null=null,type:"text"|"image"|"video"|"drawing"|"sticker"|"voice"="text",mime:string|null=null;
   try{
@@ -230,9 +230,9 @@ export default function GroupChatsScreen({onBack}:{onBack:()=>void}){
     const {error:uploadError}=await supabase.storage.from("passogram-group-media").upload(path,blob,{contentType:mime,upsert:false});
     if(uploadError)throw uploadError;
    }
-   const {error}=await supabase.from("passogram_group_messages").insert({group_id:targetGroupId,sender_id:currentUserId,body:payload.text||"",attachment_path:path,attachment_type:type,attachment_mime_type:mime,reply_to:replySnapshot?.id||null});
-   if(error)throw error;
-   try{await loadCloudGroups();}catch{notify("Message sent. Group view will refresh when the connection returns.");}
+   const {data:saved,error}=await supabase.from("passogram_group_messages").insert({group_id:targetGroupId,sender_id:currentUserId,body:payload.text||"",attachment_path:path,attachment_type:type,attachment_mime_type:mime,reply_to:replySnapshot?.id||null}).select("id,created_at").single();
+   if(error||!saved)throw error??new Error("The group did not confirm this message.");
+   setGroups(current=>current.map(item=>item.id===targetGroupId?{...item,messages:item.messages.map(message=>message.id===optimisticId?{...message,id:saved.id,time:new Date(saved.created_at).getTime(),pending:false}:message)}:item));
    return true;
   }catch(error){
    if(path)await supabase.storage.from("passogram-group-media").remove([path]);
@@ -306,10 +306,14 @@ export default function GroupChatsScreen({onBack}:{onBack:()=>void}){
  async function send(event?:FormEvent){
   event?.preventDefault();if(!draft.trim())return;
   if(editingMessage){
-   const nextText=draft.trim();
-   if(group?.cloud){const {data,error}=await supabase.from("passogram_group_messages").update({body:nextText,edited_at:new Date().toISOString()}).eq("id",editingMessage.id).eq("sender_id",currentUserId).is("deleted_at",null).select("id").maybeSingle();if(error||!data){notify("Message could not be edited. Ownership could not be verified.");return;}await loadCloudGroups();}
-   else change(g=>({...g,messages:g.messages.map(m=>m.id===editingMessage.id?{...m,text:nextText,editedAt:new Date().toISOString()}:m.replyToId===editingMessage.id?{...m,reply:nextText}:m)}));
-   setDraft("");setEditingMessage(null);notify("Message edited.");return;
+   const target=editingMessage,targetId=target.id,nextText=draft.trim(),oldText=target.text,editedAt=new Date().toISOString(),groupId=group?.id;
+   setGroups(current=>current.map(item=>item.id===groupId?{...item,messages:item.messages.map(message=>message.id===targetId?{...message,text:nextText,editedAt}:message.replyToId===targetId?{...message,reply:nextText}:message)}:item));
+   setDraft("");setEditingMessage(null);setSelectedMessage(null);
+   if(group?.cloud){
+    const {data,error}=await supabase.from("passogram_group_messages").update({body:nextText,edited_at:editedAt}).eq("id",targetId).eq("sender_id",currentUserId).is("deleted_at",null).select("id").maybeSingle();
+    if(error||!data){setGroups(current=>current.map(item=>item.id===groupId?{...item,messages:item.messages.map(message=>message.id===targetId?{...message,text:oldText,editedAt:target.editedAt}:message.replyToId===targetId?{...message,reply:oldText}:message)}:item));setDraft(current=>current||nextText);setEditingMessage(target);notify("Message edit could not be saved. Your text is ready to retry.");return;}
+   }else change(g=>({...g,messages:g.messages.map(m=>m.id===targetId?{...m,text:nextText,editedAt}:m.replyToId===targetId?{...m,reply:nextText}:m)}));
+   notify("Message edited.");return;
   }
   if(group?.cloud){const messageText=draft.trim(),replySnapshot=reply;setDraft("");setReply(null);try{const sent=await persistCloudMessage({text:messageText});if(!sent)throw new Error("Your group session is not ready. Please retry.");}catch(error){setDraft(current=>current||messageText);setReply(current=>current||replySnapshot);notify(error instanceof Error?error.message:"Message could not be sent. Please retry.");}return;}
   const item:Msg={id:id("msg"),sender:"You",text:draft.trim(),time:Date.now(),reply:reply?.text,replyToId:reply?.id,replyToSender:reply?.sender};change(g=>({...g,messages:[...g.messages,item]}));setDraft("");setReply(null);
