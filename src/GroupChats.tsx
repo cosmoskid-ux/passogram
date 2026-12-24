@@ -73,49 +73,36 @@ export default function GroupChatsScreen({onBack}:{onBack:()=>void}){
   setActiveId(item.id);setTab("Chat");
  }
  async function runGroupAction(action:"clear"|"delete"|"leave"){
-  const target=groupActionTarget;if(!target||groupActionBusy)return;
-  setGroupActionBusy(true);
-  try{
-   if(action==="clear"){
-    if(target.cloud){
-     const canClear=target.createdBy===currentUserId||target.members.some(member=>member.id===currentUserId&&member.role==="Admin");
-     if(!currentUserId||!canClear)throw new Error("Only a group admin can clear this chat.");
+   const target=groupActionTarget;if(!target||groupActionBusy)return;
+   if(action==="clear"&&target.cloud&&(!currentUserId||!(target.createdBy===currentUserId||target.members.some(member=>member.id===currentUserId&&member.role==="Admin")))){notify("Only a group admin can clear this chat.");return;}
+   if(action==="delete"&&target.cloud&&(!currentUserId||target.createdBy!==currentUserId)){notify("Only the group creator can delete this group.");return;}
+   if(action==="leave"&&target.cloud&&(!currentUserId||target.createdBy===currentUserId)){notify("The group creator must delete the group or transfer ownership before leaving.");return;}
+   const previousActiveId=activeId,wasActive=activeId===target.id;
+   setGroupActionBusy(true);setGroupActionTarget(null);
+   if(action==="clear")setGroups(current=>current.map(item=>item.id===target.id?{...item,messages:[]}:item));
+   else{setGroups(current=>current.filter(item=>item.id!==target.id));if(wasActive)setActiveId(null);}
+   try{
+    if(action==="clear"&&target.cloud){
      const {error}=await supabase.rpc("clear_passogram_group_chat",{target_group_id:target.id});
      if(error)throw error;
-     setGroups(current=>current.map(item=>item.id===target.id?{...item,messages:[]}:item));
-     await loadCloudGroups();
      notify("Group chat cleared for everyone.");
-    }else{
-     setGroups(current=>current.map(item=>item.id===target.id?{...item,messages:[]}:item));
-     notify("Chat cleared on this device.");
-    }
-   }else if(action==="delete"){
-    if(target.cloud){
-     if(!currentUserId||target.createdBy!==currentUserId)throw new Error("Only the group creator can delete this group.");
+    }else if(action==="delete"&&target.cloud){
      const {data,error}=await supabase.from("passogram_groups").delete().eq("id",target.id).eq("created_by",currentUserId).select("id").maybeSingle();
      if(error||!data)throw error??new Error("Group deletion was not authorized.");
-     setGroups(current=>current.filter(item=>item.id!==target.id));
      notify("Group deleted for everyone.");
-    }else{
-     setGroups(current=>current.filter(item=>item.id!==target.id));
-     notify("Group removed from this device.");
-    }
-   }else{
-    if(target.cloud){
-     if(!currentUserId||target.createdBy===currentUserId)throw new Error("The group creator must delete the group or transfer ownership before leaving.");
+    }else if(action==="leave"&&target.cloud){
      const {data,error}=await supabase.from("passogram_group_members").delete().eq("group_id",target.id).eq("user_id",currentUserId).select("group_id").maybeSingle();
      if(error||!data)throw error??new Error("You could not be removed from this group.");
-     setGroups(current=>current.filter(item=>item.id!==target.id));
      notify("You left the group.");
-    }else{
-     setGroups(current=>current.filter(item=>item.id!==target.id));
-     notify("Group removed from this device.");
-    }
-   }
-   setGroupActionTarget(null);
-  }catch(error){notify(error instanceof Error?error.message:"The group action could not be completed.");}
-  finally{setGroupActionBusy(false);setPendingGroupAction(null);}
- }
+    }else if(action==="clear")notify("Chat cleared on this device.");
+    else notify("Group removed from this device.");
+   }catch(error){
+    setGroups(current=>current.some(item=>item.id===target.id)?current.map(item=>item.id===target.id?target:item):[target,...current]);
+    if(wasActive)setActiveId(previousActiveId);
+    setGroupActionTarget(target);
+    notify(error instanceof Error?error.message:"The group action could not be completed. The previous view has been restored.");
+   }finally{setGroupActionBusy(false);setPendingGroupAction(null);}
+  }
  async function loadCloudGroups(){
   const {data:authData}=await supabase.auth.getUser();const user=authData.user;
   if(!user||user.is_anonymous)return;
