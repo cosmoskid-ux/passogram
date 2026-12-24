@@ -5478,3 +5478,165 @@ body:has(.group-chat-screen) .dock {
     max-height: min(64dvh, 620px);
   }
 }
+
+
+/* Groups conversation: compact section menu and full-height chat canvas. */
+.group-chat-screen {
+  width: 100% !important;
+  max-width: none !important;
+  min-height: 100dvh;
+  height: 100dvh;
+  padding: max(8px, env(safe-area-inset-top)) 12px 0 !important;
+  overflow: hidden !important;
+  overscroll-behavior: none;
+}
+.group-chat-header {
+  position: relative;
+  flex: 0 0 auto;
+  min-height: 58px;
+  gap: 10px;
+}
+.group-heading-button { flex: 1 1 auto; }
+.group-section-dropdown {
+  position: relative;
+  z-index: 25;
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+.group-section-dropdown > summary {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid #d9b45f55;
+  border-radius: 50%;
+  color: #e8d9ff;
+  background: #17152b;
+  cursor: pointer;
+  list-style: none;
+}
+.group-section-dropdown > summary::-webkit-details-marker { display: none; }
+.group-section-dropdown[open] > summary {
+  border-color: #a98af5;
+  color: #fff;
+  background: #33234f;
+}
+.group-section-menu {
+  position: absolute;
+  top: calc(100% + 9px);
+  right: 0;
+  display: grid;
+  gap: 4px;
+  width: 164px;
+  padding: 7px;
+  border: 1px solid #a98af555;
+  border-radius: 15px;
+  background: #11152a;
+  box-shadow: 0 14px 34px #0009;
+}
+.group-section-menu button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 42px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 10px;
+  color: #e8e3f5;
+  background: transparent;
+  text-align: left;
+  font: inherit;
+  font-size: .82rem;
+}
+.group-section-menu button.active {
+  color: #fff;
+  background: #7955b8;
+}
+.group-chat-screen .group-messages {
+  flex: 1 1 0;
+  min-height: 0;
+  height: auto;
+  padding: 14px 2px 18px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.group-chat-screen .group-composer-wrap {
+  position: relative;
+  flex: 0 0 auto;
+  bottom: auto;
+  margin-top: auto;
+  padding: 8px 0 max(8px, env(safe-area-inset-bottom));
+  background: var(--group-bg);
+}
+.group-chat-screen .private-composer-row {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+}
+.group-chat-screen .private-composer {
+  min-height: 48px;
+  border: 1px solid #ffffff20;
+  border-radius: 28px;
+  background: #191e32;
+}
+.group-chat-screen .private-composer textarea {
+  min-height: 38px;
+  max-height: 112px;
+}
+.group-chat-screen .group-message {
+  gap: 8px;
+}
+.group-chat-screen .group-message.own .group-message-identity {
+  display: none;
+}
+.group-chat-screen .group-message-bubble {
+  max-width: min(82%, 460px);
+  padding: 10px 13px;
+  border: 1px solid #ffffff18;
+  border-radius: 19px 19px 19px 6px;
+  color: #242033;
+  background: #f1eef7;
+  box-shadow: 0 2px 8px #00000012;
+}
+.group-chat-screen .group-message.own .group-message-bubble {
+  border-color: #a98af566;
+  border-radius: 19px 19px 6px 19px;
+  color: #fff;
+  background: linear-gradient(145deg, #6744a5, #4c327f);
+}
+.group-chat-screen .group-message-bubble .group-message-author {
+  color: #7755a8;
+}
+.group-chat-screen .group-message.own .group-message-bubble .group-message-author {
+  display: none;
+}
+.group-chat-screen .group-message-bubble > p {
+  color: inherit;
+}
+.group-chat-screen .group-message-bubble > .private-message-drawing,
+.group-chat-screen .group-message-bubble > video,
+.group-chat-screen .group-message-bubble .group-drawing-pressable .private-message-drawing {
+  display: block;
+  width: auto;
+  max-width: min(100%, 380px);
+  max-height: min(54vh, 520px);
+  height: auto;
+  margin: 2px 0 4px;
+  border-radius: 13px;
+  object-fit: contain;
+}
+.group-chat-screen .group-message-caption {
+  margin: 2px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.group-chat-screen .group-message.own .group-message-footer,
+.group-chat-screen .group-message.own .group-message-footer time {
+  color: #e4d9f7;
+}
+@media (min-width: 650px) {
+  .group-chat-screen { padding-right: 16px !important; padding-left: 16px !important; }
+  .group-chat-screen .group-messages { height: auto; }
+}
