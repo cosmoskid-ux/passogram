@@ -2422,7 +2422,7 @@ export default function App() {
   const [postActionNotice, setPostActionNotice] = useState("");
   const [activeTab, setActiveTab] = useState("Home");
   const [pendingMessageUserId, setPendingMessageUserId] = useState<string | null>(null);
-  useEffect(() => { try { const target = sessionStorage.getItem("passogram:open-message-user:v1"); if (target) { sessionStorage.removeItem("passogram:open-message-user:v1"); setPendingMessageUserId(target); } } catch { /* optional onboarding handoff */ } }, []);
+  useEffect(() => { try { const target = sessionStorage.getItem("passogram:open-message-user:v1"); if (target) { sessionStorage.removeItem("passogram:open-message-user:v1"); setPendingMessageUserId(target); setActiveTab("Messages"); } } catch { /* optional onboarding handoff */ } }, []);
   const [notifications, setNotifications] = useState<ActivityNotification[]>([]);
   const [notificationsLoading, setNotificationsLoading] = useState(false);
   const [notificationsError, setNotificationsError] = useState("");
