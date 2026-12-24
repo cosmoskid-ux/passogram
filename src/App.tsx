@@ -2779,6 +2779,32 @@ export default function App() {
   const [postSpotlightExpiry, setPostSpotlightExpiry] = useState<string | null>(null);
   const [postSpotlightBusy, setPostSpotlightBusy] = useState(false);
   const [postSpotlightError, setPostSpotlightError] = useState("");
+  const [ownFollowCounts, setOwnFollowCounts] = useState({ followers: 0, following: 0 });
+  useEffect(() => {
+    let active = true;
+    let channel: ReturnType<typeof supabase.channel> | null = null;
+    const loadCounts = async () => {
+      const { data: authData, error: authError } = await supabase.auth.getUser();
+      if (authError) throw authError;
+      const userId = authData.user?.id;
+      if (!userId) return;
+      const [followers, following] = await Promise.all([
+        supabase.from("follows").select("follower_id", { count: "exact", head: true }).eq("following_id", userId),
+        supabase.from("follows").select("following_id", { count: "exact", head: true }).eq("follower_id", userId)
+      ]);
+      if (followers.error) throw followers.error;
+      if (following.error) throw following.error;
+      if (active) setOwnFollowCounts({ followers: followers.count ?? 0, following: following.count ?? 0 });
+      if (!channel) {
+        channel = supabase.channel("own-follow-counts:" + userId)
+          .on("postgres_changes", { event: "*", schema: "public", table: "follows", filter: "following_id=eq." + userId }, () => { void loadCounts().catch(error => console.warn("Follower counts refresh failed:", error)); })
+          .on("postgres_changes", { event: "*", schema: "public", table: "follows", filter: "follower_id=eq." + userId }, () => { void loadCounts().catch(error => console.warn("Following counts refresh failed:", error)); })
+          .subscribe();
+      }
+    };
+    void loadCounts().catch(error => console.warn("Passogram follow counts could not load:", error));
+    return () => { active = false; if (channel) void supabase.removeChannel(channel); };
+  }, []);
   const [myProfileName, setMyProfileName] = useState("Your Name");
   const [myProfileHandle, setMyProfileHandle] = useState("@yourusername");
   const [myProfileBio, setMyProfileBio] = useState("A little introduction about yourself.");
@@ -4830,8 +4856,8 @@ export default function App() {
                     <p className="profile-handle">{myProfileHandle}</p>
                     <div className="profile-stats">
                       <span><strong>0</strong><small>Posts</small></span>
-                      <span><strong>0</strong><small>Followers</small></span>
-                      <span><strong>0</strong><small>Following</small></span>
+                      <span><strong>{ownFollowCounts.followers}</strong><small>Followers</small></span>
+                      <span><strong>{ownFollowCounts.following}</strong><small>Following</small></span>
                     </div>
                     <p className="profile-bio profile-bio-centered">{myProfileBio || " "}</p>
                   </div>
