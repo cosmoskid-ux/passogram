@@ -5319,3 +5319,41 @@ body:has(.group-chat-screen) .dock {
 .private-attachment-more{align-self:flex-end;width:min(286px,calc(100vw - 36px));grid-column:auto;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:10px;border:1px solid rgba(205,187,255,.18);border-radius:15px;background:linear-gradient(145deg,rgba(28,31,55,.99),rgba(15,21,40,.99));box-shadow:0 12px 30px rgba(0,0,0,.34);}
 .private-attachment-more button{width:100%;min-height:52px;align-items:center;justify-content:center;flex-direction:column;gap:5px;padding:7px 5px;text-align:center;}
 .private-attachment-tray.has-more-open{gap:9px;}
+
+/* Group chat tabs: keep the three primary destinations visible and evenly spaced. */
+.group-chat-screen .group-tabs {
+  position: sticky;
+  top: 0;
+  z-index: 8;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+  margin: 10px 0 0;
+  padding: 8px 0 10px;
+  overflow: visible;
+  background: var(--group-bg, #080d20);
+}
+.group-chat-screen .group-tabs button:nth-child(4) {
+  display: none;
+}
+.group-chat-screen .group-tabs button {
+  display: flex;
+  min-width: 0;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 9px 7px;
+  border-radius: 14px;
+  font-size: .76rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.group-chat-screen .group-tabs button svg {
+  flex: 0 0 auto;
+}
+@media (max-width: 360px) {
+  .group-chat-screen .group-tabs { gap: 5px; }
+  .group-chat-screen .group-tabs button { gap: 5px; padding-inline: 4px; font-size: .7rem; }
+}
