@@ -798,7 +798,8 @@ function PostVideo({ src, muted, label, autoPlay = false, trimStart = 0, trimEnd
     const enforceTrim = () => {
       if (!Number.isFinite(video.duration)) return;
       const end = getEnd();
-      if (video.currentTime < start - 0.05 || video.currentTime > end) video.currentTime = Math.min(start, Math.max(0, video.duration - 0.05));
+      if (video.currentTime < start - 0.05) video.currentTime = Math.min(start, Math.max(0, video.duration - 0.05));
+      else if (video.currentTime > end) video.currentTime = end;
     };
     const stopAtTrimEnd = () => {
       const end = getEnd();
