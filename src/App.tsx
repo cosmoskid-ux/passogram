@@ -3691,17 +3691,30 @@ export default function App() {
         setAccountSearchLoading(true);
         setAccountSearchError("");
         try {
-          let request = supabase.from("profiles")
-            .select("id, username, full_name, bio, avatar_url");
+          const selectFields = "id, username, full_name, bio, avatar_url";
+          let data: Array<{ id: string; username: string; full_name: string | null; bio: string | null; avatar_url: string | null }> = [];
           if (query) {
-            request = request.or(`username.ilike.%${query}%,full_name.ilike.%${query}%`);
+            // Keep username and display-name lookups separate. Building a raw
+            // PostgREST .or() expression from user input can break on commas
+            // and other filter syntax characters, even when the text is valid.
+            const pattern = `%${query}%`;
+            const [usernameResult, nameResult] = await Promise.all([
+              supabase.from("profiles").select(selectFields).ilike("username", pattern).limit(25),
+              supabase.from("profiles").select(selectFields).ilike("full_name", pattern).limit(25)
+            ]);
+            if (usernameResult.error) throw usernameResult.error;
+            if (nameResult.error) throw nameResult.error;
+            const unique = new Map<string, typeof data[number]>();
+            for (const profile of [...(usernameResult.data ?? []), ...(nameResult.data ?? [])]) unique.set(profile.id, profile);
+            data = [...unique.values()];
           } else {
-            request = request.order("updated_at", { ascending: false });
+            const { data: recentProfiles, error } = await supabase.from("profiles")
+              .select(selectFields).order("updated_at", { ascending: false }).limit(25);
+            if (error) throw error;
+            data = recentProfiles ?? [];
           }
-          const { data, error } = await request.order("full_name", { ascending: true }).limit(25);
-          if (error) throw error;
           if (!active) return;
-          const mapped = (data ?? []).map(profile => {
+          const mapped = data.map(profile => {
             const name = profile.full_name?.trim() || profile.username;
             return {
               id: profile.id,
