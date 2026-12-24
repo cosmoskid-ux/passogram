@@ -45,6 +45,7 @@ export default function GroupChatsScreen({onBack}:{onBack:()=>void}){
  const [boardOpen,setBoardOpen]=useState(false),[boardKind,setBoardKind]=useState("Announcement"),[boardTitle,setBoardTitle]=useState(""),[boardBody,setBoardBody]=useState(""),[boardLocation,setBoardLocation]=useState<{latitude:number;longitude:number}|null>(null);
  const [recording,setRecording]=useState(false),[seconds,setSeconds]=useState(0);
  const recorder=useRef<MediaRecorder|null>(null),chunks=useRef<Blob[]>([]),started=useRef(0),fileInput=useRef<HTMLInputElement>(null),avatarInput=useRef<HTMLInputElement>(null),backgroundInput=useRef<HTMLInputElement>(null),memberInviteInput=useRef<HTMLInputElement>(null),messageEnd=useRef<HTMLDivElement>(null),drawingLongPress=useRef<number|null>(null),screenDrawingLongPress=useRef<number|null>(null),screenDrawingPointer=useRef<{pointerId:number;x:number;y:number;drawingId:string}|null>(null),screenAnnotationRef=useRef<ScreenDrawing|null>(null),messageLongPress=useRef<number|null>(null),messageGesture=useRef<{id:string;pointerId:number;startX:number;startY:number;swiping:boolean}|null>(null),groupLongPressTimer=useRef<number|null>(null),groupLongPressOrigin=useRef<{x:number;y:number;pointerId:number}|null>(null),suppressGroupOpen=useRef(false);
+ const reactionRequests=useRef(new Set<string>()),sendingText=useRef(false);
  const group=groups.find(item=>item.id===activeId)||null,theme=THEMES.find(item=>item.id===group?.theme)||THEMES[0],admin=group?.cloud?group.createdBy===currentUserId||!!group.members.some(member=>member.id===currentUserId&&member.role==="Admin"):!!group?.members.some(member=>member.id==="you"&&member.role==="Admin");
  useEffect(()=>{try{localStorage.setItem(KEY,JSON.stringify(groups.filter(item=>!item.cloud)))}catch{setToast("Device storage is full; some changes may not persist.")}},[groups]);
  useEffect(()=>{if(!backgroundsHydrated)return;try{const localOnly:Record<string,string>={};for(const item of groups){if(!item.cloud&&chatBackgrounds[item.id])localOnly[item.id]=chatBackgrounds[item.id];}localStorage.setItem("passogram-group-chat-backgrounds-v1",JSON.stringify(localOnly));}catch{notify("A device-only background could not be saved. Choose a smaller image.")}},[groups,chatBackgrounds,backgroundsHydrated]);
@@ -302,7 +303,7 @@ export default function GroupChatsScreen({onBack}:{onBack:()=>void}){
    }else change(g=>({...g,messages:g.messages.map(m=>m.id===targetId?{...m,text:nextText,editedAt}:m.replyToId===targetId?{...m,reply:nextText}:m)}));
    notify("Message edited.");return;
   }
-  if(group?.cloud){const messageText=draft.trim(),replySnapshot=reply;setDraft("");setReply(null);try{const sent=await persistCloudMessage({text:messageText},replySnapshot);if(!sent)throw new Error("Your group session is not ready. Please retry.");}catch(error){setDraft(current=>current||messageText);setReply(current=>current||replySnapshot);notify(error instanceof Error?error.message:"Message could not be sent. Please retry.");}return;}
+  if(group?.cloud){if(sendingText.current)return;sendingText.current=true;const messageText=draft.trim(),replySnapshot=reply;setDraft("");setReply(null);try{const sent=await persistCloudMessage({text:messageText},replySnapshot);if(!sent)throw new Error("Your group session is not ready. Please retry.");}catch(error){setDraft(current=>current||messageText);setReply(current=>current||replySnapshot);notify(error instanceof Error?error.message:"Message could not be sent. Please retry.");}finally{sendingText.current=false;}return;}
   const item:Msg={id:id("msg"),sender:"You",text:draft.trim(),time:Date.now(),reply:reply?.text,replyToId:reply?.id,replyToSender:reply?.sender};change(g=>({...g,messages:[...g.messages,item]}));setDraft("");setReply(null);
  }
  async function sendAttachment(item:{text:string;imageUrl?:string;videoUrl?:string;kind?:"sticker"|"drawing"}){
@@ -498,14 +499,17 @@ function canManageScreenDrawing(drawing:ScreenDrawing){return drawing.senderId==
  async function startRecording(){if(!navigator.mediaDevices?.getUserMedia||typeof MediaRecorder==="undefined"){notify("Voice recording is not supported in this browser.");return}try{const stream=await navigator.mediaDevices.getUserMedia({audio:true}),mediaRecorder=new MediaRecorder(stream);recorder.current=mediaRecorder;chunks.current=[];started.current=Date.now();setSeconds(0);mediaRecorder.ondataavailable=e=>{if(e.data.size)chunks.current.push(e.data)};mediaRecorder.onstop=()=>{stream.getTracks().forEach(track=>track.stop());const blob=new Blob(chunks.current,{type:mediaRecorder.mimeType||"audio/webm"});if(blob.size>3500000){notify("Recording too large for this preview. Try a shorter note.");setRecording(false);return}const reader=new FileReader();reader.onload=()=>{const dataUrl=String(reader.result),messageText="Voice message · "+seconds+"s";if(group?.cloud)void persistCloudMessage({text:messageText,audio:dataUrl}).catch(error=>notify(error instanceof Error?error.message:"Voice message could not be sent."));else{const item:Msg={id:id("voice"),sender:"You",text:messageText,time:Date.now(),audio:dataUrl};change(g=>({...g,messages:[...g.messages,item]}));}};reader.readAsDataURL(blob);setRecording(false)};mediaRecorder.start();setRecording(true)}catch{notify("Microphone permission was not granted. Check Android site permissions.")}}
  async function react(messageId:string,emoji:string){
   const targetGroupId=group?.id;if(!targetGroupId)return;
-  const target=group?.messages.find(message=>message.id===messageId);if(!target)return;
+  const isShared=!!group?.cloud&&!!currentUserId,requestKey=messageId+":"+emoji;
+  if(isShared&&reactionRequests.current.has(requestKey))return;
+  if(isShared)reactionRequests.current.add(requestKey);
+  const target=group?.messages.find(message=>message.id===messageId);if(!target){if(isShared)reactionRequests.current.delete(requestKey);return;}
   const previousDetails=target.reactionDetails,previousReactions=target.reactions??[];
   const userId=currentUserId||"local-you",userName=currentProfile?.full_name||currentProfile?.username||"You";
   const current=target.reactionDetails??previousReactions.map(value=>({emoji:value,users:[{id:"local-you",name:"You"}]}));
   const existing=current.find(item=>item.emoji===emoji);
   const next=existing?(existing.users.some(user=>user.id===userId)?current.map(item=>item.emoji===emoji?{...item,users:item.users.filter(user=>user.id!==userId)}:item).filter(item=>item.users.length):current.map(item=>item.emoji===emoji?{...item,users:[...item.users,{id:userId,name:userName}]}:item)):[...current,{emoji,users:[{id:userId,name:userName}]}];
   setGroups(items=>items.map(item=>item.id===targetGroupId?{...item,messages:item.messages.map(message=>message.id===messageId?{...message,reactionDetails:next,reactions:next.map(item=>item.emoji)}:message)}:item));
-  if(group?.cloud&&currentUserId){
+  if(isShared){
    try{
     const {data:existingRow,error:lookupError}=await supabase.from("passogram_group_message_reactions").select("id").eq("message_id",messageId).eq("user_id",currentUserId).eq("emoji",emoji).maybeSingle();
     if(lookupError)throw lookupError;
@@ -514,7 +518,7 @@ function canManageScreenDrawing(drawing:ScreenDrawing){return drawing.senderId==
    }catch(error){
     setGroups(items=>items.map(item=>item.id===targetGroupId?{...item,messages:item.messages.map(message=>message.id===messageId?{...message,reactionDetails:previousDetails,reactions:previousReactions}:message)}:item));
     notify(error instanceof Error?error.message:"Reaction could not be saved. Please try again.");
-   }
+   }finally{reactionRequests.current.delete(requestKey);}
   }
 }
 async function createPoll(event:FormEvent){
