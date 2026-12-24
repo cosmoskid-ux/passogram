@@ -438,25 +438,29 @@ async function saveDrawingAsSticker(message:Msg){
   change(g=>({...g,messages:g.messages.filter(m=>m.id!==message.id)}));setSelectedDrawing(null);notify("Drawing deleted from this device.");
 }
 async function applyScreenDrawing(imageUrl:string){
-  if(!group)return;
-  if(!group.cloud||!currentUserId){setScreenAnnotation({id:id("screen-drawing"),senderId:"local-you",url:imageUrl});return;}
-  let path:string|undefined;
-  try{
-   const blob=await(await fetch(imageUrl)).blob();
-   path=group.id+"/"+currentUserId+"/"+crypto.randomUUID()+".png";
-   const {error:uploadError}=await supabase.storage.from("passogram-group-media").upload(path,blob,{contentType:"image/png",upsert:false});
-   if(uploadError)throw uploadError;
-   const {data:signed,error:signedError}=await supabase.storage.from("passogram-group-media").createSignedUrl(path,3600);
-   if(signedError||!signed?.signedUrl)throw signedError??new Error("A temporary drawing link could not be created.");
-   const {data:row,error:insertError}=await supabase.from("passogram_group_live_drawings").insert({group_id:group.id,sender_id:currentUserId,storage_path:path}).select("id").single();
-   if(insertError||!row)throw insertError??new Error("The drawing could not be shared with this group.");
-   setScreenAnnotation({id:row.id,senderId:currentUserId,url:signed.signedUrl,storagePath:path});
-  }catch(error){
-   if(path)await supabase.storage.from("passogram-group-media").remove([path]);
-   notify(error instanceof Error?error.message:"The drawing could not be shared. Please try again.");
+   if(!group)return;
+   const targetGroupId=group.id,previous=screenAnnotation,optimisticId=id("screen-drawing");
+   if(!group.cloud||!currentUserId){setScreenAnnotation({id:optimisticId,senderId:"local-you",url:imageUrl});return;}
+   setScreenAnnotation({id:optimisticId,senderId:currentUserId,url:imageUrl});
+   setScreenDrawingMenuOpen(false);
+   let path:string|undefined;
+   try{
+    const blob=await(await fetch(imageUrl)).blob();
+    path=targetGroupId+"/"+currentUserId+"/"+crypto.randomUUID()+".png";
+    const {error:uploadError}=await supabase.storage.from("passogram-group-media").upload(path,blob,{contentType:"image/png",upsert:false});
+    if(uploadError)throw uploadError;
+    const {data:signed,error:signedError}=await supabase.storage.from("passogram-group-media").createSignedUrl(path,3600);
+    if(signedError||!signed?.signedUrl)throw signedError??new Error("A temporary drawing link could not be created.");
+    const {data:row,error:insertError}=await supabase.from("passogram_group_live_drawings").insert({group_id:targetGroupId,sender_id:currentUserId,storage_path:path}).select("id").single();
+    if(insertError||!row)throw insertError??new Error("The drawing could not be shared with this group.");
+    setScreenAnnotation(current=>current?.id===optimisticId?{id:row.id,senderId:currentUserId,url:signed.signedUrl,storagePath:path}:current);
+   }catch(error){
+    if(path)void supabase.storage.from("passogram-group-media").remove([path]);
+    setScreenAnnotation(current=>current?.id===optimisticId?previous:current);
+    notify(error instanceof Error?error.message:"The drawing could not be shared. Please try again.");
+   }
   }
- }
- function canManageScreenDrawing(drawing:ScreenDrawing){return drawing.senderId===currentUserId||(!group?.cloud&&drawing.senderId==="local-you");}
+function canManageScreenDrawing(drawing:ScreenDrawing){return drawing.senderId===currentUserId||(!group?.cloud&&drawing.senderId==="local-you");}
  function startScreenDrawingLongPress(event:ReactPointerEvent<HTMLImageElement>){
   const drawing=screenAnnotationRef.current;
   if(!drawing||event.button!==0||!canManageScreenDrawing(drawing))return;
@@ -485,17 +489,19 @@ async function applyScreenDrawing(imageUrl:string){
   if(drawing&&canManageScreenDrawing(drawing))setScreenDrawingMenuOpen(true);
  }
  async function unsendScreenDrawing(){
-  const drawing=screenAnnotation;if(!drawing)return;
-  const localDrawing=!group?.cloud&&drawing.senderId==="local-you";
-  if(!localDrawing&&drawing.senderId!==currentUserId){notify("Only the person who shared this drawing can unsend it.");return;}
-  if(group?.cloud&&currentUserId){
-   const {data:ended,error}=await supabase.from("passogram_group_live_drawings").update({deleted_at:new Date().toISOString()}).eq("id",drawing.id).eq("group_id",group.id).eq("sender_id",currentUserId).is("deleted_at",null).select("id").maybeSingle();
-   if(error||!ended){notify("The drawing could not be unsent for everyone. Please retry.");return;}
-   if(drawing.storagePath){const {error:storageError}=await supabase.storage.from("passogram-group-media").remove([drawing.storagePath]);if(storageError)console.warn("Draw-to-Screen media cleanup will need retry:",storageError.message);}
+   const drawing=screenAnnotation;if(!drawing)return;
+   const localDrawing=!group?.cloud&&drawing.senderId==="local-you";
+   if(!localDrawing&&drawing.senderId!==currentUserId){notify("Only the person who shared this drawing can unsend it.");return;}
+   const targetGroupId=group?.id;
+   setScreenAnnotation(null);setScreenDrawingMenuOpen(false);
+   if(group?.cloud&&currentUserId){
+    const {data:ended,error}=await supabase.from("passogram_group_live_drawings").update({deleted_at:new Date().toISOString()}).eq("id",drawing.id).eq("group_id",targetGroupId).eq("sender_id",currentUserId).is("deleted_at",null).select("id").maybeSingle();
+    if(error||!ended){setScreenAnnotation(current=>current??drawing);notify("The drawing could not be unsent. It has been restored.");return;}
+    if(drawing.storagePath)void supabase.storage.from("passogram-group-media").remove([drawing.storagePath]);
+   }
+   notify("Drawing unsent for everyone in this group.");
   }
-  setScreenAnnotation(null);setScreenDrawingMenuOpen(false);notify("Drawing unsent for everyone in this group.");
- }
- useEffect(()=>{screenAnnotationRef.current=screenAnnotation;},[screenAnnotation]);
+  useEffect(()=>{screenAnnotationRef.current=screenAnnotation;},[screenAnnotation]);
  useEffect(()=>{cancelScreenDrawingLongPress();setScreenAnnotation(null);setScreenDrawingMenuOpen(false);},[group?.id]);
  useEffect(()=>{if(!group?.cloud||!currentUserId)return;let active=true;void(async()=>{const {data,error}=await supabase.from("passogram_group_live_drawings").select("id,sender_id,storage_path").eq("group_id",group.id).is("deleted_at",null).gt("expires_at",new Date().toISOString()).order("created_at",{ascending:false}).limit(1);if(error)throw error;if(!data?.[0])return;const row=data[0];const {data:signed,error:signedError}=await supabase.storage.from("passogram-group-media").createSignedUrl(row.storage_path,3600);if(signedError||!signed?.signedUrl)throw signedError??new Error("The active drawing could not be loaded.");if(active)setScreenAnnotation({id:row.id,senderId:row.sender_id,url:signed.signedUrl,storagePath:row.storage_path});})().catch(error=>{if(active)notify(error instanceof Error?error.message:"The active group drawing could not be loaded.");});return()=>{active=false;};},[group?.id,group?.cloud,currentUserId]);
  useEffect(()=>()=>{const drawing=screenAnnotationRef.current;if(!drawing||drawing.senderId!==currentUserId||!group?.cloud)return;void supabase.from("passogram_group_live_drawings").update({deleted_at:new Date().toISOString()}).eq("id",drawing.id).eq("group_id",group.id).eq("sender_id",currentUserId).is("deleted_at",null).then(({error})=>{if(!error&&drawing.storagePath)void supabase.storage.from("passogram-group-media").remove([drawing.storagePath]);});},[group?.id,currentUserId]);
