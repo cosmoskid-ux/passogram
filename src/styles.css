@@ -5416,3 +5416,65 @@ body:has(.group-chat-screen) .dock {
 }
 
 .profile-follow-actions{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;margin-top:12px}.profile-follow-actions .follow-button{margin:0}.profile-message-button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:38px;padding:0 15px;border:1px solid rgba(218,190,119,.55);border-radius:11px;color:#f0d99a;background:rgba(218,190,119,.1);font:inherit;font-size:.78rem;font-weight:700}.profile-follow-error{margin:8px 0 0;color:#ffb4b4;font-size:.72rem;text-align:center}
+
+/* Groups conversation: true edge-to-edge chat surface with an independently scrolling timeline. */
+.group-chat-screen {
+  box-sizing: border-box;
+  display: flex !important;
+  flex-direction: column;
+  width: 100vw !important;
+  max-width: none !important;
+  margin: 0 !important;
+  padding: max(8px, env(safe-area-inset-top)) 0 max(8px, env(safe-area-inset-bottom)) !important;
+  overflow: hidden !important;
+}
+.group-chat-screen > .group-chat-header {
+  flex: 0 0 auto;
+  padding-inline: 14px;
+}
+.group-chat-screen > .group-tabs {
+  flex: 0 0 auto;
+  margin: 8px 0 0;
+  padding: 0 14px 9px;
+}
+.group-chat-screen > .group-messages {
+  box-sizing: border-box;
+  flex: 1 1 0;
+  width: 100%;
+  min-height: 0;
+  height: auto !important;
+  padding: 12px 12px 20px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.group-chat-screen > .group-composer-wrap {
+  box-sizing: border-box;
+  flex: 0 0 auto;
+  width: 100%;
+  padding: 8px 12px max(8px, env(safe-area-inset-bottom));
+  position: relative;
+}
+.group-chat-screen .group-message-bubble {
+  max-width: min(90%, 680px);
+}
+.group-chat-screen .group-message-bubble > .private-message-drawing,
+.group-chat-screen .group-message-bubble > video,
+.group-chat-screen .group-message-bubble .group-drawing-pressable .private-message-drawing {
+  width: auto;
+  max-width: min(82vw, 600px);
+  max-height: min(64dvh, 620px);
+  object-fit: contain;
+}
+@media (max-width: 420px) {
+  .group-chat-screen .group-message-bubble {
+    max-width: min(90%, 680px);
+  }
+  .group-chat-screen .group-message-bubble > .private-message-drawing,
+  .group-chat-screen .group-message-bubble > video,
+  .group-chat-screen .group-message-bubble .group-drawing-pressable .private-message-drawing {
+    max-width: min(82vw, 600px);
+    max-height: min(64dvh, 620px);
+  }
+}
