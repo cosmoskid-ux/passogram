@@ -517,11 +517,52 @@ function canManageScreenDrawing(drawing:ScreenDrawing){return drawing.senderId==
    }
   }
 }
-async function createPoll(event:FormEvent){event.preventDefault();const choices=options.map(x=>x.trim()).filter(Boolean);if(!question.trim()||choices.length<2)return;const item:Poll={id:id("poll"),question:question.trim(),options:choices,votes:{},closed:false};if(group?.cloud){const {error}=await supabase.from("passogram_group_board_items").insert({group_id:group.id,created_by:currentUserId,kind:"Poll",title:item.question,body:"",metadata:{options:choices,votes:{},closed:false}});if(error){notify("Poll could not be saved for the group.");return;}await loadCloudGroups();}else change(g=>({...g,polls:[item,...g.polls]}));setQuestion("");setOptions(["",""]);setPollOpen(false);setTab("Polls");notify("Poll created for the group.")}
- async function saveBoardMetadata(itemId:string,metadata:Record<string,any>){if(!group||!group.cloud)return;const {error}=await supabase.from("passogram_group_board_items").update({metadata}).eq("id",itemId).eq("group_id",group.id);if(error){notify("That group update could not be saved.");return}await loadCloudGroups()}
- async function vote(pollId:string,choice:string){if(!group)return;const poll=group.polls.find(item=>item.id===pollId);if(!poll||poll.closed)return;const voter=group.cloud?currentUserId||"":"you";const old=poll.votes[voter]||[];const votes={...poll.votes,[voter]:old.includes(choice)?old.filter(x=>x!==choice):[...old,choice]};if(group.cloud){await saveBoardMetadata(pollId,{options:poll.options,votes,closed:poll.closed})}else change(g=>({...g,polls:g.polls.map(p=>p.id===pollId?{...p,votes}:p)}))}
- async function createEvent(event:FormEvent){event.preventDefault();if(!eventName.trim()||!eventDate)return;const item:EventItem={id:id("event"),title:eventName.trim(),date:eventDate,place:eventPlace,description:eventDescription,response:""};if(group?.cloud){const {error}=await supabase.from("passogram_group_board_items").insert({group_id:group.id,created_by:currentUserId,kind:"Event",title:item.title,body:item.description,metadata:{date:item.date,place:item.place,responses:{}}});if(error){notify("Event could not be saved for the group.");return;}await loadCloudGroups();}else change(g=>({...g,events:[item,...g.events]}));setEventName("");setEventDate("");setEventPlace("");setEventDescription("");setEventOpen(false);setTab("Events");notify("Event added to the group.")}
- async function createBoard(event:FormEvent){event.preventDefault();if(!boardTitle.trim()||!boardBody.trim())return;const metadata:Record<string,any>={};if(boardLocation)metadata.location=boardLocation;if(boardKind==="Link"){try{const url=new URL(boardBody.trim());if(!["http:","https:"].includes(url.protocol))throw new Error();metadata.url=url.toString()}catch{notify("Enter a valid http or https link.");return}}const item:BoardItem={id:id("board"),kind:boardKind,title:boardTitle.trim(),body:boardBody.trim(),metadata};if(group?.cloud){const {error}=await supabase.from("passogram_group_board_items").insert({group_id:group.id,created_by:currentUserId,kind:boardKind,title:item.title,body:item.body,metadata});if(error){notify("This Group Board item could not be saved.");return;}await loadCloudGroups();}else change(g=>({...g,board:[item,...g.board]}));setBoardTitle("");setBoardBody("");setBoardLocation(null);setBoardOpen(false);setTab("Board");notify(boardKind+" added to the Group Board.")}
+async function createPoll(event:FormEvent){
+  event.preventDefault();const choices=options.map(x=>x.trim()).filter(Boolean);if(!question.trim()||choices.length<2||!group)return;
+  const groupId=group.id,tempId=id("poll"),poll:Poll={id:tempId,question:question.trim(),options:choices,votes:{},closed:false},boardItem:BoardItem={id:tempId,kind:"Poll",title:poll.question,body:"",metadata:{options:choices,votes:{},closed:false}};
+  setGroups(current=>current.map(item=>item.id===groupId?{...item,polls:[poll,...item.polls],board:[boardItem,...item.board]}:item));
+  setQuestion("");setOptions(["",""]);setPollOpen(false);setTab("Polls");
+  if(group.cloud){
+   const {data,error}=await supabase.from("passogram_group_board_items").insert({group_id:groupId,created_by:currentUserId,kind:"Poll",title:poll.question,body:"",metadata:boardItem.metadata}).select("id").single();
+   if(error||!data){setGroups(current=>current.map(item=>item.id===groupId?{...item,polls:item.polls.filter(p=>p.id!==tempId),board:item.board.filter(b=>b.id!==tempId)}:item));notify("Poll could not be saved. It has been removed from this view.");return;}
+   setGroups(current=>current.map(item=>item.id===groupId?{...item,polls:item.polls.map(p=>p.id===tempId?{...p,id:data.id}:p),board:item.board.map(b=>b.id===tempId?{...b,id:data.id}:b)}:item));
+  }
+  notify("Poll created for the group.");
+ }
+ async function saveBoardMetadata(itemId:string,metadata:Record<string,any>){
+  if(!group||!group.cloud)return;const target=group,groupId=group.id,previousBoard=target.board.find(item=>item.id===itemId),previousPoll=target.polls.find(item=>item.id===itemId),previousEvent=target.events.find(item=>item.id===itemId);
+  setGroups(current=>current.map(item=>item.id===groupId?{...item,board:item.board.map(board=>board.id===itemId?{...board,metadata}:board),polls:item.polls.map(poll=>poll.id===itemId?{...poll,votes:metadata.votes??poll.votes,closed:metadata.closed??poll.closed}:poll),events:item.events.map(event=>event.id===itemId?{...event,response:metadata.responses?.[currentUserId||""]??event.response}:event)}:item));
+  const {error}=await supabase.from("passogram_group_board_items").update({metadata}).eq("id",itemId).eq("group_id",groupId);
+  if(error){setGroups(current=>current.map(item=>item.id===groupId?{...item,board:item.board.map(board=>board.id===itemId&&previousBoard?previousBoard:board),polls:item.polls.map(poll=>poll.id===itemId&&previousPoll?previousPoll:poll),events:item.events.map(event=>event.id===itemId&&previousEvent?previousEvent:event)}:item));notify("That group update could not be saved. The previous value was restored.");}
+ }
+ async function vote(pollId:string,choice:string){
+  if(!group)return;const poll=group.polls.find(item=>item.id===pollId);if(!poll||poll.closed)return;const voter=group.cloud?currentUserId||"":"you",old=poll.votes[voter]||[],votes={...poll.votes,[voter]:old.includes(choice)?old.filter(x=>x!==choice):[...old,choice]};
+  if(group.cloud)await saveBoardMetadata(pollId,{options:poll.options,votes,closed:poll.closed});else change(g=>({...g,polls:g.polls.map(p=>p.id===pollId?{...p,votes}:p)}));
+ }
+ async function createEvent(event:FormEvent){
+  event.preventDefault();if(!eventName.trim()||!eventDate||!group)return;
+  const groupId=group.id,tempId=id("event"),item:EventItem={id:tempId,title:eventName.trim(),date:eventDate,place:eventPlace,description:eventDescription,response:""},boardItem:BoardItem={id:tempId,kind:"Event",title:item.title,body:item.description,metadata:{date:item.date,place:item.place,responses:{}}};
+  setGroups(current=>current.map(g=>g.id===groupId?{...g,events:[item,...g.events],board:[boardItem,...g.board]}:g));
+  setEventName("");setEventDate("");setEventPlace("");setEventDescription("");setEventOpen(false);setTab("Events");
+  if(group.cloud){
+   const {data,error}=await supabase.from("passogram_group_board_items").insert({group_id:groupId,created_by:currentUserId,kind:"Event",title:item.title,body:item.description,metadata:boardItem.metadata}).select("id").single();
+   if(error||!data){setGroups(current=>current.map(g=>g.id===groupId?{...g,events:g.events.filter(e=>e.id!==tempId),board:g.board.filter(b=>b.id!==tempId)}:g));notify("Event could not be saved. It has been removed from this view.");return;}
+   setGroups(current=>current.map(g=>g.id===groupId?{...g,events:g.events.map(e=>e.id===tempId?{...e,id:data.id}:e),board:g.board.map(b=>b.id===tempId?{...b,id:data.id}:b)}:g));
+  }
+  notify("Event added to the group.");
+ }
+ async function createBoard(event:FormEvent){
+  event.preventDefault();if(!boardTitle.trim()||!boardBody.trim()||!group)return;
+  const metadata:Record<string,any>={};if(boardLocation)metadata.location=boardLocation;if(boardKind==="Link"){try{const url=new URL(boardBody.trim());if(!["http:","https:"].includes(url.protocol))throw new Error();metadata.url=url.toString()}catch{notify("Enter a valid http or https link.");return}}
+  const groupId=group.id,tempId=id("board"),item:BoardItem={id:tempId,kind:boardKind,title:boardTitle.trim(),body:boardBody.trim(),metadata};
+  setGroups(current=>current.map(g=>g.id===groupId?{...g,board:[item,...g.board]}:g));setBoardTitle("");setBoardBody("");setBoardLocation(null);setBoardOpen(false);setTab("Board");
+  if(group.cloud){
+   const {data,error}=await supabase.from("passogram_group_board_items").insert({group_id:groupId,created_by:currentUserId,kind:boardKind,title:item.title,body:item.body,metadata}).select("id").single();
+   if(error||!data){setGroups(current=>current.map(g=>g.id===groupId?{...g,board:g.board.filter(b=>b.id!==tempId)}:g));notify("This Group Board item could not be saved. It has been removed from this view.");return;}
+   setGroups(current=>current.map(g=>g.id===groupId?{...g,board:g.board.map(b=>b.id===tempId?{...b,id:data.id}:b)}:g));
+  }
+  notify(boardKind+" added to the Group Board.");
+ }
  async function addMedia(event:ChangeEvent<HTMLInputElement>){const files=Array.from(event.target.files||[]);event.target.value="";for(const file of files.slice(0,6)){if((!file.type.startsWith("image/")&&!file.type.startsWith("video/"))||file.size>1200000)continue;const src=await fileData(file);change(g=>({...g,album:[...g.album,{id:id("album"),name:file.name,src,video:file.type.startsWith("video/")}]}))}notify("Added media to this device's group album preview.")}
  async function setAvatar(event:ChangeEvent<HTMLInputElement>){
   const file=event.target.files?.[0];event.target.value="";if(!file)return;
