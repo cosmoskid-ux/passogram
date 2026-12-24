@@ -124,7 +124,7 @@ export default function GroupChatsScreen({onBack}:{onBack:()=>void}){
   if(me)setCurrentProfile(me as {username:string;full_name:string;avatar_url:string|null});
   const {data:rows,error}=await supabase.from("passogram_groups").select("id,name,description,avatar_path,theme,created_by,created_at").order("created_at",{ascending:false});
   if(error)throw error;
-  const groupRows=rows??[];if(!groupRows.length){setGroups(current=>current.filter(item=>!item.cloud));return;}
+  const groupRows=rows??[];if(!groupRows.length){setGroups(current=>current.filter(item=>!item.cloud));setBackgroundsHydrated(true);return;}
   const groupIds=groupRows.map((item:any)=>item.id);
   const {data:memberRows,error:memberError}=await supabase.from("passogram_group_members").select("group_id,user_id,role").in("group_id",groupIds);
   if(memberError)throw memberError;
