@@ -5807,3 +5807,28 @@ body:has(.group-chat-screen) .dock {
 
 /* Subtle delivery feedback for optimistic Groups messages. */
 .group-chat-screen .group-pending-label{color:#c9b8ef;font-size:.62rem;font-weight:600;opacity:.9}
+
+
+/* Privacy: prevent native phone text selection in Private Chat and Groups.
+   Keep editable composer fields selectable so users can edit their own drafts;
+   the explicit message-menu Copy action remains available. */
+.private-chat-screen,
+.private-chat-screen *,
+.group-chat-screen,
+.group-chat-screen * {
+  -webkit-user-select: none !important;
+  user-select: none !important;
+  -webkit-touch-callout: none;
+}
+.private-chat-screen input,
+.private-chat-screen textarea,
+.private-chat-screen [contenteditable="true"],
+.private-chat-screen [contenteditable=""],
+.group-chat-screen input,
+.group-chat-screen textarea,
+.group-chat-screen [contenteditable="true"],
+.group-chat-screen [contenteditable=""] {
+  -webkit-user-select: text !important;
+  user-select: text !important;
+  -webkit-touch-callout: default;
+}
