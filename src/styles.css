@@ -5798,3 +5798,12 @@ body:has(.group-chat-screen) .dock {
     padding-left: 14px;
   }
 }
+
+
+/* Groups composer: keep the original camera-in-input and add control on the right. */
+.group-chat-screen .private-composer-row { display:flex; align-items:center; gap:6px; }
+.group-chat-screen .private-composer-row .private-composer { order:1; flex:1 1 auto; min-width:0; }
+.group-chat-screen .private-composer-row .private-plus-button { order:2; flex:0 0 34px; width:34px; margin:0; }
+
+/* Subtle delivery feedback for optimistic Groups messages. */
+.group-chat-screen .group-pending-label{color:#c9b8ef;font-size:.62rem;font-weight:600;opacity:.9}

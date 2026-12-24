@@ -4,7 +4,7 @@ import { GroupMessageComposer } from "./GroupMessageComposer";
 import { supabase } from "./lib/supabase";
 
 type Member={id:string;name:string;role:"Admin"|"Moderator"|"Member";online:boolean;username?:string;avatarUrl?:string};
-type Msg={id:string;sender:string;text:string;time:number;audio?:string;imageUrl?:string;videoUrl?:string;kind?:"sticker"|"drawing";reactions?:string[];reactionDetails?:Array<{emoji:string;users:Array<{id:string;name:string}>}>;reply?:string;replyToId?:string;replyToSender?:string;replyToImageUrl?:string;senderId?:string;senderUsername?:string;senderAvatarUrl?:string;attachmentPath?:string;deletedAt?:string;editedAt?:string;pinnedAt?:string};
+type Msg={id:string;sender:string;text:string;time:number;audio?:string;imageUrl?:string;videoUrl?:string;kind?:"sticker"|"drawing";reactions?:string[];reactionDetails?:Array<{emoji:string;users:Array<{id:string;name:string}>}>;reply?:string;replyToId?:string;replyToSender?:string;replyToImageUrl?:string;senderId?:string;senderUsername?:string;senderAvatarUrl?:string;attachmentPath?:string;deletedAt?:string;editedAt?:string;pinnedAt?:string;pending?:boolean};
 type Poll={id:string;question:string;options:string[];votes:Record<string,string[]>;closed:boolean};
 type EventItem={id:string;title:string;date:string;place:string;description:string;response:string};
 type BoardItem={id:string;kind:string;title:string;body:string;metadata?:Record<string,any>};
@@ -45,6 +45,7 @@ export default function GroupChatsScreen({onBack}:{onBack:()=>void}){
  const [boardOpen,setBoardOpen]=useState(false),[boardKind,setBoardKind]=useState("Announcement"),[boardTitle,setBoardTitle]=useState(""),[boardBody,setBoardBody]=useState(""),[boardLocation,setBoardLocation]=useState<{latitude:number;longitude:number}|null>(null);
  const [recording,setRecording]=useState(false),[seconds,setSeconds]=useState(0);
  const recorder=useRef<MediaRecorder|null>(null),chunks=useRef<Blob[]>([]),started=useRef(0),fileInput=useRef<HTMLInputElement>(null),avatarInput=useRef<HTMLInputElement>(null),backgroundInput=useRef<HTMLInputElement>(null),memberInviteInput=useRef<HTMLInputElement>(null),messageEnd=useRef<HTMLDivElement>(null),drawingLongPress=useRef<number|null>(null),screenDrawingLongPress=useRef<number|null>(null),screenDrawingPointer=useRef<{pointerId:number;x:number;y:number;drawingId:string}|null>(null),screenAnnotationRef=useRef<ScreenDrawing|null>(null),messageLongPress=useRef<number|null>(null),messageGesture=useRef<{id:string;pointerId:number;startX:number;startY:number;swiping:boolean}|null>(null),groupLongPressTimer=useRef<number|null>(null),groupLongPressOrigin=useRef<{x:number;y:number;pointerId:number}|null>(null),suppressGroupOpen=useRef(false);
+ const reactionRequests=useRef(new Set<string>()),sendingText=useRef(false);
  const group=groups.find(item=>item.id===activeId)||null,theme=THEMES.find(item=>item.id===group?.theme)||THEMES[0],admin=group?.cloud?group.createdBy===currentUserId||!!group.members.some(member=>member.id===currentUserId&&member.role==="Admin"):!!group?.members.some(member=>member.id==="you"&&member.role==="Admin");
  useEffect(()=>{try{localStorage.setItem(KEY,JSON.stringify(groups.filter(item=>!item.cloud)))}catch{setToast("Device storage is full; some changes may not persist.")}},[groups]);
  useEffect(()=>{if(!backgroundsHydrated)return;try{const localOnly:Record<string,string>={};for(const item of groups){if(!item.cloud&&chatBackgrounds[item.id])localOnly[item.id]=chatBackgrounds[item.id];}localStorage.setItem("passogram-group-chat-backgrounds-v1",JSON.stringify(localOnly));}catch{notify("A device-only background could not be saved. Choose a smaller image.")}},[groups,chatBackgrounds,backgroundsHydrated]);
@@ -73,49 +74,36 @@ export default function GroupChatsScreen({onBack}:{onBack:()=>void}){
   setActiveId(item.id);setTab("Chat");
  }
  async function runGroupAction(action:"clear"|"delete"|"leave"){
-  const target=groupActionTarget;if(!target||groupActionBusy)return;
-  setGroupActionBusy(true);
-  try{
-   if(action==="clear"){
-    if(target.cloud){
-     const canClear=target.createdBy===currentUserId||target.members.some(member=>member.id===currentUserId&&member.role==="Admin");
-     if(!currentUserId||!canClear)throw new Error("Only a group admin can clear this chat.");
+   const target=groupActionTarget;if(!target||groupActionBusy)return;
+   if(action==="clear"&&target.cloud&&(!currentUserId||!(target.createdBy===currentUserId||target.members.some(member=>member.id===currentUserId&&member.role==="Admin")))){notify("Only a group admin can clear this chat.");return;}
+   if(action==="delete"&&target.cloud&&(!currentUserId||target.createdBy!==currentUserId)){notify("Only the group creator can delete this group.");return;}
+   if(action==="leave"&&target.cloud&&(!currentUserId||target.createdBy===currentUserId)){notify("The group creator must delete the group or transfer ownership before leaving.");return;}
+   const previousActiveId=activeId,wasActive=activeId===target.id;
+   setGroupActionBusy(true);setGroupActionTarget(null);
+   if(action==="clear")setGroups(current=>current.map(item=>item.id===target.id?{...item,messages:[]}:item));
+   else{setGroups(current=>current.filter(item=>item.id!==target.id));if(wasActive)setActiveId(null);}
+   try{
+    if(action==="clear"&&target.cloud){
      const {error}=await supabase.rpc("clear_passogram_group_chat",{target_group_id:target.id});
      if(error)throw error;
-     setGroups(current=>current.map(item=>item.id===target.id?{...item,messages:[]}:item));
-     await loadCloudGroups();
      notify("Group chat cleared for everyone.");
-    }else{
-     setGroups(current=>current.map(item=>item.id===target.id?{...item,messages:[]}:item));
-     notify("Chat cleared on this device.");
-    }
-   }else if(action==="delete"){
-    if(target.cloud){
-     if(!currentUserId||target.createdBy!==currentUserId)throw new Error("Only the group creator can delete this group.");
+    }else if(action==="delete"&&target.cloud){
      const {data,error}=await supabase.from("passogram_groups").delete().eq("id",target.id).eq("created_by",currentUserId).select("id").maybeSingle();
      if(error||!data)throw error??new Error("Group deletion was not authorized.");
-     setGroups(current=>current.filter(item=>item.id!==target.id));
      notify("Group deleted for everyone.");
-    }else{
-     setGroups(current=>current.filter(item=>item.id!==target.id));
-     notify("Group removed from this device.");
-    }
-   }else{
-    if(target.cloud){
-     if(!currentUserId||target.createdBy===currentUserId)throw new Error("The group creator must delete the group or transfer ownership before leaving.");
+    }else if(action==="leave"&&target.cloud){
      const {data,error}=await supabase.from("passogram_group_members").delete().eq("group_id",target.id).eq("user_id",currentUserId).select("group_id").maybeSingle();
      if(error||!data)throw error??new Error("You could not be removed from this group.");
-     setGroups(current=>current.filter(item=>item.id!==target.id));
      notify("You left the group.");
-    }else{
-     setGroups(current=>current.filter(item=>item.id!==target.id));
-     notify("Group removed from this device.");
-    }
-   }
-   setGroupActionTarget(null);
-  }catch(error){notify(error instanceof Error?error.message:"The group action could not be completed.");}
-  finally{setGroupActionBusy(false);setPendingGroupAction(null);}
- }
+    }else if(action==="clear")notify("Chat cleared on this device.");
+    else notify("Group removed from this device.");
+   }catch(error){
+    setGroups(current=>current.some(item=>item.id===target.id)?current.map(item=>item.id===target.id?target:item):[target,...current]);
+    if(wasActive)setActiveId(previousActiveId);
+    setGroupActionTarget(target);
+    notify(error instanceof Error?error.message:"The group action could not be completed. The previous view has been restored.");
+   }finally{setGroupActionBusy(false);setPendingGroupAction(null);}
+  }
  async function loadCloudGroups(){
   const {data:authData}=await supabase.auth.getUser();const user=authData.user;
   if(!user||user.is_anonymous)return;
@@ -213,26 +201,36 @@ export default function GroupChatsScreen({onBack}:{onBack:()=>void}){
   setChatBackgrounds(current=>({...current,...loaded}));
   setBackgroundsHydrated(true);
  }
- async function persistCloudMessage(payload:{text:string;imageUrl?:string;videoUrl?:string;audio?:string;kind?:"sticker"|"drawing"}){
+ async function persistCloudMessage(payload:{text:string;imageUrl?:string;videoUrl?:string;audio?:string;kind?:"sticker"|"drawing"},replyOverride?:Msg|null){
   if(!group?.cloud)return false;
   if(!currentUserId)throw new Error("Your Passogram session is not ready. Please retry the upload.");
+  const targetGroupId=group.id,replySnapshot=replyOverride===undefined?reply:replyOverride,optimisticId=id("pending");
+  const optimistic:Msg={id:optimisticId,sender:currentProfile?.full_name||currentProfile?.username||"You",senderId:currentUserId,senderUsername:currentProfile?.username||undefined,senderAvatarUrl:currentProfile?.avatar_url||undefined,text:payload.text||"",time:Date.now(),imageUrl:payload.imageUrl,videoUrl:payload.videoUrl,audio:payload.audio,kind:payload.kind,reply:replySnapshot?.text,replyToId:replySnapshot?.id,replyToSender:replySnapshot?.sender,pending:true};
+  setGroups(current=>current.map(item=>item.id===targetGroupId?{...item,messages:[...item.messages,optimistic]}:item));
   let path:string|null=null,type:"text"|"image"|"video"|"drawing"|"sticker"|"voice"="text",mime:string|null=null;
-  const source=payload.imageUrl||payload.videoUrl||payload.audio;
-  if(source){
-   const blob=await (await fetch(source)).blob();mime=blob.type||"application/octet-stream";
-   type=payload.audio?"voice":payload.videoUrl?"video":payload.kind==="drawing"?"drawing":payload.kind==="sticker"?"sticker":"image";
-   const extension=type==="voice"?(mime.includes("ogg")?"ogg":"webm"):type==="video"?(mime.includes("webm")?"webm":"mp4"):"png";
-   path=group.id+"/"+currentUserId+"/"+crypto.randomUUID()+"."+extension;
-   const {error:uploadError}=await supabase.storage.from("passogram-group-media").upload(path,blob,{contentType:mime,upsert:false});
-   if(uploadError)throw uploadError;
+  try{
+   const source=payload.imageUrl||payload.videoUrl||payload.audio;
+   if(source){
+    const blob=await (await fetch(source)).blob();mime=blob.type||"application/octet-stream";
+    type=payload.audio?"voice":payload.videoUrl?"video":payload.kind==="drawing"?"drawing":payload.kind==="sticker"?"sticker":"image";
+    const extension=type==="voice"?(mime.includes("ogg")?"ogg":"webm"):type==="video"?(mime.includes("webm")?"webm":"mp4"):"png";
+    path=targetGroupId+"/"+currentUserId+"/"+crypto.randomUUID()+"."+extension;
+    const {error:uploadError}=await supabase.storage.from("passogram-group-media").upload(path,blob,{contentType:mime,upsert:false});
+    if(uploadError)throw uploadError;
+   }
+   const {data:saved,error}=await supabase.from("passogram_group_messages").insert({group_id:targetGroupId,sender_id:currentUserId,body:payload.text||"",attachment_path:path,attachment_type:type,attachment_mime_type:mime,reply_to:replySnapshot?.id||null}).select("id,created_at").single();
+   if(error||!saved)throw error??new Error("The group did not confirm this message.");
+   setGroups(current=>current.map(item=>item.id===targetGroupId?{...item,messages:item.messages.map(message=>message.id===optimisticId?{...message,id:saved.id,time:new Date(saved.created_at).getTime(),pending:false}:message)}:item));
+   return true;
+  }catch(error){
+   if(path)await supabase.storage.from("passogram-group-media").remove([path]);
+   setGroups(current=>current.map(item=>item.id===targetGroupId?{...item,messages:item.messages.filter(message=>message.id!==optimisticId)}:item));
+   throw error;
   }
-  const {error}=await supabase.from("passogram_group_messages").insert({group_id:group.id,sender_id:currentUserId,body:payload.text||"",attachment_path:path,attachment_type:type,attachment_mime_type:mime,reply_to:reply?.id||null});
-  if(error){if(path)await supabase.storage.from("passogram-group-media").remove([path]);throw error;}
-  try{await loadCloudGroups();}catch{notify("Message sent. Group view will refresh when the connection returns.");}return true;
  }
  function change(fn:(item:Group)=>Group){if(activeId)setGroups(current=>current.map(item=>{if(item.id!==activeId)return item;const next=fn(item);if(item.cloud&&(next.name!==item.name||next.title!==item.title||next.theme!==item.theme))void supabase.from("passogram_groups").update({name:next.name,description:next.title,theme:next.theme}).eq("id",item.id);return next;}))}
- async function saveGroupProfile(){if(!group||!admin)return;const nextName=profileNameDraft.trim(),nextTitle=profileTitleDraft.trim();if(!nextName){notify("A group name is required.");return;}if(group.cloud){const {data,error}=await supabase.from("passogram_groups").update({name:nextName,description:nextTitle}).eq("id",group.id).select("id").maybeSingle();if(error||!data){notify(error?.message||"Group profile could not be saved.");return;}}setGroups(current=>current.map(item=>item.id===group.id?{...item,name:nextName,title:nextTitle}:item));setEditingProfile(false);notify("Group profile updated.");}
- async function selectGroupTheme(themeId:string){if(!group)return;const selected=THEMES.find(item=>item.id===themeId);if(!selected)return;if(group.cloud){const {data,error}=await supabase.from("passogram_groups").update({theme:themeId}).eq("id",group.id).select("id").maybeSingle();if(error||!data){notify(error?.message||"Theme could not be updated for this group.");return;}}setGroups(current=>current.map(item=>item.id===group.id?{...item,theme:themeId}:item));setThemeMenuOpen(false);notify(selected.label+" applied.");}
+ async function saveGroupProfile(){if(!group||!admin)return;const target=group,groupId=group.id,nextName=profileNameDraft.trim(),nextTitle=profileTitleDraft.trim();if(!nextName){notify("A group name is required.");return;}setGroups(current=>current.map(item=>item.id===groupId?{...item,name:nextName,title:nextTitle}:item));setEditingProfile(false);if(target.cloud){const {data,error}=await supabase.from("passogram_groups").update({name:nextName,description:nextTitle}).eq("id",groupId).select("id").maybeSingle();if(error||!data){setGroups(current=>current.map(item=>item.id===groupId?{...item,name:target.name,title:target.title}:item));setEditingProfile(true);notify(error?.message||"Group profile could not be saved. Previous details restored.");return;}}notify("Group profile updated.");}
+ async function selectGroupTheme(themeId:string){if(!group)return;const target=group,groupId=group.id,selected=THEMES.find(item=>item.id===themeId);if(!selected)return;setGroups(current=>current.map(item=>item.id===groupId?{...item,theme:themeId}:item));setThemeMenuOpen(false);if(target.cloud){const {data,error}=await supabase.from("passogram_groups").update({theme:themeId}).eq("id",groupId).select("id").maybeSingle();if(error||!data){setGroups(current=>current.map(item=>item.id===groupId?{...item,theme:target.theme}:item));setThemeMenuOpen(true);notify(error?.message||"Theme could not be saved. Previous theme restored.");return;}}notify(selected.label+" applied.");}
  async function setGroupBackground(value:string){
   if(!group)return;
   if(group.cloud){
@@ -296,18 +294,28 @@ export default function GroupChatsScreen({onBack}:{onBack:()=>void}){
  async function send(event?:FormEvent){
   event?.preventDefault();if(!draft.trim())return;
   if(editingMessage){
-   const nextText=draft.trim();
-   if(group?.cloud){const {data,error}=await supabase.from("passogram_group_messages").update({body:nextText,edited_at:new Date().toISOString()}).eq("id",editingMessage.id).eq("sender_id",currentUserId).is("deleted_at",null).select("id").maybeSingle();if(error||!data){notify("Message could not be edited. Ownership could not be verified.");return;}await loadCloudGroups();}
-   else change(g=>({...g,messages:g.messages.map(m=>m.id===editingMessage.id?{...m,text:nextText,editedAt:new Date().toISOString()}:m.replyToId===editingMessage.id?{...m,reply:nextText}:m)}));
-   setDraft("");setEditingMessage(null);notify("Message edited.");return;
+   const target=editingMessage,targetId=target.id,nextText=draft.trim(),oldText=target.text,editedAt=new Date().toISOString(),groupId=group?.id;
+   setGroups(current=>current.map(item=>item.id===groupId?{...item,messages:item.messages.map(message=>message.id===targetId?{...message,text:nextText,editedAt}:message.replyToId===targetId?{...message,reply:nextText}:message)}:item));
+   setDraft("");setEditingMessage(null);setSelectedMessage(null);
+   if(group?.cloud){
+    const {data,error}=await supabase.from("passogram_group_messages").update({body:nextText,edited_at:editedAt}).eq("id",targetId).eq("sender_id",currentUserId).is("deleted_at",null).select("id").maybeSingle();
+    if(error||!data){setGroups(current=>current.map(item=>item.id===groupId?{...item,messages:item.messages.map(message=>message.id===targetId?{...message,text:oldText,editedAt:target.editedAt}:message.replyToId===targetId?{...message,reply:oldText}:message)}:item));setDraft(current=>current||nextText);setEditingMessage(target);notify("Message edit could not be saved. Your text is ready to retry.");return;}
+   }else change(g=>({...g,messages:g.messages.map(m=>m.id===targetId?{...m,text:nextText,editedAt}:m.replyToId===targetId?{...m,reply:nextText}:m)}));
+   notify("Message edited.");return;
   }
-  if(group?.cloud){try{const sent=await persistCloudMessage({text:draft.trim()});if(!sent)throw new Error("Your group session is not ready. Please retry.");setDraft("");setReply(null);}catch(error){notify(error instanceof Error?error.message:"Message could not be sent. Please retry.");}return;}
+  if(group?.cloud){if(sendingText.current)return;sendingText.current=true;const messageText=draft.trim(),replySnapshot=reply;setDraft("");setReply(null);try{const sent=await persistCloudMessage({text:messageText},replySnapshot);if(!sent)throw new Error("Your group session is not ready. Please retry.");}catch(error){setDraft(current=>current||messageText);setReply(current=>current||replySnapshot);notify(error instanceof Error?error.message:"Message could not be sent. Please retry.");}finally{sendingText.current=false;}return;}
   const item:Msg={id:id("msg"),sender:"You",text:draft.trim(),time:Date.now(),reply:reply?.text,replyToId:reply?.id,replyToSender:reply?.sender};change(g=>({...g,messages:[...g.messages,item]}));setDraft("");setReply(null);
  }
  async function sendAttachment(item:{text:string;imageUrl?:string;videoUrl?:string;kind?:"sticker"|"drawing"}){
   if(!group)return;
-  if(group.cloud){const sent=await persistCloudMessage(item);if(!sent)throw new Error("Your group session is not ready. Please retry the upload.");setReply(null);return;}
-  const {text,...attachment}=item;const message:Msg={id:id("msg"),sender:"You",text,time:Date.now(),...attachment,reply:reply?.text};change(g=>({...g,messages:[...g.messages,message]}));setReply(null);
+  const replySnapshot=reply;
+  if(group.cloud){
+   const pending=persistCloudMessage(item,replySnapshot);setReply(null);
+   try{const sent=await pending;if(!sent)throw new Error("Your group session is not ready. Please retry the upload.");}
+   catch(error){setReply(current=>current||replySnapshot);notify(error instanceof Error?error.message:"Attachment could not be sent. Please retry.");throw error;}
+   return;
+  }
+  const {text,...attachment}=item;const message:Msg={id:id("msg"),sender:"You",text,time:Date.now(),...attachment,reply:replySnapshot?.text,replyToId:replySnapshot?.id,replyToSender:replySnapshot?.sender};change(g=>({...g,messages:[...g.messages,message]}));setReply(null);
  }
  async function addGroupMember(){
   if(!group?.cloud||!admin||!currentUserId)return;
@@ -354,7 +362,7 @@ export default function GroupChatsScreen({onBack}:{onBack:()=>void}){
   if(messageLongPress.current!==null)window.clearTimeout(messageLongPress.current);
   messageLongPress.current=null;messageGesture.current=null;setSwipeMessageId(null);setSwipeOffset(0);
  }
- async function copyGroupMessage(message:Msg){try{await navigator.clipboard.writeText(message.text);notify("Message copied.");}catch{notify("Clipboard access is unavailable in this browser.");}setSelectedMessage(null);}
+ function copyGroupMessage(message:Msg){setSelectedMessage(null);if(!navigator.clipboard?.writeText){notify("Clipboard access is unavailable in this browser.");return;}void navigator.clipboard.writeText(message.text).then(()=>notify("Message copied.")).catch(()=>notify("Clipboard access is unavailable in this browser."));}
  async function reportGroupMessage(message:Msg){
   if(!group?.cloud||!currentUserId){notify("Reporting is available in shared groups.");return;}
   const {error}=await supabase.from("passogram_group_message_reports").insert({message_id:message.id,group_id:group.id,reporter_id:currentUserId,reason:"Other"});
@@ -364,28 +372,34 @@ export default function GroupChatsScreen({onBack}:{onBack:()=>void}){
  function editGroupMessage(message:Msg){if(message.deletedAt)return;setEditingMessage(message);setReply(null);setDraft(message.text);setSelectedMessage(null);}
  async function deleteGroupMessageForEveryone(message:Msg){
   if(message.senderId!==currentUserId&&message.sender!=="You"){notify("You can only delete your own messages.");return;}
-  const now=new Date().toISOString();
+  const targetGroupId=group?.id,now=new Date().toISOString(),previous=message;
+  setGroups(current=>current.map(item=>item.id===targetGroupId?{...item,messages:item.messages.map(m=>m.id===message.id?{...m,text:"This message was deleted",deletedAt:now,editedAt:undefined,audio:undefined,imageUrl:undefined,videoUrl:undefined,attachmentPath:undefined}:m)}:item));
+  setSelectedMessage(null);
   if(group?.cloud){
    const {data,error}=await supabase.from("passogram_group_messages").update({body:"This message was deleted",attachment_path:null,attachment_type:"text",deleted_at:now,edited_at:null}).eq("id",message.id).eq("sender_id",currentUserId).is("deleted_at",null).select("id").maybeSingle();
-   if(error||!data){notify("Message could not be deleted. Check your connection and ownership.");return;}
-   if(message.attachmentPath)await supabase.storage.from("passogram-group-media").remove([message.attachmentPath]);
-   await loadCloudGroups();
+   if(error||!data){setGroups(current=>current.map(item=>item.id===targetGroupId?{...item,messages:item.messages.map(m=>m.id===previous.id?previous:m)}:item));notify("Delete could not be saved. The original message has been restored.");return;}
+   if(message.attachmentPath)void supabase.storage.from("passogram-group-media").remove([message.attachmentPath]);
   }else change(g=>({...g,messages:g.messages.map(m=>m.id===message.id?{...m,text:"This message was deleted",deletedAt:now,editedAt:undefined,audio:undefined,imageUrl:undefined,videoUrl:undefined,attachmentPath:undefined}:m)}));
-  setSelectedMessage(null);notify("Message deleted for everyone.");
- }
- async function unsendGroupMessage(message:Msg){
+  notify("Message deleted for everyone.");
+}
+async function unsendGroupMessage(message:Msg){
   if(message.senderId!==currentUserId){notify("You can only unsend your own messages.");return;}
   if(!group?.cloud||!currentUserId){notify("Account-wide Unsend is available in shared groups.");return;}
+  const targetGroupId=group.id,previous=message;
+  setGroups(current=>current.map(item=>item.id===targetGroupId?{...item,messages:item.messages.filter(m=>m.id!==message.id)}:item));
+  setSelectedMessage(null);setSelectedDrawing(null);
   const {data,error}=await supabase.rpc("unsend_passogram_message",{p_message_id:message.id,p_message_type:"group"});
-  if(error){if(error.message?.includes("UNSEND_LIMIT_REACHED"))setUnsendRemaining(0);notify(error.message?.includes("UNSEND_LIMIT_REACHED")?"You have used all 9 unsends this hour. Try again as earlier unsends pass the hour.":error.message?.includes("MESSAGE_NOT_OWNED_OR_UNAVAILABLE")?"This message is no longer available to unsend.":"Message could not be unsent. Check your connection and ownership.");return;}
+  if(error){
+   setGroups(current=>current.map(item=>item.id===targetGroupId?{...item,messages:[...item.messages.filter(m=>m.id!==previous.id),previous].sort((a,b)=>a.time-b.time)}:item));
+   if(error.message?.includes("UNSEND_LIMIT_REACHED"))setUnsendRemaining(0);
+   notify(error.message?.includes("UNSEND_LIMIT_REACHED")?"You have used all 9 unsends this hour. Try again as earlier unsends pass the hour.":error.message?.includes("MESSAGE_NOT_OWNED_OR_UNAVAILABLE")?"This message is no longer available to unsend.":"Unsend could not be completed. The message has been restored.");
+   return;
+  }
   const remaining=Number(data??0);setUnsendRemaining(remaining);
-  setGroups(current=>current.map(item=>item.id===group.id?{...item,messages:item.messages.filter(m=>m.id!==message.id)}:item));
-  if(message.attachmentPath){const {error:storageError}=await supabase.storage.from("passogram-group-media").remove([message.attachmentPath]);if(storageError)console.warn("Unsent message media cleanup will need retry:",storageError.message);}
-  try{await loadCloudGroups();}catch{notify("Message unsent for everyone. The group view will refresh when the connection returns.");}
-  setSelectedMessage(null);setSelectedDrawing(null);notify("Message unsent for everyone. "+remaining+" unsends remain this hour.");
- }
-
- async function saveDrawingAsSticker(message:Msg){
+  if(message.attachmentPath)void supabase.storage.from("passogram-group-media").remove([message.attachmentPath]).then(({error:storageError})=>{if(storageError)console.warn("Unsent message media cleanup will need retry:",storageError.message);});
+  notify("Message unsent for everyone. "+remaining+" unsends remain this hour.");
+}
+async function saveDrawingAsSticker(message:Msg){
   if(!currentUserId||(!message.imageUrl&&!message.attachmentPath)||drawingBusy)return;setDrawingBusy(true);
   let path="";
   try{
@@ -400,37 +414,41 @@ export default function GroupChatsScreen({onBack}:{onBack:()=>void}){
  }
  async function deleteGroupDrawing(message:Msg){
   if(drawingBusy)return;
+  const targetGroupId=group?.id,previous=message;
   if(group?.cloud){
    if(!currentUserId||message.senderId!==currentUserId){notify("You can only delete a drawing you sent.");return;}
-   setDrawingBusy(true);
+   setDrawingBusy(true);setGroups(current=>current.map(item=>item.id===targetGroupId?{...item,messages:item.messages.filter(m=>m.id!==message.id)}:item));setSelectedDrawing(null);
    const {data,error}=await supabase.from("passogram_group_messages").delete().eq("id",message.id).eq("sender_id",currentUserId).select("id").maybeSingle();
-   if(error||!data){notify("Drawing could not be deleted. Ownership could not be verified.");setDrawingBusy(false);return;}
-   if(message.attachmentPath)await supabase.storage.from("passogram-group-media").remove([message.attachmentPath]);
-   setGroups(current=>current.map(item=>item.id===group.id?{...item,messages:item.messages.filter(m=>m.id!==message.id)}:item));
-   setSelectedDrawing(null);notify("Drawing deleted for everyone.");setDrawingBusy(false);return;
+   if(error||!data){setGroups(current=>current.map(item=>item.id===targetGroupId?{...item,messages:[...item.messages.filter(m=>m.id!==previous.id),previous].sort((a,b)=>a.time-b.time)}:item));notify("Drawing delete failed. The drawing has been restored.");setDrawingBusy(false);return;}
+   if(message.attachmentPath)void supabase.storage.from("passogram-group-media").remove([message.attachmentPath]);
+   notify("Drawing deleted for everyone.");setDrawingBusy(false);return;
   }
   change(g=>({...g,messages:g.messages.filter(m=>m.id!==message.id)}));setSelectedDrawing(null);notify("Drawing deleted from this device.");
- }
- async function applyScreenDrawing(imageUrl:string){
-  if(!group)return;
-  if(!group.cloud||!currentUserId){setScreenAnnotation({id:id("screen-drawing"),senderId:"local-you",url:imageUrl});return;}
-  let path:string|undefined;
-  try{
-   const blob=await(await fetch(imageUrl)).blob();
-   path=group.id+"/"+currentUserId+"/"+crypto.randomUUID()+".png";
-   const {error:uploadError}=await supabase.storage.from("passogram-group-media").upload(path,blob,{contentType:"image/png",upsert:false});
-   if(uploadError)throw uploadError;
-   const {data:signed,error:signedError}=await supabase.storage.from("passogram-group-media").createSignedUrl(path,3600);
-   if(signedError||!signed?.signedUrl)throw signedError??new Error("A temporary drawing link could not be created.");
-   const {data:row,error:insertError}=await supabase.from("passogram_group_live_drawings").insert({group_id:group.id,sender_id:currentUserId,storage_path:path}).select("id").single();
-   if(insertError||!row)throw insertError??new Error("The drawing could not be shared with this group.");
-   setScreenAnnotation({id:row.id,senderId:currentUserId,url:signed.signedUrl,storagePath:path});
-  }catch(error){
-   if(path)await supabase.storage.from("passogram-group-media").remove([path]);
-   notify(error instanceof Error?error.message:"The drawing could not be shared. Please try again.");
+}
+async function applyScreenDrawing(imageUrl:string){
+   if(!group)return;
+   const targetGroupId=group.id,previous=screenAnnotation,optimisticId=id("screen-drawing");
+   if(!group.cloud||!currentUserId){setScreenAnnotation({id:optimisticId,senderId:"local-you",url:imageUrl});return;}
+   setScreenAnnotation({id:optimisticId,senderId:currentUserId,url:imageUrl});
+   setScreenDrawingMenuOpen(false);
+   let path:string|undefined;
+   try{
+    const blob=await(await fetch(imageUrl)).blob();
+    path=targetGroupId+"/"+currentUserId+"/"+crypto.randomUUID()+".png";
+    const {error:uploadError}=await supabase.storage.from("passogram-group-media").upload(path,blob,{contentType:"image/png",upsert:false});
+    if(uploadError)throw uploadError;
+    const {data:signed,error:signedError}=await supabase.storage.from("passogram-group-media").createSignedUrl(path,3600);
+    if(signedError||!signed?.signedUrl)throw signedError??new Error("A temporary drawing link could not be created.");
+    const {data:row,error:insertError}=await supabase.from("passogram_group_live_drawings").insert({group_id:targetGroupId,sender_id:currentUserId,storage_path:path}).select("id").single();
+    if(insertError||!row)throw insertError??new Error("The drawing could not be shared with this group.");
+    setScreenAnnotation(current=>current?.id===optimisticId?{id:row.id,senderId:currentUserId,url:signed.signedUrl,storagePath:path}:current);
+   }catch(error){
+    if(path)void supabase.storage.from("passogram-group-media").remove([path]);
+    setScreenAnnotation(current=>current?.id===optimisticId?previous:current);
+    notify(error instanceof Error?error.message:"The drawing could not be shared. Please try again.");
+   }
   }
- }
- function canManageScreenDrawing(drawing:ScreenDrawing){return drawing.senderId===currentUserId||(!group?.cloud&&drawing.senderId==="local-you");}
+function canManageScreenDrawing(drawing:ScreenDrawing){return drawing.senderId===currentUserId||(!group?.cloud&&drawing.senderId==="local-you");}
  function startScreenDrawingLongPress(event:ReactPointerEvent<HTMLImageElement>){
   const drawing=screenAnnotationRef.current;
   if(!drawing||event.button!==0||!canManageScreenDrawing(drawing))return;
@@ -459,17 +477,19 @@ export default function GroupChatsScreen({onBack}:{onBack:()=>void}){
   if(drawing&&canManageScreenDrawing(drawing))setScreenDrawingMenuOpen(true);
  }
  async function unsendScreenDrawing(){
-  const drawing=screenAnnotation;if(!drawing)return;
-  const localDrawing=!group?.cloud&&drawing.senderId==="local-you";
-  if(!localDrawing&&drawing.senderId!==currentUserId){notify("Only the person who shared this drawing can unsend it.");return;}
-  if(group?.cloud&&currentUserId){
-   const {data:ended,error}=await supabase.from("passogram_group_live_drawings").update({deleted_at:new Date().toISOString()}).eq("id",drawing.id).eq("group_id",group.id).eq("sender_id",currentUserId).is("deleted_at",null).select("id").maybeSingle();
-   if(error||!ended){notify("The drawing could not be unsent for everyone. Please retry.");return;}
-   if(drawing.storagePath){const {error:storageError}=await supabase.storage.from("passogram-group-media").remove([drawing.storagePath]);if(storageError)console.warn("Draw-to-Screen media cleanup will need retry:",storageError.message);}
+   const drawing=screenAnnotation;if(!drawing)return;
+   const localDrawing=!group?.cloud&&drawing.senderId==="local-you";
+   if(!localDrawing&&drawing.senderId!==currentUserId){notify("Only the person who shared this drawing can unsend it.");return;}
+   const targetGroupId=group?.id;
+   setScreenAnnotation(null);setScreenDrawingMenuOpen(false);
+   if(group?.cloud&&currentUserId){
+    const {data:ended,error}=await supabase.from("passogram_group_live_drawings").update({deleted_at:new Date().toISOString()}).eq("id",drawing.id).eq("group_id",targetGroupId).eq("sender_id",currentUserId).is("deleted_at",null).select("id").maybeSingle();
+    if(error||!ended){setScreenAnnotation(current=>current??drawing);notify("The drawing could not be unsent. It has been restored.");return;}
+    if(drawing.storagePath)void supabase.storage.from("passogram-group-media").remove([drawing.storagePath]);
+   }
+   notify("Drawing unsent for everyone in this group.");
   }
-  setScreenAnnotation(null);setScreenDrawingMenuOpen(false);notify("Drawing unsent for everyone in this group.");
- }
- useEffect(()=>{screenAnnotationRef.current=screenAnnotation;},[screenAnnotation]);
+  useEffect(()=>{screenAnnotationRef.current=screenAnnotation;},[screenAnnotation]);
  useEffect(()=>{cancelScreenDrawingLongPress();setScreenAnnotation(null);setScreenDrawingMenuOpen(false);},[group?.id]);
  useEffect(()=>{if(!group?.cloud||!currentUserId)return;let active=true;void(async()=>{const {data,error}=await supabase.from("passogram_group_live_drawings").select("id,sender_id,storage_path").eq("group_id",group.id).is("deleted_at",null).gt("expires_at",new Date().toISOString()).order("created_at",{ascending:false}).limit(1);if(error)throw error;if(!data?.[0])return;const row=data[0];const {data:signed,error:signedError}=await supabase.storage.from("passogram-group-media").createSignedUrl(row.storage_path,3600);if(signedError||!signed?.signedUrl)throw signedError??new Error("The active drawing could not be loaded.");if(active)setScreenAnnotation({id:row.id,senderId:row.sender_id,url:signed.signedUrl,storagePath:row.storage_path});})().catch(error=>{if(active)notify(error instanceof Error?error.message:"The active group drawing could not be loaded.");});return()=>{active=false;};},[group?.id,group?.cloud,currentUserId]);
  useEffect(()=>()=>{const drawing=screenAnnotationRef.current;if(!drawing||drawing.senderId!==currentUserId||!group?.cloud)return;void supabase.from("passogram_group_live_drawings").update({deleted_at:new Date().toISOString()}).eq("id",drawing.id).eq("group_id",group.id).eq("sender_id",currentUserId).is("deleted_at",null).then(({error})=>{if(!error&&drawing.storagePath)void supabase.storage.from("passogram-group-media").remove([drawing.storagePath]);});},[group?.id,currentUserId]);
@@ -477,12 +497,76 @@ export default function GroupChatsScreen({onBack}:{onBack:()=>void}){
  useEffect(()=>{let active=true;void loadCloudGroups().catch(error=>{if(active)notify(error instanceof Error?error.message:"Shared groups could not be loaded.");});return()=>{active=false;}},[]);
  useEffect(()=>{if(!group?.cloud||!currentUserId)return;const channel=supabase.channel("passogram-group-"+group.id).on("postgres_changes",{event:"*",schema:"public",table:"passogram_group_messages",filter:"group_id=eq."+group.id},()=>{void loadCloudGroups().catch(()=>notify("New group messages could not be refreshed."));}).on("postgres_changes",{event:"*",schema:"public",table:"passogram_group_message_reactions",filter:"group_id=eq."+group.id},()=>{void loadCloudGroups().catch(()=>notify("Message reactions could not be refreshed."));}).on("postgres_changes",{event:"*",schema:"public",table:"passogram_group_board_items",filter:"group_id=eq."+group.id},()=>{void loadCloudGroups().catch(()=>notify("Group Board updates could not be refreshed."));}).on("postgres_changes",{event:"*",schema:"public",table:"passogram_group_live_drawings",filter:"group_id=eq."+group.id},payload=>{const row=(payload.new||payload.old) as {id?:string;sender_id?:string;storage_path?:string;deleted_at?:string|null};if(payload.eventType==="UPDATE"&&row.deleted_at){setScreenAnnotation(current=>current?.id===row.id?null:current);setScreenDrawingMenuOpen(false);return;}if(payload.eventType==="INSERT"&&row.id&&row.sender_id&&row.storage_path&&row.sender_id!==currentUserId){void supabase.storage.from("passogram-group-media").createSignedUrl(row.storage_path,3600).then(({data,error})=>{if(!error&&data?.signedUrl)setScreenAnnotation({id:row.id!,senderId:row.sender_id!,url:data.signedUrl,storagePath:row.storage_path});});}}).subscribe();return()=>{void supabase.removeChannel(channel);};},[group?.id,group?.cloud,currentUserId]);
  async function startRecording(){if(!navigator.mediaDevices?.getUserMedia||typeof MediaRecorder==="undefined"){notify("Voice recording is not supported in this browser.");return}try{const stream=await navigator.mediaDevices.getUserMedia({audio:true}),mediaRecorder=new MediaRecorder(stream);recorder.current=mediaRecorder;chunks.current=[];started.current=Date.now();setSeconds(0);mediaRecorder.ondataavailable=e=>{if(e.data.size)chunks.current.push(e.data)};mediaRecorder.onstop=()=>{stream.getTracks().forEach(track=>track.stop());const blob=new Blob(chunks.current,{type:mediaRecorder.mimeType||"audio/webm"});if(blob.size>3500000){notify("Recording too large for this preview. Try a shorter note.");setRecording(false);return}const reader=new FileReader();reader.onload=()=>{const dataUrl=String(reader.result),messageText="Voice message · "+seconds+"s";if(group?.cloud)void persistCloudMessage({text:messageText,audio:dataUrl}).catch(error=>notify(error instanceof Error?error.message:"Voice message could not be sent."));else{const item:Msg={id:id("voice"),sender:"You",text:messageText,time:Date.now(),audio:dataUrl};change(g=>({...g,messages:[...g.messages,item]}));}};reader.readAsDataURL(blob);setRecording(false)};mediaRecorder.start();setRecording(true)}catch{notify("Microphone permission was not granted. Check Android site permissions.")}}
- async function react(messageId:string,emoji:string){if(group?.cloud&&currentUserId){const {data:existing,error:lookupError}=await supabase.from("passogram_group_message_reactions").select("id").eq("message_id",messageId).eq("user_id",currentUserId).eq("emoji",emoji).maybeSingle();if(lookupError){notify("Reaction could not be loaded.");return;}if(existing){const {error}=await supabase.from("passogram_group_message_reactions").delete().eq("id",existing.id).eq("user_id",currentUserId);if(error){notify("Reaction could not be removed.");return;}}else{const {error}=await supabase.from("passogram_group_message_reactions").insert({message_id:messageId,group_id:group.id,user_id:currentUserId,emoji});if(error){notify("Reaction could not be saved.");return;}}await loadCloudGroups();return;}change(g=>({...g,messages:g.messages.map(m=>{if(m.id!==messageId)return m;const current=m.reactionDetails??(m.reactions??[]).map(value=>({emoji:value,users:[{id:"local-you",name:"You"}]}));const mine={id:currentUserId||"local-you",name:currentProfile?.full_name||"You"};const existing=current.find(item=>item.emoji===emoji);const next=existing?(existing.users.some(user=>user.id===mine.id)?current.map(item=>item.emoji===emoji?{...item,users:item.users.filter(user=>user.id!==mine.id)}:item).filter(item=>item.users.length):[...current,{emoji,users:[mine]}]):[...current,{emoji,users:[mine]}];return {...m,reactionDetails:next,reactions:next.map(item=>item.emoji)};})}));}
- async function createPoll(event:FormEvent){event.preventDefault();const choices=options.map(x=>x.trim()).filter(Boolean);if(!question.trim()||choices.length<2)return;const item:Poll={id:id("poll"),question:question.trim(),options:choices,votes:{},closed:false};if(group?.cloud){const {error}=await supabase.from("passogram_group_board_items").insert({group_id:group.id,created_by:currentUserId,kind:"Poll",title:item.question,body:"",metadata:{options:choices,votes:{},closed:false}});if(error){notify("Poll could not be saved for the group.");return;}await loadCloudGroups();}else change(g=>({...g,polls:[item,...g.polls]}));setQuestion("");setOptions(["",""]);setPollOpen(false);setTab("Polls");notify("Poll created for the group.")}
- async function saveBoardMetadata(itemId:string,metadata:Record<string,any>){if(!group||!group.cloud)return;const {error}=await supabase.from("passogram_group_board_items").update({metadata}).eq("id",itemId).eq("group_id",group.id);if(error){notify("That group update could not be saved.");return}await loadCloudGroups()}
- async function vote(pollId:string,choice:string){if(!group)return;const poll=group.polls.find(item=>item.id===pollId);if(!poll||poll.closed)return;const voter=group.cloud?currentUserId||"":"you";const old=poll.votes[voter]||[];const votes={...poll.votes,[voter]:old.includes(choice)?old.filter(x=>x!==choice):[...old,choice]};if(group.cloud){await saveBoardMetadata(pollId,{options:poll.options,votes,closed:poll.closed})}else change(g=>({...g,polls:g.polls.map(p=>p.id===pollId?{...p,votes}:p)}))}
- async function createEvent(event:FormEvent){event.preventDefault();if(!eventName.trim()||!eventDate)return;const item:EventItem={id:id("event"),title:eventName.trim(),date:eventDate,place:eventPlace,description:eventDescription,response:""};if(group?.cloud){const {error}=await supabase.from("passogram_group_board_items").insert({group_id:group.id,created_by:currentUserId,kind:"Event",title:item.title,body:item.description,metadata:{date:item.date,place:item.place,responses:{}}});if(error){notify("Event could not be saved for the group.");return;}await loadCloudGroups();}else change(g=>({...g,events:[item,...g.events]}));setEventName("");setEventDate("");setEventPlace("");setEventDescription("");setEventOpen(false);setTab("Events");notify("Event added to the group.")}
- async function createBoard(event:FormEvent){event.preventDefault();if(!boardTitle.trim()||!boardBody.trim())return;const metadata:Record<string,any>={};if(boardLocation)metadata.location=boardLocation;if(boardKind==="Link"){try{const url=new URL(boardBody.trim());if(!["http:","https:"].includes(url.protocol))throw new Error();metadata.url=url.toString()}catch{notify("Enter a valid http or https link.");return}}const item:BoardItem={id:id("board"),kind:boardKind,title:boardTitle.trim(),body:boardBody.trim(),metadata};if(group?.cloud){const {error}=await supabase.from("passogram_group_board_items").insert({group_id:group.id,created_by:currentUserId,kind:boardKind,title:item.title,body:item.body,metadata});if(error){notify("This Group Board item could not be saved.");return;}await loadCloudGroups();}else change(g=>({...g,board:[item,...g.board]}));setBoardTitle("");setBoardBody("");setBoardLocation(null);setBoardOpen(false);setTab("Board");notify(boardKind+" added to the Group Board.")}
+ async function react(messageId:string,emoji:string){
+  const targetGroupId=group?.id;if(!targetGroupId)return;
+  const isShared=!!group?.cloud&&!!currentUserId,requestKey=messageId+":"+emoji;
+  if(isShared&&reactionRequests.current.has(requestKey))return;
+  if(isShared)reactionRequests.current.add(requestKey);
+  const target=group?.messages.find(message=>message.id===messageId);if(!target){if(isShared)reactionRequests.current.delete(requestKey);return;}
+  const previousDetails=target.reactionDetails,previousReactions=target.reactions??[];
+  const userId=currentUserId||"local-you",userName=currentProfile?.full_name||currentProfile?.username||"You";
+  const current=target.reactionDetails??previousReactions.map(value=>({emoji:value,users:[{id:"local-you",name:"You"}]}));
+  const existing=current.find(item=>item.emoji===emoji);
+  const next=existing?(existing.users.some(user=>user.id===userId)?current.map(item=>item.emoji===emoji?{...item,users:item.users.filter(user=>user.id!==userId)}:item).filter(item=>item.users.length):current.map(item=>item.emoji===emoji?{...item,users:[...item.users,{id:userId,name:userName}]}:item)):[...current,{emoji,users:[{id:userId,name:userName}]}];
+  setGroups(items=>items.map(item=>item.id===targetGroupId?{...item,messages:item.messages.map(message=>message.id===messageId?{...message,reactionDetails:next,reactions:next.map(item=>item.emoji)}:message)}:item));
+  if(isShared){
+   try{
+    const {data:existingRow,error:lookupError}=await supabase.from("passogram_group_message_reactions").select("id").eq("message_id",messageId).eq("user_id",currentUserId).eq("emoji",emoji).maybeSingle();
+    if(lookupError)throw lookupError;
+    if(existingRow){const {error}=await supabase.from("passogram_group_message_reactions").delete().eq("id",existingRow.id).eq("user_id",currentUserId);if(error)throw error;}
+    else{const {error}=await supabase.from("passogram_group_message_reactions").insert({message_id:messageId,group_id:targetGroupId,user_id:currentUserId,emoji});if(error)throw error;}
+   }catch(error){
+    setGroups(items=>items.map(item=>item.id===targetGroupId?{...item,messages:item.messages.map(message=>message.id===messageId?{...message,reactionDetails:previousDetails,reactions:previousReactions}:message)}:item));
+    notify(error instanceof Error?error.message:"Reaction could not be saved. Please try again.");
+   }finally{reactionRequests.current.delete(requestKey);}
+  }
+}
+async function createPoll(event:FormEvent){
+  event.preventDefault();const choices=options.map(x=>x.trim()).filter(Boolean);if(!question.trim()||choices.length<2||!group)return;
+  const groupId=group.id,tempId=id("poll"),poll:Poll={id:tempId,question:question.trim(),options:choices,votes:{},closed:false},boardItem:BoardItem={id:tempId,kind:"Poll",title:poll.question,body:"",metadata:{options:choices,votes:{},closed:false}};
+  setGroups(current=>current.map(item=>item.id===groupId?{...item,polls:[poll,...item.polls],board:[boardItem,...item.board]}:item));
+  setQuestion("");setOptions(["",""]);setPollOpen(false);setTab("Polls");
+  if(group.cloud){
+   const {data,error}=await supabase.from("passogram_group_board_items").insert({group_id:groupId,created_by:currentUserId,kind:"Poll",title:poll.question,body:"",metadata:boardItem.metadata}).select("id").single();
+   if(error||!data){setGroups(current=>current.map(item=>item.id===groupId?{...item,polls:item.polls.filter(p=>p.id!==tempId),board:item.board.filter(b=>b.id!==tempId)}:item));notify("Poll could not be saved. It has been removed from this view.");return;}
+   setGroups(current=>current.map(item=>item.id===groupId?{...item,polls:item.polls.map(p=>p.id===tempId?{...p,id:data.id}:p),board:item.board.map(b=>b.id===tempId?{...b,id:data.id}:b)}:item));
+  }
+  notify("Poll created for the group.");
+ }
+ async function saveBoardMetadata(itemId:string,metadata:Record<string,any>){
+  if(!group||!group.cloud)return;const target=group,groupId=group.id,previousBoard=target.board.find(item=>item.id===itemId),previousPoll=target.polls.find(item=>item.id===itemId),previousEvent=target.events.find(item=>item.id===itemId);
+  setGroups(current=>current.map(item=>item.id===groupId?{...item,board:item.board.map(board=>board.id===itemId?{...board,metadata}:board),polls:item.polls.map(poll=>poll.id===itemId?{...poll,votes:metadata.votes??poll.votes,closed:metadata.closed??poll.closed}:poll),events:item.events.map(event=>event.id===itemId?{...event,response:metadata.responses?.[currentUserId||""]??event.response}:event)}:item));
+  const {error}=await supabase.from("passogram_group_board_items").update({metadata}).eq("id",itemId).eq("group_id",groupId);
+  if(error){setGroups(current=>current.map(item=>item.id===groupId?{...item,board:item.board.map(board=>board.id===itemId&&previousBoard?previousBoard:board),polls:item.polls.map(poll=>poll.id===itemId&&previousPoll?previousPoll:poll),events:item.events.map(event=>event.id===itemId&&previousEvent?previousEvent:event)}:item));notify("That group update could not be saved. The previous value was restored.");}
+ }
+ async function vote(pollId:string,choice:string){
+  if(!group)return;const poll=group.polls.find(item=>item.id===pollId);if(!poll||poll.closed)return;const voter=group.cloud?currentUserId||"":"you",old=poll.votes[voter]||[],votes={...poll.votes,[voter]:old.includes(choice)?old.filter(x=>x!==choice):[...old,choice]};
+  if(group.cloud)await saveBoardMetadata(pollId,{options:poll.options,votes,closed:poll.closed});else change(g=>({...g,polls:g.polls.map(p=>p.id===pollId?{...p,votes}:p)}));
+ }
+ async function createEvent(event:FormEvent){
+  event.preventDefault();if(!eventName.trim()||!eventDate||!group)return;
+  const groupId=group.id,tempId=id("event"),item:EventItem={id:tempId,title:eventName.trim(),date:eventDate,place:eventPlace,description:eventDescription,response:""},boardItem:BoardItem={id:tempId,kind:"Event",title:item.title,body:item.description,metadata:{date:item.date,place:item.place,responses:{}}};
+  setGroups(current=>current.map(g=>g.id===groupId?{...g,events:[item,...g.events],board:[boardItem,...g.board]}:g));
+  setEventName("");setEventDate("");setEventPlace("");setEventDescription("");setEventOpen(false);setTab("Events");
+  if(group.cloud){
+   const {data,error}=await supabase.from("passogram_group_board_items").insert({group_id:groupId,created_by:currentUserId,kind:"Event",title:item.title,body:item.description,metadata:boardItem.metadata}).select("id").single();
+   if(error||!data){setGroups(current=>current.map(g=>g.id===groupId?{...g,events:g.events.filter(e=>e.id!==tempId),board:g.board.filter(b=>b.id!==tempId)}:g));notify("Event could not be saved. It has been removed from this view.");return;}
+   setGroups(current=>current.map(g=>g.id===groupId?{...g,events:g.events.map(e=>e.id===tempId?{...e,id:data.id}:e),board:g.board.map(b=>b.id===tempId?{...b,id:data.id}:b)}:g));
+  }
+  notify("Event added to the group.");
+ }
+ async function createBoard(event:FormEvent){
+  event.preventDefault();if(!boardTitle.trim()||!boardBody.trim()||!group)return;
+  const metadata:Record<string,any>={};if(boardLocation)metadata.location=boardLocation;if(boardKind==="Link"){try{const url=new URL(boardBody.trim());if(!["http:","https:"].includes(url.protocol))throw new Error();metadata.url=url.toString()}catch{notify("Enter a valid http or https link.");return}}
+  const groupId=group.id,tempId=id("board"),item:BoardItem={id:tempId,kind:boardKind,title:boardTitle.trim(),body:boardBody.trim(),metadata};
+  setGroups(current=>current.map(g=>g.id===groupId?{...g,board:[item,...g.board]}:g));setBoardTitle("");setBoardBody("");setBoardLocation(null);setBoardOpen(false);setTab("Board");
+  if(group.cloud){
+   const {data,error}=await supabase.from("passogram_group_board_items").insert({group_id:groupId,created_by:currentUserId,kind:boardKind,title:item.title,body:item.body,metadata}).select("id").single();
+   if(error||!data){setGroups(current=>current.map(g=>g.id===groupId?{...g,board:g.board.filter(b=>b.id!==tempId)}:g));notify("This Group Board item could not be saved. It has been removed from this view.");return;}
+   setGroups(current=>current.map(g=>g.id===groupId?{...g,board:g.board.map(b=>b.id===tempId?{...b,id:data.id}:b)}:g));
+  }
+  notify(boardKind+" added to the Group Board.");
+ }
  async function addMedia(event:ChangeEvent<HTMLInputElement>){const files=Array.from(event.target.files||[]);event.target.value="";for(const file of files.slice(0,6)){if((!file.type.startsWith("image/")&&!file.type.startsWith("video/"))||file.size>1200000)continue;const src=await fileData(file);change(g=>({...g,album:[...g.album,{id:id("album"),name:file.name,src,video:file.type.startsWith("video/")}]}))}notify("Added media to this device's group album preview.")}
  async function setAvatar(event:ChangeEvent<HTMLInputElement>){
   const file=event.target.files?.[0];event.target.value="";if(!file)return;
@@ -531,7 +615,7 @@ export default function GroupChatsScreen({onBack}:{onBack:()=>void}){
  </section>;
  return <section className="group-chat-screen" style={{"--group-bg":theme.bg,"--group-panel":theme.panel,"--group-accent":theme.accent,"--group-composer":theme.composer} as CSSProperties}>
  <header className="group-chat-header"><button className="group-back" onClick={()=>setActiveId(null)} aria-label="Back to groups"><ArrowLeft size={20}/></button><button className="group-heading-button" onClick={()=>{setProfileOpen(true);setThemeMenuOpen(false);setBackgroundGalleryOpen(false);}} aria-label="Open group profile"><span className="group-chat-avatar">{group.avatar.startsWith("data:")||group.avatar.startsWith("http")?<img src={group.avatar} alt=""/>:group.avatar}</span><span><strong>{group.name}</strong><small>{group.members.length} members · {group.title}</small></span></button><details className="group-section-dropdown"><summary aria-label="Choose group section" title="Choose group section"><ChevronDown size={20}/></summary><div className="group-section-menu" role="menu" aria-label="Group sections"><button type="button" role="menuitem" className={tab==="Chat"?"active":""} onClick={event=>{setTab("Chat");event.currentTarget.closest("details")?.removeAttribute("open");}}><MessageCircle size={17}/><span>Chat</span></button><button type="button" role="menuitem" className={tab==="Albums"?"active":""} onClick={event=>{setTab("Albums");event.currentTarget.closest("details")?.removeAttribute("open");}}><ImagePlus size={17}/><span>Albums</span></button><button type="button" role="menuitem" className={tab==="Board"?"active":""} onClick={event=>{setTab("Board");event.currentTarget.closest("details")?.removeAttribute("open");}}><ClipboardList size={17}/><span>Board</span></button></div></details></header>
-  {tab==="Chat"&&<><div className="group-messages" style={{backgroundImage:chatBackgrounds[group.id]?(chatBackgrounds[group.id].startsWith("url(")?chatBackgrounds[group.id]:chatBackgrounds[group.id]):undefined,backgroundSize:"cover",backgroundPosition:"center"}}>{group.messages.map(m=><article id={`group-message-${m.id}`} key={m.id} className={`${m.senderId===currentUserId||m.sender==="You"?"group-message own":"group-message"}${swipeMessageId===m.id?" is-swiping":""}`} onPointerDown={event=>startMessageGesture(event,m)} onPointerMove={event=>moveMessageGesture(event,m)} onPointerUp={event=>finishMessageGesture(event,m)} onPointerCancel={cancelMessageGesture} onContextMenu={event=>{if(m.kind==="drawing")return;event.preventDefault();cancelMessageGesture();setSelectedMessage(m);}} style={{transform:swipeMessageId===m.id?`translateX(${swipeOffset}px)`:undefined}}>{swipeMessageId===m.id&&<button type="button" className="group-swipe-reply" aria-label={"Reply to "+m.sender} onClick={()=>{setReply(m);setEditingMessage(null);setDraft("");setSwipeMessageId(null);setSwipeOffset(0);}}><MessageCircle size={17}/></button>}<div className="group-message-identity">{(m.senderAvatarUrl||(m.sender==="You"?currentProfile?.avatar_url:group.members.find(member=>member.id===m.senderId)?.avatarUrl))?<img src={m.senderAvatarUrl||(m.sender==="You"?currentProfile?.avatar_url||"":group.members.find(member=>member.id===m.senderId)?.avatarUrl||"")} alt="" loading="lazy"/>:<span className="group-message-avatar-fallback">{(m.sender||"?").trim().slice(0,1).toUpperCase()}</span>}</div><div className="group-message-bubble"><span className="group-message-author">{m.senderUsername?"@"+m.senderUsername:m.sender}</span>{m.reply&&<div className="group-reply-quote">{m.replyToSender&&<strong>{m.replyToSender}</strong>}{m.replyToImageUrl?<button type="button" className="group-reply-quote-photo" onClick={()=>{if(m.replyToId)document.getElementById("group-message-"+m.replyToId)?.scrollIntoView({behavior:"smooth",block:"center"});}}><img src={m.replyToImageUrl} alt="Original photo"/><span>Photo · View original</span></button>:<span>{m.reply}</span>}</div>}{m.deletedAt?<p className="group-deleted-message">This message was deleted</p>:m.audio?<GroupVoicePlayer src={m.audio}/>:m.imageUrl?(m.kind==="drawing"?<button type="button" className="group-drawing-pressable" onPointerDown={event=>{event.stopPropagation();startDrawingLongPress(m);}} onPointerUp={event=>{event.stopPropagation();cancelDrawingLongPress();}} onPointerLeave={cancelDrawingLongPress} onPointerCancel={cancelDrawingLongPress} onContextMenu={event=>{event.preventDefault();event.stopPropagation();cancelDrawingLongPress();showDrawingContext(m);}} aria-label={"Drawing by "+m.sender}><img className="private-message-drawing" src={m.imageUrl} alt="Drawing attachment" loading="lazy"/></button>:<img className="private-message-drawing" src={m.imageUrl} alt={m.kind==="sticker"?"Sticker":"Image attachment"} loading="lazy"/>):m.videoUrl?<video className="private-message-drawing" src={m.videoUrl} controls playsInline preload="metadata"/>:null}{m.text&&(m.imageUrl||m.videoUrl)?<p className="group-message-caption">{m.text}</p>:!m.imageUrl&&!m.videoUrl?<p>{m.text}</p>:null}{!m.deletedAt&&(m.reactionDetails?.length||m.reactions?.length)?<div className="group-reactions">{(m.reactionDetails?.length?m.reactionDetails:(m.reactions||[]).map(emoji=>({emoji,users:[{id:"local-you",name:"You"}]}))).map((reaction,i)=><button type="button" className="group-reaction" key={reaction.emoji+i} onClick={event=>{event.stopPropagation();setSelectedReactionList(reaction);}} aria-label={reaction.emoji+" reactions, "+reaction.users.length+" people"}>{reaction.emoji}<small>{reaction.users.length}</small></button>)}</div>:null}<div className="group-message-footer"><time>{clock(m.time)}</time>{m.editedAt&&<small className="group-edited-label">Edited</small>}</div></div></article>)}<div ref={messageEnd}/>{!group.messages.length&&<p className="group-empty">Start the conversation.</p>}{screenAnnotation&&<div className="private-chat-annotation-layer" aria-label="Group chat screen drawing"><img src={screenAnnotation.url} alt="Drawing over this group chat" draggable={false} onPointerDown={startScreenDrawingLongPress} onPointerMove={moveScreenDrawingLongPress} onPointerUp={cancelScreenDrawingLongPress} onPointerCancel={cancelScreenDrawingLongPress} onContextMenu={showScreenDrawingContext}/></div>}{screenDrawingMenuOpen&&screenAnnotation&&<div className="group-drawing-menu-backdrop" onClick={()=>setScreenDrawingMenuOpen(false)}><section className="group-drawing-menu" role="dialog" aria-modal="true" aria-label="Draw to Screen actions" onClick={event=>event.stopPropagation()}><strong>Draw to Screen</strong><button type="button" className="destructive" onClick={()=>void unsendScreenDrawing()}><X size={17}/>Unsend for everyone</button><button type="button" onClick={()=>setScreenDrawingMenuOpen(false)}>Cancel</button></section></div>}</div><div className="group-composer-wrap" style={{"--group-composer":theme.composer,"--group-accent":theme.accent} as CSSProperties}>{reply&&<div className="group-replying"><span className="group-replying-copy"><strong>{reply.sender}</strong><small>{reply.deletedAt?"This message was deleted":reply.text}</small></span><button type="button" aria-label="Cancel reply" onClick={()=>setReply(null)}><X size={15}/></button></div>}{editingMessage&&<div className="group-replying group-editing"><span className="group-replying-copy"><strong>Editing message</strong><small>{editingMessage.text}</small></span><button type="button" aria-label="Cancel editing" onClick={()=>{setEditingMessage(null);setDraft("");}}><X size={15}/></button></div>}{recording?<div className="group-recording-bar"><i className="recording-dot"/><time>{Math.floor(seconds/60)}:{String(seconds%60).padStart(2,"0")}</time><div className="group-waveform">{Array.from({length:24},(_,i)=><i key={i} style={{height:(10+((i*17+seconds*9)%29))+"px"}}/>)}</div><button onClick={()=>recorder.current?.stop()} aria-label="Stop and send voice note"><Square size={18}/></button></div>:<GroupMessageComposer draft={draft} setDraft={setDraft} onSend={()=>send()} onVoice={()=>void startRecording()} onAttachment={sendAttachment} onScreenDrawing={applyScreenDrawing} onMoreAction={openBoardAction}/>}</div></>}
+  {tab==="Chat"&&<><div className="group-messages" style={{backgroundImage:chatBackgrounds[group.id]?(chatBackgrounds[group.id].startsWith("url(")?chatBackgrounds[group.id]:chatBackgrounds[group.id]):undefined,backgroundSize:"cover",backgroundPosition:"center"}}>{group.messages.map(m=><article id={`group-message-${m.id}`} key={m.id} className={`${m.senderId===currentUserId||m.sender==="You"?"group-message own":"group-message"}${swipeMessageId===m.id?" is-swiping":""}`} onPointerDown={event=>startMessageGesture(event,m)} onPointerMove={event=>moveMessageGesture(event,m)} onPointerUp={event=>finishMessageGesture(event,m)} onPointerCancel={cancelMessageGesture} onContextMenu={event=>{if(m.kind==="drawing")return;event.preventDefault();cancelMessageGesture();setSelectedMessage(m);}} style={{transform:swipeMessageId===m.id?`translateX(${swipeOffset}px)`:undefined}}>{swipeMessageId===m.id&&<button type="button" className="group-swipe-reply" aria-label={"Reply to "+m.sender} onClick={()=>{setReply(m);setEditingMessage(null);setDraft("");setSwipeMessageId(null);setSwipeOffset(0);}}><MessageCircle size={17}/></button>}<div className="group-message-identity">{(m.senderAvatarUrl||(m.sender==="You"?currentProfile?.avatar_url:group.members.find(member=>member.id===m.senderId)?.avatarUrl))?<img src={m.senderAvatarUrl||(m.sender==="You"?currentProfile?.avatar_url||"":group.members.find(member=>member.id===m.senderId)?.avatarUrl||"")} alt="" loading="lazy"/>:<span className="group-message-avatar-fallback">{(m.sender||"?").trim().slice(0,1).toUpperCase()}</span>}</div><div className="group-message-bubble"><span className="group-message-author">{m.senderUsername?"@"+m.senderUsername:m.sender}</span>{m.reply&&<div className="group-reply-quote">{m.replyToSender&&<strong>{m.replyToSender}</strong>}{m.replyToImageUrl?<button type="button" className="group-reply-quote-photo" onClick={()=>{if(m.replyToId)document.getElementById("group-message-"+m.replyToId)?.scrollIntoView({behavior:"smooth",block:"center"});}}><img src={m.replyToImageUrl} alt="Original photo"/><span>Photo · View original</span></button>:<span>{m.reply}</span>}</div>}{m.deletedAt?<p className="group-deleted-message">This message was deleted</p>:m.audio?<GroupVoicePlayer src={m.audio}/>:m.imageUrl?(m.kind==="drawing"?<button type="button" className="group-drawing-pressable" onPointerDown={event=>{event.stopPropagation();startDrawingLongPress(m);}} onPointerUp={event=>{event.stopPropagation();cancelDrawingLongPress();}} onPointerLeave={cancelDrawingLongPress} onPointerCancel={cancelDrawingLongPress} onContextMenu={event=>{event.preventDefault();event.stopPropagation();cancelDrawingLongPress();showDrawingContext(m);}} aria-label={"Drawing by "+m.sender}><img className="private-message-drawing" src={m.imageUrl} alt="Drawing attachment" loading="lazy"/></button>:<img className="private-message-drawing" src={m.imageUrl} alt={m.kind==="sticker"?"Sticker":"Image attachment"} loading="lazy"/>):m.videoUrl?<video className="private-message-drawing" src={m.videoUrl} controls playsInline preload="metadata"/>:null}{m.text&&(m.imageUrl||m.videoUrl)?<p className="group-message-caption">{m.text}</p>:!m.imageUrl&&!m.videoUrl?<p>{m.text}</p>:null}{!m.deletedAt&&(m.reactionDetails?.length||m.reactions?.length)?<div className="group-reactions">{(m.reactionDetails?.length?m.reactionDetails:(m.reactions||[]).map(emoji=>({emoji,users:[{id:"local-you",name:"You"}]}))).map((reaction,i)=><button type="button" className="group-reaction" key={reaction.emoji+i} onClick={event=>{event.stopPropagation();setSelectedReactionList(reaction);}} aria-label={reaction.emoji+" reactions, "+reaction.users.length+" people"}>{reaction.emoji}<small>{reaction.users.length}</small></button>)}</div>:null}<div className="group-message-footer"><time>{clock(m.time)}</time>{m.pending&&<small className="group-pending-label">Sending…</small>}{m.editedAt&&<small className="group-edited-label">Edited</small>}</div></div></article>)}<div ref={messageEnd}/>{!group.messages.length&&<p className="group-empty">Start the conversation.</p>}{screenAnnotation&&<div className="private-chat-annotation-layer" aria-label="Group chat screen drawing"><img src={screenAnnotation.url} alt="Drawing over this group chat" draggable={false} onPointerDown={startScreenDrawingLongPress} onPointerMove={moveScreenDrawingLongPress} onPointerUp={cancelScreenDrawingLongPress} onPointerCancel={cancelScreenDrawingLongPress} onContextMenu={showScreenDrawingContext}/></div>}{screenDrawingMenuOpen&&screenAnnotation&&<div className="group-drawing-menu-backdrop" onClick={()=>setScreenDrawingMenuOpen(false)}><section className="group-drawing-menu" role="dialog" aria-modal="true" aria-label="Draw to Screen actions" onClick={event=>event.stopPropagation()}><strong>Draw to Screen</strong><button type="button" className="destructive" onClick={()=>void unsendScreenDrawing()}><X size={17}/>Unsend for everyone</button><button type="button" onClick={()=>setScreenDrawingMenuOpen(false)}>Cancel</button></section></div>}</div><div className="group-composer-wrap" style={{"--group-composer":theme.composer,"--group-accent":theme.accent} as CSSProperties}>{reply&&<div className="group-replying"><span className="group-replying-copy"><strong>{reply.sender}</strong><small>{reply.deletedAt?"This message was deleted":reply.text}</small></span><button type="button" aria-label="Cancel reply" onClick={()=>setReply(null)}><X size={15}/></button></div>}{editingMessage&&<div className="group-replying group-editing"><span className="group-replying-copy"><strong>Editing message</strong><small>{editingMessage.text}</small></span><button type="button" aria-label="Cancel editing" onClick={()=>{setEditingMessage(null);setDraft("");}}><X size={15}/></button></div>}{recording?<div className="group-recording-bar"><i className="recording-dot"/><time>{Math.floor(seconds/60)}:{String(seconds%60).padStart(2,"0")}</time><div className="group-waveform">{Array.from({length:24},(_,i)=><i key={i} style={{height:(10+((i*17+seconds*9)%29))+"px"}}/>)}</div><button onClick={()=>recorder.current?.stop()} aria-label="Stop and send voice note"><Square size={18}/></button></div>:<GroupMessageComposer draft={draft} setDraft={setDraft} onSend={()=>send()} onVoice={()=>void startRecording()} onAttachment={sendAttachment} onScreenDrawing={applyScreenDrawing} onMoreAction={openBoardAction}/>}</div></>}
  {tab==="Board"&&<div className="group-content-panel"><div className="group-section-heading"><div><span className="group-kicker">SHARED SPACE</span><h2>Group Board</h2></div><button className="group-small-action" onClick={()=>setBoardOpen(true)}><Plus size={15}/> Add</button></div>{group.board.map(item=><article className="group-board-card" key={item.id}><span>{item.kind}</span><strong>{item.title}</strong><p>{item.body}</p>{item.kind==="Link"&&item.metadata?.url&&<a href={item.metadata.url} target="_blank" rel="noreferrer"><ExternalLink size={13}/> Open link</a>}{item.kind==="Location"&&item.metadata?.location&&<a href={"https://www.google.com/maps?q="+item.metadata.location.latitude+","+item.metadata.location.longitude} target="_blank" rel="noreferrer"><MapPin size={13}/> Open map</a>}</article>)}{!group.board.length&&<p className="group-empty">No board items yet.</p>}</div>}
  {tab==="Polls"&&<div className="group-content-panel"><div className="group-section-heading"><div><span className="group-kicker">MAKE A DECISION</span><h2>Polls & voting</h2></div><button className="group-small-action" onClick={()=>setPollOpen(true)}><Plus size={15}/> New poll</button></div>{group.polls.map(p=><article className="group-poll-card" key={p.id}><strong>{p.question}</strong>{p.options.map(option=>{const count=Object.values(p.votes).filter(v=>v.includes(option)).length,selected=(p.votes.you||[]).includes(option);return <button className={selected?"group-poll-option selected":"group-poll-option"} key={option} disabled={p.closed} onClick={()=>vote(p.id,option)}><span>{option}</span><b>{count}</b><i style={{width:(count?"100":"0")+"%"}}/></button>})}<small>{Object.values(p.votes).reduce((n,v)=>n+v.length,0)} votes · {p.closed?"Closed":"Tap to vote"}</small>{admin&&<button className="group-text-action" onClick={()=>{if(group.cloud)void saveBoardMetadata(p.id,{options:p.options,votes:p.votes,closed:!p.closed});else change(g=>({...g,polls:g.polls.map(x=>x.id===p.id?{...x,closed:!x.closed}:x)}))}}>{p.closed?"Reopen":"Close"} poll</button>}</article>)}{!group.polls.length&&<p className="group-empty">No polls yet. Create one to get everyone's opinion.</p>}</div>}
  {tab==="Albums"&&<div className="group-content-panel"><div className="group-section-heading"><div><span className="group-kicker">MEMORIES TOGETHER</span><h2>Shared album</h2></div><button className="group-small-action" onClick={()=>fileInput.current?.click()}><Plus size={15}/> Add media</button></div><input ref={fileInput} hidden type="file" accept="image/*,video/*" multiple onChange={e=>void addMedia(e)}/><div className="group-album-grid">{group.album.map(item=><div className="group-album-item" key={item.id}>{item.video?<video src={item.src} controls playsInline/>:<img src={item.src} alt={item.name}/>}</div>)}</div>{!group.album.length&&<p className="group-empty">Photos and videos added here appear together.</p>}</div>}
