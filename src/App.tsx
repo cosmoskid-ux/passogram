@@ -1589,7 +1589,7 @@ function thoughtFontFamily(style: string) {
   return THOUGHT_FONT_STYLES.find(font => font.id === style)?.family || THOUGHT_FONT_STYLES[3].family;
 }
 
-function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileHandle, ownProfileBio, ownProfileAvatarUrl }: { onOpenProfile: (person: ChatPerson) => void; ownProfileName: string; ownProfileHandle: string; ownProfileBio: string; ownProfileAvatarUrl: string | null }) {
+function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileHandle, ownProfileBio, ownProfileAvatarUrl, startMessageUserId, onStartMessageHandled }: { onOpenProfile: (person: ChatPerson) => void; ownProfileName: string; ownProfileHandle: string; ownProfileBio: string; ownProfileAvatarUrl: string | null; startMessageUserId: string | null; onStartMessageHandled: () => void }) {
   const ownProfile: Profile = { ...profiles[0], name: ownProfileName, handle: ownProfileHandle, initials: ownProfileName.trim().charAt(0).toUpperCase() || "Y", bio: ownProfileBio, avatarUrl: ownProfileAvatarUrl };
   const [query, setQuery] = useState("");
   const [activeChat, setActiveChat] = useState<{ person: ChatPerson; preview?: string; hasHistory: boolean } | null>(null);
@@ -2041,6 +2041,14 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileHandle, ownPr
     return () => { active = false; };
   }, []);
   const existingHandles = conversations.map(chat => chat.handle);
+  useEffect(() => {
+    if (!startMessageUserId || !chatContacts.length) return;
+    const person = chatContacts.find(contact => contact.userId === startMessageUserId);
+    if (!person) { onStartMessageHandled(); return; }
+    const existing = conversations.find(chat => chat.handle === person.handle);
+    setActiveChat({ person, preview: existing?.message, hasHistory: Boolean(existing) });
+    onStartMessageHandled();
+  }, [startMessageUserId, chatContacts, conversations, onStartMessageHandled]);
 
   if (groupsOpen) return <Suspense fallback={<ScreenLoading />}><GroupChatsScreen onBack={() => setGroupsOpen(false)} /></Suspense>;
   if (activeChat) {
@@ -2413,6 +2421,8 @@ export default function App() {
   const [postRepostBusyIds, setPostRepostBusyIds] = useState<string[]>([]);
   const [postActionNotice, setPostActionNotice] = useState("");
   const [activeTab, setActiveTab] = useState("Home");
+  const [pendingMessageUserId, setPendingMessageUserId] = useState<string | null>(null);
+  useEffect(() => { try { const target = sessionStorage.getItem("passogram:open-message-user:v1"); if (target) { sessionStorage.removeItem("passogram:open-message-user:v1"); setPendingMessageUserId(target); setActiveTab("Messages"); } } catch { /* optional onboarding handoff */ } }, []);
   const [notifications, setNotifications] = useState<ActivityNotification[]>([]);
   const [notificationsLoading, setNotificationsLoading] = useState(false);
   const [notificationsError, setNotificationsError] = useState("");
@@ -2769,6 +2779,32 @@ export default function App() {
   const [postSpotlightExpiry, setPostSpotlightExpiry] = useState<string | null>(null);
   const [postSpotlightBusy, setPostSpotlightBusy] = useState(false);
   const [postSpotlightError, setPostSpotlightError] = useState("");
+  const [ownFollowCounts, setOwnFollowCounts] = useState({ followers: 0, following: 0 });
+  useEffect(() => {
+    let active = true;
+    let channel: ReturnType<typeof supabase.channel> | null = null;
+    const loadCounts = async () => {
+      const { data: authData, error: authError } = await supabase.auth.getUser();
+      if (authError) throw authError;
+      const userId = authData.user?.id;
+      if (!userId) return;
+      const [followers, following] = await Promise.all([
+        supabase.from("follows").select("follower_id", { count: "exact", head: true }).eq("following_id", userId),
+        supabase.from("follows").select("following_id", { count: "exact", head: true }).eq("follower_id", userId)
+      ]);
+      if (followers.error) throw followers.error;
+      if (following.error) throw following.error;
+      if (active) setOwnFollowCounts({ followers: followers.count ?? 0, following: following.count ?? 0 });
+      if (!channel) {
+        channel = supabase.channel("own-follow-counts:" + userId)
+          .on("postgres_changes", { event: "*", schema: "public", table: "follows", filter: "following_id=eq." + userId }, () => { void loadCounts().catch(error => console.warn("Follower counts refresh failed:", error)); })
+          .on("postgres_changes", { event: "*", schema: "public", table: "follows", filter: "follower_id=eq." + userId }, () => { void loadCounts().catch(error => console.warn("Following counts refresh failed:", error)); })
+          .subscribe();
+      }
+    };
+    void loadCounts().catch(error => console.warn("Passogram follow counts could not load:", error));
+    return () => { active = false; if (channel) void supabase.removeChannel(channel); };
+  }, []);
   const [myProfileName, setMyProfileName] = useState("Your Name");
   const [myProfileHandle, setMyProfileHandle] = useState("@yourusername");
   const [myProfileBio, setMyProfileBio] = useState("A little introduction about yourself.");
@@ -3340,6 +3376,9 @@ export default function App() {
   const [accountSearchError, setAccountSearchError] = useState("");
   const [searchCategory, setSearchCategory] = useState<"Accounts" | "Reels" | "Posts" | "Verified users">("Accounts");
   const [selectedProfile, setSelectedProfile] = useState<Profile | null>(null);
+  const [profileFollowStats, setProfileFollowStats] = useState({ followers: 0, following: 0, isFollowing: false });
+  const [profileFollowBusy, setProfileFollowBusy] = useState(false);
+  const [profileFollowError, setProfileFollowError] = useState("");
   const [activeProfileMoment, setActiveProfileMoment] = useState<ProfileMoment | null>(null);
   const [momentMenuOpen, setMomentMenuOpen] = useState(false);
   const [momentPaused, setMomentPaused] = useState(false);
@@ -3359,6 +3398,30 @@ export default function App() {
       return saved ? { ...DEFAULT_APPEARANCE, ...JSON.parse(saved) } : DEFAULT_APPEARANCE;
     } catch { return DEFAULT_APPEARANCE; }
   });
+
+  useEffect(() => {
+    let active = true;
+    const profileId = selectedProfile?.id;
+    if (!profileId) { setProfileFollowStats({ followers: 0, following: 0, isFollowing: false }); setProfileFollowError(""); return () => { active = false; }; }
+    void (async () => {
+      try {
+        const { data: authData, error: authError } = await supabase.auth.getUser();
+        if (authError) throw authError;
+        const viewerId = authData.user?.id;
+        if (!viewerId) return;
+        const [followersResult, followingResult, relationResult] = await Promise.all([
+          supabase.from("follows").select("follower_id", { count: "exact", head: true }).eq("following_id", profileId),
+          supabase.from("follows").select("following_id", { count: "exact", head: true }).eq("follower_id", profileId),
+          supabase.from("follows").select("follower_id").eq("follower_id", viewerId).eq("following_id", profileId).maybeSingle()
+        ]);
+        if (followersResult.error) throw followersResult.error;
+        if (followingResult.error) throw followingResult.error;
+        if (relationResult.error) throw relationResult.error;
+        if (active) setProfileFollowStats({ followers: followersResult.count ?? 0, following: followingResult.count ?? 0, isFollowing: Boolean(relationResult.data) });
+      } catch (error) { if (active) setProfileFollowError(error instanceof Error ? error.message : "Follow information couldn't be loaded."); }
+    })();
+    return () => { active = false; };
+  }, [selectedProfile?.id]);
 
   useEffect(() => {
     if (!activeProfileMoment || momentBackEntryRef.current) return;
@@ -4285,7 +4348,7 @@ export default function App() {
     if (item.type === "follow" && item.actor) {
       const actorName = item.actor.full_name || item.actor.username || "Passogram member";
       const initials = actorName.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join("").toUpperCase() || "P";
-      setSelectedProfile({ name: actorName, initials, tone: "plum", handle: "@" + (item.actor.username || "member"), bio: "", avatarUrl: item.actor.avatar_url });
+      setSelectedProfile({ id: item.actor.id, name: actorName, initials, tone: "plum", handle: "@" + (item.actor.username || "member"), bio: "", avatarUrl: item.actor.avatar_url });
       setActiveTab("My Page");
       return;
     }
@@ -4293,6 +4356,34 @@ export default function App() {
     if (item.entity_type === "Reel") setActiveTab("Reels");
     else if (item.entity_type === "Post" && item.entity_id) openHomePostById(item.entity_id);
     else setActiveTab("Home");
+  }
+
+  async function toggleSelectedProfileFollow() {
+    const targetId = selectedProfile?.id;
+    if (!targetId || profileFollowBusy) return;
+    setProfileFollowBusy(true); setProfileFollowError("");
+    try {
+      const { data: authData, error: authError } = await supabase.auth.getUser();
+      if (authError) throw authError;
+      const viewerId = authData.user?.id;
+      if (!viewerId) throw new Error("Sign in to follow Passogram members.");
+      if (viewerId === targetId) return;
+      if (profileFollowStats.isFollowing) {
+        const { error } = await supabase.from("follows").delete().eq("follower_id", viewerId).eq("following_id", targetId);
+        if (error) throw error;
+        setProfileFollowStats(current => ({ ...current, followers: Math.max(0, current.followers - 1), isFollowing: false }));
+      } else {
+        const { error } = await supabase.from("follows").upsert({ follower_id: viewerId, following_id: targetId }, { onConflict: "follower_id,following_id", ignoreDuplicates: true });
+        if (error) throw error;
+        setProfileFollowStats(current => ({ ...current, followers: current.followers + 1, isFollowing: true }));
+      }
+    } catch (error) { setProfileFollowError(error instanceof Error ? error.message : "Your follow couldn't be updated."); }
+    finally { setProfileFollowBusy(false); }
+  }
+
+  function messageSelectedProfile() {
+    if (!selectedProfile?.id) return;
+    setPendingMessageUserId(selectedProfile.id); setSelectedProfile(null); setSearchOpen(false); setActiveTab("Messages");
   }
 
   function openProfile(profile: Profile) {
@@ -4715,7 +4806,7 @@ export default function App() {
       ) : activeTab === "Reels" ? (
         <ReelsScreen reels={remoteMedia.filter(item => item.content_type === "Reel" && item.media_mime_type.startsWith("video/"))} creatorProfiles={reelCreatorProfiles} onStartSpotlight={(url, name, caption) => void startSpotlightFromSource(url, name, caption)} />
       ) : activeTab === "Messages" ? (
-        <MessagesScreen ownProfileName={myProfileName} ownProfileHandle={myProfileHandle} ownProfileBio={myProfileBio} ownProfileAvatarUrl={myProfileAvatarUrl} onOpenProfile={person => {
+        <MessagesScreen ownProfileName={myProfileName} ownProfileHandle={myProfileHandle} ownProfileBio={myProfileBio} ownProfileAvatarUrl={myProfileAvatarUrl} startMessageUserId={pendingMessageUserId} onStartMessageHandled={() => setPendingMessageUserId(null)} onOpenProfile={person => {
           const existing = profiles.find(profile => profile.handle === person.handle);
           openProfile(existing ?? {
             id: person.userId,
@@ -4765,8 +4856,8 @@ export default function App() {
                     <p className="profile-handle">{myProfileHandle}</p>
                     <div className="profile-stats">
                       <span><strong>0</strong><small>Posts</small></span>
-                      <span><strong>0</strong><small>Followers</small></span>
-                      <span><strong>0</strong><small>Following</small></span>
+                      <span><strong>{ownFollowCounts.followers}</strong><small>Followers</small></span>
+                      <span><strong>{ownFollowCounts.following}</strong><small>Following</small></span>
                     </div>
                     <p className="profile-bio profile-bio-centered">{myProfileBio || " "}</p>
                   </div>
@@ -4889,7 +4980,18 @@ export default function App() {
                 <p className="profile-handle">{selectedProfile.handle}</p>
                 <p className="profile-bio">{selectedProfile.bio}</p>
                 {selectedProfile.id ? (
-                  <div className="profile-stats"><span><strong>{remoteMedia.filter(item => item.owner_id === selectedProfile.id && item.content_type === "Post").length}</strong> Posts</span></div>
+                  <>
+                    <div className="profile-stats">
+                      <span><strong>{remoteMedia.filter(item => item.owner_id === selectedProfile.id && item.content_type === "Post").length}</strong> Posts</span>
+                      <span><strong>{profileFollowStats.followers}</strong> Followers</span>
+                      <span><strong>{profileFollowStats.following}</strong> Following</span>
+                    </div>
+                    <div className="profile-follow-actions">
+                      <button className="follow-button" type="button" disabled={profileFollowBusy} onClick={() => void toggleSelectedProfileFollow()}>{profileFollowBusy ? "Please wait…" : profileFollowStats.isFollowing ? "Following" : "Follow"}</button>
+                      {profileFollowStats.isFollowing && <button className="profile-message-button" type="button" onClick={messageSelectedProfile}><MessageCircle size={16}/> Message</button>}
+                    </div>
+                    {profileFollowError && <p className="profile-follow-error" role="alert">{profileFollowError}</p>}
+                  </>
                 ) : (
                   <>
                     <div className="profile-stats"><span><strong>2</strong> Posts</span><span><strong>0</strong> Followers</span><span><strong>0</strong> Following</span></div>

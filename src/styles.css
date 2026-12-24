@@ -5414,3 +5414,5 @@ body:has(.group-chat-screen) .dock {
   flex: 0 0 auto !important;
   bottom: auto !important;
 }
+
+.profile-follow-actions{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;margin-top:12px}.profile-follow-actions .follow-button{margin:0}.profile-message-button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:38px;padding:0 15px;border:1px solid rgba(218,190,119,.55);border-radius:11px;color:#f0d99a;background:rgba(218,190,119,.1);font:inherit;font-size:.78rem;font-weight:700}.profile-follow-error{margin:8px 0 0;color:#ffb4b4;font-size:.72rem;text-align:center}
