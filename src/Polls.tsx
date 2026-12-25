@@ -16,11 +16,13 @@ type PollView = PollRow & { creator: PollProfile | null; votes: PollVote[]; vote
 
 const POLL_COLOURS = ["#8060D5", "#D9B45F", "#FF718F", "#63C9B2", "#56A8FF", "#E58B4B", "#A77BD6", "#E8E5F2"];
 
-export function PollsPanel({ contextType, contextId, onOpenProfile, compact = false }: {
+export function PollsPanel({ contextType, contextId, onOpenProfile, compact = false, hideHeading = false, hideEmptyState = false }: {
   contextType: PollContext;
   contextId: string;
   onOpenProfile?: (profile: PollProfile) => void;
   compact?: boolean;
+  hideHeading?: boolean;
+  hideEmptyState?: boolean;
 }) {
   const [userId, setUserId] = useState("");
   const [polls, setPolls] = useState<PollView[]>([]);
@@ -163,12 +165,12 @@ export function PollsPanel({ contextType, contextId, onOpenProfile, compact = fa
   ) : <span className="poll-profile-link"><span className="poll-avatar">P</span><span>Passogram member</span></span>;
 
   return <section className={`passogram-polls ${compact ? "is-compact" : ""}`} aria-label="Polls">
-    <div className="polls-heading">
+    {!hideHeading && <div className="polls-heading">
       <div><span className="polls-kicker">PASSOGRAM POLLS</span><strong>Polls</strong></div>
       <button type="button" className="poll-create-trigger" onClick={() => { setComposerOpen(value => !value); setError(""); }}>
         {composerOpen ? <X size={16}/> : <Plus size={16}/>} {composerOpen ? "Cancel" : "New poll"}
       </button>
-    </div>
+    </div>}
     {composerOpen && <form className="poll-composer" onSubmit={createPoll}>
       <label>Question<input value={question} onChange={event => setQuestion(event.target.value)} maxLength={240} placeholder="Ask your question…" required /></label>
       <div className="poll-option-editor"><strong>Answer options</strong>{options.map((value, index) => <div className="poll-option-input" key={index}><input value={value} onChange={event => setOptions(current => current.map((item, i) => i === index ? event.target.value : item))} maxLength={100} placeholder={`Option ${index + 1}`} required={index < 2}/>{options.length > 2 && <button type="button" onClick={() => setOptions(current => current.filter((_, i) => i !== index))} aria-label="Remove option"><X size={15}/></button>}</div>)}{options.length < 8 && <button type="button" className="poll-add-option" onClick={() => setOptions(current => [...current, ""])}><Plus size={14}/> Add option</button>}</div>
@@ -176,7 +178,7 @@ export function PollsPanel({ contextType, contextId, onOpenProfile, compact = fa
       <button type="submit" className="poll-publish-button" disabled={saving || !question.trim() || options.filter(value => value.trim()).length < 2}>{saving ? "Publishing…" : "Publish poll"}</button>
     </form>}
     {error && <p className="poll-error" role="alert">{error}</p>}
-    {loading ? <p className="poll-empty">Loading polls…</p> : !polls.length ? <p className="poll-empty">No polls here yet.</p> : polls.map(poll => {
+    {loading ? <p className="poll-empty">Loading polls…</p> : !polls.length ? (hideEmptyState ? null : <p className="poll-empty">No polls here yet.</p>) : polls.map(poll => {
       const open = new Date(poll.expires_at).getTime() > now;
       const activeVotes = poll.votes.filter(vote => vote.option_id);
       const myVote = poll.votes.find(vote => vote.user_id === userId)?.option_id ?? null;
