@@ -196,7 +196,7 @@ export function PollsPanel({ contextType, contextId, onOpenProfile, compact = fa
     </button>
   ) : <span className="poll-profile-link"><span className="poll-avatar">P</span><span>Passogram member</span></span>;
 
-  return <section className={`passogram-polls ${compact ? "is-compact" : ""}`} aria-label="Polls">
+  return <section className={`passogram-polls ${compact ? "is-compact" : ""} ${timelineMode ? "is-timeline" : ""}`} aria-label="Polls">
     {!hideHeading && <div className="polls-heading">
       <div><span className="polls-kicker">PASSOGRAM POLLS</span><strong>Polls</strong></div>
       <button type="button" className="poll-create-trigger" onClick={() => { setComposerOpen(value => !value); setError(""); }}>
