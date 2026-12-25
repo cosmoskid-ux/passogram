@@ -17,7 +17,7 @@ type PollView = PollRow & { creator: PollProfile | null; votes: PollVote[]; vote
 
 const POLL_COLOURS = ["#8060D5", "#D9B45F", "#FF718F", "#63C9B2", "#56A8FF", "#E58B4B", "#A77BD6", "#E8E5F2"];
 
-export function PollsPanel({ contextType, contextId, onOpenProfile, compact = false, hideHeading = false, hideEmptyState = false, openComposer = false, onComposerOpened }: {
+export function PollsPanel({ contextType, contextId, onOpenProfile, compact = false, hideHeading = false, hideEmptyState = false, openComposer = false, onComposerOpened, timelineMode = false, onTimelineChange }: {
   contextType: PollContext;
   contextId: string;
   onOpenProfile?: (profile: PollProfile) => void;
