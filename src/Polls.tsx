@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState, type CSSProperties, type FormEvent } from "react";
 import { Check, ChevronDown, Clock3, Plus, Trash2, Vote, X } from "lucide-react";
 import { supabase } from "./lib/supabase";
 import "./polls.css";
@@ -95,9 +95,7 @@ export function PollsPanel({ contextType, contextId, onOpenProfile, compact = fa
     return () => window.clearInterval(timer);
   }, []);
 
-  const activePolls = useMemo(() => polls.filter(poll => new Date(poll.expires_at).getTime() > now), [polls, now]);
-
-  async function createPoll(event: React.FormEvent) {
+  async function createPoll(event: FormEvent) {
     event.preventDefault();
     const cleanQuestion = question.trim();
     const cleanOptions = options.map(value => value.trim()).filter(Boolean);
@@ -185,7 +183,7 @@ export function PollsPanel({ contextType, contextId, onOpenProfile, compact = fa
       const remaining = Math.max(0, new Date(poll.expires_at).getTime() - now);
       const hours = Math.floor(remaining / 3600000);
       const minutes = Math.floor((remaining % 3600000) / 60000);
-      return <article className="poll-card" key={poll.id} style={{ "--poll-colour": poll.colour } as React.CSSProperties}>
+      return <article className="poll-card" key={poll.id} style={{ "--poll-colour": poll.colour } as CSSProperties}>
         <header className="poll-card-header">{profileButton(poll.creator, "@" + (poll.creator?.username || "member"))}<div className="poll-card-tools"><span><Clock3 size={13}/> {open ? (hours ? hours + "h " + minutes + "m left" : minutes + "m left") : "Ended"}</span>{poll.creator_id === userId && <button type="button" onClick={() => void deletePoll(poll)} aria-label="Delete poll"><Trash2 size={15}/></button>}</div></header>
         <h3>{poll.question}</h3>
         <div className="poll-answers">{poll.options.map(option => {
