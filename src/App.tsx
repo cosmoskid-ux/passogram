@@ -653,7 +653,8 @@ function NotificationsScreen({ items, loading, error, onBack, onMarkAllRead, onO
     moment_comment: "commented on your Moment",
     spotlight_comment: "replied to your Spotlight",
     post_repost: "reposted your post",
-    reel_repost: "reposted your Reel"
+    reel_repost: "reposted your Reel",
+    poll_votes_batch: "5 people voted on your poll"
   };
   return (
     <section className="screen-section notifications-screen" aria-label="Notifications">
