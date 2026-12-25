@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties, type FormEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { PhotoQuickEditor } from "./PhotoQuickEditor";
 import { supabase } from "./lib/supabase";
+import { PollsPanel } from "./Polls";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { StickerLibrary } from "./StickerLibrary";
 import {
   ArrowLeft, Phone, Video, Gamepad2, MoreHorizontal, Search, Pin, Image,
   Camera, Mic, Send, PlusCircle, Play, Pause, Square, RotateCcw,
   ChevronRight, BellOff, Palette, Clock, ShieldCheck, UserRound, X, Check,
-  Copy, Forward, Trash2, Reply, Sticker, Smile, Paintbrush, Sparkles,
+  Copy, Forward, Trash2, Reply, Sticker, Smile, Paintbrush, Sparkles, Vote,
   Bookmark, Languages, Info, Pencil, ListChecks, Flag, MoreVertical,
   PhoneOff, UserPlus, Volume2, VolumeX, MicOff, Maximize2, Undo2
 } from "lucide-react";
@@ -1480,6 +1481,14 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
             })}
           </div>
         )}
+        {messagePeerId && <PollsPanel contextType="private_chat" contextId={messagePeerId} compact onOpenProfile={profile => onOpenProfile({
+          userId: profile.id,
+          name: profile.full_name || profile.username || "Passogram member",
+          handle: "@" + (profile.username || "member"),
+          initials: (profile.full_name || profile.username || "P").slice(0, 1).toUpperCase(),
+          tone: "violet",
+          avatarUrl: profile.avatar_url
+        })}/>}
         {chatScreenAnnotation && <div className="private-chat-annotation-layer" aria-label="Chat screen drawing">
           <img src={chatScreenAnnotation} alt="" />
           <button type="button" onClick={() => { setChatScreenAnnotation(null); try { localStorage.removeItem(`passogram-chat-annotation-${person.handle}`); } catch { /* local-only cleanup */ } }} aria-label="Clear drawing for this chat">Clear drawing</button>
@@ -1545,6 +1554,10 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
                 {label === "GIFs" ? <span className="private-giphy-logo" aria-hidden="true">GIPHY</span> : <Icon size={19}/>}<span>{label}</span>
               </button>
             ))}
+            <button type="button" role="menuitem" className="private-attachment-polls" onClick={() => {
+              closeAttachmentMenu();
+              window.setTimeout(() => document.querySelector(".passogram-polls")?.scrollIntoView({behavior:"smooth",block:"end"}), 80);
+            }}><Vote size={19}/><span>Polls</span></button>
           </div>
         </>
       )}
