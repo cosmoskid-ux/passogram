@@ -204,10 +204,20 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     time: "10:42"
   }] : []);
   const [draft, setDraft] = useState("");
+  const messageInputRef = useRef<HTMLTextAreaElement>(null);
   const [voiceRecording, setVoiceRecording] = useState(false);
   const [voicePaused, setVoicePaused] = useState(false);
   const [voiceSeconds, setVoiceSeconds] = useState(0);
   const [voicePreview, setVoicePreview] = useState<{ url: string; duration: number; waveform: number[] } | null>(null);
+  useEffect(() => {
+    const input = messageInputRef.current;
+    if (!input) return;
+    input.style.height = "auto";
+    const maxHeight = Number.parseFloat(window.getComputedStyle(input).maxHeight) || 112;
+    const nextHeight = Math.min(input.scrollHeight, maxHeight);
+    input.style.height = `${nextHeight}px`;
+    input.style.overflowY = input.scrollHeight > maxHeight ? "auto" : "hidden";
+  }, [draft, voicePreview]);
   const [voicePreviewPlaying, setVoicePreviewPlaying] = useState(false);
   const [voicePreviewSpeed, setVoicePreviewSpeed] = useState(1);
   const [voiceWaveform, setVoiceWaveform] = useState<number[]>(Array(36).fill(3));
@@ -1681,7 +1691,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
           <button type="button" className="private-icon-button private-plus-button" onClick={toggleAttachmentMenu} aria-label={attachmentOpen ? "Close attachments" : "Open attachments"} aria-expanded={attachmentOpen}>{attachmentOpen ? <X size={23}/> : <PlusCircle size={23}/>}</button>
           <div className="private-composer" style={{background:composerColour}}>
             {replyDraft && <div className="private-reply-preview"><Reply size={13}/><span>{replyDraft}</span><button type="button" onClick={() => setReplyDraft(null)} aria-label="Cancel reply"><X size={14}/></button></div>}
-            <textarea value={draft} onChange={event => setDraft(event.target.value)} placeholder="Write a message..." rows={1} aria-label="Write a message" onKeyDown={event => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); sendMessage(); } }}/>
+            <textarea ref={messageInputRef} value={draft} onChange={event => setDraft(event.target.value)} placeholder="Write a message..." rows={1} aria-label="Write a message" onKeyDown={event => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); sendMessage(); } }}/>
             {draft.trim() ? <button type="submit" className="private-send-button" aria-label="Send message"><Send size={19}/></button> : <>
               <button type="button" className="private-composer-icon" onClick={() => void openDeviceCamera()} aria-label="Open camera"><Camera size={19}/></button>
               <input id="private-chat-media-input" type="file" accept="image/*,video/*" hidden onChange={selectGalleryMedia}/>
