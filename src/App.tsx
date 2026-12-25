@@ -2437,6 +2437,83 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileHandle, ownPr
   );
 }
 
+
+type OfficialUsersAccount = {
+  id: string; email: string; created_at: string;
+  username: string | null; full_name: string | null; avatar_url: string | null;
+};
+type OfficialUsersDashboardData = { total: number; accounts: OfficialUsersAccount[]; };
+
+function OfficialUsersScreen({ onBack }: { onBack: () => void }) {
+  const [dashboard, setDashboard] = useState<OfficialUsersDashboardData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [accountsExpanded, setAccountsExpanded] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    async function loadDashboard() {
+      setLoading(true); setError("");
+      try {
+        const { data, error: rpcError } = await supabase.rpc("passogram_official_users_dashboard");
+        if (rpcError) throw rpcError;
+        const result = data as OfficialUsersDashboardData | null;
+        if (!result || typeof result.total !== "number" || !Array.isArray(result.accounts)) {
+          throw new Error("Passogram returned an unexpected Users dashboard response.");
+        }
+        if (active) setDashboard(result);
+      } catch (loadError) {
+        console.error("Passogram Users dashboard could not load:", loadError);
+        if (active) setError(loadError instanceof Error ? loadError.message : "Users couldn't load. Please try again.");
+      } finally { if (active) setLoading(false); }
+    }
+    void loadDashboard();
+    return () => { active = false; };
+  }, []);
+
+  return (
+    <section className="screen-section official-users-screen" aria-label="Passogram registered users">
+      <button className="back-button" type="button" onClick={onBack}><ArrowLeft size={19}/> Back</button>
+      <header className="official-users-heading">
+        <span className="section-kicker">PASSOGRAM · OFFICIAL</span>
+        <h1>Users</h1><p>Registered accounts across Passogram.</p>
+      </header>
+      <div className="official-users-total-card">
+        <div className="official-users-total-label"><Users size={16}/> TOTAL REGISTERED USERS</div>
+        <div className="official-users-total-value" aria-live="polite">{loading ? "—" : error ? "—" : dashboard?.total ?? 0}</div>
+        <div className="official-users-total-note">Unique email-registered accounts · live from Supabase</div>
+      </div>
+      <div className="official-users-list-card">
+        <button type="button" className="official-users-dropdown" aria-expanded={accountsExpanded}
+          aria-controls="official-users-account-list" onClick={() => setAccountsExpanded(open => !open)}>
+          <span><strong>Registered accounts</strong><small>{loading ? "Loading account list…" : error ? "Account list unavailable" : `${dashboard?.accounts.length ?? 0} accounts`}</small></span>
+          <ChevronDown size={19} className={accountsExpanded ? "is-expanded" : ""}/>
+        </button>
+        {accountsExpanded && <div id="official-users-account-list" className="official-users-account-list">
+          {loading ? <p className="official-users-status">Loading registered accounts…</p> :
+            error ? <p className="official-users-status is-error">{error}</p> :
+            !dashboard?.accounts.length ? <p className="official-users-status">No registered accounts found.</p> :
+            dashboard.accounts.map(account => {
+              const displayName = account.full_name?.trim() || account.username || "Passogram member";
+              const initials = displayName.trim().split(/\\s+/).slice(0, 2).map(part => part[0]).join("").toUpperCase() || "P";
+              return <div className="official-users-account" key={account.id}>
+                {account.avatar_url ? <img className="official-users-avatar" src={account.avatar_url} alt="" loading="lazy"/> :
+                  <span className="official-users-avatar official-users-avatar-fallback">{initials}</span>}
+                <span className="official-users-account-copy">
+                  <strong>{displayName}</strong>
+                  <small>{account.username ? `@${account.username}` : "Username not set"}</small>
+                  <small className="official-users-email">{account.email}</small>
+                </span>
+                <time dateTime={account.created_at}>{new Date(account.created_at).toLocaleDateString()}</time>
+              </div>;
+            })}
+        </div>}
+      </div>
+      {error && !accountsExpanded && <p className="official-users-status is-error" role="alert">{error}</p>}
+    </section>
+  );
+}
+
 export default function App() {
   const [liked, setLiked] = useState<string[]>([]);
   const [postLikeBusyIds, setPostLikeBusyIds] = useState<string[]>([]);
@@ -4689,7 +4766,9 @@ export default function App() {
         </div>
       </header>}
 
-      {activeTab === "Notifications" ? (
+      {activeTab === "Users" && currentUserIdForFeed === "02ed6195-94bc-4251-b87e-1fefa6639166" ? (
+        <OfficialUsersScreen onBack={() => setActiveTab("Home")} />
+      ) : activeTab === "Notifications" ? (
         <NotificationsScreen items={notifications} loading={notificationsLoading} error={notificationsError}
           onBack={() => { setActiveAnnouncement(null); setActiveTab("Home"); }} onMarkAllRead={() => void markAllNotificationsRead()}
           onOpen={openNotification} activeAnnouncement={activeAnnouncement}
@@ -5116,6 +5195,14 @@ export default function App() {
                 );
               })}
             </div>
+            {currentUserIdForFeed === "02ed6195-94bc-4251-b87e-1fefa6639166" && (
+              <button type="button" className="official-users-entry"
+                onClick={() => { setProfilesDashboardOpen(false); setActiveTab("Users"); }}>
+                <span className="official-users-entry-icon"><Users size={17}/></span>
+                <span><strong>Users</strong><small>Registered account overview</small></span>
+                <ChevronDown size={17} className="official-users-entry-arrow"/>
+              </button>
+            )}
           </section>
 
           <section className="feed-section" aria-label="Your feed">
