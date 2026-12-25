@@ -142,22 +142,22 @@ export function PollsPanel({ contextType, contextId, onOpenProfile, compact = fa
 
   async function chooseVote(poll: PollView, optionId: string) {
     if (new Date(poll.expires_at).getTime() <= Date.now() || !userId) return;
-    const current = poll.votes.find(vote => vote.user_id === userId);
     try {
-      if (current) {
-        const { error: updateError } = await supabase.from("passogram_poll_votes")
-          .update({ option_id: optionId }).eq("id", current.id).eq("user_id", userId);
-        if (updateError) throw updateError;
-      } else {
-        const { error: insertError } = await supabase.from("passogram_poll_votes")
-          .insert({ poll_id: poll.id, user_id: userId, option_id: optionId });
-        if (insertError) throw insertError;
-      }
+      const { error: voteError } = await supabase.from("passogram_poll_votes")
+        .upsert(
+          { poll_id: poll.id, user_id: userId, option_id: optionId },
+          { onConflict: "poll_id,user_id" }
+        );
+      if (voteError) throw voteError;
       pendingActivityPollId.current = poll.id;
       await loadPolls();
     } catch (cause) {
       pendingActivityPollId.current = null;
-      setError(cause instanceof Error ? cause.message : "Your vote couldn't be saved.");
+      const message = cause && typeof cause === "object" && "message" in cause && typeof cause.message === "string"
+        ? cause.message
+        : "Your vote couldn't be saved.";
+      console.error("Passogram vote could not be saved:", cause);
+      setError(message);
     }
   }
 
