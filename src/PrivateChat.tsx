@@ -1343,7 +1343,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
       <header className="private-chat-header">
         <button type="button" className="private-icon-button" onClick={onBack} aria-label="Back to Messages"><ArrowLeft size={21}/></button>
         <button type="button" className="private-chat-person" onClick={() => onOpenProfile(person)} aria-label={`Open ${person.name}'s profile`}>
-          <TinyAvatar initials={person.initials} tone={person.tone}/>
+          <TinyAvatar initials={person.initials} tone={person.tone} avatarUrl={person.avatarUrl}/>
           <span><strong>{person.name}</strong><small>{person.online ? <><i className="private-online-dot"/>Active now</> : "Passogram member"}</small></span>
         </button>
         <div className="private-header-actions">
@@ -1458,7 +1458,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
               return (
                 <div className={`private-message-row ${message.fromMe ? "is-outgoing" : "is-incoming"}`} key={message.id}>
                   {message.fromMe && <div className="private-message-spacer"/>}
-                  {!message.fromMe && showAvatar && <TinyAvatar initials={person.initials} tone={person.tone}/>}
+                  {!message.fromMe && showAvatar && <TinyAvatar initials={person.initials} tone={person.tone} avatarUrl={person.avatarUrl}/>}
                   {!message.fromMe && !showAvatar && <span className="private-message-avatar-space"/>}
                   <div className="private-message-stack">
                     {pinnedMessages.includes(message.id) && <span className="private-pinned-label"><Pin size={11}/> Pinned</span>}
