@@ -98,7 +98,7 @@
 .group-add-people-row input{width:19px;height:19px;accent-color:#a88be8}
 .group-message.system{justify-content:center;pointer-events:auto}
 .group-message.system .group-message-identity{display:none}
-.group-message.system .group-message-bubble{max-width:min(88%,420px);margin:4px auto;padding:8px 13px;border:1px solid rgba(181,161,232,.18);border-radius:14px;background:rgba(128,96,213,.12);box-shadow:none;text-align:center}
+.group-message.system .group-message-bubble{max-width:min(88%,420px);margin:4px auto;padding:2px 0;border:0;border-radius:0;background:transparent;box-shadow:none;text-align:center}
 .group-message.system .group-message-author{display:none}
 .group-message.system .group-message-bubble>p{margin:0;color:rgba(240,235,255,.82);font-size:12px;line-height:1.45}
 .group-message.system .group-message-footer{justify-content:center;margin-top:4px}
