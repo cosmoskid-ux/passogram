@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type CSSProperties, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { Check, ChevronDown, Clock3, Plus, Trash2, Vote, X } from "lucide-react";
 import { supabase } from "./lib/supabase";
 import "./polls.css";
@@ -36,6 +36,7 @@ export function PollsPanel({ contextType, contextId, onOpenProfile, compact = fa
   const [error, setError] = useState("");
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [now, setNow] = useState(Date.now());
+  const pendingActivityPollId = useRef<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -84,6 +85,15 @@ export function PollsPanel({ contextType, contextId, onOpenProfile, compact = fa
   }, [contextId, contextType, userId]);
 
   useEffect(() => { void loadPolls(); }, [loadPolls]);
+  useEffect(() => {
+    const pollId = pendingActivityPollId.current;
+    if (!pollId) return;
+    const frame = window.requestAnimationFrame(() => {
+      document.querySelector(`[data-poll-id="${pollId}"]`)?.scrollIntoView({ behavior: "smooth", block: "end" });
+      pendingActivityPollId.current = null;
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [polls]);
   useEffect(() => {
     if (!userId) return;
     const channel = supabase.channel("passogram-polls-" + contextType + "-" + contextId + "-" + userId)
@@ -134,8 +144,10 @@ export function PollsPanel({ contextType, contextId, onOpenProfile, compact = fa
           .insert({ poll_id: poll.id, user_id: userId, option_id: optionId });
         if (insertError) throw insertError;
       }
+      pendingActivityPollId.current = poll.id;
       await loadPolls();
     } catch (cause) {
+      pendingActivityPollId.current = null;
       setError(cause instanceof Error ? cause.message : "Your vote couldn't be saved.");
     }
   }
@@ -146,7 +158,7 @@ export function PollsPanel({ contextType, contextId, onOpenProfile, compact = fa
     const { error: updateError } = await supabase.from("passogram_poll_votes")
       .update({ option_id: null }).eq("id", current.id).eq("user_id", userId);
     if (updateError) setError(updateError.message);
-    else await loadPolls();
+    else { pendingActivityPollId.current = poll.id; await loadPolls(); }
   }
 
   async function deletePoll(poll: PollView) {
@@ -185,7 +197,7 @@ export function PollsPanel({ contextType, contextId, onOpenProfile, compact = fa
       const remaining = Math.max(0, new Date(poll.expires_at).getTime() - now);
       const hours = Math.floor(remaining / 3600000);
       const minutes = Math.floor((remaining % 3600000) / 60000);
-      return <article className="poll-card" key={poll.id} style={{ "--poll-colour": poll.colour } as CSSProperties}>
+      return <article className="poll-card" key={poll.id} data-poll-id={poll.id} style={{ "--poll-colour": poll.colour } as CSSProperties}>
         <header className="poll-card-header">{profileButton(poll.creator, "@" + (poll.creator?.username || "member"))}<div className="poll-card-tools"><span><Clock3 size={13}/> {open ? (hours ? hours + "h " + minutes + "m left" : minutes + "m left") : "Ended"}</span>{poll.creator_id === userId && <button type="button" onClick={() => void deletePoll(poll)} aria-label="Delete poll"><Trash2 size={15}/></button>}</div></header>
         <h3>{poll.question}</h3>
         <div className="poll-answers">{poll.options.map(option => {
