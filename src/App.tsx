@@ -968,7 +968,7 @@ function CaptionPreview({ caption, className = "" }: { caption: string; classNam
           onClick={() => setExpanded(value => !value)}
           aria-expanded={expanded}
         >
-          {expanded ? "Less" : "More"}
+          {expanded ? "less" : "…more"}
         </button>
       )}
     </div>
