@@ -81,3 +81,6 @@
 @media (prefers-reduced-motion: reduce) {
   .group-chat-screen .group-composer-wrap .private-send-button { transition: none; }
 }
+
+/* In Groups, poll cards are portalled into their chronological message slots. */
+.passogram-polls.is-timeline{display:contents;padding:0}
