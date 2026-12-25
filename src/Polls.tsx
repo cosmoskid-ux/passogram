@@ -142,7 +142,6 @@ export function PollsPanel({ contextType, contextId, onOpenProfile, compact = fa
 
   async function chooseVote(poll: PollView, optionId: string) {
     if (new Date(poll.expires_at).getTime() <= Date.now() || !userId) return;
-    const current = poll.votes.find(vote => vote.user_id === userId);
     try {
       const { error: voteError } = await supabase.from("passogram_poll_votes")
         .upsert(
