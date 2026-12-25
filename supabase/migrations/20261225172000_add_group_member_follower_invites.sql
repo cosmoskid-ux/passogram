@@ -1,5 +1,5 @@
 create or replace function public.add_passogram_group_members_from_followers(target_group_id uuid,target_user_ids uuid[])
-returns integer language plpgsql security definer set search_path=public as $$
+returns integer language plpgsql security invoker set search_path=public as $
 declare caller_id uuid:=auth.uid(); added_ids uuid[]; added_names text; caller_name text; added_count integer:=0;
 begin
  if caller_id is null then raise exception 'Sign in to add people to a group.'; end if;
@@ -21,5 +21,20 @@ begin
  end if;
  return added_count;
 end; $$;
+create policy "Registered group members can add their followers"
+on public.passogram_group_members
+for insert to authenticated
+with check (
+  ((select auth.jwt() ->> 'is_anonymous') is distinct from 'true')
+  and role = 'Member'
+  and added_by = (select auth.uid())
+  and (select private.is_passogram_group_member(group_id, (select auth.uid())))
+  and exists (
+    select 1 from public.follows f
+    where f.follower_id = passogram_group_members.user_id
+      and f.following_id = (select auth.uid())
+  )
+);
+
 revoke all on function public.add_passogram_group_members_from_followers(uuid,uuid[]) from public;
 grant execute on function public.add_passogram_group_members_from_followers(uuid,uuid[]) to authenticated;
