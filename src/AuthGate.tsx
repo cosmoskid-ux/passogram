@@ -577,10 +577,10 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
 
   const go = (next: Screen) => { setError(""); setNotice(""); setScreen(next); };
   return (
-    <main className="auth-shell">
+    <main className={screen === "welcome" ? "auth-shell auth-welcome-shell" : "auth-shell"}>
       <div className="auth-nebula auth-nebula-one" />
       <div className="auth-nebula auth-nebula-two" />
-      <section className="auth-panel">
+      <section className={screen === "welcome" ? "auth-panel auth-welcome-panel" : "auth-panel"}>
         {screen !== "welcomeComplete" && <div className="auth-brand">
           <img className="auth-logo-image" src={import.meta.env.BASE_URL + "passogram-logo.jpg"} alt="Passogram logo" />
           <div className="auth-wordmark">Passogram</div>
