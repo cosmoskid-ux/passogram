@@ -3,6 +3,8 @@ name: Build and deploy Passogram
 # Production is built exclusively from main so every visitor receives the same app.
 
 on:
+  pull_request:
+    branches: [main]
   push:
     branches: [main]
   workflow_dispatch:
@@ -40,6 +42,7 @@ jobs:
           path: dist
 
   deploy:
+    if: github.event_name != 'pull_request'
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
