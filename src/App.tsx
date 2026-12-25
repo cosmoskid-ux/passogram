@@ -4766,7 +4766,7 @@ export default function App() {
         </div>
       </header>}
 
-      {activeTab === "Users" && currentUserIdForFeed === "02ed6195-94bc-4251-b87e-1fefa6639166" ? (
+      {activeTab === "Users" && settingsOpen && currentUserIdForFeed === "02ed6195-94bc-4251-b87e-1fefa6639166" ? (
         <OfficialUsersScreen onBack={() => setActiveTab("Home")} />
       ) : activeTab === "Notifications" ? (
         <NotificationsScreen items={notifications} loading={notificationsLoading} error={notificationsError}
@@ -4777,6 +4777,14 @@ export default function App() {
         <section className="screen-section appearance-settings" aria-label="Universal appearance settings">
           <button className="back-button" type="button" onClick={goBack}><ArrowLeft size={19}/> Back to My Page</button>
           <div className="screen-heading"><div><div className="section-kicker">YOUR PASSOGRAM</div><h1>Settings</h1></div></div>
+          {currentUserIdForFeed === "02ed6195-94bc-4251-b87e-1fefa6639166" && (
+            <button type="button" className="official-users-entry official-users-settings-entry"
+              onClick={() => setActiveTab("Users")}>
+              <span className="official-users-entry-icon"><Users size={17}/></span>
+              <span><strong>Users</strong><small>Registered account overview</small></span>
+              <ChevronDown size={17} className="official-users-entry-arrow"/>
+            </button>
+          )}
           <div className="privacy-settings-card account-security-card">
             <div className="section-kicker">ACCOUNT SECURITY</div>
             <h2 className="appearance-section-title">Secure your account</h2>
@@ -5195,14 +5203,6 @@ export default function App() {
                 );
               })}
             </div>
-            {currentUserIdForFeed === "02ed6195-94bc-4251-b87e-1fefa6639166" && (
-              <button type="button" className="official-users-entry"
-                onClick={() => { setProfilesDashboardOpen(false); setActiveTab("Users"); }}>
-                <span className="official-users-entry-icon"><Users size={17}/></span>
-                <span><strong>Users</strong><small>Registered account overview</small></span>
-                <ChevronDown size={17} className="official-users-entry-arrow"/>
-              </button>
-            )}
           </section>
 
           <section className="feed-section" aria-label="Your feed">
