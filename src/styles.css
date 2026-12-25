@@ -6002,3 +6002,40 @@ body:has(.group-chat-screen) .dock {
 .thoughts-strip { padding-top: 32px; }
 .messages-title-row { margin-bottom: 7px; }
 .messages-title-row h1 { font-size: 1.05rem; }
+
+
+/* Passogram official-only registered users dashboard */
+.official-users-entry { display:flex; align-items:center; gap:11px; width:calc(100% - 28px); min-height:58px; margin:10px 14px 4px; padding:9px 12px; border:1px solid rgba(217,180,95,.24); border-radius:14px; color:#f7f3ff; background:linear-gradient(110deg,rgba(128,96,213,.14),rgba(217,180,95,.07)); text-align:left; }
+.official-users-entry-icon { display:grid; width:36px; height:36px; flex:0 0 36px; place-items:center; border-radius:11px; color:#e7ce91; background:rgba(217,180,95,.12); }
+.official-users-entry > span:nth-child(2) { display:grid; gap:3px; flex:1; }
+.official-users-entry strong { font-size:.82rem; }
+.official-users-entry small { color:#aeb6cc; font-size:.68rem; }
+.official-users-entry-arrow { color:#d9b45f; transform:rotate(-90deg); }
+.official-users-screen { padding:12px 18px 36px; }
+.official-users-heading { margin:18px 0 20px; }
+.official-users-heading h1 { margin:5px 0 4px; color:#f7fbfd; font-size:1.8rem; letter-spacing:-.035em; }
+.official-users-heading p { margin:0; color:#aeb6cc; font-size:.82rem; }
+.official-users-total-card, .official-users-list-card { overflow:hidden; border:1px solid rgba(181,161,232,.16); border-radius:18px; background:linear-gradient(145deg,rgba(31,34,67,.96),rgba(17,22,45,.96)); box-shadow:0 12px 30px rgba(0,0,0,.14); }
+.official-users-total-card { padding:20px; margin-bottom:14px; }
+.official-users-total-label { display:flex; align-items:center; gap:8px; color:#d9c7ff; font-size:.66rem; font-weight:800; letter-spacing:.11em; }
+.official-users-total-value { margin:12px 0 3px; color:#fff; font-size:2.8rem; line-height:1.05; font-weight:750; font-variant-numeric:tabular-nums; }
+.official-users-total-note { color:#aeb6cc; font-size:.7rem; }
+.official-users-dropdown { display:flex; align-items:center; justify-content:space-between; gap:12px; width:100%; padding:16px; border:0; color:#f7fbfd; background:transparent; text-align:left; }
+.official-users-dropdown > span { display:grid; gap:4px; }
+.official-users-dropdown strong { font-size:.88rem; }
+.official-users-dropdown small { color:#aeb6cc; font-size:.7rem; }
+.official-users-dropdown > svg { color:#d9b45f; transition:transform .18s ease; }
+.official-users-dropdown > svg.is-expanded { transform:rotate(180deg); }
+.official-users-account-list { border-top:1px solid rgba(181,161,232,.13); }
+.official-users-account { display:flex; align-items:center; gap:11px; padding:12px 14px; }
+.official-users-account + .official-users-account { border-top:1px solid rgba(181,161,232,.1); }
+.official-users-avatar { display:grid; width:42px; height:42px; flex:0 0 42px; place-items:center; border-radius:50%; object-fit:cover; background:#29264b; }
+.official-users-avatar-fallback { color:#e9dcff; font-size:.9rem; font-weight:700; }
+.official-users-account-copy { display:grid; min-width:0; flex:1; gap:3px; }
+.official-users-account-copy strong { overflow:hidden; color:#f7fbfd; font-size:.78rem; text-overflow:ellipsis; white-space:nowrap; }
+.official-users-account-copy small { overflow:hidden; color:#aeb6cc; font-size:.66rem; text-overflow:ellipsis; white-space:nowrap; }
+.official-users-account-copy .official-users-email { color:#d8c9f4; }
+.official-users-account time { color:#8f98b2; font-size:.61rem; white-space:nowrap; }
+.official-users-status { margin:0; padding:15px; color:#aeb6cc; font-size:.75rem; }
+.official-users-status.is-error { color:#f0a4a4; }
+@media (max-width:380px) { .official-users-account { gap:8px; padding:11px 10px; } .official-users-avatar { width:36px; height:36px; flex-basis:36px; } .official-users-account time { font-size:.57rem; } }
