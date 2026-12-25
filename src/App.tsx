@@ -2078,7 +2078,7 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileHandle, ownPr
     onStartMessageHandled();
   }, [startMessageUserId, chatContacts, conversations, onStartMessageHandled]);
 
-  if (groupsOpen) return <Suspense fallback={<ScreenLoading />}><GroupChatsScreen onBack={() => setGroupsOpen(false)} onOpenProfile={profile => openProfile({ id: profile.id, name: profile.full_name || profile.username || "Passogram member", handle: "@" + (profile.username || "member"), initials: (profile.full_name || profile.username || "P").slice(0,1).toUpperCase(), tone: "violet", bio: "", avatarUrl: profile.avatar_url })} /></Suspense>;
+  if (groupsOpen) return <Suspense fallback={<ScreenLoading />}><GroupChatsScreen onBack={() => setGroupsOpen(false)} onOpenProfile={profile => onOpenProfile({ userId: profile.id, name: profile.full_name || profile.username || "Passogram member", handle: "@" + (profile.username || "member"), initials: (profile.full_name || profile.username || "P").slice(0,1).toUpperCase(), tone: "violet", avatarUrl: profile.avatar_url })} /></Suspense>;
   if (activeChat) {
     return <Suspense fallback={<ScreenLoading />}><PrivateChatScreen person={activeChat.person} initialPreview={activeChat.hasHistory ? activeChat.preview : undefined}
       contacts={chatContacts} onForwardMessage={(recipient, text, time) => {
