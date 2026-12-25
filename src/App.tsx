@@ -3,6 +3,7 @@ import * as tus from "tus-js-client";
 import { createPortal } from "react-dom";
 import Hls from "hls.js";
 import { supabase, supabaseUrl, supabasePublishableKey } from "./lib/supabase";
+import { PollsPanel } from "./Polls";
 import { getProfileTheme } from "./profileThemes";
 import type { ChatPerson } from "./PrivateChat";
 import type { StudioEntry, MomentEditData, MomentEditChanges } from "./CreationStudio";
@@ -2077,7 +2078,7 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileHandle, ownPr
     onStartMessageHandled();
   }, [startMessageUserId, chatContacts, conversations, onStartMessageHandled]);
 
-  if (groupsOpen) return <Suspense fallback={<ScreenLoading />}><GroupChatsScreen onBack={() => setGroupsOpen(false)} /></Suspense>;
+  if (groupsOpen) return <Suspense fallback={<ScreenLoading />}><GroupChatsScreen onBack={() => setGroupsOpen(false)} onOpenProfile={profile => openProfile({ id: profile.id, name: profile.full_name || profile.username || "Passogram member", handle: "@" + (profile.username || "member"), initials: (profile.full_name || profile.username || "P").slice(0,1).toUpperCase(), tone: "violet", bio: "", avatarUrl: profile.avatar_url })} /></Suspense>;
   if (activeChat) {
     return <Suspense fallback={<ScreenLoading />}><PrivateChatScreen person={activeChat.person} initialPreview={activeChat.hasHistory ? activeChat.preview : undefined}
       contacts={chatContacts} onForwardMessage={(recipient, text, time) => {
@@ -5163,6 +5164,12 @@ export default function App() {
                     </div>
                     {postActionNotice && <span className="post-action-notice" role="status">{postActionNotice}</span>}
                   </div>
+                  {post.ownerId && <PollsPanel contextType="post" contextId={post.id} compact onOpenProfile={profile => openProfile({
+                    id: profile.id, name: profile.full_name || profile.username || "Passogram member",
+                    handle: "@" + (profile.username || "member"),
+                    initials: (profile.full_name || profile.username || "P").slice(0,1).toUpperCase(),
+                    tone: "violet", bio: "", avatarUrl: profile.avatar_url
+                  })}/>}
                 </article>
               ))}
             </div>
