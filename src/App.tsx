@@ -742,6 +742,8 @@ function claimFirstPlaybackNotice(): boolean {
   }
 }
 
+let activePostVideo: HTMLVideoElement | null = null;
+
 function PostVideo({ src, muted, label, autoPlay = false, trimStart = 0, trimEnd }: { src: string; muted?: boolean; label?: string; autoPlay?: boolean; trimStart?: number | null; trimEnd?: number | null }) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [loading, setLoading] = useState(false);
@@ -781,6 +783,7 @@ function PostVideo({ src, muted, label, autoPlay = false, trimStart = 0, trimEnd
       video.src = src;
     }
     return () => {
+      if (activePostVideo === video) activePostVideo = null;
       if (hls) hls.destroy();
       video.pause();
       video.removeAttribute("src");
@@ -836,7 +839,15 @@ function PostVideo({ src, muted, label, autoPlay = false, trimStart = 0, trimEnd
         }}
         onWaiting={() => setLoading(true)}
         onCanPlay={() => { setLoading(false); setShowFirstNotice(false); setFailed(false); }}
+        onPlay={event => {
+          const currentVideo = event.currentTarget;
+          if (activePostVideo && activePostVideo !== currentVideo) activePostVideo.pause();
+          activePostVideo = currentVideo;
+        }}
         onPlaying={() => { setLoading(false); setShowFirstNotice(false); setFailed(false); }}
+        onPause={event => {
+          if (activePostVideo === event.currentTarget) activePostVideo = null;
+        }}
         onError={() => { setLoading(false); setShowFirstNotice(false); setFailed(true); }}
       />
       {loading && (
