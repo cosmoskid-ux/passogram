@@ -84,3 +84,23 @@
 
 /* In Groups, poll cards are portalled into their chronological message slots. */
 .passogram-polls.is-timeline{display:contents;padding:0}
+
+/* Follower-based Add People flow for shared Groups. */
+.group-add-people-trigger{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;margin:0 0 14px;padding:12px 14px;border:1px solid rgba(181,161,232,.32);border-radius:14px;background:rgba(128,96,213,.13);color:#eee8ff;font:600 14px inherit}
+.group-add-people-modal{max-height:min(82vh,680px);overflow:hidden;display:flex;flex-direction:column}
+.group-add-people-caption{margin:0;color:rgba(235,231,249,.68);font-size:13px}
+.group-add-people-list{min-height:0;overflow:auto;display:flex;flex-direction:column;gap:3px;margin:4px 0 12px}
+.group-add-people-row{display:flex;align-items:center;gap:11px;padding:9px 4px;border-bottom:1px solid rgba(255,255,255,.07);cursor:pointer}
+.group-add-people-row .group-member-avatar{flex:0 0 38px;width:38px;height:38px}
+.group-add-people-name{display:flex;flex:1;min-width:0;flex-direction:column;gap:3px}
+.group-add-people-name strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#f5f2ff;font-size:14px}
+.group-add-people-name small{color:rgba(235,231,249,.58);font-size:12px}
+.group-add-people-row input{width:19px;height:19px;accent-color:#a88be8}
+.group-message.system{justify-content:center;pointer-events:auto}
+.group-message.system .group-message-identity{display:none}
+.group-message.system .group-message-bubble{max-width:min(88%,420px);margin:4px auto;padding:8px 13px;border:1px solid rgba(181,161,232,.18);border-radius:14px;background:rgba(128,96,213,.12);box-shadow:none;text-align:center}
+.group-message.system .group-message-author{display:none}
+.group-message.system .group-message-bubble>p{margin:0;color:rgba(240,235,255,.82);font-size:12px;line-height:1.45}
+.group-message.system .group-message-footer{justify-content:center;margin-top:4px}
+
+.group-add-people-search{width:100%;margin:5px 0;padding:11px 12px;border:1px solid rgba(181,161,232,.24);border-radius:12px;background:rgba(255,255,255,.06);color:#f5f2ff;font:inherit;font-size:13px;outline:none}.group-add-people-search:focus{border-color:#a88be8;box-shadow:0 0 0 2px rgba(168,139,232,.16)}
