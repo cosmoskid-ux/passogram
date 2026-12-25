@@ -16,13 +16,15 @@ type PollView = PollRow & { creator: PollProfile | null; votes: PollVote[]; vote
 
 const POLL_COLOURS = ["#8060D5", "#D9B45F", "#FF718F", "#63C9B2", "#56A8FF", "#E58B4B", "#A77BD6", "#E8E5F2"];
 
-export function PollsPanel({ contextType, contextId, onOpenProfile, compact = false, hideHeading = false, hideEmptyState = false }: {
+export function PollsPanel({ contextType, contextId, onOpenProfile, compact = false, hideHeading = false, hideEmptyState = false, openComposer = false, onComposerOpened }: {
   contextType: PollContext;
   contextId: string;
   onOpenProfile?: (profile: PollProfile) => void;
   compact?: boolean;
   hideHeading?: boolean;
   hideEmptyState?: boolean;
+  openComposer?: boolean;
+  onComposerOpened?: () => void;
 }) {
   const [userId, setUserId] = useState("");
   const [polls, setPolls] = useState<PollView[]>([]);
@@ -37,6 +39,13 @@ export function PollsPanel({ contextType, contextId, onOpenProfile, compact = fa
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [now, setNow] = useState(Date.now());
   const pendingActivityPollId = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!openComposer) return;
+    setComposerOpen(true);
+    setError("");
+    onComposerOpened?.();
+  }, [openComposer, onComposerOpened]);
 
   useEffect(() => {
     let active = true;
