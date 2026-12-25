@@ -102,3 +102,5 @@
 .group-message.system .group-message-author{display:none}
 .group-message.system .group-message-bubble>p{margin:0;color:rgba(240,235,255,.82);font-size:12px;line-height:1.45}
 .group-message.system .group-message-footer{justify-content:center;margin-top:4px}
+
+.group-add-people-search{width:100%;margin:5px 0;padding:11px 12px;border:1px solid rgba(181,161,232,.24);border-radius:12px;background:rgba(255,255,255,.06);color:#f5f2ff;font:inherit;font-size:13px;outline:none}.group-add-people-search:focus{border-color:#a88be8;box-shadow:0 0 0 2px rgba(168,139,232,.16)}
