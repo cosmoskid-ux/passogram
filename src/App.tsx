@@ -2107,14 +2107,6 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileHandle, ownPr
   return (
     <section className="messages-screen" aria-label="Messages inbox">
       <div className="messages-header">
-        <div className="messages-shortcuts" aria-label="Message shortcuts">
-          {shortcuts.map(({ label, icon: Icon }) => (
-            <button type="button" className="messages-shortcut" key={label} onPointerDown={() => { if (label === "Groups") void import("./GroupChats"); }} onClick={() => { if (label === "Groups") setGroupsOpen(true); }}>
-              <span className="messages-shortcut-icon"><Icon size={19} strokeWidth={1.75} /></span>
-              <span>{label}</span>
-            </button>
-          ))}
-        </div>
         <div className="thoughts-header">
           <div className="thoughts-strip">
             <button className={`thought-bubble-item own-thought ${ownThought ? "has-active-thought" : "is-empty-thought"}`} type="button" onClick={() => void openOwnThought()} aria-label={ownThought ? "Open your Thought: " + ownThought.content : "Add a thought"}>
@@ -2145,11 +2137,19 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileHandle, ownPr
       </div>
 
       <div className="messages-title-row"><h1>Messages</h1><div className="messages-title-actions"><span className="messages-count">Inbox</span><button type="button" className="new-message-button" onClick={() => setNewMessageOpen(true)} aria-label="New message"><Plus size={19}/></button></div></div>
-      <div className="messages-groups-row">
-        <button type="button" className="messages-shortcut" onPointerDown={() => void import("./GroupChats")} onClick={() => setGroupsOpen(true)}>
-          <span className="messages-shortcut-icon"><Users size={19} strokeWidth={1.75} /></span>
-          <span>Groups</span>
-        </button>
+      <div className="messages-groups-row" aria-label="Message shortcuts">
+        {[{ label: "Groups", icon: Users }, ...shortcuts].map(({ label, icon: Icon }) => (
+          <button
+            type="button"
+            className="messages-shortcut"
+            key={label}
+            onPointerDown={() => { if (label === "Groups") void import("./GroupChats"); }}
+            onClick={() => { if (label === "Groups") setGroupsOpen(true); }}
+          >
+            <span className="messages-shortcut-icon"><Icon size={19} strokeWidth={1.75} /></span>
+            <span>{label}</span>
+          </button>
+        ))}
       </div>
       {thoughtStatus && <p className="thought-success" role="status">{thoughtStatus}</p>}
       <div className="conversation-list" aria-label="Recent conversations">
