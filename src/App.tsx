@@ -3,7 +3,6 @@ import * as tus from "tus-js-client";
 import { createPortal } from "react-dom";
 import Hls from "hls.js";
 import { supabase, supabaseUrl, supabasePublishableKey } from "./lib/supabase";
-import { PollsPanel } from "./Polls";
 import { getProfileTheme } from "./profileThemes";
 import type { ChatPerson } from "./PrivateChat";
 import type { StudioEntry, MomentEditData, MomentEditChanges } from "./CreationStudio";
@@ -5165,12 +5164,6 @@ export default function App() {
                     </div>
                     {postActionNotice && <span className="post-action-notice" role="status">{postActionNotice}</span>}
                   </div>
-                  {post.ownerId && <PollsPanel contextType="post" contextId={post.id} compact onOpenProfile={profile => openProfile({
-                    id: profile.id, name: profile.full_name || profile.username || "Passogram member",
-                    handle: "@" + (profile.username || "member"),
-                    initials: (profile.full_name || profile.username || "P").slice(0,1).toUpperCase(),
-                    tone: "violet", bio: "", avatarUrl: profile.avatar_url
-                  })}/>}
                 </article>
               ))}
             </div>
