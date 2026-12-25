@@ -2495,7 +2495,7 @@ function OfficialUsersScreen({ onBack }: { onBack: () => void }) {
             !dashboard?.accounts.length ? <p className="official-users-status">No registered accounts found.</p> :
             dashboard.accounts.map(account => {
               const displayName = account.full_name?.trim() || account.username || "Passogram member";
-              const initials = displayName.trim().split(/\\s+/).slice(0, 2).map(part => part[0]).join("").toUpperCase() || "P";
+              const initials = displayName.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join("").toUpperCase() || "P";
               return <div className="official-users-account" key={account.id}>
                 {account.avatar_url ? <img className="official-users-avatar" src={account.avatar_url} alt="" loading="lazy"/> :
                   <span className="official-users-avatar official-users-avatar-fallback">{initials}</span>}
