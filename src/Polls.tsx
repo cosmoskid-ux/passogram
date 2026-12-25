@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { createPortal } from "react-dom";
 import { Check, ChevronDown, Clock3, Plus, Trash2, Vote, X } from "lucide-react";
 import { supabase } from "./lib/supabase";
 import "./polls.css";
@@ -25,6 +26,8 @@ export function PollsPanel({ contextType, contextId, onOpenProfile, compact = fa
   hideEmptyState?: boolean;
   openComposer?: boolean;
   onComposerOpened?: () => void;
+  timelineMode?: boolean;
+  onTimelineChange?: (items: Array<{ id: string; createdAt: number; activityAt: number }>) => void;
 }) {
   const [userId, setUserId] = useState("");
   const [polls, setPolls] = useState<PollView[]>([]);
@@ -38,6 +41,7 @@ export function PollsPanel({ contextType, contextId, onOpenProfile, compact = fa
   const [error, setError] = useState("");
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [now, setNow] = useState(Date.now());
+  const [portalReady, setPortalReady] = useState(false);
   const pendingActivityPollId = useRef<string | null>(null);
 
   useEffect(() => {
@@ -94,6 +98,13 @@ export function PollsPanel({ contextType, contextId, onOpenProfile, compact = fa
   }, [contextId, contextType, userId]);
 
   useEffect(() => { void loadPolls(); }, [loadPolls]);
+  useEffect(() => { onTimelineChange?.(polls.map(poll => ({ id: poll.id, createdAt: new Date(poll.created_at).getTime(), activityAt: new Date(poll.last_activity_at).getTime() }))); }, [polls, onTimelineChange]);
+  useEffect(() => {
+    if (!timelineMode) { setPortalReady(false); return; }
+    setPortalReady(false);
+    const frame = window.requestAnimationFrame(() => setPortalReady(true));
+    return () => window.cancelAnimationFrame(frame);
+  }, [polls, timelineMode]);
   useEffect(() => {
     const pollId = pendingActivityPollId.current;
     if (!pollId) return;
@@ -206,7 +217,7 @@ export function PollsPanel({ contextType, contextId, onOpenProfile, compact = fa
       const remaining = Math.max(0, new Date(poll.expires_at).getTime() - now);
       const hours = Math.floor(remaining / 3600000);
       const minutes = Math.floor((remaining % 3600000) / 60000);
-      return <article className="poll-card" key={poll.id} data-poll-id={poll.id} style={{ "--poll-colour": poll.colour } as CSSProperties}>
+      const card = <article className="poll-card" key={poll.id} data-poll-id={poll.id} style={{ "--poll-colour": poll.colour } as CSSProperties}>
         <header className="poll-card-header">{profileButton(poll.creator, "@" + (poll.creator?.username || "member"))}<div className="poll-card-tools"><span><Clock3 size={13}/> {open ? (hours ? hours + "h " + minutes + "m left" : minutes + "m left") : "Ended"}</span>{poll.creator_id === userId && <button type="button" onClick={() => void deletePoll(poll)} aria-label="Delete poll"><Trash2 size={15}/></button>}</div></header>
         <h3>{poll.question}</h3>
         <div className="poll-answers">{poll.options.map(option => {
@@ -232,6 +243,9 @@ export function PollsPanel({ contextType, contextId, onOpenProfile, compact = fa
           return <div className="poll-voter" key={vote.user_id}>{profileButton(voter, "@" + (voter?.username || "member"))}</div>;
         })}</div>}
       </article>;
+      if (!timelineMode) return card;
+      const slot = portalReady ? document.getElementById("group-poll-slot-" + poll.id) : null;
+      return slot ? createPortal(card, slot, poll.id) : null;
     })}
   </section>;
 }
