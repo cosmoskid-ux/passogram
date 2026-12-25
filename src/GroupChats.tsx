@@ -54,6 +54,7 @@ export default function GroupChatsScreen({onBack,onOpenProfile}:{onBack:()=>void
  useEffect(()=>{if(!backgroundsHydrated)return;try{const localOnly:Record<string,string>={};for(const item of groups){if(!item.cloud&&chatBackgrounds[item.id])localOnly[item.id]=chatBackgrounds[item.id];}localStorage.setItem("passogram-group-chat-backgrounds-v1",JSON.stringify(localOnly));}catch{notify("A device-only background could not be saved. Choose a smaller image.")}},[groups,chatBackgrounds,backgroundsHydrated]);
  useEffect(()=>{if(!recording)return;const timer=window.setInterval(()=>setSeconds(Math.floor((Date.now()-started.current)/1000)),250);return()=>window.clearInterval(timer)},[recording]);
  useEffect(()=>{messageEnd.current?.scrollIntoView({behavior:"smooth"})},[group?.messages.length,tab]);
+ useEffect(()=>{setTimelinePolls([])},[group?.id]);
  useEffect(()=>()=>{if(recorder.current?.state==="recording")recorder.current.stop()},[]);
  function notify(text:string){setToast(text);window.setTimeout(()=>setToast(""),2400)}
  function openBoardAction(action:string){if(action==="Polls"){setTab("Chat");setPollComposerRequested(true);return}if(action==="Events"){setTab("Events");setEventOpen(true);return}setBoardKind(action==="Links"?"Link":action);setBoardTitle("");setBoardBody("");setBoardLocation(null);setTab("Board");setBoardOpen(true)}
