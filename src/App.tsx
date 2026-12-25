@@ -1611,7 +1611,6 @@ function thoughtFontFamily(style: string) {
 
 function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileHandle, ownProfileBio, ownProfileAvatarUrl, startMessageUserId, onStartMessageHandled }: { onOpenProfile: (person: ChatPerson) => void; ownProfileName: string; ownProfileHandle: string; ownProfileBio: string; ownProfileAvatarUrl: string | null; startMessageUserId: string | null; onStartMessageHandled: () => void }) {
   const ownProfile: Profile = { ...profiles[0], name: ownProfileName, handle: ownProfileHandle, initials: ownProfileName.trim().charAt(0).toUpperCase() || "Y", bio: ownProfileBio, avatarUrl: ownProfileAvatarUrl };
-  const [query, setQuery] = useState("");
   const [activeChat, setActiveChat] = useState<{ person: ChatPerson; preview?: string; hasHistory: boolean } | null>(null);
   const [groupsOpen, setGroupsOpen] = useState(false);
   useEffect(() => { void import("./GroupChats"); }, []);
@@ -1913,7 +1912,6 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileHandle, ownPr
   }
 
   const shortcuts = [
-    { label: "Groups", icon: Users },
     { label: "Games", icon: Gamepad2 },
     { label: "Rooms", icon: DoorOpen },
     { label: "Education", icon: GraduationCap }
@@ -2021,9 +2019,7 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileHandle, ownPr
       if (channel) void supabase.removeChannel(channel);
     };
   }, []);
-  const filtered = conversations.filter(chat =>
-    `${chat.name} ${chat.handle} ${chat.message}`.toLowerCase().includes(query.trim().toLowerCase())
-  );
+  const filtered = conversations;
   const [chatContacts, setChatContacts] = useState<ChatPerson[]>([]);
   useEffect(() => {
     let active = true;
@@ -2149,10 +2145,12 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileHandle, ownPr
       </div>
 
       <div className="messages-title-row"><h1>Messages</h1><div className="messages-title-actions"><span className="messages-count">Inbox</span><button type="button" className="new-message-button" onClick={() => setNewMessageOpen(true)} aria-label="New message"><Plus size={19}/></button></div></div>
-      <label className="inbox-search">
-        <Search size={18} />
-        <input value={query} onChange={event => setQuery(event.target.value)} placeholder="Search conversations" aria-label="Search conversations" />
-      </label>
+      <div className="messages-groups-row">
+        <button type="button" className="messages-shortcut" onPointerDown={() => void import("./GroupChats")} onClick={() => setGroupsOpen(true)}>
+          <span className="messages-shortcut-icon"><Users size={19} strokeWidth={1.75} /></span>
+          <span>Groups</span>
+        </button>
+      </div>
       {thoughtStatus && <p className="thought-success" role="status">{thoughtStatus}</p>}
       <div className="conversation-list" aria-label="Recent conversations">
         {filtered.length ? filtered.map(chat => (
@@ -2171,7 +2169,7 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileHandle, ownPr
             </span>
             <span className="conversation-meta"><time>{chat.time}</time>{chat.unread > 0 && <span className="conversation-unread">{chat.unread}</span>}</span>
           </article>
-        )) : <p className="messages-empty">{query.trim() ? "No conversations match your search." : "Your inbox is empty. Start a new conversation."}</p>}
+        )) : <p className="messages-empty">Your inbox is empty. Start a new conversation.</p>}
       </div>
 
       {thoughtViewerOpen && ownThought && (
