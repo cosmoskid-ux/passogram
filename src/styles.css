@@ -5154,31 +5154,30 @@ body:has(.group-chat-screen) .dock {
 }
 
 
-/* Chat layout correction: reserve real space for every Direct Photo and let the
-   conversation surface itself scroll vertically on touch screens. */
+/* Keep the Private Chat composer anchored at the bottom while the message
+   history owns vertical scrolling. This also lets the viewport resize above the
+   Android keyboard without pushing the composer into the middle of the screen. */
 .private-chat-screen {
-  overflow-x: hidden;
-  overflow-y: auto;
-  overscroll-behavior-y: contain;
-  -webkit-overflow-scrolling: touch;
+  overflow: hidden;
 }
 .private-chat-screen .private-chat-header {
-  position: sticky;
-  top: 0;
+  position: relative;
   flex: 0 0 auto;
 }
 .private-chat-screen .private-chat-history {
   position: relative;
   display: flex;
-  flex: 0 0 auto;
+  flex: 1 1 auto;
   min-height: 0;
-  overflow: visible;
-  overscroll-behavior: auto;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
 }
 .private-chat-screen .private-composer-row {
-  position: sticky;
-  bottom: 0;
+  position: relative;
   flex: 0 0 auto;
+  margin-top: auto;
 }
 .private-message-list {
   display: flex;
