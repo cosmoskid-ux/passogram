@@ -5923,3 +5923,66 @@ body:has(.group-chat-screen) .dock {
   .auth-welcome-panel .auth-logo-image { width: 82px; height: 82px; margin-bottom: 12px; }
   .auth-welcome-panel .auth-welcome-actions { padding-bottom: max(54px, calc(env(safe-area-inset-bottom) + 42px)); }
 }
+
+
+/* YouTube-inspired caption previews for Posts and Reels. */
+.media-caption {
+  right: auto;
+  bottom: 16px;
+  left: 16px;
+  width: min(520px, calc(100% - 32px));
+}
+.caption-preview {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: 5px;
+}
+.caption-preview-text {
+  display: -webkit-box;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: #fff;
+  font-size: .91rem;
+  font-weight: 400;
+  line-height: 1.35;
+  text-shadow: 0 1px 8px rgba(0,0,0,.55);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.caption-preview-text.is-expanded {
+  display: block;
+  max-height: min(38vh, 260px);
+  overflow-y: auto;
+  padding-right: 4px;
+  -webkit-line-clamp: unset;
+}
+.caption-preview-toggle {
+  flex: 0 0 auto;
+  padding: 0;
+  border: 0;
+  color: rgba(255,255,255,.92);
+  background: transparent;
+  font-size: .78rem;
+  font-weight: 600;
+  line-height: 1.35;
+  text-shadow: 0 1px 8px rgba(0,0,0,.65);
+}
+.media-caption-copy {
+  width: 100%;
+  margin-bottom: 7px;
+}
+.media-caption > span {
+  display: block;
+}
+.reel-caption {
+  max-width: 100%;
+}
+.reel-caption .caption-preview-text {
+  font-size: .86rem;
+  line-height: 1.4;
+}
+.reel-caption .caption-preview-toggle {
+  font-size: .76rem;
+}

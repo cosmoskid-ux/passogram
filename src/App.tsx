@@ -955,6 +955,26 @@ function RepostersDisplay({ kind, itemId, count, className = "" }: {
   );
 }
 
+function CaptionPreview({ caption, className = "" }: { caption: string; className?: string }) {
+  const [expanded, setExpanded] = useState(false);
+  const canExpand = caption.trim().length > 100;
+  return (
+    <div className={`caption-preview ${className}`}>
+      <p className={expanded ? "caption-preview-text is-expanded" : "caption-preview-text"}>{caption}</p>
+      {canExpand && (
+        <button
+          type="button"
+          className="caption-preview-toggle"
+          onClick={() => setExpanded(value => !value)}
+          aria-expanded={expanded}
+        >
+          {expanded ? "Less" : "More"}
+        </button>
+      )}
+    </div>
+  );
+}
+
 function ReelsScreen({ reels, creatorProfiles, onStartSpotlight, selectedReelId, onClose }: { reels: SharedMediaItem[]; creatorProfiles: Record<string, { username: string | null; full_name: string | null; avatar_url: string | null }>; onStartSpotlight: (sourceUrl: string, sourceName: string, caption: string) => void; selectedReelId?: string; onClose?: () => void }) {
   const [reelIndex, setReelIndex] = useState(0);
   const [transitionPhase, setTransitionPhase] = useState<"idle" | "exit" | "enter">("idle");
@@ -1503,7 +1523,7 @@ function ReelsScreen({ reels, creatorProfiles, onStartSpotlight, selectedReelId,
           <span className="reel-creator-identity"><strong>{reelUsername}</strong><small>{reelDisplayName}</small></span>
           <span className="reel-follow-label">• For You</span>
         </div>
-        {reelCaption && <p className="reel-caption">{reelCaption}</p>}
+        {reelCaption && <CaptionPreview caption={reelCaption} className="reel-caption" />}
         <div className="reel-audio"><span className="reel-disc">♫</span><span>{currentReel?.selected_track || "Original audio · Passogram"}</span></div>
         <RepostersDisplay kind="reel" itemId={activeReelId} count={repostCount} className="reel-reposters reel-reposters-float" />
       </div>
@@ -5118,7 +5138,7 @@ export default function App() {
                   <div className="post-media">
                     {post.mediaType?.startsWith("video/") ? (post.image ? <PostVideo src={post.image} muted={post.videoMuted} label={post.alt} trimStart={post.trimStart} trimEnd={post.trimEnd} /> : <div className="post-video-preparing"><Video size={30}/><strong>{post.processingStatus === "failed" ? "Video needs attention" : "Preparing video…"}</strong><span>{post.processingStatus === "failed" ? "Your post is saved, but video processing failed." : "Your post is published. Playback will appear here when ready."}</span></div>) : <img src={post.image} alt={post.alt} loading="lazy" />}
                     {post.image && <button className="sound-control" type="button" aria-label="Sound is off"><Volume2 size={17} /></button>}
-                    <div className="media-caption"><p>{post.caption}</p><span>♫ {post.track}</span></div>
+                    <div className="media-caption"><CaptionPreview caption={post.caption} className="media-caption-copy" /><span>♫ {post.track}</span></div>
                     <RepostersDisplay kind="post" itemId={post.id} count={postEngagementCounts[post.id]?.reposts ?? 0} className="post-reposters-float" />
                   </div>
                   <div className="post-actions">
