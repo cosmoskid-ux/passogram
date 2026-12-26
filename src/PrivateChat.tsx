@@ -471,7 +471,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
       if (data?.status === "accepted" && callKind === "voice" && callStage === "outgoing") setCallStage("active");
       if (data && ["rejected", "cancelled", "ended", "missed"].includes(data.status)) {
         showToast(data.status === "rejected" ? "The call was declined." : "The call has ended.");
-        await finishCall("cancelled");
+        await finishCall(data.status === "ended" ? "completed" : "cancelled");
       }
     }, 2200);
     return () => window.clearInterval(poll);
