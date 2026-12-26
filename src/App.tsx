@@ -1638,6 +1638,8 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileHandle, ownPr
   const ownProfile: Profile = { ...profiles[0], name: ownProfileName, handle: ownProfileHandle, initials: ownProfileName.trim().charAt(0).toUpperCase() || "Y", bio: ownProfileBio, avatarUrl: ownProfileAvatarUrl };
   const [activeChat, setActiveChat] = useState<{ person: ChatPerson; preview?: string; hasHistory: boolean } | null>(null);
   const [groupsOpen, setGroupsOpen] = useState(false);
+  const [initialGroupId, setInitialGroupId] = useState<string | null>(() => { try { return sessionStorage.getItem("passogram:open-group-id:v1"); } catch { return null; } });
+  useEffect(() => { if (!initialGroupId) return; try { sessionStorage.removeItem("passogram:open-group-id:v1"); } catch { /* optional navigation handoff */ } setGroupsOpen(true); }, [initialGroupId]);
   useEffect(() => { void import("./GroupChats"); }, []);
   const [newMessageOpen, setNewMessageOpen] = useState(false);
   const [thoughtOpen, setThoughtOpen] = useState(false);
@@ -2102,7 +2104,7 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileHandle, ownPr
     onStartMessageHandled();
   }, [startMessageUserId, chatContacts, conversations, onStartMessageHandled]);
 
-  if (groupsOpen) return <Suspense fallback={<ScreenLoading />}><GroupChatsScreen onBack={() => setGroupsOpen(false)} onOpenProfile={profile => onOpenProfile({ userId: profile.id, name: profile.full_name || profile.username || "Passogram member", handle: "@" + (profile.username || "member"), initials: (profile.full_name || profile.username || "P").slice(0,1).toUpperCase(), tone: "violet", avatarUrl: profile.avatar_url })} /></Suspense>;
+  if (groupsOpen) return <Suspense fallback={<ScreenLoading />}><GroupChatsScreen initialGroupId={initialGroupId} onBack={() => { setGroupsOpen(false); setInitialGroupId(null); }} onOpenProfile={profile => onOpenProfile({ userId: profile.id, name: profile.full_name || profile.username || "Passogram member", handle: "@" + (profile.username || "member"), initials: (profile.full_name || profile.username || "P").slice(0,1).toUpperCase(), tone: "violet", avatarUrl: profile.avatar_url })} /></Suspense>;
   if (activeChat) {
     return <Suspense fallback={<ScreenLoading />}><PrivateChatScreen person={activeChat.person} initialPreview={activeChat.hasHistory ? activeChat.preview : undefined}
       contacts={chatContacts} onForwardMessage={(recipient, text, time) => {
