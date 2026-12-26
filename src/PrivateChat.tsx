@@ -270,6 +270,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
   const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
   const peerConnectionRef = useRef<RTCPeerConnection | null>(null);
+  const pendingIceCandidatesRef = useRef<RTCIceCandidateInit[]>([]);
   const callChannelRef = useRef<RealtimeChannel | null>(null);
   const remoteAudioRef = useRef<HTMLAudioElement>(null);
   const remoteVideoRef = useRef<HTMLVideoElement>(null);
@@ -429,7 +430,10 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
   useEffect(() => {
     if (localVideoRef.current && localStreamRef.current) localVideoRef.current.srcObject = localStreamRef.current;
     if (remoteVideoRef.current && remoteStream) remoteVideoRef.current.srcObject = remoteStream;
-    if (remoteAudioRef.current && remoteStream) remoteAudioRef.current.srcObject = remoteStream;
+    if (remoteAudioRef.current && remoteStream) {
+      remoteAudioRef.current.srcObject = remoteStream;
+      void remoteAudioRef.current.play().catch(error => console.warn("Remote call audio playback needs a user gesture:", error));
+    }
   }, [remoteStream, callStage, callKind]);
 
   useEffect(() => {
@@ -506,8 +510,16 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
       ]
     });
     pc.ontrack = event => {
-      const stream = event.streams[0];
-      if (stream) setRemoteStream(stream);
+      const stream = event.streams?.[0];
+      if (stream) {
+        setRemoteStream(stream);
+        return;
+      }
+      setRemoteStream(previous => {
+        const next = previous ?? new MediaStream();
+        if (!next.getTracks().some(track => track.id === event.track.id)) next.addTrack(event.track);
+        return next;
+      });
     };
     pc.onicecandidate = event => {
       if (event.candidate) void channel.send({
@@ -565,10 +577,23 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
           await pc.setLocalDescription(offer);
           await channel.send({ type: "broadcast", event: "signal", payload: { type: "offer", description: offer } });
         } else if (payload?.type === "answer") {
-          await peerConnectionRef.current?.setRemoteDescription(new RTCSessionDescription(payload.description));
+          const activePc = peerConnectionRef.current;
+          if (!activePc) return;
+          await activePc.setRemoteDescription(new RTCSessionDescription(payload.description));
+          const queuedCandidates = pendingIceCandidatesRef.current.splice(0);
+          for (const candidate of queuedCandidates) {
+            try { await activePc.addIceCandidate(new RTCIceCandidate(candidate)); }
+            catch (candidateError) { console.warn("Queued ICE candidate was not accepted:", candidateError); }
+          }
           setCallStage("active");
         } else if (payload?.type === "ice" && payload.candidate) {
-          try { await peerConnectionRef.current?.addIceCandidate(new RTCIceCandidate(payload.candidate)); } catch (error) { console.warn("ICE candidate was not accepted:", error); }
+          const activePc = peerConnectionRef.current;
+          if (!activePc || !activePc.remoteDescription) {
+            pendingIceCandidatesRef.current.push(payload.candidate);
+          } else {
+            try { await activePc.addIceCandidate(new RTCIceCandidate(payload.candidate)); }
+            catch (candidateError) { console.warn("ICE candidate was not accepted:", candidateError); }
+          }
         } else if (payload?.type === "hangup") {
           finishCall("completed");
         }
@@ -629,13 +654,24 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
           const pc = peerConnectionRef.current;
           if (!pc) return;
           await pc.setRemoteDescription(new RTCSessionDescription(payload.description));
+          const queuedCandidates = pendingIceCandidatesRef.current.splice(0);
+          for (const candidate of queuedCandidates) {
+            try { await pc.addIceCandidate(new RTCIceCandidate(candidate)); }
+            catch (candidateError) { console.warn("Queued ICE candidate was not accepted:", candidateError); }
+          }
           const answer = await pc.createAnswer();
           await pc.setLocalDescription(answer);
           await channel.send({ type: "broadcast", event: "signal", payload: { type: "answer", description: answer } });
           await supabase.from("call_sessions").update({ status: "accepted" }).eq("id", call.id);
           setCallStage("active");
         } else if (payload?.type === "ice" && payload.candidate) {
-          try { await peerConnectionRef.current?.addIceCandidate(new RTCIceCandidate(payload.candidate)); } catch (candidateError) { console.warn("ICE candidate was not accepted:", candidateError); }
+          const activePc = peerConnectionRef.current;
+          if (!activePc || !activePc.remoteDescription) {
+            pendingIceCandidatesRef.current.push(payload.candidate);
+          } else {
+            try { await activePc.addIceCandidate(new RTCIceCandidate(payload.candidate)); }
+            catch (candidateError) { console.warn("ICE candidate was not accepted:", candidateError); }
+          }
         } else if (payload?.type === "hangup") {
           finishCall("completed");
         }
@@ -679,6 +715,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     }
     peerConnectionRef.current?.close();
     peerConnectionRef.current = null;
+    pendingIceCandidatesRef.current = [];
     localStreamRef.current?.getTracks().forEach(track => track.stop());
     localStreamRef.current = null;
     setRemoteStream(null);
@@ -1815,9 +1852,9 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
             <span>PASSOGRAM</span>
             <strong>{callTime(callSeconds)}</strong>
           </div>
-          {callKind === "video" && remoteStream && <video ref={remoteVideoRef} autoPlay playsInline className="private-call-remote-video" style={{position:"absolute",inset:0,width:"100%",height:"100%",objectFit:"cover",background:"#080D20"}}/>}
+          {callKind === "video" && remoteStream && <video ref={remoteVideoRef} autoPlay playsInline muted className="private-call-remote-video" style={{position:"absolute",inset:0,width:"100%",height:"100%",objectFit:"cover",background:"#080D20"}}/>}
           {callKind === "video" && localStreamRef.current && <video ref={localVideoRef} autoPlay playsInline muted className="private-call-local-video" style={{position:"absolute",right:18,top:68,width:104,height:148,objectFit:"cover",borderRadius:18,zIndex:4,border:"1px solid rgba(220,205,255,.35)"}}/>}
-          {callKind === "voice" && <audio ref={remoteAudioRef} autoPlay playsInline/>}
+          <audio ref={remoteAudioRef} autoPlay playsInline/>
           <div className="private-call-profile-stage">
             <button type="button" className="private-call-small-profile" onClick={event => { event.stopPropagation(); setCallProfileSwapped(value => !value); }} aria-label="Switch profile positions">
               {callProfileSwapped
