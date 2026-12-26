@@ -674,7 +674,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
                 <i><Camera size={15} /></i>
               </span>
               <strong>{profilePhoto ? "Change profile photo" : "Add profile photo"}</strong>
-              <small>JPG, PNG, WebP or AVIF · optional</small>
+              <small>Required · JPG, PNG, WebP or AVIF</small>
             </label>
             <label>Username<div className="auth-input-wrap"><span className="auth-at">@</span><input autoComplete="username" value={profileUsername} onChange={event => setProfileUsername(event.target.value.toLowerCase())} placeholder="yourusername" minLength={3} maxLength={25} required /></div></label>
             <label>Display name<div className="auth-input-wrap"><UserRound size={18}/><input autoComplete="name" value={profileName} onChange={event => setProfileName(event.target.value)} placeholder="How people see you" maxLength={50} required /></div></label>
