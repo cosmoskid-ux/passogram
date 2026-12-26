@@ -117,7 +117,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
 
       if (profileIsComplete) {
         if (showReturningConfirmation) {
-          setExpectedUsername(String(existingProfile.username).replace(/^@/, "").toLowerCase());
+          setExpectedUsername(String(existingProfile?.username ?? "").replace(/^@/, "").toLowerCase());
           setReturningUsername("");
           setScreen("returning");
         } else {
