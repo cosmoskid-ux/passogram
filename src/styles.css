@@ -6038,3 +6038,18 @@ body:has(.group-chat-screen) .dock {
 .official-users-status { margin:0; padding:15px; color:#aeb6cc; font-size:.75rem; }
 .official-users-status.is-error { color:#f0a4a4; }
 @media (max-width:380px) { .official-users-account { gap:8px; padding:11px 10px; } .official-users-avatar { width:36px; height:36px; flex-basis:36px; } .official-users-account time { font-size:.57rem; } }
+
+
+/* Final Private Chat spacing override: keep consecutive message rows close.
+   Earlier shared rules set an 18px list gap and 3px row margins, which
+   overrode the earlier compact-spacing rule. Scope this to Private Chat. */
+.private-chat-screen .private-message-list {
+  gap: 2px;
+  row-gap: 2px;
+}
+.private-chat-screen .private-message-row {
+  margin-block: 0;
+}
+.private-chat-screen .private-message-row .private-message-image-bubble {
+  margin-block: 0;
+}
