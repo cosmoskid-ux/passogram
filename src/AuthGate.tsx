@@ -132,6 +132,24 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
   const passwordStrength = password.length >= 12 && /[A-Z]/.test(password) && /[a-z]/.test(password) && /[0-9]/.test(password) && /[^A-Za-z0-9]/.test(password) ? "Strong" : password.length >= 8 && /[A-Za-z]/.test(password) && /[0-9]/.test(password) ? "Fair" : "Weak";
 
   useEffect(() => {
+    let active = true;
+    const restoreForSession = (userId: string | undefined, isAnonymous: boolean | undefined) => {
+      if (active && userId && !isAnonymous) restorePushDeviceIfAllowed(userId);
+    };
+    void supabase.auth.getSession().then(({ data }) => {
+      restoreForSession(data.session?.user.id, data.session?.user.is_anonymous);
+    });
+    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!session?.user) return;
+      window.setTimeout(() => restoreForSession(session.user.id, session.user.is_anonymous), 0);
+    });
+    return () => {
+      active = false;
+      authListener.subscription.unsubscribe();
+    };
+  }, []);
+
+  useEffect(() => {
     if (resendCooldown <= 0) return;
     const timer = window.setTimeout(() => setResendCooldown(value => Math.max(0, value - 1)), 1000);
     return () => window.clearTimeout(timer);
