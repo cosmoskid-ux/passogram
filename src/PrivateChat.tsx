@@ -502,13 +502,24 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     return channel;
   }
 
-  function createPeer(channel: RealtimeChannel) {
-    const pc = new RTCPeerConnection({
-      iceServers: [
-        { urls: "stun:stun.l.google.com:19302" },
-        { urls: "stun:stun1.l.google.com:19302" }
-      ]
+  async function fetchCallIceServers(): Promise<RTCIceServer[]> {
+    const { data, error } = await supabase.functions.invoke("passogram-turn-credentials");
+    if (error) {
+      console.error("Cloudflare TURN credentials could not be loaded:", error);
+      throw new Error("Passogram's secure call relay is not ready. Please try again shortly.");
+    }
+    const iceServers = data?.iceServers;
+    const servers = Array.isArray(iceServers) ? iceServers as RTCIceServer[] : [];
+    const hasTurnRelay = servers.some(server => {
+      const urls = Array.isArray(server.urls) ? server.urls : [server.urls];
+      return urls.some(url => typeof url === "string" && url.startsWith("turn:") || typeof url === "string" && url.startsWith("turns:"));
     });
+    if (!hasTurnRelay) throw new Error("Passogram could not obtain a secure call relay. Please try again later.");
+    return servers;
+  }
+
+  function createPeer(channel: RealtimeChannel, iceServers: RTCIceServer[]) {
+    const pc = new RTCPeerConnection({ iceServers });
     pc.ontrack = event => {
       const stream = event.streams?.[0];
       if (stream) {
@@ -551,6 +562,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
       if (targetError) throw targetError;
       if (!target) throw new Error(`@${username} is a sample contact, not a registered account yet. The other device needs a Passogram profile with this username.`);
       if (target.id === userId) throw new Error("You cannot call the account currently signed in on this device.");
+      const iceServers = await fetchCallIceServers();
 
       const { data: call, error: callError } = await supabase.from("call_sessions")
         .insert({ caller_id: userId, callee_id: target.id, call_kind: kind, status: "ringing", expires_at: new Date(Date.now() + 45000).toISOString() })
@@ -598,7 +610,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
           finishCall("completed");
         }
       });
-      const pc = createPeer(channel);
+      const pc = createPeer(channel, iceServers);
       stream.getTracks().forEach(track => pc.addTrack(track, stream));
       setCallStage("outgoing");
 
@@ -643,6 +655,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
       const { data: call, error } = await supabase.from("call_sessions").select("id,caller_id,callee_id,call_kind,status")
         .eq("id", invite.id).eq("callee_id", currentUserId).eq("status", "ringing").single();
       if (error) throw error;
+      const iceServers = await fetchCallIceServers();
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: call.call_kind === "video" });
       localStreamRef.current = stream;
       setCallId(call.id);
@@ -676,7 +689,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
           finishCall("completed");
         }
       });
-      const pc = createPeer(channel);
+      const pc = createPeer(channel, iceServers);
       stream.getTracks().forEach(track => pc.addTrack(track, stream));
       setIncomingCall(null);
       await channel.send({ type: "broadcast", event: "signal", payload: { type: "ready" } });
