@@ -9,6 +9,7 @@ import type { StudioEntry, MomentEditData, MomentEditChanges } from "./CreationS
 import type { SpotlightContent } from "./SpotlightViewer";
 import { MomentEngagement } from "./MomentEngagement";
 import { PushNotificationSettings } from "./PushNotificationSettings";
+import { unregisterPushDevice } from "./lib/pushNotifications";
 import {
   ArrowLeft, Bookmark, Heart, House, MessageCircle, MoreHorizontal, Plus,
   Repeat2, Search, Send, Share2, Star, UserRound, Video, Volume2, Gauge,
@@ -3791,6 +3792,7 @@ export default function App() {
       return;
     }
     if (!window.confirm("Log out of Passogram on this device? Your profile, posts, messages and account will remain saved.")) return;
+    if (data.session?.user.id) await unregisterPushDevice(data.session.user.id);
     const { error } = await supabase.auth.signOut({ scope: "local" });
     if (error) {
       window.alert("Passogram couldn't log you out. Please try again.");
