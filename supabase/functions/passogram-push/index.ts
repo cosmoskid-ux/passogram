@@ -245,6 +245,12 @@ Deno.serve(async request => {
       return Response.json({ error: "Firebase service-account configuration is invalid." }, { status: 503 });
     }
     const admin = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false, autoRefreshToken: false } });
+    const { data: pushConfig, error: configError } = await admin.from("passogram_push_config")
+      .select("shared_secret").eq("singleton", true).maybeSingle();
+    if (configError) throw configError;
+    if (!pushConfig?.shared_secret || request.headers.get("x-passogram-push-secret") !== pushConfig.shared_secret) {
+      return new Response("Unauthorized", { status: 401 });
+    }
     const recipients = await resolveRecipients(admin, input.table, input.id);
     const results = [];
     for (const recipient of recipients) {
