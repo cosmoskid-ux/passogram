@@ -2554,7 +2554,44 @@ export default function App() {
   const [postActionNotice, setPostActionNotice] = useState("");
   const [activeTab, setActiveTab] = useState("Home");
   const [pendingMessageUserId, setPendingMessageUserId] = useState<string | null>(null);
+  const [pendingPushNotification, setPendingPushNotification] = useState<{ id?: string; announcementId?: string } | null>(null);
   useEffect(() => { try { const target = sessionStorage.getItem("passogram:open-message-user:v1"); if (target) { sessionStorage.removeItem("passogram:open-message-user:v1"); setPendingMessageUserId(target); setActiveTab("Messages"); } } catch { /* optional onboarding handoff */ } }, []);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const target = params.get("push");
+    if (target === "message") {
+      const userId = params.get("userId");
+      if (userId) { setPendingMessageUserId(userId); setActiveTab("Messages"); }
+    } else if (target === "post") {
+      const postId = params.get("postId");
+      if (postId) { setPendingHomePostId(postId); setActiveTab("Home"); }
+    } else if (target === "group") {
+      const groupId = params.get("groupId");
+      if (groupId) {
+        try { sessionStorage.setItem("passogram:open-group-id:v1", groupId); } catch { /* optional navigation handoff */ }
+        setActiveTab("Messages");
+      }
+    } else if (target === "notifications" || target === "announcement") {
+      setPendingPushNotification({
+        id: params.get("notificationId") || undefined,
+        announcementId: params.get("announcementId") || undefined
+      });
+      setActiveTab("Notifications");
+    }
+    if (target) window.history.replaceState({}, "", window.location.pathname + window.location.hash);
+  }, []);
+  useEffect(() => {
+    if (!pendingPushNotification) return;
+    const item = notifications.find(candidate =>
+      (pendingPushNotification.id && candidate.id === pendingPushNotification.id) ||
+      (pendingPushNotification.announcementId && candidate.announcement_id === pendingPushNotification.announcementId)
+    );
+    if (item) {
+      openNotification(item);
+      setPendingPushNotification(null);
+    }
+  }, [pendingPushNotification, notifications]);
+
   const [notifications, setNotifications] = useState<ActivityNotification[]>([]);
   const [notificationsLoading, setNotificationsLoading] = useState(false);
   const [notificationsError, setNotificationsError] = useState("");
