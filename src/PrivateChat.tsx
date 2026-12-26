@@ -715,6 +715,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     }
     peerConnectionRef.current?.close();
     peerConnectionRef.current = null;
+    pendingIceCandidatesRef.current = [];
     localStreamRef.current?.getTracks().forEach(track => track.stop());
     localStreamRef.current = null;
     setRemoteStream(null);
