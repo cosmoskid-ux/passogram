@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { supabase } from "./lib/supabase";
 import { restorePushDeviceIfAllowed, unregisterPushDevice } from "./lib/pushNotifications";
+import PushPermissionPrompt from "./components/PushPermissionPrompt";
 import { ArrowLeft, Camera, Eye, EyeOff, KeyRound, LockKeyhole, Mail, UserRound } from "lucide-react";
 import "./auth-otp.css";
 
@@ -773,7 +774,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
   }
 
   if (checking) return <div className="auth-loading"><span className="auth-orbit" />Opening Passogram…</div>;
-  if (hasAppSession && !forceAuthPreview) return <>{children}</>;
+  if (hasAppSession && !forceAuthPreview) return <PushPermissionPrompt>{children}</PushPermissionPrompt>;
 
   const go = (next: Screen) => { setError(""); setNotice(""); setScreen(next); };
   return (
