@@ -6082,3 +6082,31 @@ body:has(.group-chat-screen) .dock {
   border-radius: 50%;
   background: #22c55e;
 }
+
+
+/* Activity status on public profile previews. */
+.profile-activity-online-dot {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  width: 13px;
+  height: 13px;
+  border: 2px solid #0b1023;
+  border-radius: 50%;
+  background: #22c55e;
+}
+.profile-activity-label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 5px 0 0;
+  color: var(--muted);
+  font-size: .7rem;
+}
+.profile-activity-label.is-online { color: #55d68b; }
+.profile-activity-label.is-online i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #22c55e;
+}

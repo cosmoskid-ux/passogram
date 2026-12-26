@@ -3506,6 +3506,7 @@ export default function App() {
   const [accountSearchError, setAccountSearchError] = useState("");
   const [searchCategory, setSearchCategory] = useState<"Accounts" | "Reels" | "Posts" | "Verified users">("Accounts");
   const [selectedProfile, setSelectedProfile] = useState<Profile | null>(null);
+  const [selectedProfileActivity, setSelectedProfileActivity] = useState<{ isOnline: boolean; lastActiveAt: string | null }>({ isOnline: false, lastActiveAt: null });
   const [profileFollowStats, setProfileFollowStats] = useState({ followers: 0, following: 0, isFollowing: false });
   const [profileFollowBusy, setProfileFollowBusy] = useState(false);
   const [profileFollowError, setProfileFollowError] = useState("");
@@ -3595,6 +3596,24 @@ export default function App() {
     })();
     return () => { active = false; };
   }, [selectedProfile?.id]);
+
+  useEffect(() => {
+    const profileId = selectedProfile?.id;
+    if (!profileId || selectedProfile?.handle === myProfileHandle) {
+      setSelectedProfileActivity({ isOnline: false, lastActiveAt: null });
+      return;
+    }
+    let active = true;
+    const refreshSelectedProfileActivity = async () => {
+      const { data, error } = await supabase.rpc("get_profile_activity", { p_user_ids: [profileId] });
+      if (error || !active) return;
+      const status = (data ?? []).find((item: { user_id: string }) => item.user_id === profileId);
+      setSelectedProfileActivity({ isOnline: Boolean(status?.is_online), lastActiveAt: status?.last_active_at ?? null });
+    };
+    void refreshSelectedProfileActivity();
+    const interval = window.setInterval(() => { void refreshSelectedProfileActivity(); }, 30000);
+    return () => { active = false; window.clearInterval(interval); };
+  }, [selectedProfile?.id, selectedProfile?.handle, myProfileHandle]);
 
   useEffect(() => {
     if (!activeProfileMoment || momentBackEntryRef.current) return;
@@ -5193,9 +5212,14 @@ export default function App() {
           ) : (
             <>
               <div className="profile-hero">
-                <div className="profile-hero-avatar">{selectedProfile.avatarUrl ? <img className="profile-avatar-image" src={selectedProfile.avatarUrl} alt={selectedProfile.name}/> : <Avatar profile={selectedProfile} large />}{selectedProfile.spotlight && <span className="spotlight-star">⭐</span>}</div>
+                <div className="profile-hero-avatar">
+                  {selectedProfile.avatarUrl ? <img className="profile-avatar-image" src={selectedProfile.avatarUrl} alt={selectedProfile.name}/> : <Avatar profile={selectedProfile} large />}
+                  {selectedProfileActivity.isOnline && <i className="profile-activity-online-dot"/>}
+                  {selectedProfile.spotlight && <span className="spotlight-star">⭐</span>}
+                </div>
                 <h1>{selectedProfile.name}</h1>
                 <p className="profile-handle">{selectedProfile.handle}</p>
+                {selectedProfileActivity.isOnline ? <p className="profile-activity-label is-online"><i/>Active now</p> : selectedProfileActivity.lastActiveAt ? <p className="profile-activity-label">{formatActivityLabel(selectedProfileActivity.lastActiveAt)}</p> : null}
                 <p className="profile-bio">{selectedProfile.bio}</p>
                 {selectedProfile.id ? (
                   <>
