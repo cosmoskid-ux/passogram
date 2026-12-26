@@ -6132,3 +6132,22 @@ body:has(.group-chat-screen) .dock {
 .push-category-copy { flex:1; min-width:0; }
 .push-category-list.is-paused { opacity:.58; }
 .push-settings-note { margin:13px 0 0; color:var(--muted, #a7a1b5); font-size:12px; line-height:1.5; }
+
+
+/* PURP Issue 001: keep group chat messages compact within a sender group,
+   then add breathing room when a different participant starts speaking. */
+.group-chat-screen .group-messages {
+  gap: 3px;
+  row-gap: 3px;
+}
+.group-chat-screen .group-message.is-group-start:not(:first-child) {
+  margin-top: 10px;
+}
+.group-chat-screen .group-message.is-group-continuation .group-message-author {
+  display: none;
+}
+.group-chat-screen .group-message-identity-space {
+  display: block;
+  height: 0;
+  margin: 0;
+}
