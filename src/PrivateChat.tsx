@@ -578,17 +578,21 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
       setCallStage("outgoing");
 
       const inviteChannel = supabase.channel(`user:${target.id}`, { config: { private: true } });
-      await new Promise<void>((resolve, reject) => {
-        inviteChannel.subscribe(status => {
-          if (status === "SUBSCRIBED") resolve();
-          if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") reject(new Error("Could not reach this Passogram member."));
+      try {
+        await new Promise<void>((resolve, reject) => {
+          inviteChannel.subscribe(status => {
+            if (status === "SUBSCRIBED") resolve();
+            if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") reject(new Error("Could not reach this Passogram member."));
+          });
         });
-      });
-      await inviteChannel.send({
-        type: "broadcast", event: "invite",
-        payload: { call_id: call.id, caller_id: userId, callee_id: target.id, call_kind: kind }
-      });
-      await supabase.removeChannel(inviteChannel);
+        const inviteStatus = await inviteChannel.send({
+          type: "broadcast", event: "invite",
+          payload: { call_id: call.id, caller_id: userId, callee_id: target.id, call_kind: kind }
+        });
+        if (inviteStatus !== "ok") throw new Error("The call invitation could not be delivered. Please try again.");
+      } finally {
+        await supabase.removeChannel(inviteChannel);
+      }
       showToast("Calling " + (target.full_name || target.username) + "…");
     } catch (error) {
       console.error("Could not start Passogram call:", error);
@@ -1509,13 +1513,12 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
           <div className="private-message-list">
             {groupedMessages.map((message, index) => {
               const latestMessageId = messages[messages.length - 1]?.id;
-              const next = groupedMessages[index + 1];
-              const showAvatar = !next || next.fromMe !== message.fromMe;
+              const previous = groupedMessages[index - 1];
+              const startsSenderGroup = !previous || previous.fromMe !== message.fromMe;
               return (
-                <div className={`private-message-row ${message.fromMe ? "is-outgoing" : "is-incoming"}`} key={message.id}>
-                  {message.fromMe && <div className="private-message-spacer"/>}
-                  {!message.fromMe && showAvatar && <TinyAvatar initials={person.initials} tone={person.tone} avatarUrl={person.avatarUrl}/>}
-                  {!message.fromMe && !showAvatar && <span className="private-message-avatar-space"/>}
+                <div className={`private-message-row ${message.fromMe ? "is-outgoing" : "is-incoming"} ${startsSenderGroup ? "is-group-start" : "is-group-continuation"}`} key={message.id}>
+                  {!message.fromMe && startsSenderGroup && <TinyAvatar initials={person.initials} tone={person.tone} avatarUrl={person.avatarUrl}/>}
+                  {!message.fromMe && !startsSenderGroup && <span className="private-message-avatar-space"/>}
                   <div className="private-message-stack">
                     {pinnedMessages.includes(message.id) && <span className="private-pinned-label"><Pin size={11}/> Pinned</span>}
                     {replyDraft === message.text && <span className="private-reply-context">Replying to this message</span>}
@@ -1529,8 +1532,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
                     {messageReactions[message.id] && <span className="private-message-reaction" aria-label="Message reaction">{messageReactions[message.id].startsWith("https://") ? <img src={messageReactions[message.id]} alt="Sticker reaction" style={{width:42,height:42,objectFit:"contain",display:"block"}}/> : messageReactions[message.id]}</span>}
                     {message.fromMe && message.persisted && message.id === latestMessageId && <span className="private-viewed-label">{message.readAt ? "Viewed" : "Sent"}</span>}
                     </div>
-                  {message.fromMe && showAvatar && <TinyAvatar initials={ownProfileName.trim().charAt(0).toUpperCase() || "Y"} tone="violet" own avatarUrl={ownProfileAvatarUrl}/>}
-                  {message.fromMe && !showAvatar && <span className="private-message-avatar-space"/>}
+
                 </div>
               );
             })}

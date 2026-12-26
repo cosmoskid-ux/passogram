@@ -6040,18 +6040,29 @@ body:has(.group-chat-screen) .dock {
 @media (max-width:380px) { .official-users-account { gap:8px; padding:11px 10px; } .official-users-avatar { width:36px; height:36px; flex-basis:36px; } .official-users-account time { font-size:.57rem; } }
 
 
-/* Final Private Chat spacing override: keep consecutive message rows close.
-   Earlier shared rules set an 18px list gap and 3px row margins, which
-   overrode the earlier compact-spacing rule. Scope this to Private Chat. */
+/* PURP Issue 001: Instagram-inspired message grouping and avatar placement. */
 .private-chat-screen .private-message-list {
-  gap: 2px;
-  row-gap: 2px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  row-gap: 3px;
 }
 .private-chat-screen .private-message-row {
   margin-block: 0;
 }
+.private-chat-screen .private-message-row.is-group-start:not(:first-child) {
+  margin-top: 10px;
+}
 .private-chat-screen .private-message-row .private-message-image-bubble {
   margin-block: 0;
+}
+/* Only incoming messages carry the other participant's avatar. Outgoing
+   messages align to the edge without an avatar or reserved avatar column. */
+.private-chat-screen .private-message-row.is-outgoing {
+  gap: 0;
+}
+.private-chat-screen .private-message-row.is-outgoing .private-message-spacer {
+  display: none;
 }
 
 
@@ -6121,3 +6132,22 @@ body:has(.group-chat-screen) .dock {
 .push-category-copy { flex:1; min-width:0; }
 .push-category-list.is-paused { opacity:.58; }
 .push-settings-note { margin:13px 0 0; color:var(--muted, #a7a1b5); font-size:12px; line-height:1.5; }
+
+
+/* PURP Issue 001: keep group chat messages compact within a sender group,
+   then add breathing room when a different participant starts speaking. */
+.group-chat-screen .group-messages {
+  gap: 3px;
+  row-gap: 3px;
+}
+.group-chat-screen .group-message.is-group-start:not(:first-child) {
+  margin-top: 10px;
+}
+.group-chat-screen .group-message.is-group-continuation .group-message-author {
+  display: none;
+}
+.group-chat-screen .group-message-identity-space {
+  display: block;
+  height: 0;
+  margin: 0;
+}
