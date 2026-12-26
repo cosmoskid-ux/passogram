@@ -5104,9 +5104,9 @@ body:has(.group-chat-screen) .dock {
 @media(max-width:420px){.group-message-bubble{max-width:min(78%,420px)}.group-message-bubble>.private-message-drawing,.group-message-bubble>video,.group-message-bubble .group-drawing-pressable .private-message-drawing{max-width:min(78vw,420px)}}
 
 
-/* Direct Photo messages: keep captured photos distinct from adjacent chat items. */
+/* Keep consecutive Private Chat messages compact for every member. */
 .private-message-list {
-  gap: 16px;
+  gap: 5px;
 }
 .private-message-stack {
   gap: 8px;
