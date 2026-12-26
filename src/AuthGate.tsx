@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { supabase } from "./lib/supabase";
+import { restorePushDeviceIfAllowed, unregisterPushDevice } from "./lib/pushNotifications";
 import { ArrowLeft, Camera, Eye, EyeOff, KeyRound, LockKeyhole, Mail, UserRound } from "lucide-react";
 import "./auth-otp.css";
 
@@ -129,6 +130,24 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
   const oauthGateInProgressRef = useRef(false);
   const registrationFlowRef = useRef(false);
   const passwordStrength = password.length >= 12 && /[A-Z]/.test(password) && /[a-z]/.test(password) && /[0-9]/.test(password) && /[^A-Za-z0-9]/.test(password) ? "Strong" : password.length >= 8 && /[A-Za-z]/.test(password) && /[0-9]/.test(password) ? "Fair" : "Weak";
+
+  useEffect(() => {
+    let active = true;
+    const restoreForSession = (userId: string | undefined, isAnonymous: boolean | undefined) => {
+      if (active && userId && !isAnonymous) restorePushDeviceIfAllowed(userId);
+    };
+    void supabase.auth.getSession().then(({ data }) => {
+      restoreForSession(data.session?.user.id, data.session?.user.is_anonymous);
+    });
+    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!session?.user) return;
+      window.setTimeout(() => restoreForSession(session.user.id, session.user.is_anonymous), 0);
+    });
+    return () => {
+      active = false;
+      authListener.subscription.unsubscribe();
+    };
+  }, []);
 
   useEffect(() => {
     if (resendCooldown <= 0) return;
@@ -821,6 +840,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
           <p className="auth-helper">Choose a username (3–25 characters), add your display name and select a photo to continue.</p>
           <button className="auth-back-link" type="button" disabled={busy} onClick={async () => {
             setBusy(true); setError("");
+            if (profileDraftUserIdRef.current) await unregisterPushDevice(profileDraftUserIdRef.current);
             const { error: signOutError } = await supabase.auth.signOut();
             setBusy(false);
             if (signOutError) { setError(messageFor(signOutError)); return; }

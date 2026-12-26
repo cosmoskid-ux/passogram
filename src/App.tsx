@@ -9,6 +9,7 @@ import type { StudioEntry, MomentEditData, MomentEditChanges } from "./CreationS
 import type { SpotlightContent } from "./SpotlightViewer";
 import { MomentEngagement } from "./MomentEngagement";
 import { PushNotificationSettings } from "./PushNotificationSettings";
+import { unregisterPushDevice } from "./lib/pushNotifications";
 import {
   ArrowLeft, Bookmark, Heart, House, MessageCircle, MoreHorizontal, Plus,
   Repeat2, Search, Send, Share2, Star, UserRound, Video, Volume2, Gauge,
@@ -1637,6 +1638,8 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileHandle, ownPr
   const ownProfile: Profile = { ...profiles[0], name: ownProfileName, handle: ownProfileHandle, initials: ownProfileName.trim().charAt(0).toUpperCase() || "Y", bio: ownProfileBio, avatarUrl: ownProfileAvatarUrl };
   const [activeChat, setActiveChat] = useState<{ person: ChatPerson; preview?: string; hasHistory: boolean } | null>(null);
   const [groupsOpen, setGroupsOpen] = useState(false);
+  const [initialGroupId, setInitialGroupId] = useState<string | null>(() => { try { return sessionStorage.getItem("passogram:open-group-id:v1"); } catch { return null; } });
+  useEffect(() => { if (!initialGroupId) return; try { sessionStorage.removeItem("passogram:open-group-id:v1"); } catch { /* optional navigation handoff */ } setGroupsOpen(true); }, [initialGroupId]);
   useEffect(() => { void import("./GroupChats"); }, []);
   const [newMessageOpen, setNewMessageOpen] = useState(false);
   const [thoughtOpen, setThoughtOpen] = useState(false);
@@ -2101,7 +2104,7 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileHandle, ownPr
     onStartMessageHandled();
   }, [startMessageUserId, chatContacts, conversations, onStartMessageHandled]);
 
-  if (groupsOpen) return <Suspense fallback={<ScreenLoading />}><GroupChatsScreen onBack={() => setGroupsOpen(false)} onOpenProfile={profile => onOpenProfile({ userId: profile.id, name: profile.full_name || profile.username || "Passogram member", handle: "@" + (profile.username || "member"), initials: (profile.full_name || profile.username || "P").slice(0,1).toUpperCase(), tone: "violet", avatarUrl: profile.avatar_url })} /></Suspense>;
+  if (groupsOpen) return <Suspense fallback={<ScreenLoading />}><GroupChatsScreen initialGroupId={initialGroupId} onBack={() => { setGroupsOpen(false); setInitialGroupId(null); }} onOpenProfile={profile => onOpenProfile({ userId: profile.id, name: profile.full_name || profile.username || "Passogram member", handle: "@" + (profile.username || "member"), initials: (profile.full_name || profile.username || "P").slice(0,1).toUpperCase(), tone: "violet", avatarUrl: profile.avatar_url })} /></Suspense>;
   if (activeChat) {
     return <Suspense fallback={<ScreenLoading />}><PrivateChatScreen person={activeChat.person} initialPreview={activeChat.hasHistory ? activeChat.preview : undefined}
       contacts={chatContacts} onForwardMessage={(recipient, text, time) => {
@@ -2553,12 +2556,49 @@ export default function App() {
   const [postActionNotice, setPostActionNotice] = useState("");
   const [activeTab, setActiveTab] = useState("Home");
   const [pendingMessageUserId, setPendingMessageUserId] = useState<string | null>(null);
+  const [pendingPushNotification, setPendingPushNotification] = useState<{ id?: string; announcementId?: string } | null>(null);
   useEffect(() => { try { const target = sessionStorage.getItem("passogram:open-message-user:v1"); if (target) { sessionStorage.removeItem("passogram:open-message-user:v1"); setPendingMessageUserId(target); setActiveTab("Messages"); } } catch { /* optional onboarding handoff */ } }, []);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const target = params.get("push");
+    if (target === "message") {
+      const userId = params.get("userId");
+      if (userId) { setPendingMessageUserId(userId); setActiveTab("Messages"); }
+    } else if (target === "post") {
+      const postId = params.get("postId");
+      if (postId) { setPendingHomePostId(postId); setActiveTab("Home"); }
+    } else if (target === "group") {
+      const groupId = params.get("groupId");
+      if (groupId) {
+        try { sessionStorage.setItem("passogram:open-group-id:v1", groupId); } catch { /* optional navigation handoff */ }
+        setActiveTab("Messages");
+      }
+    } else if (target === "notifications" || target === "announcement") {
+      setPendingPushNotification({
+        id: params.get("notificationId") || undefined,
+        announcementId: params.get("announcementId") || undefined
+      });
+      setActiveTab("Notifications");
+    }
+    if (target) window.history.replaceState({}, "", window.location.pathname + window.location.hash);
+  }, []);
+
   const [notifications, setNotifications] = useState<ActivityNotification[]>([]);
   const [notificationsLoading, setNotificationsLoading] = useState(false);
   const [notificationsError, setNotificationsError] = useState("");
   const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
   const [activeAnnouncement, setActiveAnnouncement] = useState<PassogramAnnouncement | null>(null);
+  useEffect(() => {
+    if (!pendingPushNotification) return;
+    const item = notifications.find(candidate =>
+      (pendingPushNotification.id && candidate.id === pendingPushNotification.id) ||
+      (pendingPushNotification.announcementId && candidate.announcement_id === pendingPushNotification.announcementId)
+    );
+    if (item) {
+      openNotification(item);
+      setPendingPushNotification(null);
+    }
+  }, [pendingPushNotification, notifications]);
   const [profilesDashboardOpen, setProfilesDashboardOpen] = useState(() => {
     try { return localStorage.getItem("passogram:profiles-dashboard-open:v1") === "true"; }
     catch { return false; }
@@ -3791,6 +3831,7 @@ export default function App() {
       return;
     }
     if (!window.confirm("Log out of Passogram on this device? Your profile, posts, messages and account will remain saved.")) return;
+    if (data.session?.user.id) await unregisterPushDevice(data.session.user.id);
     const { error } = await supabase.auth.signOut({ scope: "local" });
     if (error) {
       window.alert("Passogram couldn't log you out. Please try again.");
