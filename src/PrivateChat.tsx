@@ -464,17 +464,18 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
   }, [callStage]);
 
   useEffect(() => {
-    if (callStage !== "outgoing" || !callId) return;
+    const voiceCallInProgress = callKind === "voice" && ["outgoing", "active", "mini"].includes(callStage);
+    if (!callId || (callStage !== "outgoing" && !voiceCallInProgress)) return;
     const poll = window.setInterval(async () => {
       const { data } = await supabase.from("call_sessions").select("status").eq("id", callId).maybeSingle();
-      if (data?.status === "accepted" && callKind === "voice") setCallStage("active");
+      if (data?.status === "accepted" && callKind === "voice" && callStage === "outgoing") setCallStage("active");
       if (data && ["rejected", "cancelled", "ended", "missed"].includes(data.status)) {
         showToast(data.status === "rejected" ? "The call was declined." : "The call has ended.");
         await finishCall("cancelled");
       }
     }, 2200);
     return () => window.clearInterval(poll);
-  }, [callStage, callId]);
+  }, [callStage, callId, callKind]);
 
   useEffect(() => {
     if (callStage !== "outgoing" || !callId) return;
@@ -776,6 +777,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     } catch (error) {
       console.error("Could not accept Passogram call:", error);
       await supabase.from("call_sessions").update({ status: "rejected", ended_at: new Date().toISOString() }).eq("id", invite.id);
+      await cleanupAgoraVoiceSession();
       localStreamRef.current?.getTracks().forEach(track => track.stop());
       localStreamRef.current = null;
       if (callChannelRef.current) await supabase.removeChannel(callChannelRef.current);
