@@ -8,6 +8,7 @@ import type { ChatPerson } from "./PrivateChat";
 import type { StudioEntry, MomentEditData, MomentEditChanges } from "./CreationStudio";
 import type { SpotlightContent } from "./SpotlightViewer";
 import { MomentEngagement } from "./MomentEngagement";
+import { PushNotificationSettings } from "./PushNotificationSettings";
 import {
   ArrowLeft, Bookmark, Heart, House, MessageCircle, MoreHorizontal, Plus,
   Repeat2, Search, Send, Share2, Star, UserRound, Video, Volume2, Gauge,
@@ -4923,7 +4924,8 @@ export default function App() {
             {activityPrivacyError && <p className="privacy-error" role="alert">{activityPrivacyError}</p>}
           </div>
           <div className="privacy-settings-card">
-            <div className="privacy-requests-heading"><div><div className="section-kicker">ACCOUNT ACTIVITY</div><h2 className="appearance-section-title">Follow requests</h2></div><span>{followRequests.length}</span></div>
+            <PushNotificationSettings />
+          <div className="privacy-requests-heading"><div><div className="section-kicker">ACCOUNT ACTIVITY</div><h2 className="appearance-section-title">Follow requests</h2></div><span>{followRequests.length}</span></div>
             {followRequestsLoading ? <p className="privacy-status">Loading requests…</p> : followRequests.length ? (
               <div className="privacy-request-list">
                 {followRequests.map(request => {
