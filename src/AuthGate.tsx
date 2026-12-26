@@ -87,7 +87,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener("passogram:secure-account", openUpgrade);
   }, []);
 
-  async function routeGoogleAccount(user: { id: string; is_anonymous?: boolean; user_metadata?: Record<string, unknown> }) {
+  async function routeAuthenticatedAccount(user: { id: string; is_anonymous?: boolean; user_metadata?: Record<string, unknown> }, showReturningConfirmation = false) {
     if (oauthGateInProgressRef.current) return;
     oauthGateInProgressRef.current = true;
     setChecking(true);
@@ -100,18 +100,32 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
       }
       const { data: existingProfile, error: profileLookupError } = await supabase
         .from("profiles")
-        .select("username")
+        .select("username,full_name,avatar_url")
         .eq("id", user.id)
         .maybeSingle();
       if (profileLookupError) throw profileLookupError;
-      if (existingProfile?.username) {
-        setExpectedUsername(String(existingProfile.username).replace(/^@/, "").toLowerCase());
-        setReturningUsername("");
-        setScreen("returning");
+
+      const metadata = user.user_metadata ?? {};
+      const photoUploadWasAllowedToFail =
+        metadata.passogram_profile_setup_complete === true &&
+        metadata.passogram_profile_photo_upload_failed === true;
+      const profileIsComplete = Boolean(
+        existingProfile?.username &&
+        existingProfile?.full_name &&
+        (existingProfile?.avatar_url || photoUploadWasAllowedToFail)
+      );
+
+      if (profileIsComplete) {
+        if (showReturningConfirmation) {
+          setExpectedUsername(String(existingProfile?.username ?? "").replace(/^@/, "").toLowerCase());
+          setReturningUsername("");
+          setScreen("returning");
+        } else {
+          setHasAppSession(true);
+        }
       } else {
-        const metadata = user.user_metadata ?? {};
-        setProfileName(String(metadata.full_name ?? metadata.name ?? ""));
-        setProfileUsername("");
+        setProfileName(String(existingProfile?.full_name ?? metadata.full_name ?? metadata.name ?? ""));
+        setProfileUsername(String(existingProfile?.username ?? metadata.username ?? "").replace(/^@/, "").toLowerCase());
         setProfilePhoto(null);
         setProfilePhotoPreview("");
         setScreen("profileSetup");
@@ -124,6 +138,10 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
       oauthGateInProgressRef.current = false;
       setChecking(false);
     }
+  }
+
+  async function routeGoogleAccount(user: { id: string; is_anonymous?: boolean; user_metadata?: Record<string, unknown> }) {
+    await routeAuthenticatedAccount(user, true);
   }
 
   useEffect(() => {
@@ -148,7 +166,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
         // Existing anonymous Passogram accounts keep their original user ID and content.
         setHasAppSession(true);
       } else if (session.user.email && session.user.email_confirmed_at) {
-        setHasAppSession(true);
+        await routeAuthenticatedAccount(session.user);
       } else {
         setHasAppSession(false);
         setScreen("welcome");
@@ -178,8 +196,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
       } else if (session?.user.email && session.user.email_confirmed_at && finishingRegistrationRef.current) {
         setScreen("welcomeComplete"); setHasAppSession(false); setChecking(false);
       } else if (session?.user.email && session.user.email_confirmed_at) {
-        setHasAppSession(true);
-        setChecking(false);
+        void routeAuthenticatedAccount(session.user);
       } else if (session?.user.email) {
         setHasAppSession(false);
         setScreen("welcome");
@@ -310,6 +327,15 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
       setError("Choose a username with 3–25 letters, numbers, dots or underscores.");
       return;
     }
+    const cleanDisplayName = profileName.trim();
+    if (!cleanDisplayName || cleanDisplayName.length > 50) {
+      setError("Enter a display name between 1 and 50 characters.");
+      return;
+    }
+    if (!profilePhoto) {
+      setError("Add a profile photo to continue. If the upload fails, Passogram will let you continue.");
+      return;
+    }
     setBusy(true);
     setError("");
     let uploadedPath: string | null = null;
@@ -323,40 +349,49 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
         .from("profiles").select("id").eq("username", cleanUsername).maybeSingle();
       if (usernameLookupError) throw usernameLookupError;
       if (taken && taken.id !== userId) throw new Error("That username is already taken. Please choose another.");
+      const { data: currentProfile, error: currentProfileError } = await supabase
+        .from("profiles").select("avatar_url").eq("id", userId).maybeSingle();
+      if (currentProfileError) throw currentProfileError;
 
-      let avatarUrl: string | null = null;
-      if (profilePhoto) {
-        const extension = profilePhoto.type === "image/png" ? "png"
-          : profilePhoto.type === "image/webp" ? "webp"
-          : profilePhoto.type === "image/avif" ? "avif" : "jpg";
-        uploadedPath = userId + "/avatar." + extension;
-        const { error: uploadError } = await supabase.storage.from("profile-avatars").upload(uploadedPath, profilePhoto, {
-          upsert: true,
-          contentType: profilePhoto.type,
-          cacheControl: "3600"
-        });
-        if (uploadError) throw uploadError;
+      let avatarUrl: string | null = currentProfile?.avatar_url ?? null;
+      let photoUploadFailed = false;
+      const extension = profilePhoto.type === "image/png" ? "png"
+        : profilePhoto.type === "image/webp" ? "webp"
+        : profilePhoto.type === "image/avif" ? "avif" : "jpg";
+      uploadedPath = userId + "/avatar." + extension;
+      const { error: uploadError } = await supabase.storage.from("profile-avatars").upload(uploadedPath, profilePhoto, {
+        upsert: true,
+        contentType: profilePhoto.type,
+        cacheControl: "3600"
+      });
+      if (uploadError) {
+        photoUploadFailed = true;
+        uploadedPath = null;
+      } else {
         const { data: publicUrlData } = supabase.storage.from("profile-avatars").getPublicUrl(uploadedPath);
         avatarUrl = publicUrlData.publicUrl;
       }
-
-      const displayName = profileName.trim() || cleanUsername;
       const { error: saveError } = await supabase.from("profiles").upsert({
         id: userId,
         username: cleanUsername,
-        full_name: displayName,
+        full_name: cleanDisplayName,
         bio: "",
         avatar_url: avatarUrl
       }, { onConflict: "id" });
       if (saveError) throw saveError;
 
-      await supabase.auth.updateUser({ data: {
+      const { error: metadataError } = await supabase.auth.updateUser({ data: {
         ...((userData.user?.user_metadata ?? {}) as Record<string, unknown>),
         username: cleanUsername,
-        full_name: displayName,
+        full_name: cleanDisplayName,
         passogram_profile_setup_complete: true,
+        passogram_profile_photo_upload_failed: photoUploadFailed && !avatarUrl,
         passogram_discovery_pending: true
       } });
+      if (metadataError) throw metadataError;
+      setNotice(photoUploadFailed
+        ? "Your profile is saved, but the photo upload failed. You can add your photo later from your profile."
+        : "Your profile is ready.");
       setExpectedUsername(cleanUsername);
       setHasAppSession(false);
       setScreen("discoverMembers");
@@ -394,7 +429,11 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
       const { data: sessionData } = await supabase.auth.getSession();
       if (sessionData.session?.user.email && !sessionData.session.user.email_confirmed_at) {
         setPendingEmail(sessionData.session.user.email); setVerificationType("signup"); setScreen("verify");
-      } else setHasAppSession(true);
+      } else if (sessionData.session?.user) {
+        await routeAuthenticatedAccount(sessionData.session.user);
+      } else {
+        throw new Error("Your sign-in session could not be restored. Please try again.");
+      }
     } catch (cause) {
       setError(messageFor(cause));
     } finally { setBusy(false); }
@@ -557,6 +596,20 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
     finally { setBusy(false); }
   }
 
+  async function enterAfterWelcome() {
+    finishingRegistrationRef.current = false;
+    const { data, error: userError } = await supabase.auth.getUser();
+    if (userError) {
+      setError(messageFor(userError));
+      return;
+    }
+    if (!data.user) {
+      setError("Your sign-in session could not be restored. Please sign in again.");
+      return;
+    }
+    await routeAuthenticatedAccount(data.user);
+  }
+
   async function submitForgot(event: FormEvent) {
     event.preventDefault();
     if (!identifier.trim() || busy) return;
@@ -593,7 +646,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
             <div className="auth-wordmark">Passogram</div>
           </div>
           <div className="auth-complete-copy"><span className="auth-eyebrow">YOU'RE ALL SET</span><h1>Welcome to Passogram{welcomeName ? "," : ""}</h1>{welcomeName && <h2>{welcomeName}</h2>}<p>Your account is ready. Your next chapter starts here.</p></div>
-          <button className="auth-primary" onClick={() => { finishingRegistrationRef.current = false; setForceAuthPreview(false); setHasAppSession(true); }}>Enter Passogram</button>
+          <button className="auth-primary" onClick={() => { setForceAuthPreview(false); void enterAfterWelcome(); }}>Enter Passogram</button>
         </>}
 
         {screen === "secureAccount" && <>
@@ -621,10 +674,11 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
                 <i><Camera size={15} /></i>
               </span>
               <strong>{profilePhoto ? "Change profile photo" : "Add profile photo"}</strong>
-              <small>JPG, PNG, WebP or AVIF · optional</small>
+              <small>Required · JPG, PNG, WebP or AVIF</small>
             </label>
             <label>Username<div className="auth-input-wrap"><span className="auth-at">@</span><input autoComplete="username" value={profileUsername} onChange={event => setProfileUsername(event.target.value.toLowerCase())} placeholder="yourusername" minLength={3} maxLength={25} required /></div></label>
-            <button className="auth-primary" disabled={busy || !profileUsername.trim()}>{busy ? "Setting up your profile…" : "Done"}</button>
+            <label>Display name<div className="auth-input-wrap"><UserRound size={18}/><input autoComplete="name" value={profileName} onChange={event => setProfileName(event.target.value)} placeholder="How people see you" maxLength={50} required /></div></label>
+            <button className="auth-primary" disabled={busy || !profileUsername.trim() || !profileName.trim() || !profilePhoto}>{busy ? "Setting up your profile…" : "Done"}</button>
           </form>
         </>}
 
