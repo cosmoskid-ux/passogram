@@ -616,6 +616,9 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
   }
 
   async function beginCall(kind: CallKind) {
+    // Unlock the browser's audio output while the call button's user gesture is active.
+    // Mobile browsers may otherwise block remote audio after the async setup steps.
+    void AgoraRTC.resumeAudioContext().catch(error => console.warn("Could not resume call audio context:", error));
     let startedCallId: string | null = null;
     try {
       const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
@@ -722,6 +725,8 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
 
   async function acceptIncomingCall() {
     if (!incomingCall || !currentUserId) return;
+    // Resume audio immediately in the accept gesture, before any Supabase awaits.
+    void AgoraRTC.resumeAudioContext().catch(error => console.warn("Could not resume call audio context:", error));
     const invite = incomingCall;
     try {
       const { data: call, error } = await supabase.from("call_sessions").select("id,caller_id,callee_id,call_kind,status")
