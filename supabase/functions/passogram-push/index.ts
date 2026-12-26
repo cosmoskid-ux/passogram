@@ -126,16 +126,7 @@ async function deliver(
               eventKey
             },
             webpush: {
-              fcm_options: { link: recipient.url },
-              notification: {
-                title: recipient.title,
-                body: recipient.body,
-                icon: BASE_URL + "passogram-logo.jpg",
-                badge: BASE_URL + "passogram-logo.jpg",
-                ...(recipient.avatar ? { image: recipient.avatar } : {}),
-                tag: eventKey,
-                data: { url: recipient.url, category: recipient.category }
-              }
+              headers: { TTL: "3600" }
             }
           }
         })
