@@ -346,11 +346,14 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
       if (!userId) throw new Error("Your sign-in session expired. Please sign in again.");
 
       const { data: taken, error: usernameLookupError } = await supabase
-        .from("profiles").select("id,avatar_url").eq("username", cleanUsername).maybeSingle();
+        .from("profiles").select("id").eq("username", cleanUsername).maybeSingle();
       if (usernameLookupError) throw usernameLookupError;
       if (taken && taken.id !== userId) throw new Error("That username is already taken. Please choose another.");
+      const { data: currentProfile, error: currentProfileError } = await supabase
+        .from("profiles").select("avatar_url").eq("id", userId).maybeSingle();
+      if (currentProfileError) throw currentProfileError;
 
-      let avatarUrl: string | null = taken?.id === userId ? taken.avatar_url : null;
+      let avatarUrl: string | null = currentProfile?.avatar_url ?? null;
       let photoUploadFailed = false;
       const extension = profilePhoto.type === "image/png" ? "png"
         : profilePhoto.type === "image/webp" ? "webp"
