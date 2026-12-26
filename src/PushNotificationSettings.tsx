@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Bell, MessageCircle, Heart, MessageSquare, UserPlus, AtSign, Users, Megaphone } from "lucide-react";
 import { supabase } from "./lib/supabase";
+import { registerPushDevice } from "./lib/pushNotifications";
 
 type Preferences = {
   paused: boolean;
@@ -34,6 +35,8 @@ export function PushNotificationSettings() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushStatus, setPushStatus] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -81,6 +84,23 @@ export function PushNotificationSettings() {
     }
   }, [preferences]);
 
+  const enableThisDevice = async () => {
+    setPushBusy(true);
+    setPushStatus("");
+    setError("");
+    try {
+      const { data, error: authError } = await supabase.auth.getUser();
+      if (authError) throw authError;
+      if (!data.user) throw new Error("Please sign in before enabling notifications.");
+      await registerPushDevice(data.user.id, true);
+      setPushStatus("This device is now registered for Passogram push notifications.");
+    } catch (value) {
+      setPushStatus(value instanceof Error ? value.message : "Push notifications could not be enabled.");
+    } finally {
+      setPushBusy(false);
+    }
+  };
+
   const update = (key: keyof Preferences, value: boolean) => {
     void save({ ...preferences, [key]: value });
   };
@@ -105,10 +125,14 @@ export function PushNotificationSettings() {
           ))}
         </div>
       </>}
+      <button type="button" className="auth-primary push-enable-button" onClick={() => void enableThisDevice()} disabled={pushBusy || loading}>
+        {pushBusy ? "Enabling notifications…" : "Enable notifications on this device"}
+      </button>
+      {pushStatus && <p className="privacy-status" role="status">{pushStatus}</p>}
       {saving && <p className="privacy-status" role="status">Saving preferences…</p>}
       {status && !saving && <p className="privacy-status" role="status">{status}</p>}
       {error && <p className="privacy-error" role="alert">{error}</p>}
-      <p className="push-settings-note">Android push delivery will be activated after the secure Firebase connection is configured.</p>
+      <p className="push-settings-note">Enable notifications on each device you want to receive alerts on. Your category choices apply across your account.</p>
     </div>
   );
 }
