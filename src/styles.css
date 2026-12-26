@@ -6110,3 +6110,14 @@ body:has(.group-chat-screen) .dock {
   border-radius: 50%;
   background: #22c55e;
 }
+
+/* Push notification preferences */
+.push-notification-settings .appearance-section-title { display:flex; align-items:center; gap:9px; }
+.push-notification-settings .appearance-section-title svg { color:#b9a2f4; }
+.push-pause-row { padding-bottom:15px; margin-bottom:8px; border-bottom:1px solid rgba(190,174,220,.13); }
+.push-category-list { display:grid; gap:2px; }
+.push-category-row { display:flex; align-items:center; gap:12px; }
+.push-category-icon { width:34px; height:34px; flex:0 0 34px; display:grid; place-items:center; border-radius:11px; color:#c7b5f5; background:rgba(130,103,190,.13); }
+.push-category-copy { flex:1; min-width:0; }
+.push-category-list.is-paused { opacity:.58; }
+.push-settings-note { margin:13px 0 0; color:var(--muted, #a7a1b5); font-size:12px; line-height:1.5; }
