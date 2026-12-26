@@ -6053,3 +6053,32 @@ body:has(.group-chat-screen) .dock {
 .private-chat-screen .private-message-row .private-message-image-bubble {
   margin-block: 0;
 }
+
+
+/* Passogram activity labels: quiet secondary text under the inbox preview. */
+.conversation-activity {
+  display: block;
+  margin-top: 3px;
+  color: #9ca5bd;
+  font-size: .62rem;
+  line-height: 1.25;
+}
+.conversation-activity.is-online { color: #55d68b; }
+
+
+/* Online indicator anchored to Private Chat profile photos. */
+.private-chat-activity-avatar {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 auto;
+}
+.private-chat-activity-avatar > .private-online-dot {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 11px;
+  height: 11px;
+  border: 2px solid var(--passogram-bg, #080d20);
+  border-radius: 50%;
+  background: #22c55e;
+}
