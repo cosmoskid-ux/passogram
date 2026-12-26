@@ -8,6 +8,72 @@ type Screen = "welcome" | "login" | "register" | "verify" | "forgot" | "setPassw
 const OAUTH_ENTRY_KEY = "passogram:oauth-entry:v1";
 const LAST_LOGIN_KEY = "passogram:last-login-identifier:v1";
 
+const PROFILE_DRAFT_DB = "passogram-profile-drafts";
+const PROFILE_DRAFT_STORE = "photos";
+const profileDraftTextKey = (userId: string) => `passogram:profile-setup-draft:v1:${userId}`;
+
+type StoredProfilePhoto = { userId: string; name: string; type: string; lastModified: number; blob: Blob };
+
+function openProfileDraftDb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    if (!("indexedDB" in window)) { reject(new Error("This browser cannot save the profile photo draft.")); return; }
+    const request = window.indexedDB.open(PROFILE_DRAFT_DB, 1);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains(PROFILE_DRAFT_STORE)) db.createObjectStore(PROFILE_DRAFT_STORE, { keyPath: "userId" });
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error ?? new Error("Could not open profile draft storage."));
+  });
+}
+
+async function saveProfilePhotoDraft(userId: string, file: File): Promise<void> {
+  const db = await openProfileDraftDb();
+  await new Promise<void>((resolve, reject) => {
+    const transaction = db.transaction(PROFILE_DRAFT_STORE, "readwrite");
+    transaction.objectStore(PROFILE_DRAFT_STORE).put({
+      userId, name: file.name, type: file.type, lastModified: file.lastModified, blob: file
+    } satisfies StoredProfilePhoto);
+    transaction.oncomplete = () => resolve();
+    transaction.onerror = () => reject(transaction.error ?? new Error("Could not save the selected photo."));
+    transaction.onabort = () => reject(transaction.error ?? new Error("Saving the selected photo was interrupted."));
+  }).finally(() => db.close());
+}
+
+async function loadProfilePhotoDraft(userId: string): Promise<StoredProfilePhoto | null> {
+  const db = await openProfileDraftDb();
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction(PROFILE_DRAFT_STORE, "readonly");
+    const request = transaction.objectStore(PROFILE_DRAFT_STORE).get(userId);
+    request.onsuccess = () => resolve((request.result as StoredProfilePhoto | undefined) ?? null);
+    request.onerror = () => reject(request.error ?? new Error("Could not restore the selected photo."));
+    transaction.oncomplete = () => db.close();
+    transaction.onerror = () => { db.close(); reject(transaction.error ?? new Error("Could not read the profile photo draft.")); };
+  });
+}
+
+async function clearProfilePhotoDraft(userId: string): Promise<void> {
+  try {
+    const db = await openProfileDraftDb();
+    await new Promise<void>((resolve, reject) => {
+      const transaction = db.transaction(PROFILE_DRAFT_STORE, "readwrite");
+      transaction.objectStore(PROFILE_DRAFT_STORE).delete(userId);
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error ?? new Error("Could not clear the profile photo draft."));
+    }).finally(() => db.close());
+  } catch { /* Draft cleanup must never block a successfully saved profile. */ }
+}
+
+function saveProfileTextDraft(userId: string, username: string, displayName: string) {
+  try { localStorage.setItem(profileDraftTextKey(userId), JSON.stringify({ username, displayName })); }
+  catch { /* The in-memory form remains usable if browser storage is unavailable. */ }
+}
+
+function clearProfileTextDraft(userId: string) {
+  try { localStorage.removeItem(profileDraftTextKey(userId)); } catch { /* optional cleanup */ }
+}
+
+
 function messageFor(error: unknown) {
   const text = error instanceof Error ? error.message : "Something went wrong. Please try again.";
   if (/invalid login credentials/i.test(text)) return "Those login details don't match. Check them and try again.";
@@ -56,6 +122,10 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
   const [profileName, setProfileName] = useState("");
   const [profilePhoto, setProfilePhoto] = useState<File | null>(null);
   const [profilePhotoPreview, setProfilePhotoPreview] = useState("");
+  const profileDraftUserIdRef = useRef("");
+  const profilePhotoDraftWriteRef = useRef<Promise<void>>(Promise.resolve());
+  const profilePhotoSelectionVersionRef = useRef(0);
+  const profileDraftRestoreUserRef = useRef("");
   const oauthGateInProgressRef = useRef(false);
   const registrationFlowRef = useRef(false);
   const passwordStrength = password.length >= 12 && /[A-Z]/.test(password) && /[a-z]/.test(password) && /[0-9]/.test(password) && /[^A-Za-z0-9]/.test(password) ? "Strong" : password.length >= 8 && /[A-Za-z]/.test(password) && /[0-9]/.test(password) ? "Fair" : "Weak";
@@ -90,6 +160,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
   async function routeAuthenticatedAccount(user: { id: string; is_anonymous?: boolean; user_metadata?: Record<string, unknown> }, showReturningConfirmation = false) {
     if (oauthGateInProgressRef.current) return;
     oauthGateInProgressRef.current = true;
+    profileDraftUserIdRef.current = user.id;
     setChecking(true);
     setHasAppSession(false);
     setError("");
@@ -116,6 +187,8 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
       );
 
       if (profileIsComplete) {
+        clearProfileTextDraft(user.id);
+        void clearProfilePhotoDraft(user.id);
         if (showReturningConfirmation) {
           setExpectedUsername(String(existingProfile?.username ?? "").replace(/^@/, "").toLowerCase());
           setReturningUsername("");
@@ -257,9 +330,57 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
       return;
     }
     setError("");
+    profilePhotoSelectionVersionRef.current += 1;
     setProfilePhoto(file);
     setProfilePhotoPreview(URL.createObjectURL(file));
+    const userId = profileDraftUserIdRef.current;
+    if (userId) {
+      profilePhotoDraftWriteRef.current = saveProfilePhotoDraft(userId, file).catch(() => {
+        setError("Your photo is selected, but Passogram couldn't preserve it if the page reloads. Please try selecting it again.");
+      });
+    }
   }
+
+  useEffect(() => {
+    if (screen !== "profileSetup") return;
+    let cancelled = false;
+    const restoreDraft = async () => {
+      try {
+        const { data, error: authError } = await supabase.auth.getUser();
+        if (authError) throw authError;
+        const userId = data.user?.id;
+        if (!userId || cancelled) return;
+        profileDraftUserIdRef.current = userId;
+        const textKey = profileDraftTextKey(userId);
+        try {
+          const rawDraft = localStorage.getItem(textKey);
+          if (rawDraft) {
+            const draft = JSON.parse(rawDraft) as { username?: string; displayName?: string };
+            if (typeof draft.username === "string") setProfileUsername(draft.username);
+            if (typeof draft.displayName === "string") setProfileName(draft.displayName);
+          }
+        } catch { /* Ignore an invalid or unavailable local draft. */ }
+        if (profileDraftRestoreUserRef.current === userId) return;
+        profileDraftRestoreUserRef.current = userId;
+        const selectionVersion = profilePhotoSelectionVersionRef.current;
+        try {
+          const storedPhoto = await loadProfilePhotoDraft(userId);
+          if (cancelled || !storedPhoto || selectionVersion !== profilePhotoSelectionVersionRef.current) return;
+          const restoredFile = new File([storedPhoto.blob], storedPhoto.name, {
+            type: storedPhoto.type, lastModified: storedPhoto.lastModified
+          });
+          setProfilePhoto(restoredFile);
+          setProfilePhotoPreview(URL.createObjectURL(restoredFile));
+        } catch {
+          if (!cancelled) setError("Your profile details were restored, but the selected photo could not be restored. Please choose it again.");
+        }
+      } catch {
+        if (!cancelled) setError("Passogram couldn't restore your profile draft. Your account is safe; please try again.");
+      }
+    };
+    void restoreDraft();
+    return () => { cancelled = true; };
+  }, [screen]);
 
   async function submitReturningUsername(event: FormEvent) {
     event.preventDefault();
@@ -346,6 +467,8 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
       if (userError) throw userError;
       const userId = userData.user?.id;
       if (!userId) throw new Error("Your sign-in session expired. Please sign in again.");
+      profileDraftUserIdRef.current = userId;
+      await profilePhotoDraftWriteRef.current;
 
       const { data: taken, error: usernameLookupError } = await supabase
         .from("profiles").select("id").eq("username", cleanUsername).maybeSingle();
@@ -391,6 +514,9 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
         passogram_discovery_pending: true
       } });
       if (metadataError) throw metadataError;
+      clearProfileTextDraft(userId);
+      await clearProfilePhotoDraft(userId);
+      profileDraftRestoreUserRef.current = "";
       setNotice(photoUploadFailed
         ? "Your profile is saved, but the photo upload failed. You can add your photo later from your profile."
         : "Your profile is ready.");
@@ -678,8 +804,18 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
               <strong>{profilePhoto ? "Change profile photo" : "Add profile photo"}</strong>
               <small>Required · JPG, PNG, WebP or AVIF</small>
             </label>
-            <label>Username<div className="auth-input-wrap"><span className="auth-at">@</span><input autoComplete="username" value={profileUsername} onChange={event => setProfileUsername(event.target.value.toLowerCase())} placeholder="yourusername" minLength={3} maxLength={25} required /></div></label>
-            <label>Display name<div className="auth-input-wrap"><UserRound size={18}/><input autoComplete="name" value={profileName} onChange={event => setProfileName(event.target.value)} placeholder="How people see you" maxLength={50} required /></div></label>
+            <label>Username<div className="auth-input-wrap"><span className="auth-at">@</span><input autoComplete="username" value={profileUsername} onChange={event => {
+              const value = event.target.value.toLowerCase();
+              setProfileUsername(value);
+              const userId = profileDraftUserIdRef.current;
+              if (userId) saveProfileTextDraft(userId, value, profileName);
+            }} placeholder="yourusername" minLength={3} maxLength={25} required /></div></label>
+            <label>Display name<div className="auth-input-wrap"><UserRound size={18}/><input autoComplete="name" value={profileName} onChange={event => {
+              const value = event.target.value;
+              setProfileName(value);
+              const userId = profileDraftUserIdRef.current;
+              if (userId) saveProfileTextDraft(userId, profileUsername, value);
+            }} placeholder="How people see you" maxLength={50} required /></div></label>
             <button className="auth-primary" disabled={busy || !/^[a-z0-9._]{3,25}$/.test(profileUsername.trim().replace(/^@/, "").toLowerCase()) || !profileName.trim() || !profilePhoto}>{busy ? "Setting up your profile…" : "Done"}</button>
           </form>
           <p className="auth-helper">Choose a username (3–25 characters), add your display name and select a photo to continue.</p>
@@ -688,7 +824,12 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
             const { error: signOutError } = await supabase.auth.signOut();
             setBusy(false);
             if (signOutError) { setError(messageFor(signOutError)); return; }
-            setHasAppSession(false); setProfilePhoto(null); setProfilePhotoPreview(""); setScreen("welcome");
+            clearProfileTextDraft(profileDraftUserIdRef.current);
+            void clearProfilePhotoDraft(profileDraftUserIdRef.current);
+            profileDraftUserIdRef.current = "";
+            profileDraftRestoreUserRef.current = "";
+            profilePhotoSelectionVersionRef.current += 1;
+            setHasAppSession(false); setProfilePhoto(null); setProfilePhotoPreview(""); setProfileUsername(""); setProfileName(""); setScreen("welcome");
           }}>Sign out and use another account</button>
         </>}
 
