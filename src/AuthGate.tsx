@@ -195,9 +195,11 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
         setHasAppSession(true); setChecking(false);
       } else if (session?.user.email && session.user.email_confirmed_at && finishingRegistrationRef.current) {
         setScreen("welcomeComplete"); setHasAppSession(false); setChecking(false);
-      } else if (session?.user.email && session.user.email_confirmed_at) {
+      } else if (event === "SIGNED_IN" && session?.user.email && session.user.email_confirmed_at) {
+        // Only a real sign-in should start account routing. USER_UPDATED and
+        // TOKEN_REFRESHED also fire during onboarding and must not reset its form.
         void routeAuthenticatedAccount(session.user);
-      } else if (session?.user.email) {
+      } else if (event === "SIGNED_IN" && session?.user.email) {
         setHasAppSession(false);
         setScreen("welcome");
         setChecking(false);
@@ -678,8 +680,16 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
             </label>
             <label>Username<div className="auth-input-wrap"><span className="auth-at">@</span><input autoComplete="username" value={profileUsername} onChange={event => setProfileUsername(event.target.value.toLowerCase())} placeholder="yourusername" minLength={3} maxLength={25} required /></div></label>
             <label>Display name<div className="auth-input-wrap"><UserRound size={18}/><input autoComplete="name" value={profileName} onChange={event => setProfileName(event.target.value)} placeholder="How people see you" maxLength={50} required /></div></label>
-            <button className="auth-primary" disabled={busy || !profileUsername.trim() || !profileName.trim() || !profilePhoto}>{busy ? "Setting up your profile…" : "Done"}</button>
+            <button className="auth-primary" disabled={busy || !/^[a-z0-9._]{3,25}$/.test(profileUsername.trim().replace(/^@/, "").toLowerCase()) || !profileName.trim() || !profilePhoto}>{busy ? "Setting up your profile…" : "Done"}</button>
           </form>
+          <p className="auth-helper">Choose a username (3–25 characters), add your display name and select a photo to continue.</p>
+          <button className="auth-back-link" type="button" disabled={busy} onClick={async () => {
+            setBusy(true); setError("");
+            const { error: signOutError } = await supabase.auth.signOut();
+            setBusy(false);
+            if (signOutError) { setError(messageFor(signOutError)); return; }
+            setHasAppSession(false); setProfilePhoto(null); setProfilePhotoPreview(""); setScreen("welcome");
+          }}>Sign out and use another account</button>
         </>}
 
         {screen === "discoverMembers" && <>
