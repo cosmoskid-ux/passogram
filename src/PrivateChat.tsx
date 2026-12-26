@@ -578,17 +578,21 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
       setCallStage("outgoing");
 
       const inviteChannel = supabase.channel(`user:${target.id}`, { config: { private: true } });
-      await new Promise<void>((resolve, reject) => {
-        inviteChannel.subscribe(status => {
-          if (status === "SUBSCRIBED") resolve();
-          if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") reject(new Error("Could not reach this Passogram member."));
+      try {
+        await new Promise<void>((resolve, reject) => {
+          inviteChannel.subscribe(status => {
+            if (status === "SUBSCRIBED") resolve();
+            if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") reject(new Error("Could not reach this Passogram member."));
+          });
         });
-      });
-      await inviteChannel.send({
-        type: "broadcast", event: "invite",
-        payload: { call_id: call.id, caller_id: userId, callee_id: target.id, call_kind: kind }
-      });
-      await supabase.removeChannel(inviteChannel);
+        const inviteStatus = await inviteChannel.send({
+          type: "broadcast", event: "invite",
+          payload: { call_id: call.id, caller_id: userId, callee_id: target.id, call_kind: kind }
+        });
+        if (inviteStatus !== "ok") throw new Error("The call invitation could not be delivered. Please try again.");
+      } finally {
+        await supabase.removeChannel(inviteChannel);
+      }
       showToast("Calling " + (target.full_name || target.username) + "…");
     } catch (error) {
       console.error("Could not start Passogram call:", error);
