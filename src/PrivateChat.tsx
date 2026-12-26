@@ -1398,7 +1398,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
       <header className="private-chat-header">
         <button type="button" className="private-icon-button" onClick={onBack} aria-label="Back to Messages"><ArrowLeft size={21}/></button>
         <button type="button" className="private-chat-person" onClick={() => onOpenProfile(person)} aria-label={`Open ${person.name}'s profile`}>
-          <TinyAvatar initials={person.initials} tone={person.tone} avatarUrl={person.avatarUrl}/>
+          <span className="private-chat-activity-avatar"><TinyAvatar initials={person.initials} tone={person.tone} avatarUrl={person.avatarUrl}/>{peerActivity.isOnline && <i className="private-online-dot"/>}</span>
           <span><strong>{person.name}</strong><small>{peerActivity.isOnline ? <><i className="private-online-dot"/>Active now</> : peerActivity.lastActiveAt ? formatLastActiveLabel(peerActivity.lastActiveAt) : "Passogram member"}</small></span>
         </button>
         <div className="private-header-actions">
@@ -1482,7 +1482,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
         {searchText && menuSection === "Search conversation" && <p className="private-search-count">{groupedMessages.length} matching messages</p>}
         {showFirstContactIntro && (
           <div className="private-first-contact">
-            <TinyAvatar initials={person.initials} tone={person.tone}/>
+            <span className="private-chat-activity-avatar"><TinyAvatar initials={person.initials} tone={person.tone} avatarUrl={person.avatarUrl}/>{peerActivity.isOnline && <i className="private-online-dot"/>}</span>
             <strong>{person.displayName || person.name}</strong>
             <span>{person.handle}</span>
             <small className="private-first-contact-status">{peerActivity.isOnline ? <><i className="private-online-dot"/> Online</> : peerActivity.lastActiveAt ? formatLastActiveLabel(peerActivity.lastActiveAt) : "Passogram member"}</small>
@@ -1508,7 +1508,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
         {messages.length > 0 && (
           <div className="private-message-list">
             {groupedMessages.map((message, index) => {
-              const latestMessageId = groupedMessages[groupedMessages.length - 1]?.id;
+              const latestMessageId = messages[messages.length - 1]?.id;
               const next = groupedMessages[index + 1];
               const showAvatar = !next || next.fromMe !== message.fromMe;
               return (
