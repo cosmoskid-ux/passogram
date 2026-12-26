@@ -1993,7 +1993,9 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileHandle, ownPr
       if (!active) return;
 
       const peopleById = new Map((people ?? []).map(person => [person.id, person]));
-      const activityById = new Map((activityRows ?? []).map((row: { user_id: string; is_online: boolean; last_active_at: string | null }) => [row.user_id, row]));
+      const activityById = new Map<string, { user_id: string; is_online: boolean; last_active_at: string | null }>(
+        (activityRows ?? []).map((row: { user_id: string; is_online: boolean; last_active_at: string | null }) => [row.user_id, row] as const)
+      );
       const nextConversations: InboxConversation[] = peerIds.flatMap(peerId => {
         const row = latestByPeer.get(peerId)!;
         const profile = peopleById.get(peerId);
