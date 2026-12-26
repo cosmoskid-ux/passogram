@@ -6053,3 +6053,14 @@ body:has(.group-chat-screen) .dock {
 .private-chat-screen .private-message-row .private-message-image-bubble {
   margin-block: 0;
 }
+
+
+/* Passogram activity labels: quiet secondary text under the inbox preview. */
+.conversation-activity {
+  display: block;
+  margin-top: 3px;
+  color: #9ca5bd;
+  font-size: .62rem;
+  line-height: 1.25;
+}
+.conversation-activity.is-online { color: #55d68b; }

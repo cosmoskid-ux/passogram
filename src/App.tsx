@@ -545,6 +545,17 @@ type SharedMediaItem = {
 };
 type MusicTrack = { id: string; title: string; artist: string; duration: number; category: "Popular" | "Suggested"; keywords: string; artwork: string; };
 
+function formatActivityLabel(timestamp: string) {
+  const elapsed = Math.max(0, Date.now() - new Date(timestamp).getTime());
+  const minutes = Math.floor(elapsed / 60000);
+  if (minutes < 1) return "Active just now";
+  if (minutes < 60) return `Active ${minutes} minute${minutes === 1 ? "" : "s"} ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `Active ${hours} hour${hours === 1 ? "" : "s"} ago`;
+  const days = Math.floor(hours / 24);
+  return `Active ${days} day${days === 1 ? "" : "s"} ago`;
+}
+
 type Profile = {
   id?: string;
   name: string;
@@ -1977,9 +1988,12 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileHandle, ownPr
         .select("id,username,full_name,avatar_url,bio")
         .in("id", peerIds);
       if (peopleError) throw peopleError;
+      const { data: activityRows, error: activityError } = await supabase.rpc("get_profile_activity", { p_user_ids: peerIds });
+      if (activityError) console.warn("Passogram inbox activity could not refresh:", activityError);
       if (!active) return;
 
       const peopleById = new Map((people ?? []).map(person => [person.id, person]));
+      const activityById = new Map((activityRows ?? []).map((row: { user_id: string; is_online: boolean; last_active_at: string | null }) => [row.user_id, row]));
       const nextConversations: InboxConversation[] = peerIds.flatMap(peerId => {
         const row = latestByPeer.get(peerId)!;
         const profile = peopleById.get(peerId);
@@ -1993,6 +2007,8 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileHandle, ownPr
           tone: "violet",
           avatarUrl: profile.avatar_url ?? null,
           bio: profile.bio ?? "",
+          online: Boolean(activityById.get(peerId)?.is_online),
+          lastActiveAt: activityById.get(peerId)?.last_active_at ?? null,
           pinned: false,
           message: row.sender_id === userId ? "You: " + row.body : row.body,
           time: new Date(row.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
@@ -2026,8 +2042,12 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileHandle, ownPr
         .subscribe();
     });
 
+    const activityRefresh = window.setInterval(() => {
+      void loadRemoteInbox().catch(error => console.warn("Inbox activity refresh failed:", error));
+    }, 30000);
     return () => {
       active = false;
+      window.clearInterval(activityRefresh);
       if (channel) void supabase.removeChannel(channel);
     };
   }, []);
@@ -2178,6 +2198,7 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileHandle, ownPr
             <span className="conversation-copy">
               <span className="conversation-name-line"><button type="button" className="conversation-name-button" onClick={event => { event.stopPropagation(); onOpenProfile(chat); }}>{chat.name}</button>{chat.pinned && <Pin className="conversation-pin" size={13} fill="currentColor" />}</span>
               <span className="conversation-preview">{chat.message}</span>
+              {chat.online ? <small className="conversation-activity is-online">Active now</small> : chat.lastActiveAt ? <small className="conversation-activity">{formatActivityLabel(chat.lastActiveAt)}</small> : null}
             </span>
             <span className="conversation-meta"><time>{chat.time}</time>{chat.unread > 0 && <span className="conversation-unread">{chat.unread}</span>}</span>
           </article>
@@ -3496,6 +3517,49 @@ export default function App() {
   const [accountIsPrivate, setAccountIsPrivate] = useState(false);
   const [privacyBusy, setPrivacyBusy] = useState(false);
   const [privacyError, setPrivacyError] = useState("");
+  const [showOnlineStatus, setShowOnlineStatus] = useState(true);
+  const [showLastActive, setShowLastActive] = useState(true);
+  const [activityPrivacyBusy, setActivityPrivacyBusy] = useState(false);
+  const [activityPrivacyError, setActivityPrivacyError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    let userId: string | null = null;
+    let heartbeat: number | null = null;
+    const setActivity = async (isOnline: boolean) => {
+      if (!userId) return;
+      const { error } = await supabase.rpc("set_profile_activity", { p_is_online: isOnline });
+      if (error && active) console.warn("Passogram activity status could not sync:", error);
+    };
+    const syncVisibility = () => { void setActivity(document.visibilityState === "visible"); };
+    const markOffline = () => { void setActivity(false); };
+    async function startActivityTracking() {
+      const { data, error } = await supabase.auth.getUser();
+      if (error || !data.user || !active) return;
+      userId = data.user.id;
+      const { data: preferences, error: preferencesError } = await supabase
+        .from("profile_activity_preferences")
+        .select("show_online_status,show_last_active")
+        .eq("user_id", userId).maybeSingle();
+      if (preferencesError) console.warn("Passogram activity privacy could not load:", preferencesError);
+      if (preferences && active) {
+        setShowOnlineStatus(preferences.show_online_status);
+        setShowLastActive(preferences.show_last_active);
+      }
+      syncVisibility();
+      heartbeat = window.setInterval(syncVisibility, 45000);
+      document.addEventListener("visibilitychange", syncVisibility);
+      window.addEventListener("pagehide", markOffline);
+    }
+    void startActivityTracking();
+    return () => {
+      active = false;
+      if (heartbeat !== null) window.clearInterval(heartbeat);
+      document.removeEventListener("visibilitychange", syncVisibility);
+      window.removeEventListener("pagehide", markOffline);
+      if (userId) void supabase.rpc("set_profile_activity", { p_is_online: false });
+    };
+  }, []);
   const [followRequests, setFollowRequests] = useState<FollowRequestItem[]>([]);
   const [followRequestsLoading, setFollowRequestsLoading] = useState(false);
   const [followRequestActionId, setFollowRequestActionId] = useState("");
@@ -3759,6 +3823,26 @@ export default function App() {
       setPrivacyError(error instanceof Error ? error.message : "Your privacy setting couldn't be changed.");
     } finally {
       setPrivacyBusy(false);
+    }
+  }
+
+  async function updateActivityPrivacy(nextOnline: boolean, nextLastActive: boolean) {
+    if (activityPrivacyBusy) return;
+    setActivityPrivacyBusy(true);
+    setActivityPrivacyError("");
+    try {
+      const userId = await getOrCreatePassogramUserId();
+      const { error } = await supabase.from("profile_activity_preferences").upsert({
+        user_id: userId, show_online_status: nextOnline, show_last_active: nextLastActive,
+        updated_at: new Date().toISOString()
+      }, { onConflict: "user_id" });
+      if (error) throw error;
+      setShowOnlineStatus(nextOnline);
+      setShowLastActive(nextLastActive);
+    } catch (error) {
+      setActivityPrivacyError(error instanceof Error ? error.message : "Activity privacy couldn't be updated.");
+    } finally {
+      setActivityPrivacyBusy(false);
     }
   }
 
@@ -4801,6 +4885,21 @@ export default function App() {
             </label>
             {privacyBusy && <p className="privacy-status" role="status">Updating account privacy…</p>}
             {privacyError && <p className="privacy-error" role="alert">{privacyError}</p>}
+          </div>
+          <div className="privacy-settings-card">
+            <div className="section-kicker">ACTIVITY PRIVACY</div>
+            <h2 className="appearance-section-title">Online &amp; last active</h2>
+            <p className="appearance-intro">Choose whether other Passogram members can see when you're online or when you were last active.</p>
+            <label className="privacy-toggle-row">
+              <span><strong>Show Online Status</strong><small>Show the green dot and Active now label while you're using Passogram.</small></span>
+              <input type="checkbox" checked={showOnlineStatus} onChange={event => void updateActivityPrivacy(event.target.checked, showLastActive)} disabled={activityPrivacyBusy}/>
+            </label>
+            <label className="privacy-toggle-row">
+              <span><strong>Show Last Active</strong><small>Show a relative timestamp when you're offline.</small></span>
+              <input type="checkbox" checked={showLastActive} onChange={event => void updateActivityPrivacy(showOnlineStatus, event.target.checked)} disabled={activityPrivacyBusy}/>
+            </label>
+            {activityPrivacyBusy && <p className="privacy-status" role="status">Updating activity privacy…</p>}
+            {activityPrivacyError && <p className="privacy-error" role="alert">{activityPrivacyError}</p>}
           </div>
           <div className="privacy-settings-card">
             <div className="privacy-requests-heading"><div><div className="section-kicker">ACCOUNT ACTIVITY</div><h2 className="appearance-section-title">Follow requests</h2></div><span>{followRequests.length}</span></div>

@@ -20,6 +20,7 @@ export type ChatPerson = {
   tone: string;
   avatarUrl?: string | null;
   online?: boolean;
+  lastActiveAt?: string | null;
   bio?: string;
   displayName?: string;
   joinedDate?: string;
@@ -40,6 +41,8 @@ type ChatMessage = {
   kind?: "sticker" | "drawing" | "voice";
   audioUrl?: string;
   duration?: number;
+  readAt?: string | null;
+  persisted?: boolean;
 };
 
 type PrivateChatProps = {
@@ -158,6 +161,17 @@ function timeNow() {
   return new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
 
+function formatLastActiveLabel(timestamp: string) {
+  const elapsed = Math.max(0, Date.now() - new Date(timestamp).getTime());
+  const minutes = Math.floor(elapsed / 60000);
+  if (minutes < 1) return "Active just now";
+  if (minutes < 60) return `Active ${minutes} minute${minutes === 1 ? "" : "s"} ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `Active ${hours} hour${hours === 1 ? "" : "s"} ago`;
+  const days = Math.floor(hours / 24);
+  return `Active ${days} day${days === 1 ? "" : "s"} ago`;
+}
+
 export function NewMessageScreen({
   contacts, existingHandles, onBack, onSelect, onOpenProfile
 }: {
@@ -247,6 +261,9 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
   const callBackArmed = useRef(false);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [messagePeerId, setMessagePeerId] = useState<string | null>(null);
+  const [peerActivity, setPeerActivity] = useState<{ isOnline: boolean; lastActiveAt: string | null }>({
+    isOnline: Boolean(person.online), lastActiveAt: person.lastActiveAt ?? null
+  });
   const [incomingCall, setIncomingCall] = useState<{ id: string; callerId: string; kind: CallKind; callerName: string } | null>(null);
   const [callId, setCallId] = useState<string | null>(null);
   const [callPerson, setCallPerson] = useState<ChatPerson | null>(null);
@@ -300,6 +317,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     if (!currentUserId) return;
     let active = true;
     let channel: RealtimeChannel | null = null;
+    let markUnreadAsViewed: (() => void) | null = null;
     async function loadDirectConversation() {
       try {
         const username = person.handle.replace(/^@/, "").trim();
@@ -326,12 +344,19 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
           id: row.id,
           text: row.body,
           fromMe: row.sender_id === currentUserId,
-          time: new Date(row.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+          time: new Date(row.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+          readAt: row.read_at,
+          persisted: true
         } satisfies ChatMessage));
         setMessages(history);
         setShowFirstContactIntro(history.length === 0);
-        await supabase.from("direct_messages").update({ read_at: new Date().toISOString() })
-          .eq("sender_id", peer.id).eq("recipient_id", currentUserId).is("read_at", null);
+        markUnreadAsViewed = () => {
+          if (document.visibilityState !== "visible") return;
+          void supabase.from("direct_messages").update({ read_at: new Date().toISOString() })
+            .eq("sender_id", peer.id).eq("recipient_id", currentUserId).is("read_at", null);
+        };
+        markUnreadAsViewed();
+        document.addEventListener("visibilitychange", markUnreadAsViewed);
         if (!active) return;
         channel = supabase.channel(`direct-messages:${currentUserId}:${peer.id}`)
           .on("postgres_changes", {
@@ -342,11 +367,14 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
             if (row.sender_id !== peer.id || row.recipient_id !== currentUserId) return;
             const incoming: ChatMessage = {
               id: row.id, text: row.body, fromMe: false,
-              time: new Date(row.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+              time: new Date(row.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+              persisted: true
             };
             setMessages(current => current.some(item => item.id === incoming.id) ? current : [...current, incoming]);
-            void supabase.from("direct_messages").update({ read_at: new Date().toISOString() })
-              .eq("id", row.id).eq("recipient_id", currentUserId);
+            if (document.visibilityState === "visible") {
+              void supabase.from("direct_messages").update({ read_at: new Date().toISOString() })
+                .eq("id", row.id).eq("recipient_id", currentUserId);
+            }
           })
           .on("postgres_changes", {
             event: "INSERT", schema: "public", table: "direct_messages",
@@ -356,9 +384,19 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
             if (row.recipient_id !== peer.id || row.sender_id !== currentUserId) return;
             const sent: ChatMessage = {
               id: row.id, text: row.body, fromMe: true,
-              time: new Date(row.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+              time: new Date(row.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+              readAt: null,
+              persisted: true
             };
             setMessages(current => current.some(item => item.id === sent.id) ? current : [...current, sent]);
+          })
+          .on("postgres_changes", {
+            event: "UPDATE", schema: "public", table: "direct_messages",
+            filter: `sender_id=eq.${currentUserId}`
+          }, payload => {
+            const row = payload.new as { id: string; recipient_id: string; read_at: string | null };
+            if (row.recipient_id !== peer.id) return;
+            setMessages(current => current.map(item => item.id === row.id ? { ...item, readAt: row.read_at } : item));
           })
           .on("postgres_changes", {
             event: "DELETE", schema: "public", table: "direct_messages"
@@ -383,6 +421,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     void loadDirectConversation();
     return () => {
       active = false;
+      if (markUnreadAsViewed) document.removeEventListener("visibilitychange", markUnreadAsViewed);
       if (channel) void supabase.removeChannel(channel);
     };
   }, [currentUserId, person.handle]);
@@ -679,6 +718,20 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     void voiceAudioContextRef.current?.close();
     voiceAudioContextRef.current = null;
   }, []);
+  useEffect(() => {
+    if (!messagePeerId) return;
+    let active = true;
+    const refreshPeerActivity = async () => {
+      const { data, error } = await supabase.rpc("get_profile_activity", { p_user_ids: [messagePeerId] });
+      if (error || !active) return;
+      const status = (data ?? []).find((item: { user_id: string }) => item.user_id === messagePeerId);
+      setPeerActivity({ isOnline: Boolean(status?.is_online), lastActiveAt: status?.last_active_at ?? null });
+    };
+    void refreshPeerActivity();
+    const interval = window.setInterval(() => { void refreshPeerActivity(); }, 30000);
+    return () => { active = false; window.clearInterval(interval); };
+  }, [messagePeerId]);
+
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuSection, setMenuSection] = useState("");
   const [attachmentOpen, setAttachmentOpen] = useState(false);
@@ -691,7 +744,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
   const [theme, setTheme] = useState(chatThemes[0]);
   const [pendingTheme, setPendingTheme] = useState(chatThemes[0]);
   const [backgroundImage, setBackgroundImage] = useState("");
-  const [viewedMessageId, setViewedMessageId] = useState<string | null>(null);
+
   const [toast, setToast] = useState("");
   const [liveEffectsEnabled, setLiveEffectsEnabled] = useState(() => {
     try { return localStorage.getItem(`passogram-live-effects-${person.handle}`) !== "off"; } catch { return true; }
@@ -1017,7 +1070,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     const next: ChatMessage = { id: `voice-${Date.now()}`, text: "Voice message", fromMe: true, time, kind: "voice", audioUrl: voicePreview.url, duration: voicePreview.duration };
     setMessages(current => [...current, next]);
     onMessageSent("Voice message", time);
-    setViewedMessageId(next.id);
+    
     setVoicePreview(null);
     setVoicePreviewPlaying(false);
     setVoicePreviewSpeed(1);
@@ -1044,7 +1097,9 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     }
     const next: ChatMessage = {
       id: data.id, text: data.body, fromMe: true,
-      time: new Date(data.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+      time: new Date(data.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      readAt: null,
+      persisted: true
     };
     setMessages(current => current.some(item => item.id === next.id) ? current : [...current, next]);
     setShowFirstContactIntro(false);
@@ -1052,7 +1107,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     setDraft("");
     setReplyDraft(null);
     setAttachmentOpen(false);
-    setViewedMessageId(next.id);
+    
   }
 
   function sendGreeting(greeting: string) {
@@ -1149,7 +1204,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     };
     setMessages(current => [...current, next]);
     onMessageSent(next.text, next.time);
-    setViewedMessageId(next.id);
+    
     setSelectedGalleryMedia(null);
     setAttachmentOpen(false);
   }
@@ -1344,7 +1399,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
         <button type="button" className="private-icon-button" onClick={onBack} aria-label="Back to Messages"><ArrowLeft size={21}/></button>
         <button type="button" className="private-chat-person" onClick={() => onOpenProfile(person)} aria-label={`Open ${person.name}'s profile`}>
           <TinyAvatar initials={person.initials} tone={person.tone} avatarUrl={person.avatarUrl}/>
-          <span><strong>{person.name}</strong><small>{person.online ? <><i className="private-online-dot"/>Active now</> : "Passogram member"}</small></span>
+          <span><strong>{person.name}</strong><small>{peerActivity.isOnline ? <><i className="private-online-dot"/>Active now</> : peerActivity.lastActiveAt ? formatLastActiveLabel(peerActivity.lastActiveAt) : "Passogram member"}</small></span>
         </button>
         <div className="private-header-actions">
           <button type="button" className="private-icon-button" onClick={() => beginCall("voice")} aria-label="Voice call"><Phone size={19}/></button>
@@ -1430,7 +1485,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
             <TinyAvatar initials={person.initials} tone={person.tone}/>
             <strong>{person.displayName || person.name}</strong>
             <span>{person.handle}</span>
-            <small className="private-first-contact-status">{person.online ? <><i className="private-online-dot"/> Online</> : "Passogram member"}</small>
+            <small className="private-first-contact-status">{peerActivity.isOnline ? <><i className="private-online-dot"/> Online</> : peerActivity.lastActiveAt ? formatLastActiveLabel(peerActivity.lastActiveAt) : "Passogram member"}</small>
             <section className="private-profile-intro-card" aria-label="Profile introduction">
               <h2>Profile</h2>
               <p><strong>{person.displayName || person.name}</strong> joined Passogram {person.joinedDate || "Date unavailable"}</p>
@@ -1453,6 +1508,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
         {messages.length > 0 && (
           <div className="private-message-list">
             {groupedMessages.map((message, index) => {
+              const latestMessageId = groupedMessages[groupedMessages.length - 1]?.id;
               const next = groupedMessages[index + 1];
               const showAvatar = !next || next.fromMe !== message.fromMe;
               return (
@@ -1471,7 +1527,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
                       <button type="button" className={`private-message-bubble ${(message.imageUrl || message.videoUrl) ? "private-message-image-bubble" : ""} ${message.kind === "sticker" ? "private-message-sticker" : ""}`} onPointerDown={() => startMessageLongPress(message.id)} onPointerUp={cancelMessageLongPress} onPointerLeave={cancelMessageLongPress} onPointerCancel={cancelMessageLongPress} onContextMenu={event => { event.preventDefault(); openMessageMenu(message.id); }} onClick={() => { if (suppressMessageClickRef.current) suppressMessageClickRef.current = false; }}>{message.imageUrl ? <img className="private-message-drawing" src={message.imageUrl} alt={message.text === "GIF" ? "GIF message" : message.kind === "drawing" ? "Drawing attachment" : "Photo attachment"} loading="lazy" decoding="async"/> : message.videoUrl ? <video className="private-message-drawing" src={message.videoUrl} controls playsInline preload="metadata"/> : message.text}</button>
                     )}
                     {messageReactions[message.id] && <span className="private-message-reaction" aria-label="Message reaction">{messageReactions[message.id].startsWith("https://") ? <img src={messageReactions[message.id]} alt="Sticker reaction" style={{width:42,height:42,objectFit:"contain",display:"block"}}/> : messageReactions[message.id]}</span>}
-                    {message.fromMe && viewedMessageId === message.id && <span className="private-viewed-label">Viewed</span>}
+                    {message.fromMe && message.persisted && message.id === latestMessageId && <span className="private-viewed-label">{message.readAt ? "Viewed" : "Sent"}</span>}
                     </div>
                   {message.fromMe && showAvatar && <TinyAvatar initials={ownProfileName.trim().charAt(0).toUpperCase() || "Y"} tone="violet" own avatarUrl={ownProfileAvatarUrl}/>}
                   {message.fromMe && !showAvatar && <span className="private-message-avatar-space"/>}
