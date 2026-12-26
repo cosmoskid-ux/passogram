@@ -2580,6 +2580,12 @@ export default function App() {
     }
     if (target) window.history.replaceState({}, "", window.location.pathname + window.location.hash);
   }, []);
+
+  const [notifications, setNotifications] = useState<ActivityNotification[]>([]);
+  const [notificationsLoading, setNotificationsLoading] = useState(false);
+  const [notificationsError, setNotificationsError] = useState("");
+  const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
+  const [activeAnnouncement, setActiveAnnouncement] = useState<PassogramAnnouncement | null>(null);
   useEffect(() => {
     if (!pendingPushNotification) return;
     const item = notifications.find(candidate =>
@@ -2591,12 +2597,6 @@ export default function App() {
       setPendingPushNotification(null);
     }
   }, [pendingPushNotification, notifications]);
-
-  const [notifications, setNotifications] = useState<ActivityNotification[]>([]);
-  const [notificationsLoading, setNotificationsLoading] = useState(false);
-  const [notificationsError, setNotificationsError] = useState("");
-  const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
-  const [activeAnnouncement, setActiveAnnouncement] = useState<PassogramAnnouncement | null>(null);
   const [profilesDashboardOpen, setProfilesDashboardOpen] = useState(() => {
     try { return localStorage.getItem("passogram:profiles-dashboard-open:v1") === "true"; }
     catch { return false; }
