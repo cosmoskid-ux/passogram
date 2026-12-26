@@ -726,7 +726,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
   async function acceptIncomingCall() {
     if (!incomingCall || !currentUserId) return;
     // Resume audio immediately in the accept gesture, before any Supabase awaits.
-    void AgoraRTC.resumeAudioContext().catch(error => console.warn("Could not resume call audio context:", error));
+    AgoraRTC.resumeAudioContext();
     const invite = incomingCall;
     try {
       const { data: call, error } = await supabase.from("call_sessions").select("id,caller_id,callee_id,call_kind,status")
