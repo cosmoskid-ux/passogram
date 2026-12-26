@@ -72,6 +72,23 @@ function TinyAvatar({ initials, tone, own = false, avatarUrl }: { initials: stri
 }
 
 
+async function readFunctionErrorMessage(error: unknown): Promise<string | null> {
+  if (!error || typeof error !== "object") return error instanceof Error ? error.message : null;
+  const context = "context" in error ? (error as { context?: unknown }).context : null;
+  if (context instanceof Response) {
+    try {
+      const payload: unknown = await context.clone().json();
+      if (payload && typeof payload === "object" && "error" in payload) {
+        const message = (payload as { error?: unknown }).error;
+        if (typeof message === "string" && message.trim()) return message;
+      }
+    } catch {
+      // Fall back to the SDK error message when the response is not JSON.
+    }
+  }
+  return error instanceof Error ? error.message : null;
+}
+
 function formatVoiceTime(seconds: number) {
   const safe = Math.max(0, Math.floor(seconds));
   return `${Math.floor(safe / 60)}:${String(safe % 60).padStart(2, "0")}`;
@@ -514,7 +531,8 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
   async function startAgoraVoiceSession(id: string) {
     const { data, error } = await supabase.functions.invoke("agora-voice-token", { body: { callId: id } });
     if (error || !data?.token || !data?.appId || !data?.channel || !data?.uid) {
-      throw new Error(data?.error || error?.message || "The secure voice-call service could not prepare this call.");
+      const functionError = error ? await readFunctionErrorMessage(error) : null;
+      throw new Error(data?.error || functionError || "The secure voice-call service could not prepare this call.");
     }
 
     const client = AgoraRTC.createClient({ mode: "rtc", codec: "vp8" });
@@ -522,7 +540,10 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
 
     const renewToken = async () => {
       const refreshed = await supabase.functions.invoke("agora-voice-token", { body: { callId: id } });
-      if (refreshed.error || !refreshed.data?.token) throw refreshed.error ?? new Error("A renewed voice token was unavailable.");
+      if (refreshed.error || !refreshed.data?.token) {
+        const functionError = refreshed.error ? await readFunctionErrorMessage(refreshed.error) : null;
+        throw new Error(refreshed.data?.error || functionError || "A renewed voice token was unavailable.");
+      }
       await client.renewToken(refreshed.data.token);
     };
 

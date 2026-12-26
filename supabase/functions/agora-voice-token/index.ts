@@ -72,14 +72,14 @@ Deno.serve(async (req: Request) => {
   }
 
   const channelName = `passogram-${call.id.replace(/-/g, "")}`;
-  const { RtcTokenBuilder, Role } = AgoraToken as unknown as {
+  const { RtcTokenBuilder, RtcRole } = AgoraToken as unknown as {
     RtcTokenBuilder: {
       buildTokenWithUserAccount: (
         appId: string, certificate: string, channel: string, account: string,
         role: number, tokenExpire: number, privilegeExpire: number
       ) => string;
     };
-    Role: { PUBLISHER: number };
+    RtcRole: { PUBLISHER: number };
   };
 
   try {
@@ -88,7 +88,7 @@ Deno.serve(async (req: Request) => {
       appCertificate,
       channelName,
       userId,
-      Role.PUBLISHER,
+      RtcRole.PUBLISHER,
       TOKEN_TTL_SECONDS,
       TOKEN_TTL_SECONDS,
     );
@@ -99,7 +99,8 @@ Deno.serve(async (req: Request) => {
       token,
       expiresIn: TOKEN_TTL_SECONDS,
     });
-  } catch {
+  } catch (error) {
+    console.error("Agora voice token creation failed:", error);
     return json(500, { error: "A secure voice-call token could not be created." });
   }
 });
