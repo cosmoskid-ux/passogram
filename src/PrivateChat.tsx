@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties, type FormEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { PhotoQuickEditor } from "./PhotoQuickEditor";
 import { supabase } from "./lib/supabase";
+import AgoraRTC, { type IAgoraRTCClient, type IMicrophoneAudioTrack, type IRemoteAudioTrack } from "agora-rtc-sdk-ng";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { StickerLibrary } from "./StickerLibrary";
 import {
@@ -272,6 +273,9 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
   const peerConnectionRef = useRef<RTCPeerConnection | null>(null);
   const pendingIceCandidatesRef = useRef<RTCIceCandidateInit[]>([]);
   const callChannelRef = useRef<RealtimeChannel | null>(null);
+  const agoraClientRef = useRef<IAgoraRTCClient | null>(null);
+  const agoraLocalAudioTrackRef = useRef<IMicrophoneAudioTrack | null>(null);
+  const agoraRemoteAudioTrackRef = useRef<IRemoteAudioTrack | null>(null);
   const remoteAudioRef = useRef<HTMLAudioElement>(null);
   const remoteVideoRef = useRef<HTMLVideoElement>(null);
   const localVideoRef = useRef<HTMLVideoElement>(null);
@@ -438,6 +442,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
 
   useEffect(() => {
     localStreamRef.current?.getAudioTracks().forEach(track => { track.enabled = !callMicMuted; });
+    void agoraLocalAudioTrackRef.current?.setEnabled(!callMicMuted).catch(error => console.warn("Agora microphone state could not be changed:", error));
   }, [callMicMuted]);
 
   useEffect(() => {
@@ -449,6 +454,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
       remoteVideoRef.current.muted = callSpeakerMuted;
       remoteVideoRef.current.volume = callVolume / 100;
     }
+    agoraRemoteAudioTrackRef.current?.setVolume(callSpeakerMuted ? 0 : callVolume);
   }, [callSpeakerMuted, callVolume]);
 
   useEffect(() => {
@@ -461,6 +467,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     if (callStage !== "outgoing" || !callId) return;
     const poll = window.setInterval(async () => {
       const { data } = await supabase.from("call_sessions").select("status").eq("id", callId).maybeSingle();
+      if (data?.status === "accepted" && callKind === "voice") setCallStage("active");
       if (data && ["rejected", "cancelled", "ended", "missed"].includes(data.status)) {
         showToast(data.status === "rejected" ? "The call was declined." : "The call has ended.");
         await finishCall("cancelled");
@@ -488,6 +495,77 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     window.addEventListener("popstate", onCallBack);
     return () => window.removeEventListener("popstate", onCallBack);
   }, [callStage]);
+
+
+  async function cleanupAgoraVoiceSession() {
+    const client = agoraClientRef.current;
+    const localTrack = agoraLocalAudioTrackRef.current;
+    agoraClientRef.current = null;
+    agoraLocalAudioTrackRef.current = null;
+    agoraRemoteAudioTrackRef.current = null;
+    if (client) {
+      try { await client.leave(); } catch (error) { console.warn("Agora voice session leave failed:", error); }
+      client.removeAllListeners();
+    }
+    localTrack?.close();
+  }
+
+  async function startAgoraVoiceSession(id: string) {
+    const { data, error } = await supabase.functions.invoke("agora-voice-token", { body: { callId: id } });
+    if (error || !data?.token || !data?.appId || !data?.channel || !data?.uid) {
+      throw new Error(data?.error || error?.message || "The secure voice-call service could not prepare this call.");
+    }
+
+    const client = AgoraRTC.createClient({ mode: "rtc", codec: "vp8" });
+    agoraClientRef.current = client;
+
+    const renewToken = async () => {
+      const refreshed = await supabase.functions.invoke("agora-voice-token", { body: { callId: id } });
+      if (refreshed.error || !refreshed.data?.token) throw refreshed.error ?? new Error("A renewed voice token was unavailable.");
+      await client.renewToken(refreshed.data.token);
+    };
+
+    client.on("user-published", async (user, mediaType) => {
+      try {
+        await client.subscribe(user, mediaType);
+        if (mediaType === "audio" && user.audioTrack) {
+          agoraRemoteAudioTrackRef.current = user.audioTrack;
+          user.audioTrack.setVolume(callSpeakerMuted ? 0 : callVolume);
+          user.audioTrack.play();
+        }
+      } catch (subscribeError) {
+        console.error("Agora remote audio subscription failed:", subscribeError);
+        showToast("The other person's audio could not be connected. Please try again.");
+      }
+    });
+    client.on("user-unpublished", user => {
+      if (agoraRemoteAudioTrackRef.current === user.audioTrack) agoraRemoteAudioTrackRef.current = null;
+    });
+    client.on("user-left", () => { agoraRemoteAudioTrackRef.current = null; });
+    client.on("token-privilege-will-expire", () => {
+      void renewToken().catch(renewError => {
+        console.error("Agora voice token renewal failed:", renewError);
+        showToast("The secure call connection needs to be refreshed.");
+      });
+    });
+    client.on("token-privilege-did-expire", () => {
+      void renewToken().catch(renewError => {
+        console.error("Agora voice token refresh failed:", renewError);
+        showToast("The secure call token expired. Please end and restart the call.");
+      });
+    });
+
+    try {
+      await client.join(data.appId, data.channel, data.token, data.uid);
+      const localTrack = await AgoraRTC.createMicrophoneAudioTrack();
+      agoraLocalAudioTrackRef.current = localTrack;
+      await localTrack.setEnabled(!callMicMuted);
+      await client.publish([localTrack]);
+    } catch (joinError) {
+      await cleanupAgoraVoiceSession();
+      throw joinError;
+    }
+  }
 
   async function subscribeCallChannel(id: string, onSignal: (payload: any) => void) {
     const channel = supabase.channel(`call:${id}`, { config: { private: true } })
@@ -567,39 +645,43 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
       ]);
       if (participantsError) throw participantsError;
 
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: kind === "video" });
-      localStreamRef.current = stream;
-      const channel = await subscribeCallChannel(call.id, async payload => {
-        if (payload?.type === "ready") {
-          const pc = peerConnectionRef.current;
-          if (!pc || pc.localDescription) return;
-          const offer = await pc.createOffer();
-          await pc.setLocalDescription(offer);
-          await channel.send({ type: "broadcast", event: "signal", payload: { type: "offer", description: offer } });
-        } else if (payload?.type === "answer") {
-          const activePc = peerConnectionRef.current;
-          if (!activePc) return;
-          await activePc.setRemoteDescription(new RTCSessionDescription(payload.description));
-          const queuedCandidates = pendingIceCandidatesRef.current.splice(0);
-          for (const candidate of queuedCandidates) {
-            try { await activePc.addIceCandidate(new RTCIceCandidate(candidate)); }
-            catch (candidateError) { console.warn("Queued ICE candidate was not accepted:", candidateError); }
+      if (kind === "voice") {
+        await startAgoraVoiceSession(call.id);
+      } else {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: kind === "video" });
+        localStreamRef.current = stream;
+        const channel = await subscribeCallChannel(call.id, async payload => {
+          if (payload?.type === "ready") {
+            const pc = peerConnectionRef.current;
+            if (!pc || pc.localDescription) return;
+            const offer = await pc.createOffer();
+            await pc.setLocalDescription(offer);
+            await channel.send({ type: "broadcast", event: "signal", payload: { type: "offer", description: offer } });
+          } else if (payload?.type === "answer") {
+            const activePc = peerConnectionRef.current;
+            if (!activePc) return;
+            await activePc.setRemoteDescription(new RTCSessionDescription(payload.description));
+            const queuedCandidates = pendingIceCandidatesRef.current.splice(0);
+            for (const candidate of queuedCandidates) {
+              try { await activePc.addIceCandidate(new RTCIceCandidate(candidate)); }
+              catch (candidateError) { console.warn("Queued ICE candidate was not accepted:", candidateError); }
+            }
+            setCallStage("active");
+          } else if (payload?.type === "ice" && payload.candidate) {
+            const activePc = peerConnectionRef.current;
+            if (!activePc || !activePc.remoteDescription) {
+              pendingIceCandidatesRef.current.push(payload.candidate);
+            } else {
+              try { await activePc.addIceCandidate(new RTCIceCandidate(payload.candidate)); }
+              catch (candidateError) { console.warn("ICE candidate was not accepted:", candidateError); }
+            }
+          } else if (payload?.type === "hangup") {
+            finishCall("completed");
           }
-          setCallStage("active");
-        } else if (payload?.type === "ice" && payload.candidate) {
-          const activePc = peerConnectionRef.current;
-          if (!activePc || !activePc.remoteDescription) {
-            pendingIceCandidatesRef.current.push(payload.candidate);
-          } else {
-            try { await activePc.addIceCandidate(new RTCIceCandidate(payload.candidate)); }
-            catch (candidateError) { console.warn("ICE candidate was not accepted:", candidateError); }
-          }
-        } else if (payload?.type === "hangup") {
-          finishCall("completed");
-        }
-      });
-      const pc = createPeer(channel);
-      stream.getTracks().forEach(track => pc.addTrack(track, stream));
+        });
+        const pc = createPeer(channel);
+        stream.getTracks().forEach(track => pc.addTrack(track, stream));
+      }
       setCallStage("outgoing");
 
       const inviteChannel = supabase.channel(`user:${target.id}`, { config: { private: true } });
@@ -624,6 +706,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
       showToast(error instanceof Error ? error.message : "The call could not be started.");
       if (startedCallId) {
         await supabase.from("call_sessions").update({ status: "cancelled", ended_at: new Date().toISOString() }).eq("id", startedCallId);
+        await cleanupAgoraVoiceSession();
         peerConnectionRef.current?.close();
         peerConnectionRef.current = null;
         localStreamRef.current?.getTracks().forEach(track => track.stop());
@@ -643,12 +726,21 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
       const { data: call, error } = await supabase.from("call_sessions").select("id,caller_id,callee_id,call_kind,status")
         .eq("id", invite.id).eq("callee_id", currentUserId).eq("status", "ringing").single();
       if (error) throw error;
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: call.call_kind === "video" });
-      localStreamRef.current = stream;
       setCallId(call.id);
       setCallKind(call.call_kind);
       setCallSeconds(0);
 
+      if (call.call_kind === "voice") {
+        await startAgoraVoiceSession(call.id);
+        const { error: acceptError } = await supabase.from("call_sessions").update({ status: "accepted" }).eq("id", call.id);
+        if (acceptError) throw acceptError;
+        setIncomingCall(null);
+        setCallStage("active");
+        return;
+      }
+
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: true });
+      localStreamRef.current = stream;
       const channel = await subscribeCallChannel(call.id, async payload => {
         if (payload?.type === "offer") {
           const pc = peerConnectionRef.current;
@@ -713,6 +805,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     if (callStage === "active" || callStage === "mini" || callStage === "outgoing") {
       setCallHistory(items => [{ id: `call-${Date.now()}`, kind: callKind, duration: callSeconds, time: timeNow(), status }, ...items].slice(0, 12));
     }
+    await cleanupAgoraVoiceSession();
     peerConnectionRef.current?.close();
     peerConnectionRef.current = null;
     pendingIceCandidatesRef.current = [];
@@ -1876,7 +1969,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
             <button type="button" aria-label={callMicMuted ? "Unmute microphone" : "Mute microphone"} onClick={() => setCallMicMuted(value => !value)}>{callMicMuted ? <MicOff/> : <Mic/>}</button>
             <button type="button" className="end" aria-label="End call" onClick={() => finishCall("completed")}><PhoneOff/></button>
             <button type="button" aria-label="Add person" onClick={() => showToast("Private calls are limited to two people. Group calls are handled separately.")}><UserPlus/></button>
-            <button type="button" aria-label="Start a video call instead" onClick={() => showToast("To use video, end this call and start a video call from the chat header.")}><Video/></button>
+            {callKind === "video" && <button type="button" aria-label="Video call controls" onClick={() => showToast("Video is already active for this call.")}><Video/></button>}
           </div>
           <div className="private-call-tap-hint">Tap the screen to show or hide controls</div>
         </div>
