@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { supabase } from "./lib/supabase";
+import { restorePushDeviceIfAllowed, unregisterPushDevice } from "./lib/pushNotifications";
 import { ArrowLeft, Camera, Eye, EyeOff, KeyRound, LockKeyhole, Mail, UserRound } from "lucide-react";
 import "./auth-otp.css";
 
@@ -821,7 +822,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
           <p className="auth-helper">Choose a username (3–25 characters), add your display name and select a photo to continue.</p>
           <button className="auth-back-link" type="button" disabled={busy} onClick={async () => {
             setBusy(true); setError("");
-            const { error: signOutError } = await supabase.auth.signOut();
+            if (profileDraftUserIdRef.current) await unregisterPushDevice(profileDraftUserIdRef.current);\n            const { error: signOutError } = await supabase.auth.signOut();
             setBusy(false);
             if (signOutError) { setError(messageFor(signOutError)); return; }
             clearProfileTextDraft(profileDraftUserIdRef.current);
