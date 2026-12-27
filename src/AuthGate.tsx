@@ -516,10 +516,6 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
         .from("profiles").select("id").eq("username", cleanUsername).maybeSingle();
       if (usernameLookupError) throw usernameLookupError;
       if (taken && taken.id !== userId) throw new Error("That username is already taken. Please choose another.");
-      const { data: currentProfile, error: currentProfileError } = await supabase
-        .from("profiles").select("avatar_url").eq("id", userId).maybeSingle();
-      if (currentProfileError) throw currentProfileError;
-
       // Prepare large phone photos for the existing shared profile-avatars bucket.
       // Onboarding completes only after the image is stored successfully.
       const uploadFile = await prepareOnboardingAvatar(profilePhoto);
