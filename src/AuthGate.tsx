@@ -66,6 +66,31 @@ async function clearProfilePhotoDraft(userId: string): Promise<void> {
   } catch { /* Draft cleanup must never block a successfully saved profile. */ }
 }
 
+async function prepareOnboardingAvatar(file: File): Promise<File> {
+  const maxUploadBytes = 5 * 1024 * 1024;
+  if (file.size <= maxUploadBytes) return file;
+  let bitmap: ImageBitmap | null = null;
+  try {
+    bitmap = await createImageBitmap(file);
+    const maxSide = 1440;
+    const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Your photo couldn't be prepared for upload. Please choose a smaller image.");
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, "image/jpeg", 0.82));
+    if (!blob || blob.size > maxUploadBytes) throw new Error("Your photo is still too large after resizing. Please choose a smaller image.");
+    return new File([blob], "profile-photo.jpg", { type: "image/jpeg", lastModified: Date.now() });
+  } catch (cause) {
+    if (cause instanceof Error && /too large|couldn't be prepared/.test(cause.message)) throw cause;
+    throw new Error("Passogram couldn't prepare this photo. Please choose another JPG, PNG or WebP image.");
+  } finally {
+    bitmap?.close();
+  }
+}
+
 function saveProfileTextDraft(userId: string, username: string, displayName: string) {
   try { localStorage.setItem(profileDraftTextKey(userId), JSON.stringify({ username, displayName })); }
   catch { /* The in-memory form remains usable if browser storage is unavailable. */ }
@@ -197,13 +222,10 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
       if (profileLookupError) throw profileLookupError;
 
       const metadata = user.user_metadata ?? {};
-      const photoUploadWasAllowedToFail =
-        metadata.passogram_profile_setup_complete === true &&
-        metadata.passogram_profile_photo_upload_failed === true;
       const profileIsComplete = Boolean(
         existingProfile?.username &&
         existingProfile?.full_name &&
-        (existingProfile?.avatar_url || photoUploadWasAllowedToFail)
+        existingProfile?.avatar_url
       );
 
       if (profileIsComplete) {
@@ -476,7 +498,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
       return;
     }
     if (!profilePhoto) {
-      setError("Add a profile photo to continue. If the upload fails, Passogram will let you continue.");
+      setError("Add a profile photo to continue. Passogram will keep your details here until the photo is saved.");
       return;
     }
     setBusy(true);
@@ -494,28 +516,38 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
         .from("profiles").select("id").eq("username", cleanUsername).maybeSingle();
       if (usernameLookupError) throw usernameLookupError;
       if (taken && taken.id !== userId) throw new Error("That username is already taken. Please choose another.");
-      const { data: currentProfile, error: currentProfileError } = await supabase
-        .from("profiles").select("avatar_url").eq("id", userId).maybeSingle();
-      if (currentProfileError) throw currentProfileError;
-
-      let avatarUrl: string | null = currentProfile?.avatar_url ?? null;
-      let photoUploadFailed = false;
-      const extension = profilePhoto.type === "image/png" ? "png"
-        : profilePhoto.type === "image/webp" ? "webp"
-        : profilePhoto.type === "image/avif" ? "avif" : "jpg";
+      // Prepare large phone photos for the existing shared profile-avatars bucket.
+      // Onboarding completes only after the image is stored successfully.
+      const uploadFile = await prepareOnboardingAvatar(profilePhoto);
+      const extension = uploadFile.type === "image/png" ? "png"
+        : uploadFile.type === "image/webp" ? "webp"
+        : uploadFile.type === "image/avif" ? "avif" : "jpg";
       uploadedPath = userId + "/avatar." + extension;
-      const { error: uploadError } = await supabase.storage.from("profile-avatars").upload(uploadedPath, profilePhoto, {
-        upsert: true,
-        contentType: profilePhoto.type,
-        cacheControl: "3600"
-      });
-      if (uploadError) {
-        photoUploadFailed = true;
-        uploadedPath = null;
-      } else {
-        const { data: publicUrlData } = supabase.storage.from("profile-avatars").getPublicUrl(uploadedPath);
-        avatarUrl = publicUrlData.publicUrl;
+      let uploadError: Error | null = null;
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        try {
+          const result = await supabase.storage.from("profile-avatars").upload(uploadedPath, uploadFile, {
+            upsert: true,
+            contentType: uploadFile.type || "image/jpeg",
+            cacheControl: "3600"
+          });
+          if (!result.error) { uploadError = null; break; }
+          uploadError = result.error;
+        } catch (cause) {
+          uploadError = cause instanceof Error ? cause : new Error(String(cause));
+        }
+        if (attempt < 2) await new Promise(resolve => window.setTimeout(resolve, attempt === 0 ? 900 : 1800));
       }
+      if (uploadError) {
+        uploadedPath = null;
+        const detail = uploadError.message || String(uploadError);
+        if (/failed to fetch|networkerror|network request failed/i.test(detail)) {
+          throw new Error("Passogram couldn't reach profile photo storage after 3 attempts. Your details are still here—check your connection and tap Done again.");
+        }
+        throw new Error("Your profile photo couldn't be saved: " + detail + ". Your details are still here—please try Done again.");
+      }
+      const { data: publicUrlData } = supabase.storage.from("profile-avatars").getPublicUrl(uploadedPath);
+      const avatarUrl = publicUrlData.publicUrl + "?v=" + Date.now();
       const { error: saveError } = await supabase.from("profiles").upsert({
         id: userId,
         username: cleanUsername,
@@ -530,16 +562,13 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
         username: cleanUsername,
         full_name: cleanDisplayName,
         passogram_profile_setup_complete: true,
-        passogram_profile_photo_upload_failed: photoUploadFailed && !avatarUrl,
         passogram_discovery_pending: true
       } });
       if (metadataError) throw metadataError;
       clearProfileTextDraft(userId);
       await clearProfilePhotoDraft(userId);
       profileDraftRestoreUserRef.current = "";
-      setNotice(photoUploadFailed
-        ? "Your profile is saved, but the photo upload failed. You can add your photo later from your profile."
-        : "Your profile is ready.");
+      setNotice("Your profile is ready.");
       setExpectedUsername(cleanUsername);
       setHasAppSession(false);
       setScreen("discoverMembers");
