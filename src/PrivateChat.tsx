@@ -846,7 +846,14 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
           const answer = await pc.createAnswer();
           await pc.setLocalDescription(answer);
           await channel.send({ type: "broadcast", event: "signal", payload: { type: "answer", description: answer } });
-          await supabase.from("call_sessions").update({ status: "accepted" }).eq("id", call.id);
+          const { data: acceptedVideoCall, error: acceptVideoError } = await supabase.from("call_sessions").update({ status: "accepted" })
+            .eq("id", call.id).eq("status", "ringing").select("id").maybeSingle();
+          if (acceptVideoError) throw acceptVideoError;
+          if (!acceptedVideoCall) {
+            showToast("This call is no longer ringing. Ask the caller to try again.");
+            await finishCall("cancelled");
+            return;
+          }
           setCallStage("active");
         } else if (payload?.type === "ice" && payload.candidate) {
           const activePc = peerConnectionRef.current;
@@ -886,8 +893,20 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
 
   async function declineIncomingCall() {
     if (!incomingCall || callActionLockRef.current) return;
-    await supabase.from("call_sessions").update({ status: "rejected", ended_at: new Date().toISOString() }).eq("id", incomingCall.id).eq("status", "ringing");
-    setIncomingCall(null);
+    callActionLockRef.current = true;
+    setCallActionPending(true);
+    try {
+      const { error } = await supabase.from("call_sessions").update({ status: "rejected", ended_at: new Date().toISOString() })
+        .eq("id", incomingCall.id).eq("status", "ringing");
+      if (error) throw error;
+      setIncomingCall(null);
+    } catch (error) {
+      console.error("Could not decline Passogram call:", error);
+      showToast("The call could not be declined. Please try again.");
+    } finally {
+      callActionLockRef.current = false;
+      setCallActionPending(false);
+    }
   }
 
   async function finishCall(status: "completed" | "cancelled" = "completed") {
@@ -2103,7 +2122,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
         </button>
       )}
 
-      {callStage !== "idle" && <div className="private-call-build-note">{callStage === "outgoing" ? "Secure call invitation sent" : "Private call connected"}</div>}
+      {callStage !== "idle" && <div className="private-call-build-note">{callStage === "outgoing" ? "Secure call invitation sent" : callKind === "voice" && !voiceRemoteReady ? "Connecting audio…" : "Private call connected"}</div>}
       {toast && <div className="private-chat-toast" role="status">{toast}</div>}
     </section>
   );
