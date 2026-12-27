@@ -6151,3 +6151,33 @@ body:has(.group-chat-screen) .dock {
   height: 0;
   margin: 0;
 }
+
+
+/* PURP 007: horizontal camera roll and the cinematic still-photo handoff. */
+.private-camera-flip {
+  display:grid; width:42px; height:42px; place-items:center; border:1px solid rgba(220,205,255,.22);
+  border-radius:50%; color:#f4edff; background:rgba(255,255,255,.09);
+}
+.private-camera-preview.is-cylinder-rolling { animation:passogram-camera-cylinder-roll .42s cubic-bezier(.2,.72,.25,1) both; }
+.private-camera-preview.is-cylinder-rolling.roll-left { --camera-roll-from: 42px; --camera-roll-tilt: -9deg; }
+.private-camera-preview.is-cylinder-rolling.roll-right { --camera-roll-from: -42px; --camera-roll-tilt: 9deg; }
+@keyframes passogram-camera-cylinder-roll {
+  0% { opacity:.35; transform:translateX(var(--camera-roll-from)) rotate(var(--camera-roll-tilt)) scale(.94); filter:brightness(.72); }
+  55% { opacity:.82; transform:translateX(0) rotate(calc(var(--camera-roll-tilt) * -.35)) scale(.985); filter:brightness(1.08); }
+  100% { opacity:1; transform:translateX(0) rotate(0) scale(1); filter:brightness(1); }
+}
+.private-gallery-preview-stage img.private-camera-hollywood-capture {
+  animation:passogram-hollywood-photo-reveal 1.18s cubic-bezier(.18,.72,.2,1) both;
+  transform-origin:center center;
+}
+@keyframes passogram-hollywood-photo-reveal {
+  0% { opacity:0; transform:rotate(-9deg) scale(.62); filter:brightness(.72); }
+  28% { opacity:1; transform:rotate(-5deg) scale(.7); filter:brightness(.92); }
+  52% { transform:rotate(0) scale(.76); filter:brightness(1.04); }
+  82% { transform:rotate(0) scale(.91); filter:brightness(1); }
+  100% { opacity:1; transform:rotate(0) scale(.94); filter:brightness(1); }
+}
+@media (prefers-reduced-motion:reduce) {
+  .private-camera-preview.is-cylinder-rolling,
+  .private-gallery-preview-stage img.private-camera-hollywood-capture { animation-duration:1ms; }
+}
