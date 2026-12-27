@@ -6,7 +6,7 @@ import type { RealtimeChannel } from "@supabase/supabase-js";
 import { StickerLibrary } from "./StickerLibrary";
 import {
   ArrowLeft, Phone, Video, Gamepad2, MoreHorizontal, Search, Pin, Image,
-  Camera, Mic, Send, PlusCircle, Play, Pause, Square, RotateCcw,
+  Camera, RefreshCw, Mic, Send, PlusCircle, Play, Pause, Square, RotateCcw,
   ChevronRight, BellOff, Palette, Clock, ShieldCheck, UserRound, X, Check,
   Copy, Forward, Trash2, Reply, Sticker, Smile, Paintbrush, Sparkles,
   Bookmark, Languages, Info, Pencil, ListChecks, Flag, MoreVertical,
@@ -1180,9 +1180,11 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
   const longPressTimerRef = useRef<number | null>(null);
   const suppressMessageClickRef = useRef(false);
   const [replyDraft, setReplyDraft] = useState<string | null>(null);
-  const [selectedGalleryMedia, setSelectedGalleryMedia] = useState<{ file: File; url: string; isVideo: boolean } | null>(null);
+  const [selectedGalleryMedia, setSelectedGalleryMedia] = useState<{ file: File; url: string; isVideo: boolean; cameraCapture?: boolean } | null>(null);
   const [photoEditorOpen, setPhotoEditorOpen] = useState(false);
   const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
+  const [cameraFacing, setCameraFacing] = useState<"environment" | "user">("environment");
+  const [cameraRollDirection, setCameraRollDirection] = useState<"left" | "right">("left");
   const cameraVideoRef = useRef<HTMLVideoElement>(null);
   const [chatMediaTool, setChatMediaTool] = useState<"Stickers" | "GIFs" | "Drawing" | "DrawingOptions" | "Draw on screen" | null>(null);
   const [chatScreenAnnotation, setChatScreenAnnotation] = useState<string | null>(() => { try { return localStorage.getItem(`passogram-chat-annotation-${person.handle}`); } catch { return null; } });
@@ -1703,13 +1705,18 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     setAttachmentOpen(true);
   }
 
+  useEffect(() => {
+    if (cameraVideoRef.current && cameraStream) cameraVideoRef.current.srcObject = cameraStream;
+    return () => { cameraStream?.getTracks().forEach(track => track.stop()); };
+  }, [cameraStream]);
+
   async function openDeviceCamera() {
     if (!navigator.mediaDevices?.getUserMedia) {
       showToast("Camera access is unavailable in this browser. Try opening Passogram in Chrome.");
       return;
     }
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: cameraFacing } }, audio: false });
       setCameraStream(stream);
     } catch (error) {
       const denied = error instanceof DOMException && (error.name === "NotAllowedError" || error.name === "PermissionDeniedError");
@@ -1717,7 +1724,24 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     }
   }
 
-  function closeDeviceCamera() { setCameraStream(null); }
+  async function flipDeviceCamera() {
+    if (!cameraStream || !navigator.mediaDevices?.getUserMedia) return;
+    const nextFacing = cameraFacing === "environment" ? "user" : "environment";
+    setCameraRollDirection(nextFacing === "user" ? "left" : "right");
+    cameraStream.getTracks().forEach(track => track.stop());
+    try {
+      const nextStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: nextFacing } }, audio: false });
+      setCameraFacing(nextFacing);
+      setCameraStream(nextStream);
+    } catch {
+      showToast("The other camera is unavailable. You can keep using the current camera or try again.");
+    }
+  }
+
+  function closeDeviceCamera() {
+    cameraStream?.getTracks().forEach(track => track.stop());
+    setCameraStream(null);
+  }
 
   function selectGalleryMedia(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
@@ -1767,7 +1791,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     canvas.toBlob(blob => {
       if (!blob) { showToast("This photo could not be saved. Please try again."); return; }
       const file = new File([blob], "passogram-camera-photo.jpg", { type: "image/jpeg" });
-      setSelectedGalleryMedia({ file, url: URL.createObjectURL(file), isVideo: false });
+      setSelectedGalleryMedia({ file, url: URL.createObjectURL(file), isVideo: false, cameraCapture: true });
       closeDeviceCamera();
     }, "image/jpeg", 0.92);
   }
@@ -2258,7 +2282,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
             <div className="private-gallery-preview-stage">
               {selectedGalleryMedia.isVideo
                 ? <video src={selectedGalleryMedia.url} controls playsInline preload="metadata"/>
-                : <img src={selectedGalleryMedia.url} alt="Selected photo preview"/>
+                : <img className={selectedGalleryMedia.cameraCapture ? "private-camera-hollywood-capture" : undefined} onAnimationEnd={() => { if (selectedGalleryMedia.cameraCapture) { setSelectedGalleryMedia(current => current ? { ...current, cameraCapture: false } : current); setPhotoEditorOpen(true); } }} src={selectedGalleryMedia.url} alt="Selected photo preview"/>
               }
             </div>
             <footer className="private-gallery-preview-actions">
@@ -2317,8 +2341,8 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
         <div className="private-camera-backdrop" role="dialog" aria-modal="true" aria-label="Camera">
           <div className="private-camera-panel">
             <header><strong>Camera</strong><button type="button" onClick={closeDeviceCamera} aria-label="Close camera"><X size={20}/></button></header>
-            <video ref={cameraVideoRef} className="private-camera-preview" autoPlay playsInline muted />
-            <div className="private-camera-actions"><button type="button" onClick={closeDeviceCamera}>Cancel</button><button type="button" className="private-camera-capture" onClick={captureCameraPhoto} aria-label="Take photo"><Camera size={22}/></button></div>
+            <video key={cameraFacing} ref={cameraVideoRef} className={`private-camera-preview is-cylinder-rolling roll-${cameraRollDirection}`} autoPlay playsInline muted />
+            <div className="private-camera-actions"><button type="button" onClick={closeDeviceCamera}>Cancel</button><button type="button" className="private-camera-flip" onClick={() => void flipDeviceCamera()} aria-label="Switch camera"><RefreshCw size={20}/></button><button type="button" className="private-camera-capture" onClick={captureCameraPhoto} aria-label="Take photo"><Camera size={22}/></button></div>
           </div>
         </div>
       )}
