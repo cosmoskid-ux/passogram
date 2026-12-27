@@ -39,6 +39,8 @@ type ChatMessage = {
   time: string;
   imageUrl?: string;
   videoUrl?: string;
+  mediaPath?: string;
+  mediaIsVideo?: boolean;
   kind?: "sticker" | "drawing" | "voice";
   audioUrl?: string;
   duration?: number;
@@ -48,7 +50,16 @@ type ChatMessage = {
 
 const GIPHY_MESSAGE_PREFIX = "[[PASSOGRAM_GIPHY]]";
 const STICKER_MESSAGE_PREFIX = "[[PASSOGRAM_STICKER]]";
-function decodeChatMessageBody(body: string): { text: string; imageUrl?: string; kind?: "sticker" } {
+const DIRECT_MEDIA_MESSAGE_PREFIX = "[[PASSOGRAM_DIRECT_MEDIA]]";
+function decodeChatMessageBody(body: string): { text: string; imageUrl?: string; kind?: "sticker"; mediaPath?: string; mediaIsVideo?: boolean } {
+  if (body.startsWith(DIRECT_MEDIA_MESSAGE_PREFIX)) {
+    try {
+      const payload = JSON.parse(body.slice(DIRECT_MEDIA_MESSAGE_PREFIX.length)) as { path?: string; video?: boolean };
+      if (typeof payload.path === "string" && payload.path.length < 1024 && !payload.path.startsWith("/") && !payload.path.includes("..")) {
+        return { text: payload.video ? "Video" : "Photo", mediaPath: payload.path, mediaIsVideo: payload.video === true };
+      }
+    } catch { /* Keep malformed legacy content readable as text. */ }
+  }
   if (body.startsWith(STICKER_MESSAGE_PREFIX)) {
     try {
       const payload = JSON.parse(body.slice(STICKER_MESSAGE_PREFIX.length)) as { name?: string; url?: string };
@@ -64,6 +75,14 @@ function decodeChatMessageBody(body: string): { text: string; imageUrl?: string;
     } catch { /* Keep malformed legacy content readable as text. */ }
   }
   return { text: body };
+}
+
+
+async function resolveDirectChatMedia(message: ChatMessage): Promise<ChatMessage> {
+  if (!message.mediaPath) return message;
+  const { data, error } = await supabase.storage.from("passogram-media").createSignedUrl(message.mediaPath, 7 * 24 * 60 * 60);
+  if (error || !data?.signedUrl) throw error ?? new Error("The shared photo could not be opened.");
+  return message.mediaIsVideo ? { ...message, videoUrl: data.signedUrl } : { ...message, imageUrl: data.signedUrl };
 }
 
 type PrivateChatProps = {
@@ -421,14 +440,18 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
           .order("created_at", { ascending: true }).limit(500);
         if (messagesError) throw messagesError;
         if (!active) return;
-        const history = (rows ?? []).map(row => ({
-          id: row.id,
-          ...decodeChatMessageBody(row.body),
-          fromMe: row.sender_id === currentUserId,
-          time: new Date(row.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-          readAt: row.read_at,
-          persisted: true
-        } satisfies ChatMessage));
+        const history = await Promise.all((rows ?? []).map(async row => {
+          const message = {
+            id: row.id,
+            ...decodeChatMessageBody(row.body),
+            fromMe: row.sender_id === currentUserId,
+            time: new Date(row.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+            readAt: row.read_at,
+            persisted: true
+          } satisfies ChatMessage;
+          try { return await resolveDirectChatMedia(message); }
+          catch (error) { console.warn("A saved chat attachment could not be opened:", error); return { ...message, text: message.mediaIsVideo ? "Video unavailable" : "Photo unavailable", mediaPath: undefined }; }
+        }));
         setMessages(history);
         setShowFirstContactIntro(history.length === 0);
         const markIncomingMessagesRead = async (messageId?: string) => {
@@ -462,12 +485,20 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
           }, payload => {
             const row = payload.new as { id: string; sender_id: string; recipient_id: string; body: string; created_at: string };
             if (row.sender_id !== peer.id || row.recipient_id !== currentUserId) return;
-            const incoming: ChatMessage = {
-              id: row.id, ...decodeChatMessageBody(row.body), fromMe: false,
-              time: new Date(row.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-              persisted: true
-            };
-            setMessages(current => current.some(item => item.id === incoming.id) ? current : [...current, incoming]);
+            void (async () => {
+              const raw: ChatMessage = {
+                id: row.id, ...decodeChatMessageBody(row.body), fromMe: false,
+                time: new Date(row.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+                persisted: true
+              };
+              try {
+                const incoming = await resolveDirectChatMedia(raw);
+                setMessages(current => current.some(item => item.id === incoming.id) ? current : [...current, incoming]);
+              } catch (error) {
+                console.error("Incoming Passogram attachment could not be opened:", error);
+                showToast("A new attachment arrived, but couldn't be opened. Reopen this chat to retry.");
+              }
+            })();
             if (document.visibilityState === "visible") {
               void markIncomingMessagesRead(row.id).catch(reportReadUpdateFailure);
             }
@@ -478,13 +509,17 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
           }, payload => {
             const row = payload.new as { id: string; sender_id: string; recipient_id: string; body: string; created_at: string };
             if (row.recipient_id !== peer.id || row.sender_id !== currentUserId) return;
-            const sent: ChatMessage = {
-              id: row.id, ...decodeChatMessageBody(row.body), fromMe: true,
-              time: new Date(row.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-              readAt: null,
-              persisted: true
-            };
-            setMessages(current => current.some(item => item.id === sent.id) ? current : [...current, sent]);
+            void (async () => {
+              const raw: ChatMessage = {
+                id: row.id, ...decodeChatMessageBody(row.body), fromMe: true,
+                time: new Date(row.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+                readAt: null, persisted: true
+              };
+              try {
+                const sent = await resolveDirectChatMedia(raw);
+                setMessages(current => current.some(item => item.id === sent.id) ? current : [...current, sent]);
+              } catch (error) { console.warn("Sent attachment preview could not be refreshed:", error); }
+            })();
           })
           .on("postgres_changes", {
             event: "UPDATE", schema: "public", table: "direct_messages",
@@ -1762,22 +1797,41 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     setSelectedGalleryMedia(null);
   }
 
-  function sendGalleryMedia() {
+  async function sendGalleryMedia() {
     if (!selectedGalleryMedia) return;
-    const { url, isVideo } = selectedGalleryMedia;
-    const next: ChatMessage = {
-      id: `message-${Date.now()}`,
-      text: isVideo ? "Video" : "Photo",
-      fromMe: true,
-      time: timeNow(),
-      ...(isVideo ? { videoUrl: url } : { imageUrl: url })
-    };
-    pendingOwnMessageScrollRef.current = true;
-    setMessages(current => [...current, next]);
-    onMessageSent(next.text, next.time);
-    
-    setSelectedGalleryMedia(null);
-    setAttachmentOpen(false);
+    if (!currentUserId || !messagePeerId) { showToast("This Passogram conversation isn't ready yet. Please try again."); return; }
+    const selected = selectedGalleryMedia;
+    const file = selected.file;
+    const isVideo = selected.isVideo;
+    const extension = (file.name.split(".").pop() || (isVideo ? "mp4" : "jpg")).replace(/[^a-zA-Z0-9]/g, "").slice(0, 8) || (isVideo ? "mp4" : "jpg");
+    const mediaPath = currentUserId + "/" + messagePeerId + "/" + crypto.randomUUID() + "." + extension;
+    try {
+      showToast("Uploading your " + (isVideo ? "video" : "photo") + "…");
+      const { error: uploadError } = await supabase.storage.from("passogram-media").upload(mediaPath, file, {
+        contentType: file.type || (isVideo ? "video/mp4" : "image/jpeg"), cacheControl: "31536000", upsert: false
+      });
+      if (uploadError) throw uploadError;
+      const body = DIRECT_MEDIA_MESSAGE_PREFIX + JSON.stringify({ path: mediaPath, video: isVideo });
+      const { data, error } = await supabase.from("direct_messages")
+        .insert({ sender_id: currentUserId, recipient_id: messagePeerId, body })
+        .select("id,sender_id,recipient_id,body,created_at")
+        .single();
+      if (error || !data) {
+        await supabase.storage.from("passogram-media").remove([mediaPath]);
+        throw error ?? new Error("The media message was not saved.");
+      }
+      const time = new Date(data.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      const next = await resolveDirectChatMedia({ id: data.id, text: isVideo ? "Video" : "Photo", fromMe: true, time, mediaPath, mediaIsVideo: isVideo, readAt: null, persisted: true });
+      pendingOwnMessageScrollRef.current = true;
+      setMessages(current => current.some(item => item.id === next.id) ? current : [...current, next]);
+      onMessageSent(next.text, next.time);
+      URL.revokeObjectURL(selected.url);
+      setSelectedGalleryMedia(null);
+      setAttachmentOpen(false);
+    } catch (error) {
+      console.error("Passogram private media could not be sent:", error);
+      showToast("Your " + (isVideo ? "video" : "photo") + " couldn't be sent. Please try again.");
+    }
   }
 
   function captureCameraPhoto() {
