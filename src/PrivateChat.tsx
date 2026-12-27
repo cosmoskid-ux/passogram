@@ -46,6 +46,17 @@ type ChatMessage = {
   persisted?: boolean;
 };
 
+const GIPHY_MESSAGE_PREFIX = "[[PASSOGRAM_GIPHY]]";
+function decodeChatMessageBody(body: string): { text: string; imageUrl?: string } {
+  if (body.startsWith(GIPHY_MESSAGE_PREFIX)) {
+    try {
+      const payload = JSON.parse(body.slice(GIPHY_MESSAGE_PREFIX.length)) as { url?: string };
+      if (typeof payload.url === "string" && /^https:\/\//i.test(payload.url)) return { text: "GIF", imageUrl: payload.url };
+    } catch { /* Keep malformed legacy content readable as text. */ }
+  }
+  return { text: body };
+}
+
 type PrivateChatProps = {
   person: ChatPerson;
   initialPreview?: string;
@@ -395,7 +406,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
         if (!active) return;
         const history = (rows ?? []).map(row => ({
           id: row.id,
-          text: row.body,
+          ...decodeChatMessageBody(row.body),
           fromMe: row.sender_id === currentUserId,
           time: new Date(row.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
           readAt: row.read_at,
@@ -419,7 +430,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
             const row = payload.new as { id: string; sender_id: string; recipient_id: string; body: string; created_at: string };
             if (row.sender_id !== peer.id || row.recipient_id !== currentUserId) return;
             const incoming: ChatMessage = {
-              id: row.id, text: row.body, fromMe: false,
+              id: row.id, ...decodeChatMessageBody(row.body), fromMe: false,
               time: new Date(row.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
               persisted: true
             };
@@ -436,7 +447,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
             const row = payload.new as { id: string; sender_id: string; recipient_id: string; body: string; created_at: string };
             if (row.recipient_id !== peer.id || row.sender_id !== currentUserId) return;
             const sent: ChatMessage = {
-              id: row.id, text: row.body, fromMe: true,
+              id: row.id, ...decodeChatMessageBody(row.body), fromMe: true,
               time: new Date(row.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
               readAt: null,
               persisted: true
@@ -1374,6 +1385,36 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     setVoiceSeconds(0);
   }
 
+  async function sendGifMessage(url: string) {
+    if (!currentUserId || !messagePeerId) {
+      showToast("This Passogram conversation isn't ready yet. Please try again.");
+      return false;
+    }
+    if (!/^https:\/\//i.test(url)) {
+      showToast("This GIF cannot be shared with the other person.");
+      return false;
+    }
+    const body = GIPHY_MESSAGE_PREFIX + JSON.stringify({ url });
+    const { data, error } = await supabase.from("direct_messages")
+      .insert({ sender_id: currentUserId, recipient_id: messagePeerId, body })
+      .select("id,sender_id,recipient_id,body,created_at")
+      .single();
+    if (error || !data) {
+      console.error("Passogram GIF could not be sent:", error);
+      showToast("Your GIF couldn't be sent. Please try again.");
+      return false;
+    }
+    const next: ChatMessage = {
+      id: data.id, text: "GIF", imageUrl: url, fromMe: true,
+      time: new Date(data.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      readAt: null, persisted: true
+    };
+    pendingOwnMessageScrollRef.current = true;
+    setMessages(current => current.some(item => item.id === next.id) ? current : [...current, next]);
+    onMessageSent("GIF", next.time);
+    return true;
+  }
+
   async function sendMessage(event?: FormEvent<HTMLFormElement>, textOverride?: string) {
     event?.preventDefault();
     const text = (textOverride ?? draft).trim();
@@ -1931,9 +1972,9 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
                     <button type="button" className="private-chat-gif-back" onClick={() => setSelectedChatGif(null)}>Back to GIFs</button>
                     <img src={selectedChatGif.original} alt={selectedChatGif.title} decoding="async"/>
                     <button type="button" className="private-apply-theme" onClick={() => {
-                      const next: ChatMessage = { id: `message-${Date.now()}`, text: "GIF", fromMe: true, time: timeNow(), imageUrl: selectedChatGif.original };
-                      pendingOwnMessageScrollRef.current = true;
-                      setMessages(current => [...current, next]); onMessageSent("GIF", next.time); setSelectedChatGif(null); setChatMediaTool(null); setAttachmentOpen(false);
+                      void sendGifMessage(selectedChatGif.original).then(sent => {
+                        if (sent) { setSelectedChatGif(null); setChatMediaTool(null); setAttachmentOpen(false); }
+                      });
                     }}>Send GIF</button>
                   </div>
                 ) : (
