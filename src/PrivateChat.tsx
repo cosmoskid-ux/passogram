@@ -281,6 +281,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
   const [callActionPending, setCallActionPending] = useState(false);
   const [voiceRemoteReady, setVoiceRemoteReady] = useState(false);
   const [voicePlaybackBlocked, setVoicePlaybackBlocked] = useState(false);
+  const voiceAutoplayBlockedRef = useRef(false);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [messagePeerId, setMessagePeerId] = useState<string | null>(null);
   const [peerActivity, setPeerActivity] = useState<{ isOnline: boolean; lastActiveAt: string | null }>({
@@ -480,6 +481,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
 
   useEffect(() => {
     const handleAutoplayFailed = () => {
+      voiceAutoplayBlockedRef.current = true;
       setVoicePlaybackBlocked(true);
       setVoiceRemoteReady(false);
       showToast("Your browser blocked call audio. Tap Resume audio to hear the other person.");
@@ -590,8 +592,8 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
           agoraRemoteAudioTrackRef.current = user.audioTrack;
           user.audioTrack.setVolume(callSpeakerMuted ? 0 : callVolume);
           await user.audioTrack.play();
-          setVoiceRemoteReady(true);
-          console.info("Passogram Agora remote audio subscribed and playback started:", { callId: id, uid: user.uid });
+          if (!voiceAutoplayBlockedRef.current) setVoiceRemoteReady(true);
+          console.info("Passogram Agora remote audio subscribed and playback requested:", { callId: id, uid: user.uid });
         }
       } catch (subscribeError) {
         console.error("Agora remote audio subscription/playback failed:", subscribeError);
@@ -689,6 +691,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     setCallActionPending(true);
     setVoiceRemoteReady(false);
     setVoicePlaybackBlocked(false);
+    voiceAutoplayBlockedRef.current = false;
     // Unlock the browser's audio output while the call button's user gesture is active.
     // Mobile browsers may otherwise block remote audio after the async setup steps.
     let startedCallId: string | null = null;
@@ -926,7 +929,9 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
       await AgoraRTC.resumeAudioContext();
       const track = agoraRemoteAudioTrackRef.current;
       if (!track) throw new Error("The other person's audio track is not available yet.");
+      voiceAutoplayBlockedRef.current = false;
       await track.play();
+      if (voiceAutoplayBlockedRef.current) throw new Error("Your browser is still blocking audio playback. Tap Resume audio again.");
       setVoicePlaybackBlocked(false);
       setVoiceRemoteReady(true);
     } catch (error) {
