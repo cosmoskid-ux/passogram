@@ -76,6 +76,14 @@ const chatThemes = [
   { id: "velvet", name: "Velvet", bg: "#1a1023", incoming: "#35243d", outgoing: "#75466e", accent: "#e0a8d4" }
 ];
 
+const privateChatBackgrounds = [
+  { id: "midnight", name: "Midnight", value: "linear-gradient(145deg,#11182d 0%,#20203d 52%,#111d2c 100%)" },
+  { id: "violet", name: "Violet Haze", value: "linear-gradient(145deg,#28203d 0%,#3b2b50 52%,#1c2339 100%)" },
+  { id: "ocean", name: "Quiet Ocean", value: "linear-gradient(145deg,#142c39 0%,#1e4650 52%,#172b3c 100%)" },
+  { id: "gold", name: "Warm Gold", value: "linear-gradient(145deg,#302a28 0%,#51402e 52%,#252638 100%)" },
+  { id: "rose", name: "Rose Dusk", value: "linear-gradient(145deg,#302231 0%,#4a3044 52%,#22243a 100%)" }
+];
+
 const composerColours = ["#191e32", "#24233d", "#292f45", "#263b48", "#493047", "#49352b", "#315044", "#3b294b"];
 
 function TinyAvatar({ initials, tone, own = false, avatarUrl }: { initials: string; tone: string; own?: boolean; avatarUrl?: string | null }) {
@@ -1049,7 +1057,66 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
   });
   const [theme, setTheme] = useState(chatThemes[0]);
   const [pendingTheme, setPendingTheme] = useState(chatThemes[0]);
+  const [backgroundPreset, setBackgroundPreset] = useState("");
   const [backgroundImage, setBackgroundImage] = useState("");
+  const [backgroundBusy, setBackgroundBusy] = useState(false);
+
+  useEffect(() => {
+    if (!currentUserId || !messagePeerId) {
+      setBackgroundPreset("");
+      setBackgroundImage("");
+      return;
+    }
+    const userA = currentUserId < messagePeerId ? currentUserId : messagePeerId;
+    const userB = currentUserId < messagePeerId ? messagePeerId : currentUserId;
+    let active = true;
+    const applySavedPreference = async (row: { background_preset?: string | null; background_path?: string | null } | null) => {
+      if (!row) {
+        if (active) { setBackgroundPreset(""); setBackgroundImage(""); }
+        return;
+      }
+      if (row.background_path) {
+        const { data, error } = await supabase.storage.from("passogram-direct-chat-backgrounds").createSignedUrl(row.background_path, 86400);
+        if (!active) return;
+        if (error || !data?.signedUrl) {
+          console.warn("Private chat background could not be loaded:", error?.message);
+          setBackgroundPreset("");
+          setBackgroundImage("");
+          return;
+        }
+        setBackgroundPreset("");
+        setBackgroundImage(data.signedUrl);
+      } else {
+        if (active) {
+          setBackgroundPreset(row.background_preset || "");
+          setBackgroundImage("");
+        }
+      }
+    };
+    const loadPreference = async () => {
+      const { data, error } = await supabase.from("passogram_direct_chat_preferences")
+        .select("background_preset,background_path")
+        .eq("user_a", userA).eq("user_b", userB).maybeSingle();
+      if (error) {
+        console.warn("Private chat background preference could not be loaded:", error.message);
+        return;
+      }
+      await applySavedPreference(data);
+    };
+    void loadPreference();
+    const channel = supabase.channel(`direct-chat-background:${userA}:${userB}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "passogram_direct_chat_preferences" }, async payload => {
+        const row = (payload.eventType === "DELETE" ? payload.old : payload.new) as {
+          user_a?: string; user_b?: string; background_preset?: string | null; background_path?: string | null;
+        };
+        if (row.user_a !== userA || row.user_b !== userB) return;
+        await applySavedPreference(payload.eventType === "DELETE" ? null : row);
+      }).subscribe();
+    return () => {
+      active = false;
+      void supabase.removeChannel(channel);
+    };
+  }, [currentUserId, messagePeerId]);
 
   const [toast, setToast] = useState("");
   const [liveEffectsEnabled, setLiveEffectsEnabled] = useState(() => {
@@ -1229,6 +1296,12 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     "--private-accent": theme.accent,
     "--private-composer": composerColour
   } as CSSProperties;
+  const selectedChatBackground = privateChatBackgrounds.find(item => item.id === backgroundPreset);
+  const chatHistoryBackgroundStyle: CSSProperties | undefined = backgroundImage
+    ? { backgroundImage: `linear-gradient(rgba(8,11,25,.36),rgba(8,11,25,.36)), url("${backgroundImage}")`, backgroundSize: "cover", backgroundPosition: "center" }
+    : selectedChatBackground
+      ? { backgroundImage: `linear-gradient(rgba(8,11,25,.24),rgba(8,11,25,.24)), ${selectedChatBackground.value}`, backgroundSize: "cover", backgroundPosition: "center" }
+      : undefined;
 
 
   function startVoiceWaveMeter() {
@@ -1468,12 +1541,91 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     showToast("Shared chat theme updated in this preview.");
   }
 
+  async function saveChatBackground(preset: string | null, file?: File) {
+    if (!currentUserId || !messagePeerId) {
+      showToast("This conversation is still loading. Try again in a moment.");
+      return;
+    }
+    if (file && (!["image/jpeg", "image/png", "image/webp", "image/gif"].includes(file.type) || file.size > 4 * 1024 * 1024)) {
+      showToast("Choose a JPG, PNG, WebP or GIF image under 4 MB.");
+      return;
+    }
+    const userA = currentUserId < messagePeerId ? currentUserId : messagePeerId;
+    const userB = currentUserId < messagePeerId ? messagePeerId : currentUserId;
+    let uploadedPath: string | null = null;
+    let signedUrl = "";
+    setBackgroundBusy(true);
+    try {
+      if (file) {
+        const extension = file.type === "image/jpeg" ? "jpg" : file.type.split("/")[1];
+        uploadedPath = `${userA}/${userB}/${crypto.randomUUID()}.${extension}`;
+        const { error: uploadError } = await supabase.storage.from("passogram-direct-chat-backgrounds")
+          .upload(uploadedPath, file, { contentType: file.type, upsert: false });
+        if (uploadError) throw uploadError;
+        const { data, error: signedError } = await supabase.storage.from("passogram-direct-chat-backgrounds")
+          .createSignedUrl(uploadedPath, 86400);
+        if (signedError || !data?.signedUrl) throw signedError ?? new Error("The uploaded background could not be previewed.");
+        signedUrl = data.signedUrl;
+      }
+      const { data: previous, error: lookupError } = await supabase.from("passogram_direct_chat_preferences")
+        .select("background_path").eq("user_a", userA).eq("user_b", userB).maybeSingle();
+      if (lookupError) throw lookupError;
+      const { data: saved, error: saveError } = await supabase.from("passogram_direct_chat_preferences")
+        .upsert({
+          user_a: userA, user_b: userB,
+          background_preset: file ? null : preset,
+          background_path: uploadedPath,
+          updated_at: new Date().toISOString()
+        }, { onConflict: "user_a,user_b" })
+        .select("user_a").maybeSingle();
+      if (saveError || !saved) throw saveError ?? new Error("Supabase did not confirm the background update.");
+      setBackgroundPreset(file ? "" : preset || "");
+      setBackgroundImage(signedUrl);
+      if (previous?.background_path && previous.background_path !== uploadedPath) {
+        const { error } = await supabase.storage.from("passogram-direct-chat-backgrounds").remove([previous.background_path]);
+        if (error) console.warn("Previous chat background cleanup failed:", error.message);
+      }
+      showToast("Shared chat background updated for both participants.");
+    } catch (error) {
+      if (uploadedPath) await supabase.storage.from("passogram-direct-chat-backgrounds").remove([uploadedPath]);
+      console.error("Private chat background could not be saved:", error);
+      showToast("Background could not be saved. Please try again.");
+    } finally {
+      setBackgroundBusy(false);
+    }
+  }
+
+  async function resetChatBackground() {
+    if (!currentUserId || !messagePeerId) return;
+    const userA = currentUserId < messagePeerId ? currentUserId : messagePeerId;
+    const userB = currentUserId < messagePeerId ? messagePeerId : currentUserId;
+    setBackgroundBusy(true);
+    try {
+      const { data: previous, error: lookupError } = await supabase.from("passogram_direct_chat_preferences")
+        .select("background_path").eq("user_a", userA).eq("user_b", userB).maybeSingle();
+      if (lookupError) throw lookupError;
+      const { error } = await supabase.from("passogram_direct_chat_preferences")
+        .delete().eq("user_a", userA).eq("user_b", userB);
+      if (error) throw error;
+      if (previous?.background_path) {
+        const { error: removeError } = await supabase.storage.from("passogram-direct-chat-backgrounds").remove([previous.background_path]);
+        if (removeError) console.warn("Chat background cleanup failed:", removeError.message);
+      }
+      setBackgroundPreset("");
+      setBackgroundImage("");
+      showToast("Chat background reset.");
+    } catch (error) {
+      console.error("Private chat background could not be reset:", error);
+      showToast("Background could not be reset. Please try again.");
+    } finally {
+      setBackgroundBusy(false);
+    }
+  }
+
   function selectBackground(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => setBackgroundImage(String(reader.result || ""));
-    reader.readAsDataURL(file);
+    event.target.value = "";
+    if (file) void saveChatBackground(null, file);
   }
 
   function closeAttachmentMenu() {
@@ -1784,8 +1936,16 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
                 <button type="button" className="private-apply-theme" onClick={applyTheme}>Apply Theme</button>
                 <div className="private-appearance-divider"/>
                 <strong className="private-section-label">SHARED CHAT BACKGROUND</strong>
-                <label className="private-background-picker"><Image size={18}/><span>Choose background from this device</span><input type="file" accept="image/*" onChange={selectBackground}/></label>
-                <p className="private-setting-note">Applying a background is intended to update both participants' chat screens.</p>
+                <div className="private-theme-grid">
+                  {privateChatBackgrounds.map(item => <button type="button" key={item.id} disabled={backgroundBusy} className={backgroundPreset === item.id && !backgroundImage ? "private-theme-card is-selected" : "private-theme-card"} onClick={() => void saveChatBackground(item.id)}>
+                    <span style={{background:item.value}}><i/><i/></span>
+                    <b>{item.name}</b>{backgroundPreset === item.id && !backgroundImage && <Check size={14}/>}
+                  </button>)}
+                </div>
+                <label className="private-background-picker"><Image size={18}/><span>{backgroundBusy ? "Saving background…" : "Choose a photo background"}</span><input type="file" accept="image/jpeg,image/png,image/webp,image/gif" disabled={backgroundBusy} onChange={selectBackground}/></label>
+                {backgroundImage && <p className="private-setting-note">Custom photo background is active for both participants.</p>}
+                <button type="button" className="private-apply-theme" disabled={backgroundBusy || (!backgroundPreset && !backgroundImage)} onClick={() => void resetChatBackground()}>Reset background</button>
+                <p className="private-setting-note">Background changes are saved to Passogram and appear on both participants' devices.</p>
                 <div className="private-appearance-divider"/>
                 <strong className="private-section-label">YOUR COMPOSER COLOUR</strong>
                 <div className="private-colour-grid">{composerColours.map(colour => <button type="button" key={colour} style={{background:colour}} className={composerColour === colour ? "is-selected" : ""} onClick={() => chooseComposerColour(colour)} aria-label={`Choose composer colour ${colour}`}>{composerColour === colour && <Check size={16}/>}</button>)}</div>
@@ -1806,7 +1966,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
         </div>
       )}
 
-      <div ref={historyRef} onScroll={event => { const element = event.currentTarget; shouldAutoScrollRef.current = element.scrollHeight - element.scrollTop - element.clientHeight < 88; }} className="private-chat-history" style={backgroundImage ? {backgroundImage:`linear-gradient(rgba(8,11,25,.48),rgba(8,11,25,.48)),url(${backgroundImage})`} : undefined}>
+      <div ref={historyRef} onScroll={event => { const element = event.currentTarget; shouldAutoScrollRef.current = element.scrollHeight - element.scrollTop - element.clientHeight < 88; }} className="private-chat-history" style={chatHistoryBackgroundStyle}>
         {callHistory.map(item => (
           <div className="private-call-history-row" key={item.id}>
             <TinyAvatar initials={person.initials} tone={person.tone} avatarUrl={person.avatarUrl}/>
