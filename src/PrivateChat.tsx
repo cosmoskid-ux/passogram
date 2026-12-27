@@ -437,8 +437,12 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
           update = messageId
             ? update.eq("id", messageId)
             : update.eq("sender_id", peer.id);
-          const { error } = await update;
+          const { data: updatedRows, error } = await update.select("id");
           if (error) throw error;
+          if (!messageId && history.some(message => !message.fromMe && !message.readAt) && !updatedRows?.length) {
+            throw new Error("Unread messages were found in this chat, but the database did not update them.");
+          }
+          window.dispatchEvent(new Event("passogram-inbox-refresh"));
         };
         const reportReadUpdateFailure = (error: unknown) => {
           console.error("Passogram could not mark incoming messages as read:", error);
