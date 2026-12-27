@@ -572,6 +572,7 @@ type Profile = {
   musicArtist?: string;
   musicLyrics?: string;
   avatarUrl?: string | null;
+  themeId?: string | null;
 };
 
 const profiles: Profile[] = [
@@ -3670,6 +3671,28 @@ export default function App() {
 
   useEffect(() => {
     const profileId = selectedProfile?.id;
+    if (!profileId || selectedProfile.handle === myProfileHandle) return;
+    let active = true;
+    void (async () => {
+      try {
+        const { data, error } = await supabase.from("profiles")
+          .select("profile_theme_id")
+          .eq("id", profileId)
+          .maybeSingle();
+        if (error) throw error;
+        if (!active || !data) return;
+        setSelectedProfile(current => current?.id === profileId
+          ? { ...current, themeId: data.profile_theme_id || "midnight" }
+          : current);
+      } catch (error) {
+        console.warn("Passogram visitor profile theme could not be loaded:", error);
+      }
+    })();
+    return () => { active = false; };
+  }, [selectedProfile?.id, selectedProfile?.handle, myProfileHandle]);
+
+  useEffect(() => {
+    const profileId = selectedProfile?.id;
     if (!profileId || selectedProfile?.handle === myProfileHandle) {
       setSelectedProfileActivity({ isOnline: false, lastActiveAt: null });
       return;
@@ -3976,7 +3999,7 @@ export default function App() {
         setAccountSearchError("");
         try {
           let request = supabase.from("profiles")
-            .select("id, username, full_name, bio, avatar_url");
+            .select("id, username, full_name, bio, avatar_url, profile_theme_id");
           if (query) {
             request = request.or(`username.ilike.%${query}%,full_name.ilike.%${query}%`);
           } else {
@@ -3994,7 +4017,8 @@ export default function App() {
               initials: name.trim().split(/\s+/).slice(0, 2).map((part: string) => part[0]).join("").toUpperCase() || "P",
               tone: "violet",
               bio: profile.bio || "",
-              avatarUrl: profile.avatar_url
+              avatarUrl: profile.avatar_url,
+              themeId: profile.profile_theme_id || "midnight"
             } satisfies Profile;
           });
           const normalized = query.toLowerCase();
@@ -5285,6 +5309,7 @@ export default function App() {
           ) : (
             <>
               <div className="profile-hero">
+                <div className="profile-theme-hero" style={{ background: getProfileTheme(selectedProfile.themeId || "midnight").background }}>
                 <div className="profile-hero-avatar">
                   {selectedProfile.avatarUrl ? <img className="profile-avatar-image" src={selectedProfile.avatarUrl} alt={selectedProfile.name}/> : <Avatar profile={selectedProfile} large />}
                   {selectedProfileActivity.isOnline && <i className="profile-activity-online-dot"/>}
@@ -5313,6 +5338,7 @@ export default function App() {
                     <button className="follow-button" type="button" onClick={event => { const button = event.currentTarget; const following = button.dataset.following === "true"; button.dataset.following = String(!following); button.textContent = following ? "Follow" : "Following"; }}>Follow</button>
                   </>
                 )}
+                </div>
               </div>
               <div className="profile-moments profile-moments-other">
                 <div className="profile-moments-heading">Moments</div>
