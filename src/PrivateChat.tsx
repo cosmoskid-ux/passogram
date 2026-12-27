@@ -277,6 +277,11 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
   const [callProfileSwapped, setCallProfileSwapped] = useState(false);
   const [callHistory, setCallHistory] = useState<Array<{id:string;kind:CallKind;duration:number;time:string;status:"completed"|"cancelled"}>>([]);
   const callBackArmed = useRef(false);
+  const callActionLockRef = useRef(false);
+  const [callActionPending, setCallActionPending] = useState(false);
+  const [voiceRemoteReady, setVoiceRemoteReady] = useState(false);
+  const [voicePlaybackBlocked, setVoicePlaybackBlocked] = useState(false);
+  const voiceAutoplayBlockedRef = useRef(false);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [messagePeerId, setMessagePeerId] = useState<string | null>(null);
   const [peerActivity, setPeerActivity] = useState<{ isOnline: boolean; lastActiveAt: string | null }>({
@@ -475,10 +480,35 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
   }, [callSpeakerMuted, callVolume]);
 
   useEffect(() => {
+    const handleAutoplayFailed = () => {
+      voiceAutoplayBlockedRef.current = true;
+      setVoicePlaybackBlocked(true);
+      setVoiceRemoteReady(false);
+      showToast("Your browser blocked call audio. Tap Resume audio to hear the other person.");
+    };
+    AgoraRTC.on("autoplay-failed", handleAutoplayFailed);
+    return () => AgoraRTC.off("autoplay-failed", handleAutoplayFailed);
+  }, []);
+
+  useEffect(() => {
     if (callStage !== "active" && callStage !== "mini") return;
+    if (callKind === "voice" && !voiceRemoteReady) return;
     const timer = window.setInterval(() => setCallSeconds(value => value + 1), 1000);
     return () => window.clearInterval(timer);
-  }, [callStage]);
+  }, [callStage, callKind, voiceRemoteReady]);
+
+  useEffect(() => {
+    if (callKind !== "voice" || (callStage !== "active" && callStage !== "mini") || voiceRemoteReady) return;
+    const timeout = window.setTimeout(() => {
+      showToast("The call is connected, but the other person's audio has not arrived yet. Check both internet connections and try again.");
+    }, 18000);
+    return () => window.clearTimeout(timeout);
+  }, [callStage, callKind, voiceRemoteReady]);
+
+  useEffect(() => () => {
+    // Leaving the chat must not leave a microphone or Agora session running.
+    void cleanupAgoraVoiceSession();
+  }, []);
 
   useEffect(() => {
     const voiceCallInProgress = callKind === "voice" && ["outgoing", "active", "mini"].includes(callStage);
@@ -515,12 +545,12 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
   }, [callStage]);
 
 
-  async function cleanupAgoraVoiceSession() {
-    const client = agoraClientRef.current;
-    const localTrack = agoraLocalAudioTrackRef.current;
-    agoraClientRef.current = null;
-    agoraLocalAudioTrackRef.current = null;
-    agoraRemoteAudioTrackRef.current = null;
+  async function cleanupAgoraVoiceSession(ownedClient?: IAgoraRTCClient | null, ownedTrack?: IMicrophoneAudioTrack | null) {
+    const client = ownedClient === undefined ? agoraClientRef.current : ownedClient;
+    const localTrack = ownedTrack === undefined ? agoraLocalAudioTrackRef.current : ownedTrack;
+    if (agoraClientRef.current === client) agoraClientRef.current = null;
+    if (agoraLocalAudioTrackRef.current === localTrack) agoraLocalAudioTrackRef.current = null;
+    if (client && agoraClientRef.current === null) agoraRemoteAudioTrackRef.current = null;
     if (client) {
       try { await client.leave(); } catch (error) { console.warn("Agora voice session leave failed:", error); }
       client.removeAllListeners();
@@ -536,6 +566,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     }
 
     const client = AgoraRTC.createClient({ mode: "rtc", codec: "vp8" });
+    let localTrack: IMicrophoneAudioTrack | null = null;
     agoraClientRef.current = client;
 
     const renewToken = async () => {
@@ -547,23 +578,40 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
       await client.renewToken(refreshed.data.token);
     };
 
+    client.on("connection-state-change", (currentState, previousState, reason) => {
+      console.info("Passogram Agora connection state:", { callId: id, currentState, previousState, reason });
+    });
+    client.on("user-joined", user => {
+      console.info("Passogram Agora remote participant joined:", { callId: id, uid: user.uid });
+    });
     client.on("user-published", async (user, mediaType) => {
+      console.info("Passogram Agora remote track published:", { callId: id, uid: user.uid, mediaType });
       try {
         await client.subscribe(user, mediaType);
         if (mediaType === "audio" && user.audioTrack) {
           agoraRemoteAudioTrackRef.current = user.audioTrack;
           user.audioTrack.setVolume(callSpeakerMuted ? 0 : callVolume);
-          user.audioTrack.play();
+          await user.audioTrack.play();
+          if (!voiceAutoplayBlockedRef.current) setVoiceRemoteReady(true);
+          console.info("Passogram Agora remote audio subscribed and playback requested:", { callId: id, uid: user.uid });
         }
       } catch (subscribeError) {
-        console.error("Agora remote audio subscription failed:", subscribeError);
-        showToast("The other person's audio could not be connected. Please try again.");
+        console.error("Agora remote audio subscription/playback failed:", subscribeError);
+        showToast("The other person's audio could not be connected. Please check your browser audio permissions.");
       }
     });
     client.on("user-unpublished", user => {
-      if (agoraRemoteAudioTrackRef.current === user.audioTrack) agoraRemoteAudioTrackRef.current = null;
+      console.info("Passogram Agora remote track unpublished:", { callId: id, uid: user.uid });
+      if (agoraRemoteAudioTrackRef.current === user.audioTrack) {
+        agoraRemoteAudioTrackRef.current = null;
+        setVoiceRemoteReady(false);
+      }
     });
-    client.on("user-left", () => { agoraRemoteAudioTrackRef.current = null; });
+    client.on("user-left", user => {
+      console.info("Passogram Agora remote participant left:", { callId: id, uid: user.uid });
+      agoraRemoteAudioTrackRef.current = null;
+      setVoiceRemoteReady(false);
+    });
     client.on("token-privilege-will-expire", () => {
       void renewToken().catch(renewError => {
         console.error("Agora voice token renewal failed:", renewError);
@@ -579,12 +627,13 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
 
     try {
       await client.join(data.appId, data.channel, data.token, data.uid);
-      const localTrack = await AgoraRTC.createMicrophoneAudioTrack();
+      localTrack = await AgoraRTC.createMicrophoneAudioTrack();
       agoraLocalAudioTrackRef.current = localTrack;
       await localTrack.setEnabled(!callMicMuted);
       await client.publish([localTrack]);
+      console.info("Passogram Agora local microphone published:", { callId: id, uid: data.uid });
     } catch (joinError) {
-      await cleanupAgoraVoiceSession();
+      await cleanupAgoraVoiceSession(client, localTrack);
       throw joinError;
     }
   }
@@ -637,11 +686,17 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
   }
 
   async function beginCall(kind: CallKind) {
+    if (callActionLockRef.current || callStage !== "idle" || incomingCall) return;
+    callActionLockRef.current = true;
+    setCallActionPending(true);
+    setVoiceRemoteReady(false);
+    setVoicePlaybackBlocked(false);
+    voiceAutoplayBlockedRef.current = false;
     // Unlock the browser's audio output while the call button's user gesture is active.
     // Mobile browsers may otherwise block remote audio after the async setup steps.
-    AgoraRTC.resumeAudioContext();
     let startedCallId: string | null = null;
     try {
+      AgoraRTC.resumeAudioContext();
       const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
       if (sessionError) throw sessionError;
       const userId = sessionData.session?.user.id;
@@ -730,7 +785,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
       console.error("Could not start Passogram call:", error);
       showToast(error instanceof Error ? error.message : "The call could not be started.");
       if (startedCallId) {
-        await supabase.from("call_sessions").update({ status: "cancelled", ended_at: new Date().toISOString() }).eq("id", startedCallId);
+        await supabase.from("call_sessions").update({ status: "cancelled", ended_at: new Date().toISOString() }).eq("id", startedCallId).eq("status", "ringing");
         await cleanupAgoraVoiceSession();
         peerConnectionRef.current?.close();
         peerConnectionRef.current = null;
@@ -740,16 +795,24 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
         callChannelRef.current = null;
         setCallId(null);
         setCallStage("idle");
+        setVoiceRemoteReady(false);
       }
+    } finally {
+      callActionLockRef.current = false;
+      setCallActionPending(false);
     }
   }
 
   async function acceptIncomingCall() {
-    if (!incomingCall || !currentUserId) return;
+    if (!incomingCall || !currentUserId || callActionLockRef.current) return;
+    callActionLockRef.current = true;
+    setCallActionPending(true);
+    setVoiceRemoteReady(false);
+    setVoicePlaybackBlocked(false);
     // Resume audio immediately in the accept gesture, before any Supabase awaits.
-    AgoraRTC.resumeAudioContext();
     const invite = incomingCall;
     try {
+      AgoraRTC.resumeAudioContext();
       const { data: call, error } = await supabase.from("call_sessions").select("id,caller_id,callee_id,call_kind,status")
         .eq("id", invite.id).eq("callee_id", currentUserId).eq("status", "ringing").single();
       if (error) throw error;
@@ -759,8 +822,10 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
 
       if (call.call_kind === "voice") {
         await startAgoraVoiceSession(call.id);
-        const { error: acceptError } = await supabase.from("call_sessions").update({ status: "accepted" }).eq("id", call.id);
+        const { data: acceptedCall, error: acceptError } = await supabase.from("call_sessions").update({ status: "accepted" })
+          .eq("id", call.id).eq("status", "ringing").select("id").maybeSingle();
         if (acceptError) throw acceptError;
+        if (!acceptedCall) throw new Error("This call is no longer ringing. Ask the caller to try again.");
         setIncomingCall(null);
         setCallStage("active");
         return;
@@ -781,7 +846,14 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
           const answer = await pc.createAnswer();
           await pc.setLocalDescription(answer);
           await channel.send({ type: "broadcast", event: "signal", payload: { type: "answer", description: answer } });
-          await supabase.from("call_sessions").update({ status: "accepted" }).eq("id", call.id);
+          const { data: acceptedVideoCall, error: acceptVideoError } = await supabase.from("call_sessions").update({ status: "accepted" })
+            .eq("id", call.id).eq("status", "ringing").select("id").maybeSingle();
+          if (acceptVideoError) throw acceptVideoError;
+          if (!acceptedVideoCall) {
+            showToast("This call is no longer ringing. Ask the caller to try again.");
+            await finishCall("cancelled");
+            return;
+          }
           setCallStage("active");
         } else if (payload?.type === "ice" && payload.candidate) {
           const activePc = peerConnectionRef.current;
@@ -802,7 +874,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
       setCallStage("active");
     } catch (error) {
       console.error("Could not accept Passogram call:", error);
-      await supabase.from("call_sessions").update({ status: "rejected", ended_at: new Date().toISOString() }).eq("id", invite.id);
+      await supabase.from("call_sessions").update({ status: "rejected", ended_at: new Date().toISOString() }).eq("id", invite.id).eq("status", "ringing");
       await cleanupAgoraVoiceSession();
       localStreamRef.current?.getTracks().forEach(track => track.stop());
       localStreamRef.current = null;
@@ -810,14 +882,31 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
       callChannelRef.current = null;
       setCallId(null);
       setIncomingCall(null);
+      setCallStage("idle");
+      setVoiceRemoteReady(false);
       showToast(error instanceof Error ? error.message : "The call could not be answered.");
+    } finally {
+      callActionLockRef.current = false;
+      setCallActionPending(false);
     }
   }
 
   async function declineIncomingCall() {
-    if (!incomingCall) return;
-    await supabase.from("call_sessions").update({ status: "rejected", ended_at: new Date().toISOString() }).eq("id", incomingCall.id);
-    setIncomingCall(null);
+    if (!incomingCall || callActionLockRef.current) return;
+    callActionLockRef.current = true;
+    setCallActionPending(true);
+    try {
+      const { error } = await supabase.from("call_sessions").update({ status: "rejected", ended_at: new Date().toISOString() })
+        .eq("id", incomingCall.id).eq("status", "ringing");
+      if (error) throw error;
+      setIncomingCall(null);
+    } catch (error) {
+      console.error("Could not decline Passogram call:", error);
+      showToast("The call could not be declined. Please try again.");
+    } finally {
+      callActionLockRef.current = false;
+      setCallActionPending(false);
+    }
   }
 
   async function finishCall(status: "completed" | "cancelled" = "completed") {
@@ -828,7 +917,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
       await supabase.from("call_sessions").update({
         status: status === "cancelled" ? "cancelled" : "ended",
         ended_at: new Date().toISOString()
-      }).eq("id", callId);
+      }).eq("id", callId).in("status", ["ringing", "accepted"]);
     }
     if (callStage === "active" || callStage === "mini" || callStage === "outgoing") {
       setCallHistory(items => [{ id: `call-${Date.now()}`, kind: callKind, duration: callSeconds, time: timeNow(), status }, ...items].slice(0, 12));
@@ -847,9 +936,27 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     setCallId(null);
     setIncomingCall(null);
     setCallStage("idle");
+    setVoiceRemoteReady(false);
+    setVoicePlaybackBlocked(false);
     setCallSeconds(0);
     setCallControlsVisible(true);
     callBackArmed.current = false;
+  }
+
+  async function resumeVoicePlayback() {
+    try {
+      await AgoraRTC.resumeAudioContext();
+      const track = agoraRemoteAudioTrackRef.current;
+      if (!track) throw new Error("The other person's audio track is not available yet.");
+      voiceAutoplayBlockedRef.current = false;
+      await track.play();
+      if (voiceAutoplayBlockedRef.current) throw new Error("Your browser is still blocking audio playback. Tap Resume audio again.");
+      setVoicePlaybackBlocked(false);
+      setVoiceRemoteReady(true);
+    } catch (error) {
+      console.error("Passogram audio playback could not be resumed:", error);
+      showToast(error instanceof Error ? error.message : "Audio could not be resumed. Please try again.");
+    }
   }
 
   function callTime(seconds: number) {
@@ -1564,8 +1671,8 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
           <span><strong>{person.name}</strong><small>{peerActivity.isOnline ? <><i className="private-online-dot"/>Active now</> : peerActivity.lastActiveAt ? formatLastActiveLabel(peerActivity.lastActiveAt) : "Passogram member"}</small></span>
         </button>
         <div className="private-header-actions">
-          <button type="button" className="private-icon-button" onClick={() => beginCall("voice")} aria-label="Voice call"><Phone size={19}/></button>
-          <button type="button" className="private-icon-button" onClick={() => beginCall("video")} aria-label="Video call"><Video size={19}/></button>
+          <button type="button" className="private-icon-button" onClick={() => beginCall("voice")} disabled={callActionPending || callStage !== "idle" || Boolean(incomingCall)} aria-label="Voice call"><Phone size={19}/></button>
+          <button type="button" className="private-icon-button" onClick={() => beginCall("video")} disabled={callActionPending || callStage !== "idle" || Boolean(incomingCall)} aria-label="Video call"><Video size={19}/></button>
           <button type="button" className="private-icon-button private-game-button" onClick={() => setGameOpen(true)} aria-label="Invite to a game"><Gamepad2 size={19}/></button>
           <button type="button" className="private-icon-button" onClick={() => { setMenuOpen(true); setMenuSection(""); }} aria-label="Chat options"><MoreHorizontal size={21}/></button>
         </div>
@@ -1941,12 +2048,12 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
           <TinyAvatar initials={callDisplayPerson.initials} tone={callDisplayPerson.tone} avatarUrl={callDisplayPerson.avatarUrl}/>
           <div style={{display:"flex",flexDirection:"column",gap:3,flex:1,minWidth:0}}>
             <strong style={{fontSize:".86rem"}}>{incomingCall.callerName}</strong>
-            <span style={{fontSize:".72rem",color:"#d9b96e"}}>Incoming {incomingCall.kind} call</span>
+            <span style={{fontSize:".72rem",color:"#d9b96e"}}>{callActionPending ? "Connecting…" : `Incoming ${incomingCall.kind} call`}</span>
           </div>
-          <button type="button" onClick={() => void declineIncomingCall()} aria-label="Decline call"
-            style={{width:42,height:42,border:0,borderRadius:"50%",color:"#fff",background:"#a82e48",display:"grid",placeItems:"center"}}><PhoneOff size={19}/></button>
-          <button type="button" onClick={() => void acceptIncomingCall()} aria-label="Answer call"
-            style={{width:42,height:42,border:0,borderRadius:"50%",color:"#fff",background:"#27875f",display:"grid",placeItems:"center"}}><Phone size={19}/></button>
+          <button type="button" onClick={() => void declineIncomingCall()} disabled={callActionPending} aria-label="Decline call"
+            style={{width:42,height:42,border:0,borderRadius:"50%",color:"#fff",background:"#a82e48",display:"grid",placeItems:"center",opacity:callActionPending ? .55 : 1}}><PhoneOff size={19}/></button>
+          <button type="button" onClick={() => void acceptIncomingCall()} disabled={callActionPending} aria-label={callActionPending ? "Connecting call" : "Answer call"}
+            style={{width:42,height:42,border:0,borderRadius:"50%",color:"#fff",background:"#27875f",display:"grid",placeItems:"center",opacity:callActionPending ? .55 : 1}}>{callActionPending ? <span style={{fontSize:".58rem",fontWeight:700}}>…</span> : <Phone size={19}/>}</button>
         </div>
       )}
 
@@ -1992,6 +2099,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
               <button type="button" aria-label={callSpeakerMuted ? "Unmute speaker" : "Mute speaker"} onClick={() => setCallSpeakerMuted(value => !value)}>{callSpeakerMuted ? <VolumeX size={19}/> : <Volume2 size={19}/>}</button>
               <input aria-label="Call playback volume" type="range" min="0" max="100" value={callVolume} onChange={event => setCallVolume(Number(event.target.value))}/>
             </div>
+            {callKind === "voice" && voicePlaybackBlocked && <button type="button" onClick={() => void resumeVoicePlayback()} style={{position:"absolute",left:"50%",bottom:104,transform:"translateX(-50%)",zIndex:5,padding:"11px 18px",border:"1px solid rgba(232,200,121,.55)",borderRadius:22,color:"#171321",background:"#e8c879",fontWeight:700,whiteSpace:"nowrap"}}>Resume audio</button>}
           </div>
           <div className={`private-call-controls ${callControlsVisible ? "" : "is-hidden"}`} onClick={event => event.stopPropagation()}>
             <button type="button" aria-label={callMicMuted ? "Unmute microphone" : "Mute microphone"} onClick={() => setCallMicMuted(value => !value)}>{callMicMuted ? <MicOff/> : <Mic/>}</button>
@@ -2014,7 +2122,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
         </button>
       )}
 
-      {callStage !== "idle" && <div className="private-call-build-note">{callStage === "outgoing" ? "Secure call invitation sent" : "Private call connected"}</div>}
+      {callStage !== "idle" && <div className="private-call-build-note">{callStage === "outgoing" ? "Secure call invitation sent" : callKind === "voice" && !voiceRemoteReady ? "Connecting audio…" : "Private call connected"}</div>}
       {toast && <div className="private-chat-toast" role="status">{toast}</div>}
     </section>
   );
