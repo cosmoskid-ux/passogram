@@ -233,7 +233,7 @@ button { color: inherit; cursor: pointer; }
 /* Immersive Reels viewer foundation */
 .app-shell:has(.reels-screen) { padding: 0; }
 .app-shell:has(.reels-screen) .dock { display: flex; z-index: 15; }
-.reels-screen { position: fixed; z-index: 10; inset: 0; width: 100%; height: 100dvh; overflow: hidden; color: #fff; background: #03040a; }
+.reels-screen { position: fixed; z-index: 10; inset: 0; width: 100%; height: 100dvh; overflow: hidden; overscroll-behavior: contain; touch-action: none; user-select: none; -webkit-user-select: none; color: #fff; background: #03040a; }
 .reel-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; object-position: center; background: #03040a; }
 .reel-topbar { position: absolute; z-index: 2; top: max(18px, env(safe-area-inset-top)); right: 17px; left: 17px; display: flex; align-items: center; justify-content: space-between; pointer-events: none; }
 .reel-heading { font-size: 1.15rem; font-weight: 800; letter-spacing: -.035em; text-shadow: 0 1px 12px #000; }
