@@ -237,6 +237,10 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
   }] : []);
   const [draft, setDraft] = useState("");
   const messageInputRef = useRef<HTMLTextAreaElement>(null);
+  const historyRef = useRef<HTMLDivElement>(null);
+  const shouldAutoScrollRef = useRef(true);
+  const pendingOwnMessageScrollRef = useRef(false);
+  const hasInitialChatScrollRef = useRef(false);
   const [voiceRecording, setVoiceRecording] = useState(false);
   const [voicePaused, setVoicePaused] = useState(false);
   const [voiceSeconds, setVoiceSeconds] = useState(0);
@@ -250,6 +254,28 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     input.style.height = `${nextHeight}px`;
     input.style.overflowY = input.scrollHeight > maxHeight ? "auto" : "hidden";
   }, [draft, voicePreview]);
+
+  useEffect(() => {
+    const history = historyRef.current;
+    if (!history || !messages.length) return;
+    const firstLoad = !hasInitialChatScrollRef.current;
+    if (firstLoad) {
+      hasInitialChatScrollRef.current = true;
+      shouldAutoScrollRef.current = true;
+    }
+    if (!firstLoad && !shouldAutoScrollRef.current && !pendingOwnMessageScrollRef.current) return;
+    const frame = window.requestAnimationFrame(() => {
+      history.scrollTo({ top: history.scrollHeight, behavior: firstLoad ? "auto" : "smooth" });
+      pendingOwnMessageScrollRef.current = false;
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [messages.length, person.handle]);
+
+  useEffect(() => {
+    hasInitialChatScrollRef.current = false;
+    shouldAutoScrollRef.current = true;
+    pendingOwnMessageScrollRef.current = false;
+  }, [person.handle]);
   const [voicePreviewPlaying, setVoicePreviewPlaying] = useState(false);
   const [voicePreviewSpeed, setVoicePreviewSpeed] = useState(1);
   const [voiceWaveform, setVoiceWaveform] = useState<number[]>(Array(36).fill(3));
@@ -1337,6 +1363,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     if (!voicePreview) return;
     const time = timeNow();
     const next: ChatMessage = { id: `voice-${Date.now()}`, text: "Voice message", fromMe: true, time, kind: "voice", audioUrl: voicePreview.url, duration: voicePreview.duration };
+    pendingOwnMessageScrollRef.current = true;
     setMessages(current => [...current, next]);
     onMessageSent("Voice message", time);
     
@@ -1370,6 +1397,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
       readAt: null,
       persisted: true
     };
+    pendingOwnMessageScrollRef.current = true;
     setMessages(current => current.some(item => item.id === next.id) ? current : [...current, next]);
     setShowFirstContactIntro(false);
     onMessageSent(text, next.time);
@@ -1736,7 +1764,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
         </div>
       )}
 
-      <div className="private-chat-history" style={backgroundImage ? {backgroundImage:`linear-gradient(rgba(8,11,25,.48),rgba(8,11,25,.48)),url(${backgroundImage})`} : undefined}>
+      <div ref={historyRef} onScroll={event => { const element = event.currentTarget; shouldAutoScrollRef.current = element.scrollHeight - element.scrollTop - element.clientHeight < 88; }} className="private-chat-history" style={backgroundImage ? {backgroundImage:`linear-gradient(rgba(8,11,25,.48),rgba(8,11,25,.48)),url(${backgroundImage})`} : undefined}>
         {callHistory.map(item => (
           <div className="private-call-history-row" key={item.id}>
             <TinyAvatar initials={person.initials} tone={person.tone} avatarUrl={person.avatarUrl}/>
