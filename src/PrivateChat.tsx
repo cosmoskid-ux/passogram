@@ -47,7 +47,16 @@ type ChatMessage = {
 };
 
 const GIPHY_MESSAGE_PREFIX = "[[PASSOGRAM_GIPHY]]";
-function decodeChatMessageBody(body: string): { text: string; imageUrl?: string } {
+const STICKER_MESSAGE_PREFIX = "[[PASSOGRAM_STICKER]]";
+function decodeChatMessageBody(body: string): { text: string; imageUrl?: string; kind?: "sticker" } {
+  if (body.startsWith(STICKER_MESSAGE_PREFIX)) {
+    try {
+      const payload = JSON.parse(body.slice(STICKER_MESSAGE_PREFIX.length)) as { name?: string; url?: string };
+      if (typeof payload.url === "string" && /^https:\/\//i.test(payload.url)) {
+        return { text: typeof payload.name === "string" && payload.name.trim() ? payload.name : "Sticker", imageUrl: payload.url, kind: "sticker" };
+      }
+    } catch { /* Keep malformed legacy content readable as text. */ }
+  }
   if (body.startsWith(GIPHY_MESSAGE_PREFIX)) {
     try {
       const payload = JSON.parse(body.slice(GIPHY_MESSAGE_PREFIX.length)) as { url?: string };
@@ -1488,6 +1497,38 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     return true;
   }
 
+  async function sendStickerMessage(sticker: { id: string; name: string; url: string }) {
+    if (!currentUserId || !messagePeerId) {
+      showToast("This Passogram conversation isn't ready yet. Please try again.");
+      return false;
+    }
+    if (!/^https:\/\//i.test(sticker.url)) {
+      showToast("This sticker cannot be shared with the other person.");
+      return false;
+    }
+    const stickerName = sticker.name.trim().slice(0, 80) || "Sticker";
+    const body = STICKER_MESSAGE_PREFIX + JSON.stringify({ name: stickerName, url: sticker.url });
+    const { data, error } = await supabase.from("direct_messages")
+      .insert({ sender_id: currentUserId, recipient_id: messagePeerId, body })
+      .select("id,sender_id,recipient_id,body,created_at")
+      .single();
+    if (error || !data) {
+      console.error("Passogram sticker could not be sent:", error);
+      showToast("Your sticker couldn't be sent. Please try again.");
+      return false;
+    }
+    const next: ChatMessage = {
+      id: data.id, text: stickerName, imageUrl: sticker.url, kind: "sticker", fromMe: true,
+      time: new Date(data.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      readAt: null, persisted: true
+    };
+    pendingOwnMessageScrollRef.current = true;
+    setMessages(current => current.some(item => item.id === next.id) ? current : [...current, next]);
+    setShowFirstContactIntro(false);
+    onMessageSent("Sticker: " + stickerName, next.time);
+    return true;
+  }
+
   async function sendMessage(event?: FormEvent<HTMLFormElement>, textOverride?: string) {
     event?.preventDefault();
     const text = (textOverride ?? draft).trim();
@@ -2122,7 +2163,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
                 </button>
               </div>
             ) : chatMediaTool === "Stickers" ? (
-              <StickerLibrary mode="chat" onClose={() => setChatMediaTool(null)} onSelect={item => { const next: ChatMessage = { id: `message-${Date.now()}`, text: item.name, fromMe: true, time: timeNow(), imageUrl: item.url, kind: "sticker" }; pendingOwnMessageScrollRef.current = true; setMessages(current => [...current,next]); onMessageSent(item.name,next.time); setChatMediaTool(null); setAttachmentOpen(false); }}/>
+              <StickerLibrary mode="chat" onClose={() => setChatMediaTool(null)} onSelect={item => { void sendStickerMessage(item).then(sent => { if (sent) { setChatMediaTool(null); setAttachmentOpen(false); } }); }}/>
             ) : chatMediaTool === "GIFs" ? (
               <div className="private-chat-gif-picker">
                 <div className="private-chat-gif-tabs">{["Trending", "Search", "My Vault"].map(tab => <button type="button" key={tab} className={gifTab === tab ? "is-active" : ""} onClick={() => { setGifTab(tab); setSelectedChatGif(null); if (tab === "Trending") setChatGifSearch(""); }}>{tab}</button>)}</div>
