@@ -280,6 +280,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
   const callActionLockRef = useRef(false);
   const [callActionPending, setCallActionPending] = useState(false);
   const [voiceRemoteReady, setVoiceRemoteReady] = useState(false);
+  const [voicePlaybackBlocked, setVoicePlaybackBlocked] = useState(false);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [messagePeerId, setMessagePeerId] = useState<string | null>(null);
   const [peerActivity, setPeerActivity] = useState<{ isOnline: boolean; lastActiveAt: string | null }>({
@@ -476,6 +477,16 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     }
     agoraRemoteAudioTrackRef.current?.setVolume(callSpeakerMuted ? 0 : callVolume);
   }, [callSpeakerMuted, callVolume]);
+
+  useEffect(() => {
+    const handleAutoplayFailed = () => {
+      setVoicePlaybackBlocked(true);
+      setVoiceRemoteReady(false);
+      showToast("Your browser blocked call audio. Tap Resume audio to hear the other person.");
+    };
+    AgoraRTC.on("autoplay-failed", handleAutoplayFailed);
+    return () => AgoraRTC.off("autoplay-failed", handleAutoplayFailed);
+  }, []);
 
   useEffect(() => {
     if (callStage !== "active" && callStage !== "mini") return;
@@ -677,6 +688,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     callActionLockRef.current = true;
     setCallActionPending(true);
     setVoiceRemoteReady(false);
+    setVoicePlaybackBlocked(false);
     // Unlock the browser's audio output while the call button's user gesture is active.
     // Mobile browsers may otherwise block remote audio after the async setup steps.
     let startedCallId: string | null = null;
@@ -793,6 +805,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     callActionLockRef.current = true;
     setCallActionPending(true);
     setVoiceRemoteReady(false);
+    setVoicePlaybackBlocked(false);
     // Resume audio immediately in the accept gesture, before any Supabase awaits.
     const invite = incomingCall;
     try {
@@ -902,9 +915,24 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     setIncomingCall(null);
     setCallStage("idle");
     setVoiceRemoteReady(false);
+    setVoicePlaybackBlocked(false);
     setCallSeconds(0);
     setCallControlsVisible(true);
     callBackArmed.current = false;
+  }
+
+  async function resumeVoicePlayback() {
+    try {
+      await AgoraRTC.resumeAudioContext();
+      const track = agoraRemoteAudioTrackRef.current;
+      if (!track) throw new Error("The other person's audio track is not available yet.");
+      await track.play();
+      setVoicePlaybackBlocked(false);
+      setVoiceRemoteReady(true);
+    } catch (error) {
+      console.error("Passogram audio playback could not be resumed:", error);
+      showToast(error instanceof Error ? error.message : "Audio could not be resumed. Please try again.");
+    }
   }
 
   function callTime(seconds: number) {
@@ -2047,6 +2075,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
               <button type="button" aria-label={callSpeakerMuted ? "Unmute speaker" : "Mute speaker"} onClick={() => setCallSpeakerMuted(value => !value)}>{callSpeakerMuted ? <VolumeX size={19}/> : <Volume2 size={19}/>}</button>
               <input aria-label="Call playback volume" type="range" min="0" max="100" value={callVolume} onChange={event => setCallVolume(Number(event.target.value))}/>
             </div>
+            {callKind === "voice" && voicePlaybackBlocked && <button type="button" onClick={() => void resumeVoicePlayback()} style={{position:"absolute",left:"50%",bottom:104,transform:"translateX(-50%)",zIndex:5,padding:"11px 18px",border:"1px solid rgba(232,200,121,.55)",borderRadius:22,color:"#171321",background:"#e8c879",fontWeight:700,whiteSpace:"nowrap"}}>Resume audio</button>}
           </div>
           <div className={`private-call-controls ${callControlsVisible ? "" : "is-hidden"}`} onClick={event => event.stopPropagation()}>
             <button type="button" aria-label={callMicMuted ? "Unmute microphone" : "Mute microphone"} onClick={() => setCallMicMuted(value => !value)}>{callMicMuted ? <MicOff/> : <Mic/>}</button>
