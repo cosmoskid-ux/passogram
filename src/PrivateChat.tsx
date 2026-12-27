@@ -275,7 +275,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
       pendingOwnMessageScrollRef.current = false;
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [messages.length, person.handle]);
+  }, [messages, person.handle]);
   const [voicePreviewPlaying, setVoicePreviewPlaying] = useState(false);
   const [voicePreviewSpeed, setVoicePreviewSpeed] = useState(1);
   const [voiceWaveform, setVoiceWaveform] = useState<number[]>(Array(36).fill(3));
@@ -1921,7 +1921,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
                 </button>
               </div>
             ) : chatMediaTool === "Stickers" ? (
-              <StickerLibrary mode="chat" onClose={() => setChatMediaTool(null)} onSelect={item => { const next: ChatMessage = { id: `message-${Date.now()}`, text: item.name, fromMe: true, time: timeNow(), imageUrl: item.url, kind: "sticker" }; setMessages(current => [...current,next]); onMessageSent(item.name,next.time); setChatMediaTool(null); setAttachmentOpen(false); }}/>
+              <StickerLibrary mode="chat" onClose={() => setChatMediaTool(null)} onSelect={item => { const next: ChatMessage = { id: `message-${Date.now()}`, text: item.name, fromMe: true, time: timeNow(), imageUrl: item.url, kind: "sticker" }; pendingOwnMessageScrollRef.current = true; setMessages(current => [...current,next]); onMessageSent(item.name,next.time); setChatMediaTool(null); setAttachmentOpen(false); }}/>
             ) : chatMediaTool === "GIFs" ? (
               <div className="private-chat-gif-picker">
                 <div className="private-chat-gif-tabs">{["Trending", "Search", "My Vault"].map(tab => <button type="button" key={tab} className={gifTab === tab ? "is-active" : ""} onClick={() => { setGifTab(tab); setSelectedChatGif(null); if (tab === "Trending") setChatGifSearch(""); }}>{tab}</button>)}</div>
@@ -1986,7 +1986,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
                 <canvas ref={chatDrawingRef} width={720} height={420} className="private-chat-drawing-canvas" onPointerDown={handleChatDrawingStart} onPointerMove={handleChatDrawingMove} onPointerUp={handleChatDrawingEnd} onPointerCancel={handleChatDrawingEnd}/>
                 <div className="private-chat-drawing-actions">
                   <button type="button" onClick={() => { const canvas=chatDrawingRef.current; const ctx=canvas?.getContext("2d"); if(canvas&&ctx)ctx.clearRect(0,0,canvas.width,canvas.height); }}>Clear</button>
-                  <button type="button" onClick={() => { const canvas=chatDrawingRef.current; if(!canvas)return; const imageUrl=canvas.toDataURL("image/png"); const next:ChatMessage={id:`message-${Date.now()}`,text:"Drawing",fromMe:true,time:timeNow(),imageUrl,kind:"drawing"}; setMessages(current=>[...current,next]); onMessageSent("Drawing",next.time); setChatMediaTool(null); setAttachmentOpen(false); }}>Send drawing</button>
+                  <button type="button" onClick={() => { const canvas=chatDrawingRef.current; if(!canvas)return; const imageUrl=canvas.toDataURL("image/png"); const next:ChatMessage={id:`message-${Date.now()}`,text:"Drawing",fromMe:true,time:timeNow(),imageUrl,kind:"drawing"}; pendingOwnMessageScrollRef.current = true; setMessages(current=>[...current,next]); onMessageSent("Drawing",next.time); setChatMediaTool(null); setAttachmentOpen(false); }}>Send drawing</button>
                 </div>
               </div>
             )}
