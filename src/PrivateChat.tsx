@@ -256,6 +256,12 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
   }, [draft, voicePreview]);
 
   useEffect(() => {
+    hasInitialChatScrollRef.current = false;
+    shouldAutoScrollRef.current = true;
+    pendingOwnMessageScrollRef.current = false;
+  }, [person.handle]);
+
+  useEffect(() => {
     const history = historyRef.current;
     if (!history || !messages.length) return;
     const firstLoad = !hasInitialChatScrollRef.current;
@@ -270,12 +276,6 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     });
     return () => window.cancelAnimationFrame(frame);
   }, [messages.length, person.handle]);
-
-  useEffect(() => {
-    hasInitialChatScrollRef.current = false;
-    shouldAutoScrollRef.current = true;
-    pendingOwnMessageScrollRef.current = false;
-  }, [person.handle]);
   const [voicePreviewPlaying, setVoicePreviewPlaying] = useState(false);
   const [voicePreviewSpeed, setVoicePreviewSpeed] = useState(1);
   const [voiceWaveform, setVoiceWaveform] = useState<number[]>(Array(36).fill(3));
@@ -1499,6 +1499,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
       time: timeNow(),
       ...(isVideo ? { videoUrl: url } : { imageUrl: url })
     };
+    pendingOwnMessageScrollRef.current = true;
     setMessages(current => [...current, next]);
     onMessageSent(next.text, next.time);
     
@@ -1931,6 +1932,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
                     <img src={selectedChatGif.original} alt={selectedChatGif.title} decoding="async"/>
                     <button type="button" className="private-apply-theme" onClick={() => {
                       const next: ChatMessage = { id: `message-${Date.now()}`, text: "GIF", fromMe: true, time: timeNow(), imageUrl: selectedChatGif.original };
+                      pendingOwnMessageScrollRef.current = true;
                       setMessages(current => [...current, next]); onMessageSent("GIF", next.time); setSelectedChatGif(null); setChatMediaTool(null); setAttachmentOpen(false);
                     }}>Send GIF</button>
                   </div>
