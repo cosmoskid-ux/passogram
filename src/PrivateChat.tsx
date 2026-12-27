@@ -492,6 +492,11 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     return () => window.clearTimeout(timeout);
   }, [callStage, callKind, voiceRemoteReady]);
 
+  useEffect(() => () => {
+    // Leaving the chat must not leave a microphone or Agora session running.
+    void cleanupAgoraVoiceSession();
+  }, []);
+
   useEffect(() => {
     const voiceCallInProgress = callKind === "voice" && ["outgoing", "active", "mini"].includes(callStage);
     if (!callId || (callStage !== "outgoing" && !voiceCallInProgress)) return;
@@ -1994,7 +1999,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
             <span style={{fontSize:".72rem",color:"#d9b96e"}}>{callActionPending ? "Connecting…" : `Incoming ${incomingCall.kind} call`}</span>
           </div>
           <button type="button" onClick={() => void declineIncomingCall()} disabled={callActionPending} aria-label="Decline call"
-            style={{width:42,height:42,border:0,borderRadius:"50%",color:"#fff",background:"#a82e48",display:"grid",placeItems:"center",opacity:callActionPending?.55:1}}><PhoneOff size={19}/></button>
+            style={{width:42,height:42,border:0,borderRadius:"50%",color:"#fff",background:"#a82e48",display:"grid",placeItems:"center",opacity:callActionPending ? .55 : 1}}><PhoneOff size={19}/></button>
           <button type="button" onClick={() => void acceptIncomingCall()} disabled={callActionPending} aria-label={callActionPending ? "Connecting call" : "Answer call"}
             style={{width:42,height:42,border:0,borderRadius:"50%",color:"#fff",background:"#27875f",display:"grid",placeItems:"center",opacity:callActionPending?.55:1}}>{callActionPending ? <span style={{fontSize:".58rem",fontWeight:700}}>…</span> : <Phone size={19}/>}</button>
         </div>
