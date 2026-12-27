@@ -431,10 +431,22 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
         } satisfies ChatMessage));
         setMessages(history);
         setShowFirstContactIntro(history.length === 0);
+        const markIncomingMessagesRead = async (messageId?: string) => {
+          let update = supabase.from("direct_messages").update({ read_at: new Date().toISOString() })
+            .eq("recipient_id", currentUserId).is("read_at", null);
+          update = messageId
+            ? update.eq("id", messageId)
+            : update.eq("sender_id", peer.id);
+          const { error } = await update;
+          if (error) throw error;
+        };
+        const reportReadUpdateFailure = (error: unknown) => {
+          console.error("Passogram could not mark incoming messages as read:", error);
+          if (active) showToast("Messages opened, but read status couldn't sync. Please try again.");
+        };
         markUnreadAsViewed = () => {
           if (document.visibilityState !== "visible") return;
-          void supabase.from("direct_messages").update({ read_at: new Date().toISOString() })
-            .eq("sender_id", peer.id).eq("recipient_id", currentUserId).is("read_at", null);
+          void markIncomingMessagesRead().catch(reportReadUpdateFailure);
         };
         markUnreadAsViewed();
         document.addEventListener("visibilitychange", markUnreadAsViewed);
@@ -453,8 +465,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
             };
             setMessages(current => current.some(item => item.id === incoming.id) ? current : [...current, incoming]);
             if (document.visibilityState === "visible") {
-              void supabase.from("direct_messages").update({ read_at: new Date().toISOString() })
-                .eq("id", row.id).eq("recipient_id", currentUserId);
+              void markIncomingMessagesRead(row.id).catch(reportReadUpdateFailure);
             }
           })
           .on("postgres_changes", {
