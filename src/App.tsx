@@ -1979,14 +1979,30 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileHandle, ownPr
         id: string; sender_id: string; recipient_id: string;
         body: string; created_at: string; read_at: string | null;
       }>();
-      const unreadByPeer = new Map<string, number>();
       for (const row of rows ?? []) {
         const peerId = row.sender_id === userId ? row.recipient_id : row.sender_id;
         if (!latestByPeer.has(peerId)) latestByPeer.set(peerId, row);
-        if (row.recipient_id === userId && !row.read_at) {
-          unreadByPeer.set(peerId, (unreadByPeer.get(peerId) ?? 0) + 1);
-        }
       }
+
+      // Count only incoming messages that are still unread. Fetch in pages so
+      // older unread messages are not silently omitted by the recent-message
+      // preview limit above.
+      const unreadByPeer = new Map<string, number>();
+      const unreadPageSize = 1000;
+      for (let offset = 0; active; offset += unreadPageSize) {
+        const { data: unreadRows, error: unreadError } = await supabase.from("direct_messages")
+          .select("sender_id")
+          .eq("recipient_id", userId)
+          .is("read_at", null)
+          .order("created_at", { ascending: false })
+          .range(offset, offset + unreadPageSize - 1);
+        if (unreadError) throw unreadError;
+        for (const unreadRow of unreadRows ?? []) {
+          unreadByPeer.set(unreadRow.sender_id, (unreadByPeer.get(unreadRow.sender_id) ?? 0) + 1);
+        }
+        if (!unreadRows || unreadRows.length < unreadPageSize) break;
+      }
+      if (!active) return;
       const peerIds = [...latestByPeer.keys()];
       if (!peerIds.length) {
         setConversations([]);
@@ -2049,6 +2065,10 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileHandle, ownPr
           event: "INSERT", schema: "public", table: "direct_messages",
           filter: `sender_id=eq.${userId}`
         }, () => { void loadRemoteInbox().catch(error => console.warn("Inbox refresh failed:", error)); })
+        .on("postgres_changes", {
+          event: "UPDATE", schema: "public", table: "direct_messages",
+          filter: `recipient_id=eq.${userId}`
+        }, () => { void loadRemoteInbox().catch(error => console.warn("Inbox unread-count refresh failed:", error)); })
         .subscribe();
     });
 
