@@ -319,7 +319,7 @@ export default function GroupChatsScreen({onBack,onOpenProfile,initialGroupId}:{
    }else change(g=>({...g,messages:g.messages.map(m=>m.id===targetId?{...m,text:nextText,editedAt}:m.replyToId===targetId?{...m,reply:nextText}:m)}));
    notify("Message edited.");return;
   }
-  if(group?.cloud){if(sendingText.current)return;sendingText.current=true;pendingOwnGroupScroll.current=true;const messageText=draft.trim(),replySnapshot=reply;setDraft("");setReply(null);try{const sent=await persistCloudMessage({text:messageText},replySnapshot);if(!sent)throw new Error("Your group session is not ready. Please retry.");}catch(error){setDraft(current=>current||messageText);setReply(current=>current||replySnapshot);notify(error instanceof Error?error.message:"Message could not be sent. Please retry.");}finally{sendingText.current=false;}return;}
+  if(group?.cloud){if(sendingText.current)return;sendingText.current=true;pendingOwnGroupScroll.current=true;const messageText=draft.trim(),replySnapshot=reply;setDraft("");setReply(null);try{const sent=await persistCloudMessage({text:messageText},replySnapshot);if(!sent)throw new Error("Your group session is not ready. Please retry.");}catch(error){pendingOwnGroupScroll.current=false;setDraft(current=>current||messageText);setReply(current=>current||replySnapshot);notify(error instanceof Error?error.message:"Message could not be sent. Please retry.");}finally{sendingText.current=false;}return;}
   pendingOwnGroupScroll.current=true;
   const item:Msg={id:id("msg"),sender:"You",text:draft.trim(),time:Date.now(),reply:reply?.text,replyToId:reply?.id,replyToSender:reply?.sender};change(g=>({...g,messages:[...g.messages,item]}));setDraft("");setReply(null);
  }
