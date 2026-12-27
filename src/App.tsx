@@ -2049,6 +2049,11 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileHandle, ownPr
       });
     }
 
+    const refreshInboxFromChat = () => {
+      void loadRemoteInbox().catch(error => console.warn("Inbox refresh after opening a chat failed:", error));
+    };
+    window.addEventListener("passogram-inbox-refresh", refreshInboxFromChat);
+
     void loadRemoteInbox().catch(error => {
       console.error("Passogram inbox could not sync:", error);
     });
@@ -2077,6 +2082,7 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileHandle, ownPr
     }, 30000);
     return () => {
       active = false;
+      window.removeEventListener("passogram-inbox-refresh", refreshInboxFromChat);
       window.clearInterval(activityRefresh);
       if (channel) void supabase.removeChannel(channel);
     };
