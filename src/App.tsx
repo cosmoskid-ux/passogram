@@ -1005,7 +1005,7 @@ function ReelsScreen({ reels, creatorProfiles, onStartSpotlight, selectedReelId,
   const [transitionPhase, setTransitionPhase] = useState<"idle" | "exit" | "enter">("idle");
   const [transitionDirection, setTransitionDirection] = useState<"up" | "down">("up");
   const transitionTimer = useRef<number | null>(null);
-  const touchStartY = useRef<number | null>(null);
+  const pointerStartY = useRef<number | null>(null);
   const lastReelNavigationAt = useRef(0);
   const currentReel = (selectedReelId ? reels.find(item => item.id === selectedReelId) : reels[reelIndex]) ?? null;
   const activeReelId = currentReel?.id ?? "demo-reel-001";
@@ -1045,16 +1045,20 @@ function ReelsScreen({ reels, creatorProfiles, onStartSpotlight, selectedReelId,
     navigateReel(event.deltaY > 0 ? 1 : -1);
   }
 
-  function handleReelTouchStart(event: React.TouchEvent<HTMLElement>) {
-    touchStartY.current = event.touches[0]?.clientY ?? null;
+  function handleReelPointerDown(event: React.PointerEvent<HTMLElement>) {
+    if (!event.isPrimary) return;
+    pointerStartY.current = event.clientY;
   }
 
-  function handleReelTouchEnd(event: React.TouchEvent<HTMLElement>) {
-    if (touchStartY.current === null) return;
-    const endY = event.changedTouches[0]?.clientY ?? touchStartY.current;
-    const distance = touchStartY.current - endY;
-    touchStartY.current = null;
-    if (Math.abs(distance) > 48) navigateReel(distance > 0 ? 1 : -1);
+  function handleReelPointerUp(event: React.PointerEvent<HTMLElement>) {
+    if (pointerStartY.current === null || !event.isPrimary) return;
+    const distance = pointerStartY.current - event.clientY;
+    pointerStartY.current = null;
+    if (Math.abs(distance) > 42) navigateReel(distance > 0 ? 1 : -1);
+  }
+
+  function handleReelPointerCancel() {
+    pointerStartY.current = null;
   }
   const reelSource = currentReel?.mediaUrl ?? "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4";
   const reelCaption = currentReel?.caption || "";
@@ -1491,7 +1495,7 @@ function ReelsScreen({ reels, creatorProfiles, onStartSpotlight, selectedReelId,
   }
 
   return (
-    <section className={`reels-screen reel-transition-${transitionPhase} reel-transition-${transitionDirection}`} aria-label="Reels" onWheel={handleReelWheel} onTouchStart={handleReelTouchStart} onTouchEnd={handleReelTouchEnd}>
+    <section className={`reels-screen reel-transition-${transitionPhase} reel-transition-${transitionDirection}`} aria-label="Reels" onWheel={handleReelWheel} onPointerDown={handleReelPointerDown} onPointerUp={handleReelPointerUp} onPointerCancel={handleReelPointerCancel}>
       <video
         ref={node => { videoRef.current = node; }}
         className="reel-video"
