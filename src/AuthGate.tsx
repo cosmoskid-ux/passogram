@@ -210,10 +210,6 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
     setHasAppSession(false);
     setError("");
     try {
-      if (user.is_anonymous) {
-        setHasAppSession(true);
-        return;
-      }
       const { data: existingProfile, error: profileLookupError } = await supabase
         .from("profiles")
         .select("username,full_name,avatar_url")
@@ -231,7 +227,10 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
       if (profileIsComplete) {
         clearProfileTextDraft(user.id);
         void clearProfilePhotoDraft(user.id);
-        if (showReturningConfirmation) {
+        if (user.user_metadata?.passogram_discovery_pending) {
+          setScreen("discoverMembers");
+          await loadDiscoverMembers();
+        } else if (showReturningConfirmation) {
           setExpectedUsername(String(existingProfile?.username ?? "").replace(/^@/, "").toLowerCase());
           setReturningUsername("");
           setScreen("returning");
@@ -275,12 +274,8 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
       } else if (session.user.user_metadata?.passogram_registration_pending) {
         setHasAppSession(false);
         setScreen("welcome");
-      } else if (session.user.user_metadata?.passogram_discovery_pending) {
-        setHasAppSession(false); setScreen("discoverMembers"); await loadDiscoverMembers();
-      } else if (session.user.is_anonymous) {
-        // Existing anonymous Passogram accounts keep their original user ID and content.
-        setHasAppSession(true);
-      } else if (session.user.email && session.user.email_confirmed_at) {
+      } else if (session.user.is_anonymous || (session.user.email && session.user.email_confirmed_at)) {
+        // Every signed-in identity, including legacy anonymous accounts, must pass the mandatory profile setup gate.
         await routeAuthenticatedAccount(session.user);
       } else {
         setHasAppSession(false);
@@ -304,10 +299,8 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
         setRecoveryMode(true); setScreen("setPassword"); setHasAppSession(false); setChecking(false);
       } else if (session?.user.user_metadata?.passogram_registration_pending) {
         setScreen("welcome"); setHasAppSession(false); setChecking(false);
-      } else if (session?.user.user_metadata?.passogram_discovery_pending) {
-        setHasAppSession(false); setScreen("discoverMembers"); setChecking(false); void loadDiscoverMembers();
-      } else if (session?.user.is_anonymous && !registrationFlowRef.current) {
-        setHasAppSession(true); setChecking(false);
+      } else if (event === "SIGNED_IN" && session?.user.is_anonymous && !registrationFlowRef.current) {
+        void routeAuthenticatedAccount(session.user);
       } else if (session?.user.email && session.user.email_confirmed_at && finishingRegistrationRef.current) {
         setScreen("welcomeComplete"); setHasAppSession(false); setChecking(false);
       } else if (event === "SIGNED_IN" && session?.user.email && session.user.email_confirmed_at) {
@@ -434,7 +427,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
       return;
     }
     setError("");
-    setHasAppSession(true);
+    await enterAfterWelcome();
   }
 
   async function loadDiscoverMembers() {
@@ -480,7 +473,11 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
         const { error } = await supabase.auth.updateUser({ data: { ...((data.user.user_metadata ?? {}) as Record<string, unknown>), passogram_discovery_pending: false } });
         if (error) throw error;
       }
-      setForceAuthPreview(false); setHasAppSession(true);
+      const { data: refreshed, error: refreshError } = await supabase.auth.getUser();
+      if (refreshError) throw refreshError;
+      if (!refreshed.user) throw new Error("Your sign-in session expired. Please sign in again.");
+      setForceAuthPreview(false);
+      await routeAuthenticatedAccount(refreshed.user);
     } catch (cause) { setDiscoverError(messageFor(cause)); }
   }
 
@@ -767,7 +764,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
         setWelcomeName(String(metadata.full_name ?? ""));
         setPassword(""); setConfirmPassword(""); setScreen("welcomeComplete"); setHasAppSession(false);
       } else {
-        setPassword(""); setConfirmPassword(""); setForceAuthPreview(false); setHasAppSession(true);
+        setPassword(""); setConfirmPassword(""); setForceAuthPreview(false); await enterAfterWelcome();
       }
     } catch (cause) { setError(messageFor(cause)); }
     finally { setBusy(false); }
@@ -833,12 +830,12 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
             <button className="auth-primary" disabled={busy}>{busy ? "Sending verification…" : "Verify email"}</button>
           </form>
           <p className="auth-helper">We'll verify your email first. You'll create your password afterwards.</p>
-          <button className="auth-back-link" type="button" onClick={()=>{setHasAppSession(true);setScreen("welcome");}}>Cancel and return to Passogram</button>
+          <button className="auth-back-link" type="button" onClick={() => void enterAfterWelcome()}>Cancel and return to Passogram</button>
         </>}
 
         {screen === "accountSecured" && <>
           <div className="auth-intro"><span className="auth-eyebrow">ACCOUNT SECURITY</span><h1>Your account is already secured.</h1><p>This Passogram account already has permanent sign-in credentials.</p></div>
-          <button className="auth-primary" onClick={()=>setHasAppSession(true)}>Return to Passogram</button>
+          <button className="auth-primary" onClick={() => void enterAfterWelcome()}>Return to Passogram</button>
         </>}
 
         {screen === "profileSetup" && <>
