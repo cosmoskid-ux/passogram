@@ -262,3 +262,33 @@
 @media(prefers-reduced-motion:reduce) {
   .asno-floating-trigger.asno-world-roaming { transition:none!important; }
 }
+
+
+/* Baby ASNO home: edge-to-edge mobile composition with no enclosing card. */
+.asno-home-screen { overflow:hidden; padding-left:18px; padding-right:18px; background:radial-gradient(ellipse at 50% 37%,rgba(115,83,190,.22),transparent 48%),linear-gradient(160deg,#111A32 0%,#0B1227 68%,#11142B 100%); }
+.asno-home-screen>header { flex:0 0 42px; position:relative; z-index:2; }
+.asno-home-header>button { width:38px;height:38px;display:grid;place-items:center;border:1px solid rgba(209,194,255,.16);border-radius:50%;color:#F3EEFF;background:rgba(255,255,255,.055); }
+.asno-home-header>span:nth-child(2) { position:absolute;left:50%;transform:translateX(-50%);font-size:12px;letter-spacing:.19em;color:#F0EAFE; }
+.asno-home-stage { font-size:10px!important;letter-spacing:.04em!important;color:#C5B6F3!important; }
+.asno-home-content { position:relative;isolation:isolate;flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 0 5px;text-align:center; }
+.asno-home-orbit { position:absolute;z-index:-1;width:min(76vw,310px);aspect-ratio:1;border:1px solid rgba(176,151,255,.12);border-radius:50%;box-shadow:0 0 70px rgba(128,94,221,.12),inset 0 0 50px rgba(128,94,221,.07);pointer-events:none; }
+.asno-home-orbit i { position:absolute;width:5px;height:5px;border-radius:50%;background:#C9B5FF;box-shadow:0 0 12px #A98BFF; }
+.asno-home-orbit i:nth-child(1){top:13%;left:22%}.asno-home-orbit i:nth-child(2){right:11%;top:48%;background:#A7E4D0}.asno-home-orbit i:nth-child(3){bottom:16%;left:19%;background:#E5C77E}
+.asno-home-creature { width:min(66vw,260px);height:min(34vh,260px);min-height:150px;display:grid;place-items:center; }
+.asno-home-creature .asno-creature-3d { width:100%;height:100%;max-width:260px; }
+.asno-home-content>h1 { margin:0;color:#FBF8FF;font-size:clamp(23px,6vw,29px);font-weight:850;letter-spacing:.13em;text-shadow:0 0 22px rgba(180,151,255,.24); }
+.asno-home-greeting { margin:5px 0 8px;color:#BFC6DF;font-size:12px; }
+.asno-home-mood { display:flex;align-items:center;gap:7px;margin:0 0 16px;padding:6px 11px;border:1px solid rgba(172,224,204,.17);border-radius:30px;color:#C8E8DA;background:rgba(113,201,163,.07);font-size:10px; }
+.asno-mood-dot { width:6px;height:6px;border-radius:50%;background:#91DDBA;box-shadow:0 0 10px #91DDBA; }
+.asno-home-tiles { width:min(100%,390px);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px; }
+.asno-home-tile { min-height:68px;display:flex;align-items:center;justify-content:flex-start;gap:13px;padding:0 17px;border:1px solid rgba(201,187,255,.13);border-radius:18px;color:#F7F3FF;background:rgba(35,45,75,.62);box-shadow:inset 0 1px 0 rgba(255,255,255,.035);font:inherit;text-align:left;transition:transform .18s ease,border-color .18s ease,background .18s ease; }
+.asno-home-tile:active { transform:scale(.97);background:rgba(62,65,107,.72); }
+.asno-home-tile svg { width:23px;height:23px;flex:0 0 23px;stroke-width:2.1; }
+.asno-home-tile strong { font-size:13px;font-weight:760; }
+.asno-care-tile svg { color:#F5A9C9; }.asno-customize-tile svg { color:#C7A8FF; }.asno-evolution-tile svg { color:#F6D47B; }.asno-activities-tile svg { color:#8EDCC5; }
+.asno-home-progress { width:min(100%,390px);display:grid;grid-template-columns:1fr auto;gap:7px;margin-top:14px;color:#AEB9D4;font-size:9px;text-align:left; }
+.asno-home-progress span:last-of-type { text-align:right; }
+.asno-home-progress>i { grid-column:1/-1;height:4px;overflow:hidden;border-radius:10px;background:rgba(255,255,255,.1); }
+.asno-home-progress>i>b { display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#9B83E9,#D8B8FF);box-shadow:0 0 10px rgba(172,139,255,.45); }
+@media(max-height:700px) { .asno-home-screen{padding-top:calc(env(safe-area-inset-top,0px) + 8px);padding-bottom:calc(env(safe-area-inset-bottom,0px) + 8px)} .asno-home-creature{height:min(28vh,205px);min-height:112px;width:min(56vw,220px)} .asno-home-mood{margin-bottom:10px} .asno-home-tile{min-height:57px} .asno-home-tiles{gap:8px} .asno-home-progress{margin-top:10px} }
+@media(prefers-reduced-motion:reduce) { .asno-home-tile{transition:none} }

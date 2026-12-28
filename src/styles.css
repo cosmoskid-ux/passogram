@@ -6814,7 +6814,6 @@ body:has(.group-chat-screen) .dock {
 .asno-world-stats span { display:flex; align-items:center; gap:5px; padding:7px 9px; border:1px solid rgba(255,255,255,.12); border-radius:20px; color:#D2CFF0; font-size:10px; }
 .asno-world-actions { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
 .asno-world-actions button { flex-direction:column; min-height:58px; }
-@media (max-width:380px) { .asno-adoption-card { padding:20px 16px; } .asno-outfit-options { grid-template-columns:1fr; } .asno-panel { right:8px; width:calc(100vw - 16px); } }
 
 .asno-name-field { display:block; margin:14px 0 2px; color:#F4F1FF; font-size:12px; font-weight:800; }
 .asno-name-field span { display:block; margin-bottom:7px; }
