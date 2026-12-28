@@ -6215,3 +6215,21 @@ body:has(.group-chat-screen) .dock {
   62% { transform:rotate(0) scale(.92); filter:brightness(1.02); }
   100% { opacity:1; transform:rotate(0) scale(.96); filter:brightness(1); }
 }
+
+
+/* EXTRA FIX 008: clearly identify profiles that already follow the signed-in user. */
+.profile-follows-you {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: fit-content;
+  margin: 8px auto 0;
+  padding: 5px 10px;
+  border: 1px solid rgba(185,162,244,.32);
+  border-radius: 999px;
+  color: #d8c9ff;
+  background: rgba(128,96,213,.13);
+  font-size: .7rem;
+  font-weight: 700;
+  letter-spacing: .02em;
+}
