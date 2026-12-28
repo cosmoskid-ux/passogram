@@ -6062,8 +6062,9 @@ body:has(.group-chat-screen) .dock {
 .private-chat-screen .private-message-row .private-message-image-bubble {
   margin-block: 0;
 }
-/* Only incoming messages carry the other participant's avatar. Outgoing
-   messages align to the edge without an avatar or reserved avatar column. */
+/* Incoming message groups reserve a trailing avatar column so bubbles stay
+   aligned; the participant avatar appears only on the group's final message.
+   Outgoing messages align to the edge without an avatar column. */
 .private-chat-screen .private-message-row.is-outgoing {
   gap: 0;
 }
