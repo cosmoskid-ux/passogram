@@ -41,6 +41,8 @@ type ChatMessage = {
   videoUrl?: string;
   mediaPath?: string;
   mediaIsVideo?: boolean;
+  mediaIsAudio?: boolean;
+  replyToId?: string;
   kind?: "sticker" | "drawing" | "voice";
   audioUrl?: string;
   duration?: number;
@@ -51,11 +53,12 @@ type ChatMessage = {
 const GIPHY_MESSAGE_PREFIX = "[[PASSOGRAM_GIPHY]]";
 const STICKER_MESSAGE_PREFIX = "[[PASSOGRAM_STICKER]]";
 const DIRECT_MEDIA_MESSAGE_PREFIX = "[[PASSOGRAM_DIRECT_MEDIA]]";
-function decodeChatMessageBody(body: string): { text: string; imageUrl?: string; kind?: "sticker"; mediaPath?: string; mediaIsVideo?: boolean } {
+function decodeChatMessageBody(body: string): { text: string; imageUrl?: string; kind?: "sticker" | "voice"; mediaPath?: string; mediaIsVideo?: boolean; mediaIsAudio?: boolean; duration?: number } {
   if (body.startsWith(DIRECT_MEDIA_MESSAGE_PREFIX)) {
     try {
-      const payload = JSON.parse(body.slice(DIRECT_MEDIA_MESSAGE_PREFIX.length)) as { path?: string; video?: boolean };
+      const payload = JSON.parse(body.slice(DIRECT_MEDIA_MESSAGE_PREFIX.length)) as { path?: string; video?: boolean; audio?: boolean; duration?: number };
       if (typeof payload.path === "string" && payload.path.length < 1024 && !payload.path.startsWith("/") && !payload.path.includes("..")) {
+        if (payload.audio === true) return { text: "Voice message", mediaPath: payload.path, mediaIsAudio: true, kind: "voice", duration: Number.isFinite(payload.duration) ? Math.max(0, Number(payload.duration)) : 0 };
         return { text: payload.video ? "Video" : "Photo", mediaPath: payload.path, mediaIsVideo: payload.video === true };
       }
     } catch { /* Keep malformed legacy content readable as text. */ }
@@ -77,11 +80,20 @@ function decodeChatMessageBody(body: string): { text: string; imageUrl?: string;
   return { text: body };
 }
 
+function getReplyPreviewText(message: ChatMessage): string {
+  if (message.mediaIsAudio || message.kind === "voice") return "Voice message";
+  if (message.mediaIsVideo || message.videoUrl) return "Video";
+  if (message.kind === "sticker") return "Sticker";
+  if (message.text === "GIF") return "GIF";
+  if (message.imageUrl) return message.kind === "drawing" ? "Drawing" : "Photo";
+  return message.text || "Message";
+}
 
 async function resolveDirectChatMedia(message: ChatMessage): Promise<ChatMessage> {
   if (!message.mediaPath) return message;
   const { data, error } = await supabase.storage.from("passogram-media").createSignedUrl(message.mediaPath, 7 * 24 * 60 * 60);
-  if (error || !data?.signedUrl) throw error ?? new Error("The shared photo could not be opened.");
+  if (error || !data?.signedUrl) throw error ?? new Error("The shared attachment could not be opened.");
+  if (message.mediaIsAudio) return { ...message, audioUrl: data.signedUrl };
   return message.mediaIsVideo ? { ...message, videoUrl: data.signedUrl } : { ...message, imageUrl: data.signedUrl };
 }
 
@@ -435,18 +447,34 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
         if (!active) return;
         setMessagePeerId(peer.id);
         const { data: rows, error: messagesError } = await supabase.from("direct_messages")
-          .select("id,sender_id,recipient_id,body,created_at,read_at")
+          .select("id,sender_id,recipient_id,body,created_at,read_at,reply_to_id")
           .or(`and(sender_id.eq.${currentUserId},recipient_id.eq.${peer.id}),and(sender_id.eq.${peer.id},recipient_id.eq.${currentUserId})`)
           .order("created_at", { ascending: true }).limit(500);
         if (messagesError) throw messagesError;
         if (!active) return;
-        const history = await Promise.all((rows ?? []).map(async row => {
+        const loadedRows = rows ?? [];
+        const loadedIds = new Set(loadedRows.map(row => row.id));
+        const missingReplyIds = Array.from(new Set(loadedRows
+          .map(row => row.reply_to_id)
+          .filter((id): id is string => Boolean(id) && !loadedIds.has(id))));
+        let referencedRows: typeof loadedRows = [];
+        if (missingReplyIds.length) {
+          const { data: originals, error: originalsError } = await supabase.from("direct_messages")
+            .select("id,sender_id,recipient_id,body,created_at,read_at,reply_to_id")
+            .in("id", missingReplyIds);
+          if (originalsError) throw originalsError;
+          referencedRows = originals ?? [];
+        }
+        const historyRows = [...loadedRows, ...referencedRows]
+          .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
+        const history = await Promise.all(historyRows.map(async row => {
           const message = {
             id: row.id,
             ...decodeChatMessageBody(row.body),
             fromMe: row.sender_id === currentUserId,
             time: new Date(row.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
             readAt: row.read_at,
+            replyToId: row.reply_to_id ?? undefined,
             persisted: true
           } satisfies ChatMessage;
           try { return await resolveDirectChatMedia(message); }
@@ -483,13 +511,13 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
             event: "INSERT", schema: "public", table: "direct_messages",
             filter: `recipient_id=eq.${currentUserId}`
           }, payload => {
-            const row = payload.new as { id: string; sender_id: string; recipient_id: string; body: string; created_at: string };
+            const row = payload.new as { id: string; sender_id: string; recipient_id: string; body: string; created_at: string; reply_to_id?: string | null };
             if (row.sender_id !== peer.id || row.recipient_id !== currentUserId) return;
             void (async () => {
               const raw: ChatMessage = {
                 id: row.id, ...decodeChatMessageBody(row.body), fromMe: false,
                 time: new Date(row.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-                persisted: true
+                replyToId: row.reply_to_id ?? undefined, persisted: true
               };
               try {
                 const incoming = await resolveDirectChatMedia(raw);
@@ -507,13 +535,13 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
             event: "INSERT", schema: "public", table: "direct_messages",
             filter: `sender_id=eq.${currentUserId}`
           }, payload => {
-            const row = payload.new as { id: string; sender_id: string; recipient_id: string; body: string; created_at: string };
+            const row = payload.new as { id: string; sender_id: string; recipient_id: string; body: string; created_at: string; reply_to_id?: string | null };
             if (row.recipient_id !== peer.id || row.sender_id !== currentUserId) return;
             void (async () => {
               const raw: ChatMessage = {
                 id: row.id, ...decodeChatMessageBody(row.body), fromMe: true,
                 time: new Date(row.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-                readAt: null, persisted: true
+                replyToId: row.reply_to_id ?? undefined, readAt: null, persisted: true
               };
               try {
                 const sent = await resolveDirectChatMedia(raw);
@@ -1214,7 +1242,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
   const [reactionStickerTarget, setReactionStickerTarget] = useState<string | null>(null);
   const longPressTimerRef = useRef<number | null>(null);
   const suppressMessageClickRef = useRef(false);
-  const [replyDraft, setReplyDraft] = useState<string | null>(null);
+  const [replyDraft, setReplyDraft] = useState<ChatMessage | null>(null);
   const [selectedGalleryMedia, setSelectedGalleryMedia] = useState<{ file: File; url: string; isVideo: boolean; cameraCapture?: boolean } | null>(null);
   const [photoEditorOpen, setPhotoEditorOpen] = useState(false);
   const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
@@ -1504,19 +1532,56 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     if (voicePreviewAudioRef.current) voicePreviewAudioRef.current.playbackRate = next;
   }
 
-  function sendVoicePreview() {
+  async function sendVoicePreview() {
     if (!voicePreview) return;
-    const time = timeNow();
-    const next: ChatMessage = { id: `voice-${Date.now()}`, text: "Voice message", fromMe: true, time, kind: "voice", audioUrl: voicePreview.url, duration: voicePreview.duration };
-    pendingOwnMessageScrollRef.current = true;
-    setMessages(current => [...current, next]);
-    onMessageSent("Voice message", time);
-    
-    setVoicePreview(null);
-    setVoicePreviewPlaying(false);
-    setVoicePreviewSpeed(1);
-    setVoicePreviewCurrentTime(0);
-    setVoiceSeconds(0);
+    if (!currentUserId || !messagePeerId) {
+      showToast("This Passogram conversation isn't ready yet. Please try again.");
+      return;
+    }
+    const selected = voicePreview;
+    let mediaPath = "";
+    let messageSaved = false;
+    try {
+      showToast("Uploading your voice message…");
+      const audioBlob = await fetch(selected.url).then(response => {
+        if (!response.ok) throw new Error("The recorded voice message could not be read.");
+        return response.blob();
+      });
+      const contentType = (audioBlob.type || "audio/webm").split(";")[0].trim().toLowerCase();
+      const extension = contentType.includes("mp4") ? "m4a" : contentType.includes("ogg") ? "ogg" : contentType.includes("aac") ? "aac" : contentType.includes("mpeg") ? "mp3" : "webm";
+      mediaPath = `${currentUserId}/${messagePeerId}/${crypto.randomUUID()}.${extension}`;
+      const { error: uploadError } = await supabase.storage.from("passogram-media").upload(mediaPath, audioBlob, {
+        contentType, cacheControl: "31536000", upsert: false
+      });
+      if (uploadError) throw uploadError;
+      const body = DIRECT_MEDIA_MESSAGE_PREFIX + JSON.stringify({ path: mediaPath, audio: true, duration: selected.duration });
+      const { data, error } = await supabase.from("direct_messages")
+        .insert({ sender_id: currentUserId, recipient_id: messagePeerId, body, reply_to_id: replyDraft?.id ?? null })
+        .select("id,sender_id,recipient_id,body,created_at,reply_to_id")
+        .single();
+      if (error || !data) throw error ?? new Error("The voice message could not be saved.");
+      messageSaved = true;
+      const time = new Date(data.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      const next = await resolveDirectChatMedia({
+        id: data.id, text: "Voice message", fromMe: true, time, mediaPath,
+        mediaIsAudio: true, kind: "voice", duration: selected.duration,
+        replyToId: data.reply_to_id ?? undefined, readAt: null, persisted: true
+      });
+      pendingOwnMessageScrollRef.current = true;
+      setMessages(current => current.some(item => item.id === next.id) ? current : [...current, next]);
+      setShowFirstContactIntro(false);
+      onMessageSent("Voice message", time);
+      setReplyDraft(null);
+      setVoicePreview(null);
+      setVoicePreviewPlaying(false);
+      setVoicePreviewSpeed(1);
+      setVoicePreviewCurrentTime(0);
+      setVoiceSeconds(0);
+    } catch (error) {
+      if (mediaPath && !messageSaved) await supabase.storage.from("passogram-media").remove([mediaPath]);
+      console.error("Passogram voice message could not be sent:", error);
+      showToast("Your voice message couldn't be sent. Please try again.");
+    }
   }
 
   async function sendGifMessage(url: string) {
@@ -1530,8 +1595,8 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     }
     const body = GIPHY_MESSAGE_PREFIX + JSON.stringify({ url });
     const { data, error } = await supabase.from("direct_messages")
-      .insert({ sender_id: currentUserId, recipient_id: messagePeerId, body })
-      .select("id,sender_id,recipient_id,body,created_at")
+      .insert({ sender_id: currentUserId, recipient_id: messagePeerId, body, reply_to_id: replyDraft?.id ?? null })
+      .select("id,sender_id,recipient_id,body,created_at,reply_to_id")
       .single();
     if (error || !data) {
       console.error("Passogram GIF could not be sent:", error);
@@ -1541,11 +1606,12 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     const next: ChatMessage = {
       id: data.id, text: "GIF", imageUrl: url, fromMe: true,
       time: new Date(data.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-      readAt: null, persisted: true
+      replyToId: data.reply_to_id ?? undefined, readAt: null, persisted: true
     };
     pendingOwnMessageScrollRef.current = true;
     setMessages(current => current.some(item => item.id === next.id) ? current : [...current, next]);
     onMessageSent("GIF", next.time);
+    setReplyDraft(null);
     return true;
   }
 
@@ -1561,8 +1627,8 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     const stickerName = sticker.name.trim().slice(0, 80) || "Sticker";
     const body = STICKER_MESSAGE_PREFIX + JSON.stringify({ name: stickerName, url: sticker.url });
     const { data, error } = await supabase.from("direct_messages")
-      .insert({ sender_id: currentUserId, recipient_id: messagePeerId, body })
-      .select("id,sender_id,recipient_id,body,created_at")
+      .insert({ sender_id: currentUserId, recipient_id: messagePeerId, body, reply_to_id: replyDraft?.id ?? null })
+      .select("id,sender_id,recipient_id,body,created_at,reply_to_id")
       .single();
     if (error || !data) {
       console.error("Passogram sticker could not be sent:", error);
@@ -1572,12 +1638,13 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     const next: ChatMessage = {
       id: data.id, text: stickerName, imageUrl: sticker.url, kind: "sticker", fromMe: true,
       time: new Date(data.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-      readAt: null, persisted: true
+      replyToId: data.reply_to_id ?? undefined, readAt: null, persisted: true
     };
     pendingOwnMessageScrollRef.current = true;
     setMessages(current => current.some(item => item.id === next.id) ? current : [...current, next]);
     setShowFirstContactIntro(false);
     onMessageSent("Sticker: " + stickerName, next.time);
+    setReplyDraft(null);
     return true;
   }
 
@@ -1590,8 +1657,8 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
       return;
     }
     const { data, error } = await supabase.from("direct_messages")
-      .insert({ sender_id: currentUserId, recipient_id: messagePeerId, body: text })
-      .select("id,sender_id,recipient_id,body,created_at")
+      .insert({ sender_id: currentUserId, recipient_id: messagePeerId, body: text, reply_to_id: replyDraft?.id ?? null })
+      .select("id,sender_id,recipient_id,body,created_at,reply_to_id")
       .single();
     if (error || !data) {
       console.error("Passogram message could not be sent:", error);
@@ -1601,7 +1668,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     const next: ChatMessage = {
       id: data.id, text: data.body, fromMe: true,
       time: new Date(data.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-      readAt: null,
+      replyToId: data.reply_to_id ?? undefined, readAt: null,
       persisted: true
     };
     pendingOwnMessageScrollRef.current = true;
@@ -1813,18 +1880,19 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
       if (uploadError) throw uploadError;
       const body = DIRECT_MEDIA_MESSAGE_PREFIX + JSON.stringify({ path: mediaPath, video: isVideo });
       const { data, error } = await supabase.from("direct_messages")
-        .insert({ sender_id: currentUserId, recipient_id: messagePeerId, body })
-        .select("id,sender_id,recipient_id,body,created_at")
+        .insert({ sender_id: currentUserId, recipient_id: messagePeerId, body, reply_to_id: replyDraft?.id ?? null })
+        .select("id,sender_id,recipient_id,body,created_at,reply_to_id")
         .single();
       if (error || !data) {
         await supabase.storage.from("passogram-media").remove([mediaPath]);
         throw error ?? new Error("The media message was not saved.");
       }
       const time = new Date(data.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-      const next = await resolveDirectChatMedia({ id: data.id, text: isVideo ? "Video" : "Photo", fromMe: true, time, mediaPath, mediaIsVideo: isVideo, readAt: null, persisted: true });
+      const next = await resolveDirectChatMedia({ id: data.id, text: isVideo ? "Video" : "Photo", fromMe: true, time, mediaPath, mediaIsVideo: isVideo, replyToId: data.reply_to_id ?? undefined, readAt: null, persisted: true });
       pendingOwnMessageScrollRef.current = true;
       setMessages(current => current.some(item => item.id === next.id) ? current : [...current, next]);
       onMessageSent(next.text, next.time);
+      setReplyDraft(null);
       URL.revokeObjectURL(selected.url);
       setSelectedGalleryMedia(null);
       setAttachmentOpen(false);
@@ -1913,8 +1981,24 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     setMessageMenuMore(false);
   }
 
+  function jumpToOriginalMessage(messageId: string) {
+    const target = document.getElementById(`private-message-${messageId}`);
+    if (!target) { showToast("The original message is no longer available in this chat."); return; }
+    target.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+
   async function handleMessageAction(action: string, message: ChatMessage) {
-    if (action === "Reply") setReplyDraft(message.text);
+    if (action === "Reply") {
+      if (!message.persisted || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(message.id)) {
+        showToast("This message cannot be replied to because it is not saved yet.");
+      } else {
+        setReplyDraft(message);
+        setSelectedMessage(null);
+        setMessageMenuMore(false);
+        window.setTimeout(() => messageInputRef.current?.focus(), 0);
+      }
+      return;
+    }
     if (action === "Copy") void navigator.clipboard?.writeText(message.text).then(() => showToast("Message copied.")).catch(() => showToast("Copy unavailable here."));
     if (action === "Pin") setPinnedMessages(current => current.includes(message.id) ? current : [...current, message.id]);
     if (action === "Forward") { setForwardingMessage(message); setSelectedMessage(null); setMessageMenuMore(false); }
@@ -2144,13 +2228,15 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
               const latestMessageId = messages[messages.length - 1]?.id;
               const previous = groupedMessages[index - 1];
               const startsSenderGroup = !previous || previous.fromMe !== message.fromMe;
+              const originalReply = message.replyToId ? messages.find(item => item.id === message.replyToId) : undefined;
               return (
-                <div className={`private-message-row ${message.fromMe ? "is-outgoing" : "is-incoming"} ${startsSenderGroup ? "is-group-start" : "is-group-continuation"}`} key={message.id}>
+                <div id={`private-message-${message.id}`} className={`private-message-row ${message.fromMe ? "is-outgoing" : "is-incoming"} ${startsSenderGroup ? "is-group-start" : "is-group-continuation"}`} key={message.id}>
                   {!message.fromMe && startsSenderGroup && <TinyAvatar initials={person.initials} tone={person.tone} avatarUrl={person.avatarUrl}/>}
                   {!message.fromMe && !startsSenderGroup && <span className="private-message-avatar-space"/>}
                   <div className="private-message-stack">
+                    {message.replyToId && <button type="button" className="private-message-reply-quote" onClick={() => jumpToOriginalMessage(message.replyToId!)}><span>{originalReply ? (originalReply.fromMe ? "You" : person.name) : "Original message"}</span><strong>{originalReply ? getReplyPreviewText(originalReply) : "Original message unavailable"}</strong></button>}
                     {pinnedMessages.includes(message.id) && <span className="private-pinned-label"><Pin size={11}/> Pinned</span>}
-                    {replyDraft === message.text && <span className="private-reply-context">Replying to this message</span>}
+                    {replyDraft?.id === message.id && <span className="private-reply-context">Replying to this message</span>}
                     {message.kind === "voice" && message.audioUrl ? (
                       <div className="private-message-bubble private-message-voice-bubble" onPointerDown={() => startMessageLongPress(message.id)} onPointerUp={cancelMessageLongPress} onPointerLeave={cancelMessageLongPress} onPointerCancel={cancelMessageLongPress} onContextMenu={event => { event.preventDefault(); openMessageMenu(message.id); }}>
                         <VoiceMessageBubble src={message.audioUrl} duration={message.duration || 0} initials={message.fromMe ? (ownProfileName.trim().charAt(0).toUpperCase() || "Y") : person.initials} tone={message.fromMe ? "violet" : person.tone} fromMe={message.fromMe} avatarUrl={message.fromMe ? ownProfileAvatarUrl : person.avatarUrl} senderName={message.fromMe ? ownProfileName : person.name}/>
@@ -2380,7 +2466,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
         <form className="private-composer-row" onSubmit={event => sendMessage(event)} style={{background:"transparent"}}>
           <button type="button" className="private-icon-button private-plus-button" onClick={toggleAttachmentMenu} aria-label={attachmentOpen ? "Close attachments" : "Open attachments"} aria-expanded={attachmentOpen}>{attachmentOpen ? <X size={23}/> : <PlusCircle size={23}/>}</button>
           <div className="private-composer" style={{background:composerColour}}>
-            {replyDraft && <div className="private-reply-preview"><Reply size={13}/><span>{replyDraft}</span><button type="button" onClick={() => setReplyDraft(null)} aria-label="Cancel reply"><X size={14}/></button></div>}
+            {replyDraft && <div className="private-reply-preview"><Reply size={13}/><span><small>Replying to {replyDraft.fromMe ? "your message" : person.name}</small><strong>{getReplyPreviewText(replyDraft)}</strong></span><button type="button" onClick={() => setReplyDraft(null)} aria-label="Cancel reply"><X size={14}/></button></div>}
             <textarea ref={messageInputRef} value={draft} onChange={event => setDraft(event.target.value)} placeholder="Write a message..." rows={1} aria-label="Write a message" onKeyDown={event => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); sendMessage(); } }}/>
             {draft.trim() ? <button type="submit" className="private-send-button" aria-label="Send message"><Send size={19}/></button> : <>
               <button type="button" className="private-composer-icon" onClick={() => void openDeviceCamera()} aria-label="Open camera"><Camera size={19}/></button>
