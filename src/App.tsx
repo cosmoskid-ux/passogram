@@ -1120,7 +1120,17 @@ function ReelsScreen({ reels, creatorProfiles, onStartSpotlight, selectedReelId,
       setResolvedReelSource(currentReel.mediaUrl);
       return () => { active = false; };
     }
-    void getSharedMediaPlaybackUrl(currentReel).then(url => {
+    void (async () => {
+      const viewerId = await getOrCreatePassogramUserId();
+      const isLegacyOwnedReel = currentReel.owner_id === viewerId
+        && currentReel.media_mime_type.startsWith("video/")
+        && currentReel.processing_status === "ready"
+        && !currentReel.playback_variants?.hls_path
+        && !currentReel.media_path.startsWith("mux://");
+      return isLegacyOwnedReel
+        ? migrateLegacyReelToMux(currentReel)
+        : getSharedMediaPlaybackUrl(currentReel);
+    })().then(url => {
       if (active) setResolvedReelSource(url);
     }).catch(error => {
       console.warn("Passogram could not prepare the selected Reel:", error);
@@ -3004,7 +3014,6 @@ export default function App() {
     let active = true;
     async function refreshPublishedReels() {
       try {
-        const currentUserId = await getOrCreatePassogramUserId();
         const { data, error } = await supabase.from("media_items")
           .select("*")
           .eq("content_type", "Reel")
@@ -5551,7 +5560,7 @@ export default function App() {
                     <button className="post-more-trigger" type="button" aria-label="Post options" aria-haspopup="menu" onClick={() => { setPostMenu(post); setPostMenuMessage(""); }}><MoreHorizontal size={21} /></button>
                   </div>
                   <div className="post-media">
-                    {post.mediaType?.startsWith("video/") ? (post.processingStatus === "processing" || post.processingStatus === "failed" ? <div className="post-video-preparing"><Video size={30}/><strong>{post.processingStatus === "failed" ? "Video needs attention" : "Preparing video…"}</strong><span>{post.processingStatus === "failed" ? "Your post is saved, but video processing failed." : "Your post is published. Playback will appear here when ready."}</span></div> : <PostVideo src={post.image} mediaItem={post.mediaItem} muted={post.videoMuted} label={post.alt} trimStart={post.trimStart} trimEnd={post.trimEnd} />) : <img src={post.image} alt={post.alt} loading="lazy" />}
+                    {post.mediaType?.startsWith("video/") ? (post.processingStatus === "processing" || post.processingStatus === "failed" ? <div className="post-video-preparing"><Video size={30}/><strong>{post.processingStatus === "failed" ? "Video needs attention" : "Preparing video…"}</strong><span>{post.processingStatus === "failed" ? "Your post is saved, but video processing failed." : "Your post is published. Playback will appear here when ready."}</span></div> : <PostVideo src={post.image} mediaItem={"mediaItem" in post ? post.mediaItem : undefined} muted={post.videoMuted} label={post.alt} trimStart={post.trimStart} trimEnd={post.trimEnd} />) : <img src={post.image} alt={post.alt} loading="lazy" />}
                     {post.image && <button className="sound-control" type="button" aria-label="Sound is off"><Volume2 size={17} /></button>}
                     <div className="media-caption"><CaptionPreview caption={post.caption} className="media-caption-copy" /><span>♫ {post.track}</span></div>
                     <RepostersDisplay kind="post" itemId={post.id} count={postEngagementCounts[post.id]?.reposts ?? 0} className="post-reposters-float" />
