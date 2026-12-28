@@ -16,7 +16,7 @@ uniform float uBlink;
 uniform float uStage;
 uniform vec3 uTint;
 uniform float uAction;\nuniform float uNeed;
-#define MAX_STEPS 90
+#define MAX_STEPS 72
 #define MAX_DIST 8.0
 #define SURF 0.0015
 float hash(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
@@ -88,7 +88,7 @@ void main(){
     float core=exp(-length(pos-vec3(0.,.94,.04))*19.);
     col+=vec3(1.,.66,.25)*core*(.7+.3*sin(uTime*3.));
     float eyes=exp(-length(pos-vec3(-.245,.37,.49))*32.)+exp(-length(pos-vec3(.245,.37,.49))*32.);
-    col+=vec3(.18,.72,1.)*eyes*.35;
+    vec3 eyeTone=uNeed<1.5?vec3(.98,.66,.18):vec3(.22,.78,1.);\n    if(uNeed>.5) col=mix(col,eyeTone,smoothstep(.25,.9,eyes));\n    col+=vec3(.18,.72,1.)*eyes*.35;
     float shade=1.-smoothstep(.0,.8,length(pos.xy-vec2(0.,-.1)))*.22;
     col*=shade;
   }
