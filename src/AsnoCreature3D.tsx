@@ -15,7 +15,8 @@ uniform float uTime;
 uniform float uBlink;
 uniform float uStage;
 uniform vec3 uTint;
-uniform float uAction;\nuniform float uNeed;
+uniform float uAction;
+uniform float uNeed;
 #define MAX_STEPS 72
 #define MAX_DIST 8.0
 #define SURF 0.0015
@@ -88,7 +89,9 @@ void main(){
     float core=exp(-length(pos-vec3(0.,.94,.04))*19.);
     col+=vec3(1.,.66,.25)*core*(.7+.3*sin(uTime*3.));
     float eyes=exp(-length(pos-vec3(-.245,.37,.49))*32.)+exp(-length(pos-vec3(.245,.37,.49))*32.);
-    vec3 eyeTone=uNeed<1.5?vec3(.98,.66,.18):vec3(.22,.78,1.);\n    if(uNeed>.5) col=mix(col,eyeTone,smoothstep(.25,.9,eyes));\n    col+=vec3(.18,.72,1.)*eyes*.35;
+    vec3 eyeTone=uNeed<1.5?vec3(.98,.66,.18):vec3(.22,.78,1.);
+    if(uNeed>.5) col=mix(col,eyeTone,smoothstep(.25,.9,eyes));
+    col+=vec3(.18,.72,1.)*eyes*.35;
     float shade=1.-smoothstep(.0,.8,length(pos.xy-vec2(0.,-.1)))*.22;
     col*=shade;
   }
@@ -108,7 +111,8 @@ function compile(gl: WebGLRenderingContext, type: number, source: string) {
 
 export function AsnoCreature3D({ colour, outfit, sleepy=false, small=false, stage="baby", action="idle", need=null }: {colour:string;outfit:string;sleepy?:boolean;small?:boolean;stage?:string;action?:string;need?:"food"|"water"|null}) {
   const canvasRef=useRef<HTMLCanvasElement>(null);
-  const stageIndex=({baby:0,young:1,advanced:2,rare:3,legendary:4} as Record<string,number>)[stage]??0;\n  const needIndex=need==="food"?1:need==="water"?2:0;
+  const stageIndex=({baby:0,young:1,advanced:2,rare:3,legendary:4} as Record<string,number>)[stage]??0;
+  const needIndex=need==="food"?1:need==="water"?2:0;
   useEffect(()=>{
     const canvas=canvasRef.current;if(!canvas)return;
     const gl=canvas.getContext("webgl",{alpha:true,antialias:true,premultipliedAlpha:true});
