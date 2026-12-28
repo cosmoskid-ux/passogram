@@ -619,7 +619,7 @@ const posts: FeedPost[] = []; // Amara and Kai sample feed posts removed by requ
 const navigation = [
   { label: "Home", icon: House },
   { label: "Reels", icon: Video },
-  { label: "Create", icon: Plus },
+  { label: "Add", icon: Plus },
   { label: "Messages", icon: MessageCircle },
   { label: "My Page", icon: UserRound }
 ];
@@ -2664,6 +2664,13 @@ export default function App() {
   const [postRepostBusyIds, setPostRepostBusyIds] = useState<string[]>([]);
   const [postActionNotice, setPostActionNotice] = useState("");
   const [activeTab, setActiveTab] = useState("Home");
+  const [dockExpanded, setDockExpanded] = useState(false);
+  const [dockLastInteraction, setDockLastInteraction] = useState(0);
+  useEffect(() => {
+    if (!dockExpanded) return;
+    const idleTimer = window.setTimeout(() => setDockExpanded(false), 5 * 60 * 1000);
+    return () => window.clearTimeout(idleTimer);
+  }, [dockExpanded, dockLastInteraction]);
   const [pendingMessageUserId, setPendingMessageUserId] = useState<string | null>(null);
   const [pendingPushNotification, setPendingPushNotification] = useState<{ id?: string; announcementId?: string } | null>(null);
   useEffect(() => { try { const target = sessionStorage.getItem("passogram:open-message-user:v1"); if (target) { sessionStorage.removeItem("passogram:open-message-user:v1"); setPendingMessageUserId(target); setActiveTab("Messages"); } } catch { /* optional onboarding handoff */ } }, []);
@@ -5800,17 +5807,41 @@ export default function App() {
 
       {activeSpotlight && <Suspense fallback={<ScreenLoading />}><SpotlightViewer key={activeSpotlight.id} spotlight={activeSpotlight} onClose={closeSpotlight} onNext={advanceSpotlight} onPrevious={retreatSpotlight} onDeleted={(id) => { const remaining = spotlightQueue.filter(item => item.id !== id); setSpotlightQueue(remaining); const ownerId = activeSpotlight?.ownerId; const nextMine = remaining.find(item => item.ownerId === ownerId); setMySpotlightContent(nextMine ?? null); setMySpotlightActive(Boolean(nextMine)); closeSpotlight(); }} queueIndex={spotlightQueueIndex} queueLength={spotlightQueue.length || 1} /></Suspense>}
 
-      <nav className="dock" aria-label="Main navigation">
-        {navigation.map(({ label, icon: Icon }) => (
-          <button className={activeTab === label || (label === "Create" && createOpen) ? "dock-item active" : "dock-item"} key={label} type="button" aria-label={label} onClick={() => {
-            if (label === "Home") goHome();
-            else if (label === "Create") { setCreateOpen(true); }
-            else if (label === "My Page") { setSelectedProfile(null); setSearchOpen(false); setActiveTab("My Page"); }
-            else { setSelectedProfile(null); setActiveTab(label); }
-          }}>
-            <Icon size={20} strokeWidth={1.8} /><span>{label}</span>
+      <nav className={`dock ${dockExpanded ? "dock-expanded" : "dock-dormant"}`} aria-label="Main navigation">
+        {!dockExpanded ? (
+          <button
+            className="dock-orb"
+            type="button"
+            aria-label="Reveal navigation"
+            onClick={() => {
+              setDockLastInteraction(Date.now());
+              setDockExpanded(true);
+            }}
+          >
+            <span className="dock-orb-core" />
           </button>
-        ))}
+        ) : (
+          <>
+            <div className="dock-energy" aria-hidden="true" />
+            {navigation.map(({ label, icon: Icon }) => (
+              <button
+                className={`dock-item ${label === "Add" ? "dock-add" : ""} ${activeTab === label || (label === "Add" && createOpen) ? "active" : ""}`}
+                key={label}
+                type="button"
+                aria-label={label}
+                onClick={() => {
+                  setDockLastInteraction(Date.now());
+                  if (label === "Home") goHome();
+                  else if (label === "Add") { setCreateOpen(true); }
+                  else if (label === "My Page") { setSelectedProfile(null); setSearchOpen(false); setActiveTab("My Page"); }
+                  else { setSelectedProfile(null); setActiveTab(label); }
+                }}
+              >
+                <Icon size={label === "Add" ? 22 : 21} strokeWidth={label === "Add" ? 2 : 1.9} />
+              </button>
+            ))}
+          </>
+        )}
       </nav>
     </main>
   );
