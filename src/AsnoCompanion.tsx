@@ -102,26 +102,42 @@ export function AsnoCompanion({ userId }: { userId: string }) {
           if (!visible(el)) return;
           const r=el.getBoundingClientRect();
           if (r.width > innerWidth*.94 || r.height > innerHeight*.72) return;
-          candidates.push({el,mode,score:score+Math.random()*.35});
+          candidates.push({el,mode,score:score+Math.random()*.8});
         });
       };
-      add('article,[role="article"],[data-post-id],.post-card,.feed-post',"post",3);
-      add('[aria-label*="Passogram" i],[data-testid*="logo" i],header img,header svg,.app-logo',"logo",4);
-      add('nav button, [role="navigation"] button, .navigation-dock button',"dock",2);
-      add('button:not(.asno-floating-trigger):not([disabled]),[role="button"]:not([aria-disabled="true"])',"button",1);
-      add('h1,h2,h3,label,[data-asno-anchor="label"]',"label",.5);
-      const target=candidates.sort((a,b)=>b.score-a.score)[0];
-      if (!target) { setWorldPoint(null); worldTargetRef.current=null; return; }
+      // Real content wins; the brand mark is a last-resort anchor, never the default.
+      add('article,[role="article"],[data-post-id],.post-card,.feed-post',"post",6);
+      add('nav button, [role="navigation"] button, .navigation-dock button',"dock",4.5);
+      add('button:not(.asno-floating-trigger):not([disabled]),[role="button"]:not([aria-disabled="true"])',"button",3.5);
+      add('h1,h2,h3,label,[data-asno-anchor="label"]',"label",2.2);
+      add('[aria-label*="Passogram" i],[data-testid*="logo" i],header img,header svg,.app-logo',"logo",0.7);
+      const previous=worldTargetRef.current;
+      const fresh=candidates.filter(item=>item.el!==previous);
+      const pool=fresh.length ? fresh : candidates;
+      if (!pool.length) {
+        worldTargetRef.current=null;
+        setWorldMode("roam");
+        // Never make the pet disappear just because a screen has no recognised anchor.
+        setWorldPoint({x:Math.max(58,innerWidth*.78),y:Math.max(130,innerHeight*.72)});
+        timer=window.setTimeout(choose,3000);
+        return;
+      }
+      const highest=Math.max(...pool.map(item=>item.score));
+      const preferred=pool.filter(item=>item.score>=highest-1.35);
+      const target=preferred[Math.floor(Math.random()*preferred.length)];
       worldTargetRef.current=target.el;
       setWorldMode(target.mode);
       const r=target.el.getBoundingClientRect();
-      // Place ASNO just above the selected element; never cover its hit area.
-      setWorldPoint({x:Math.max(34,Math.min(innerWidth-34,r.left+r.width*.5)),y:Math.max(38,Math.min(innerHeight-48,r.top-8))});
-      timer=window.setTimeout(choose, 4200 + Math.random()*2600);
+      // Keep the whole 48px pet on-screen, above the target's hit area.
+      setWorldPoint({
+        x:Math.max(58,Math.min(innerWidth-58,r.left+r.width*.5)),
+        y:Math.max(126,Math.min(innerHeight-92,r.top-10))
+      });
+      timer=window.setTimeout(choose,3200+Math.random()*1800);
     };
     const follow=()=> {
       const el=worldTargetRef.current;
-      if (!el || !visible(el)) { setWorldPoint(null); return; }
+      if (!el || !visible(el)) { clearTimeout(timer); choose(); return; }
       const r=el.getBoundingClientRect();
       setWorldPoint({x:Math.max(34,Math.min(innerWidth-34,r.left+r.width*.5)),y:Math.max(38,Math.min(innerHeight-48,r.top-8))});
     };
@@ -129,7 +145,7 @@ export function AsnoCompanion({ userId }: { userId: string }) {
     choose();
     window.addEventListener("scroll",onScroll,true);
     window.addEventListener("resize",onScroll);
-    const observer=new MutationObserver(()=>{ if(!worldTargetRef.current?.isConnected) { worldTargetRef.current=null; setWorldPoint(null); }});
+    const observer=new MutationObserver(()=>{ if(!worldTargetRef.current?.isConnected) { clearTimeout(timer); worldTargetRef.current=null; choose(); }});
     observer.observe(document.body,{childList:true,subtree:true});
     return ()=>{active=false;clearTimeout(timer);cancelAnimationFrame(raf);observer.disconnect();window.removeEventListener("scroll",onScroll,true);window.removeEventListener("resize",onScroll);};
   },[record?.adoption_status,record?.hibernating,panelOpen,setupOpen]);
@@ -166,7 +182,7 @@ export function AsnoCompanion({ userId }: { userId: string }) {
   // ASNO follows a calm, repeating autonomous behaviour cycle. Blinking is handled independently by its GLSL renderer.
   useEffect(() => {
     if (record?.adoption_status !== "adopted" || record.hibernating) return;
-    const sequence = ["sit", "wave", "stand", "jump", "glide", "juggle", "bounce", "plane", "web", "dock", "nod", "sit"];
+    const sequence = ["sit", "wave", "stand", "walk", "jump", "glide", "juggle", "bounce", "plane", "web", "dock", "nod"];
     let index = 0;
     let timer = 0;
     const advance = () => {

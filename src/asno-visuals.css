@@ -203,7 +203,6 @@
 .asno-creature-3d.asno-action-nod,
 .asno-creature-3d.asno-action-spin {
   filter:none!important;
-  animation:none!important;
   background:transparent!important;
   box-shadow:none!important;
 }
@@ -234,3 +233,14 @@
 @keyframes asno-world-glide{0%,100%{translate:-10px 0;rotate:-5deg}50%{translate:10px -10px;rotate:5deg}}
 @keyframes asno-world-hop{0%,100%{translate:0 0}50%{translate:0 -15px}}
 @media(prefers-reduced-motion:reduce){.asno-floating-trigger.asno-world-roaming,.asno-floating-trigger.asno-world-roaming .asno-creature-3d{animation:none!important;transition:none!important}}
+
+/* Activity cues for the canvas-based pet; movement is drawn frame-by-frame. */
+.asno-creature-3d.asno-action-walk { transform-origin:50% 78%; }
+.asno-creature-3d.asno-action-juggle,
+.asno-creature-3d.asno-action-bounce,
+.asno-creature-3d.asno-action-plane,
+.asno-creature-3d.asno-action-web { will-change:transform; }
+.asno-floating-trigger.asno-world-roaming { max-width:64px; max-height:64px; }
+@media (prefers-reduced-motion:reduce) {
+  .asno-floating-trigger.asno-floating-fly { animation:none!important; }
+}

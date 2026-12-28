@@ -59,8 +59,11 @@ export function AsnoCreature3D({
       const blinking = phase < 0.13;
       const bob = Math.sin(t * 2.1) * 5;
       const wave = props.action === "wave" ? Math.sin(t * 10) * 0.55 : 0;
-      const jumping = props.action === "jump" ? Math.max(0, Math.sin((t % 1.45) * Math.PI / 1.45)) * 28 : 0;
-      const flying = props.action === "fly" ? Math.sin(t * 2.8) * 18 - 13 : 0;
+      const jumping = props.action === "jump" ? Math.max(0, Math.sin((t % 1.05) * Math.PI / 1.05)) * 34 : 0;
+      const bouncing = props.action === "bounce" ? Math.abs(Math.sin(t * 5.2)) * 29 : 0;
+      const walking = props.action === "walk";
+      const walkCycle = walking ? Math.sin(t * 9) : 0;
+      const flying = ["fly","glide","plane","web"].includes(props.action) ? Math.sin(t * 2.8) * 18 - 13 : 0;
       const nod = props.action === "nod" ? Math.sin(t * 9) * 0.055 : 0;
       const sitting = props.action === "sit" ? 9 : 0;
       const standing = props.action === "stand" ? -7 : 0;
@@ -68,7 +71,7 @@ export function AsnoCreature3D({
       const sleepyScale = props.sleepy ? 0.985 : 1;
       const earTwitch = Math.sin(t * 1.7) * 0.07 + (props.action === "celebrate" ? Math.sin(t * 9) * 0.16 : 0);
       const tailWag = Math.sin(t * 4.2) * 0.32;
-      const centerY = 246 + bob - jumping + flying + sitting + standing;
+      const centerY = 246 + bob - jumping - bouncing + flying + sitting + standing;
 
       ctx.clearRect(0, 0, 480, 480);
 
@@ -134,24 +137,27 @@ export function AsnoCreature3D({
       // Short, naturally attached arms with rounded paws. Both respond to gestures.
       ctx.save();
       ctx.translate(-119, 65);
-      ctx.rotate(props.action === "wave" ? 0.42 : props.action === "fly" ? -0.5 : Math.sin(t * 2) * 0.045);
+      ctx.rotate(props.action === "wave" ? 0.42 : ["fly","glide","plane","web"].includes(props.action) ? -0.5 : props.action === "juggle" ? -0.72 : walking ? walkCycle * 0.42 : Math.sin(t * 2) * 0.045);
       ellipse(0, 5, 24, 34, deepFur);
       ellipse(-1, 2, 19, 27, lightFur);
       ctx.restore();
       ctx.save();
       ctx.translate(119, 65);
-      ctx.rotate(props.action === "wave" ? -0.95 + wave : props.action === "fly" ? -0.5 : Math.sin(t * 2 + 0.7) * 0.045);
+      ctx.rotate(props.action === "wave" ? -0.95 + wave : ["fly","glide","plane","web"].includes(props.action) ? -0.5 : props.action === "juggle" ? 0.72 : walking ? -walkCycle * 0.42 : Math.sin(t * 2 + 0.7) * 0.045);
       ellipse(0, 5, 24, 34, deepFur);
       ellipse(0, 2, 19, 27, lightFur);
       ctx.restore();
 
-      // Tiny legs connect the plush body to the little oval feet.
-      ellipse(-49, 132, 23, 25, deepFur);
-      ellipse(49, 132, 23, 25, deepFur);
-      ellipse(-50, 151, 37, 21, deepFur);
-      ellipse(50, 151, 37, 21, deepFur);
-      ellipse(-50, 147, 28, 13, lightFur);
-      ellipse(50, 147, 28, 13, lightFur);
+      // Tiny legs and feet: a visible alternating step when ASNO walks.
+      for (const side of [-1, 1]) {
+        ctx.save();
+        ctx.translate(side * 49, 132);
+        ctx.rotate(walking ? side * walkCycle * 0.48 : 0);
+        ellipse(0, 0, 23, 25, deepFur);
+        ellipse(side * 1, 19, 37, 21, deepFur);
+        ellipse(side * 1, 15, 28, 13, lightFur);
+        ctx.restore();
+      }
 
       // Big, glossy eyes with gentle colour-coded care signals.
       const eyeGlow = props.need === "food" ? "#FFC46A" : props.need === "water" ? "#72DFFF" : "#C7B5FF";
@@ -235,6 +241,43 @@ export function AsnoCreature3D({
         }
       }
 
+      // Props make the activity unmistakable while keeping the original soft character.
+      if (props.action === "juggle") {
+        for (let i = 0; i < 3; i++) {
+          const phase = t * 5 + i * (Math.PI * 2 / 3);
+          const bx = Math.sin(phase) * 66;
+          const by = -174 - Math.cos(phase) * 28;
+          const ball = ["#F6C96B","#A9D9FF","#D8B9FF"][i];
+          ellipse(bx, by, 11, 11, ball);
+          ellipse(bx - 3, by - 4, 3, 3, "rgba(255,255,255,.9)");
+        }
+      }
+      if (props.action === "plane") {
+        const px = Math.sin(t * 3.4) * 76;
+        const py = -155 + Math.cos(t * 3.4) * 18;
+        ctx.save();
+        ctx.translate(px, py);
+        ctx.rotate(-0.18 + Math.sin(t * 3.4) * 0.12);
+        ctx.fillStyle = "#F4F1FF";
+        ctx.beginPath();
+        ctx.moveTo(-25, 0); ctx.lineTo(27, -8); ctx.lineTo(5, 7); ctx.lineTo(-25, 0);
+        ctx.moveTo(-5, 1); ctx.lineTo(4, 18); ctx.lineTo(8, 5); ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+      if (props.action === "web") {
+        ctx.save();
+        ctx.strokeStyle = "rgba(235,241,255,.88)";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(0, -145);
+        ctx.quadraticCurveTo(Math.sin(t * 3) * 24, -190, Math.sin(t * 3.2) * 44, -226);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(Math.sin(t * 3.2) * 44, -226, 8, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
       ctx.restore();
       frame = requestAnimationFrame(draw);
     };
