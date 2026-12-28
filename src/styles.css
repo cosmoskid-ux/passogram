@@ -6552,6 +6552,196 @@ body:has(.group-chat-screen) .dock {
 .dock-item { z-index: 1; }
 
 
+/* Passogram Living Orb V3 — layered core, orbital light and responsive energy. */
+.dock {
+  box-shadow:
+    0 0 12px rgba(133, 80, 168, .18),
+    0 0 18px rgba(196, 154, 69, .12);
+}
+.dock::before {
+  border-radius: 0;
+  box-shadow:
+    inset 0 0 10px rgba(129, 80, 168, .09),
+    0 0 10px rgba(129, 80, 168, .16),
+    0 0 14px rgba(196, 154, 69, .11);
+}
+.dock-orb {
+  isolation: isolate;
+  overflow: visible;
+  border-color: rgba(239, 207, 126, .58);
+  background:
+    radial-gradient(circle at 34% 23%, rgba(255,255,255,.13), transparent 24%),
+    radial-gradient(circle at 50% 52%, rgba(58,43,20,.94), #080706 70%);
+  box-shadow:
+    inset 0 0 15px rgba(255, 222, 151, .12),
+    0 0 10px rgba(231, 187, 89, .2),
+    0 0 25px rgba(231, 187, 89, .12);
+  transition: transform .24s ease, box-shadow .3s ease, border-color .3s ease;
+}
+.dock-orb:active {
+  transform: scale(.91);
+  border-color: rgba(255, 231, 166, .95);
+  box-shadow: inset 0 0 18px rgba(255, 222, 151, .2), 0 0 22px rgba(231, 187, 89, .42);
+}
+.dock-orb::before {
+  inset: -8px;
+  border-color: rgba(207, 169, 94, .2);
+  box-shadow: 0 0 12px rgba(196, 154, 69, .13);
+  animation: dock-orb-breathe 3.8s ease-in-out infinite;
+}
+.dock-orb-aura {
+  position: absolute;
+  z-index: -1;
+  inset: -12px;
+  border: 1px solid rgba(142, 105, 205, .2);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(224, 181, 91, .13), rgba(119, 83, 181, .055) 48%, transparent 72%);
+  filter: blur(2px);
+  animation: dock-orb-aura 4.8s ease-in-out infinite;
+}
+.dock-orb-ring {
+  position: absolute;
+  inset: 5px;
+  border: 1px solid rgba(243, 211, 139, .48);
+  border-radius: 50%;
+  box-shadow: inset 0 0 7px rgba(246, 214, 145, .12), 0 0 7px rgba(226, 184, 91, .15);
+  animation: dock-orb-ring 8s linear infinite;
+}
+.dock-orb-core {
+  position: relative;
+  display: block;
+  width: 19px;
+  height: 19px;
+  border: 1px solid rgba(255, 237, 185, .74);
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 31% 23%, #fffbe9 0 5%, #ffe8a6 14%, #e2b95f 43%, #95641f 78%, #4a3218 100%);
+  box-shadow:
+    inset -3px -4px 7px rgba(76, 45, 9, .42),
+    inset 2px 2px 5px rgba(255, 255, 226, .68),
+    0 0 9px rgba(255, 216, 123, .88),
+    0 0 21px rgba(226, 177, 73, .52);
+  animation: dock-core-glow 3.2s ease-in-out infinite;
+}
+.dock-orb-inner {
+  position: absolute;
+  inset: 4px 5px 6px 4px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 25%, rgba(255,255,255,.9), rgba(255,242,194,.25) 55%, transparent 75%);
+  filter: blur(.4px);
+}
+.dock-orb-particles,
+.dock-expanded-orb-particles {
+  position: absolute;
+  inset: -7px;
+  border-radius: 50%;
+  pointer-events: none;
+  animation: dock-particle-orbit 7s linear infinite;
+}
+.dock-orb-particles i,
+.dock-expanded-orb-particles i {
+  position: absolute;
+  top: 1px;
+  left: 50%;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: #ffe7a5;
+  box-shadow: 0 0 6px 2px rgba(239, 197, 105, .65);
+}
+.dock-orb-particles i:nth-child(2),
+.dock-expanded-orb-particles i:nth-child(2) {
+  top: auto;
+  right: 2px;
+  bottom: 9px;
+  left: auto;
+  width: 2px;
+  height: 2px;
+  background: #c5a4ff;
+  box-shadow: 0 0 6px 2px rgba(155, 119, 220, .55);
+}
+.dock-orb-particles i:nth-child(3),
+.dock-expanded-orb-particles i:nth-child(3) {
+  top: 13px;
+  right: auto;
+  left: 0;
+  width: 2px;
+  height: 2px;
+}
+.dock-expanded-orb {
+  position: absolute;
+  z-index: 2;
+  top: -17px;
+  left: 50%;
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border: 1px solid rgba(236, 202, 119, .48);
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 25%, #40321b, #070707 72%);
+  box-shadow: 0 0 10px rgba(230, 186, 91, .3), 0 0 18px rgba(126, 88, 185, .18);
+  transform: translateX(-50%);
+  animation: dock-expanded-orb-in .42s cubic-bezier(.2,.8,.2,1) both;
+}
+.dock-expanded-orb-core {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 30% 25%, #fff7d9, #e4bb65 48%, #946322);
+  box-shadow: 0 0 7px #e9c16e, 0 0 15px rgba(224, 176, 76, .7);
+  animation: dock-core-glow 2.8s ease-in-out infinite;
+}
+.dock-expanded-orb-particles {
+  inset: 1px;
+}
+.dock-expanded-orb-particles i { width: 2px; height: 2px; }
+.dock-energy {
+  inset: 1px 0;
+  border-radius: 0;
+}
+.dock-energy::before {
+  background: conic-gradient(from 0deg, transparent 0 68%, rgba(151, 111, 213, .08) 72%, #9270c9 75%, #f3d78e 78%, #c18a2d 80%, transparent 84% 100%);
+}
+@keyframes dock-orb-aura {
+  0%, 100% { opacity: .35; transform: scale(.94); }
+  50% { opacity: .85; transform: scale(1.08); }
+}
+@keyframes dock-orb-ring {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+@keyframes dock-core-glow {
+  0%, 100% { filter: brightness(.94); }
+  50% { filter: brightness(1.2); }
+}
+@keyframes dock-particle-orbit {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+@keyframes dock-expanded-orb-in {
+  from { opacity: 0; transform: translateX(-50%) translateY(8px) scale(.65); }
+  to { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dock-orb::before,
+  .dock-orb-aura,
+  .dock-orb-ring,
+  .dock-orb-core,
+  .dock-orb-particles,
+  .dock-expanded-orb,
+  .dock-expanded-orb-core,
+  .dock-expanded-orb-particles {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+@media (max-width: 380px) {
+  .dock-orb { width: 44px; height: 44px; flex-basis: 44px; }
+  .dock-orb-core { width: 17px; height: 17px; }
+}
+
+
 /* ASNO: global floating companion, adoption invitation and dedicated companion views. */
 .asno-creature { display:block; width: min(190px, 62vw); height:auto; overflow:visible; filter: drop-shadow(0 14px 22px rgba(35, 42, 100, .32)); animation: asno-bob 3.2s ease-in-out infinite; }
 .asno-creature.is-small { width:44px; height:44px; filter: drop-shadow(0 5px 10px rgba(31, 38, 91, .35)); }
