@@ -1,0 +1,75 @@
+/* ASNO companion rendering: soft character art, richer material response and stage progression. */
+.asno-creature {
+  display:block;
+  width:min(220px,68vw);
+  height:auto;
+  overflow:visible;
+  filter:drop-shadow(0 12px 17px rgba(8,10,28,.38)) drop-shadow(0 0 14px rgba(220,190,120,.09));
+  animation:asno-bob 3.6s ease-in-out infinite;
+  transform-origin:50% 82%;
+}
+.asno-creature.is-small {
+  width:46px;
+  height:46px;
+  filter:drop-shadow(0 3px 5px rgba(8,10,28,.4)) drop-shadow(0 0 5px rgba(222,190,121,.2));
+}
+.asno-creature.asno-stage-baby { filter:drop-shadow(0 12px 17px rgba(8,10,28,.38)) drop-shadow(0 0 10px rgba(255,239,215,.16)); }
+.asno-creature.asno-stage-young { filter:drop-shadow(0 12px 18px rgba(8,10,28,.4)) drop-shadow(0 0 13px rgba(214,194,255,.15)); }
+.asno-creature.asno-stage-advanced { filter:drop-shadow(0 14px 20px rgba(8,10,28,.43)) drop-shadow(0 0 16px rgba(221,185,103,.2)); }
+.asno-creature.asno-stage-rare { filter:drop-shadow(0 15px 22px rgba(8,10,28,.45)) drop-shadow(0 0 20px rgba(173,143,255,.25)); }
+.asno-creature.asno-stage-legendary { filter:drop-shadow(0 16px 24px rgba(8,10,28,.46)) drop-shadow(0 0 24px rgba(245,209,126,.32)); }
+.asno-creature.is-small.asno-stage-baby,
+.asno-creature.is-small.asno-stage-young,
+.asno-creature.is-small.asno-stage-advanced,
+.asno-creature.is-small.asno-stage-rare,
+.asno-creature.is-small.asno-stage-legendary { filter:drop-shadow(0 3px 5px rgba(8,10,28,.4)); }
+@keyframes asno-bob { 0%,100% { translate:0 0; rotate:-.5deg; } 50% { translate:0 -5px; rotate:.5deg; } }
+
+.asno-evolution-progress,
+.asno-world-evolution {
+  display:grid;
+  gap:8px;
+  margin:11px 0;
+  padding:12px;
+  border:1px solid rgba(226,205,151,.17);
+  border-radius:13px;
+  background:linear-gradient(135deg,rgba(217,180,95,.075),rgba(128,96,213,.075));
+}
+.asno-evolution-heading,
+.asno-world-evolution>div {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  color:#C9C9DC;
+  font-size:11px;
+}
+.asno-evolution-heading strong,
+.asno-world-evolution strong { color:#F7E8BE; font-size:11px; }
+.asno-evolution-track,
+.asno-world-evolution>i {
+  display:block;
+  height:7px;
+  overflow:hidden;
+  border-radius:20px;
+  background:rgba(255,255,255,.1);
+}
+.asno-evolution-track i,
+.asno-world-evolution>i>b {
+  display:block;
+  height:100%;
+  border-radius:inherit;
+  background:linear-gradient(90deg,#8B70D7 0%,#D6B35F 70%,#FFF0B8 100%);
+  box-shadow:0 0 12px rgba(221,185,103,.32);
+  transition:width .35s ease;
+}
+.asno-evolution-progress>small,
+.asno-world-evolution>div span { color:#AEB4CC; font-size:10px; line-height:1.4; }
+.asno-world-evolution { width:min(86%,340px); margin:13px 0 0; text-align:left; }
+.asno-world-evolution>i { height:6px; }
+.asno-world-evolution>div { align-items:flex-start; flex-direction:column; gap:3px; }
+@media (prefers-reduced-motion:reduce) {
+  .asno-creature { animation:none!important; }
+  .asno-evolution-track i,
+  .asno-world-evolution>i>b { transition:none!important; }
+}
