@@ -1069,6 +1069,11 @@ function ReelsScreen({ reels, creatorProfiles, onStartSpotlight, selectedReelId,
     const now = Date.now();
     if (now - lastReelNavigationAt.current < 720) return;
     lastReelNavigationAt.current = now;
+    // Warm only the immediately upcoming Reel while the current one exits.
+    const nextReel = reels[nextIndex];
+    if (nextReel) void getSharedMediaPlaybackUrl(nextReel).catch(error => {
+      console.warn("Passogram could not prewarm the next Reel:", error);
+    });
     setTransitionDirection(direction > 0 ? "up" : "down");
     setTransitionPhase("exit");
     videoRef.current?.pause();
@@ -1106,7 +1111,24 @@ function ReelsScreen({ reels, creatorProfiles, onStartSpotlight, selectedReelId,
   function handleReelPointerCancel() {
     pointerStartY.current = null;
   }
-  const reelSource = currentReel?.mediaUrl ?? "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4";
+  const [resolvedReelSource, setResolvedReelSource] = useState("");
+  useEffect(() => {
+    let active = true;
+    setResolvedReelSource("");
+    if (!currentReel) return () => { active = false; };
+    if (currentReel.mediaUrl) {
+      setResolvedReelSource(currentReel.mediaUrl);
+      return () => { active = false; };
+    }
+    void getSharedMediaPlaybackUrl(currentReel).then(url => {
+      if (active) setResolvedReelSource(url);
+    }).catch(error => {
+      console.warn("Passogram could not prepare the selected Reel:", error);
+      if (active) setResolvedReelSource("");
+    });
+    return () => { active = false; };
+  }, [currentReel?.id, currentReel?.mediaUrl]);
+  const reelSource = currentReel ? resolvedReelSource : "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4";
   const reelCaption = currentReel?.caption || "";
   const reelCreator = currentReel ? creatorProfiles[currentReel.owner_id] : null;
   const reelUsername = reelCreator?.username ? "@" + reelCreator.username : "@passogram";
