@@ -5944,10 +5944,6 @@ export default function App() {
         ) : (
           <>
             <div className="dock-energy" aria-hidden="true" />
-            <div className="dock-expanded-orb" aria-hidden="true">
-              <span className="dock-expanded-orb-core" />
-              <span className="dock-expanded-orb-particles"><i /><i /><i /></span>
-            </div>
             {navigation.map(({ label, icon: Icon }) => (
               <button
                 className={`dock-item ${label === "Add" ? "dock-add" : ""} ${activeTab === label || (label === "Add" && createOpen) ? "active" : ""}`}
