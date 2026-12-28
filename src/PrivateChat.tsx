@@ -2233,6 +2233,8 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
               const originalReply = message.replyToId ? messages.find(item => item.id === message.replyToId) : undefined;
               return (
                 <div id={`private-message-${message.id}`} className={`private-message-row ${message.fromMe ? "is-outgoing" : "is-incoming"} ${startsSenderGroup ? "is-group-start" : "is-group-continuation"}`} key={message.id}>
+                  {!message.fromMe && endsSenderGroup && <TinyAvatar initials={person.initials} tone={person.tone} avatarUrl={person.avatarUrl}/>}
+                  {!message.fromMe && !endsSenderGroup && <span className="private-message-avatar-space"/>}
                   <div className="private-message-stack">
                     {message.replyToId && <button type="button" className="private-message-reply-quote" onClick={() => jumpToOriginalMessage(message.replyToId!)}><span>{originalReply ? (originalReply.fromMe ? "You" : person.name) : "Original message"}</span><strong>{originalReply ? getReplyPreviewText(originalReply) : "Original message unavailable"}</strong></button>}
                     {pinnedMessages.includes(message.id) && <span className="private-pinned-label"><Pin size={11}/> Pinned</span>}
@@ -2247,8 +2249,6 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
                     {messageReactions[message.id] && <span className="private-message-reaction" aria-label="Message reaction">{messageReactions[message.id].startsWith("https://") ? <img src={messageReactions[message.id]} alt="Sticker reaction" style={{width:42,height:42,objectFit:"contain",display:"block"}}/> : messageReactions[message.id]}</span>}
                     {message.fromMe && message.persisted && message.id === latestMessageId && <span className="private-viewed-label">{message.readAt ? "Viewed" : "Sent"}</span>}
                   </div>
-                  {!message.fromMe && endsSenderGroup && <TinyAvatar initials={person.initials} tone={person.tone} avatarUrl={person.avatarUrl}/>}
-                  {!message.fromMe && !endsSenderGroup && <span className="private-message-avatar-space"/>}
                 </div>
               );
             })}

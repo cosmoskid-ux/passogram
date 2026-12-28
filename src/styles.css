@@ -6062,7 +6062,7 @@ body:has(.group-chat-screen) .dock {
 .private-chat-screen .private-message-row .private-message-image-bubble {
   margin-block: 0;
 }
-/* Incoming message groups reserve a trailing avatar column so bubbles stay
+/* Incoming message groups reserve a leading avatar column so bubbles stay
    aligned; the participant avatar appears only on the group's final message.
    Outgoing messages align to the edge without an avatar column. */
 .private-chat-screen .private-message-row.is-outgoing {
