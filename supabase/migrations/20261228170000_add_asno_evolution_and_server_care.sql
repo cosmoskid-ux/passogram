@@ -39,7 +39,7 @@ create or replace function public.asno_record_care(p_kind text)
 returns setof public.asno_companions
 language plpgsql
 security definer
-set search_path = public, auth
+set search_path = ''
 as $$
 declare
   v_user_id uuid := auth.uid();
