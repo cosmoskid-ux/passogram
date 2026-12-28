@@ -116,6 +116,9 @@ export function AsnoCreature3D({ colour, outfit, sleepy=false, small=false, stag
   const stageIndex=({baby:0,young:1,advanced:2,rare:3,legendary:4} as Record<string,number>)[stage]??0;
   const outfitIndex=({none:0,"space-explorer":1,royal:2,casual:3,futuristic:4} as Record<string,number>)[outfit]??0;
   const actionIndex=({idle:0,sit:1,wave:2,stand:3,jump:4,fly:5,nod:6,spin:7} as Record<string,number>)[action]??0;
+  const actionRef=useRef(actionIndex);actionRef.current=actionIndex;
+  const needRef=useRef(needIndex);needRef.current=needIndex;
+  const outfitRef=useRef(outfitIndex);outfitRef.current=outfitIndex;
   const needIndex=need==="food"?1:need==="water"?2:0;
   useEffect(()=>{
     const canvas=canvasRef.current;if(!canvas)return;
@@ -142,14 +145,14 @@ export function AsnoCreature3D({ colour, outfit, sleepy=false, small=false, stag
         gl.uniform2f(resolution,w,h);const seconds=(now-start)/1000;
         gl.uniform1f(time,seconds);gl.uniform1f(blink,(seconds%3)/3);
         gl.uniform1f(stageLoc,stageIndex);gl.uniform3f(tint,rgb[0],rgb[1],rgb[2]);
-        gl.uniform1f(act,actionIndex);gl.uniform1f(needLoc,needIndex);gl.uniform1f(outfitLoc,outfitIndex);
+        gl.uniform1f(act,actionRef.current);gl.uniform1f(needLoc,needRef.current);gl.uniform1f(outfitLoc,outfitRef.current);
         gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
         frame=requestAnimationFrame(draw);
       };
       frame=requestAnimationFrame(draw);
     }catch(error){console.error("ASNO WebGL renderer unavailable; showing fallback surface.",error);}
     return()=>{alive=false;cancelAnimationFrame(frame);if(program)gl.deleteProgram(program);};
-  },[colour,stageIndex,action,actionIndex,needIndex,outfitIndex]);
+  },[colour,stageIndex]);
   const classes=["asno-creature-3d",small?"is-small":"", "asno-stage-"+stage,"asno-action-"+action,sleepy?"is-sleepy":"",outfit!=="none"?"has-outfit":"",outfit==="royal"?"outfit-royal":""].filter(Boolean).join(" ");
   return <canvas ref={canvasRef} className={classes} role="img" aria-label={`ASNO, a dimensional ${stage} companion`} style={{"--asno-render-colour":colour} as CSSProperties}/>;
 }
