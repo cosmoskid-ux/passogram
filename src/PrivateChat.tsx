@@ -1540,6 +1540,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     }
     const selected = voicePreview;
     let mediaPath = "";
+    let messageSaved = false;
     try {
       showToast("Uploading your voice message…");
       const audioBlob = await fetch(selected.url).then(response => {
@@ -1559,6 +1560,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
         .select("id,sender_id,recipient_id,body,created_at,reply_to_id")
         .single();
       if (error || !data) throw error ?? new Error("The voice message could not be saved.");
+      messageSaved = true;
       const time = new Date(data.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
       const next = await resolveDirectChatMedia({
         id: data.id, text: "Voice message", fromMe: true, time, mediaPath,
@@ -1576,7 +1578,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
       setVoicePreviewCurrentTime(0);
       setVoiceSeconds(0);
     } catch (error) {
-      if (mediaPath) await supabase.storage.from("passogram-media").remove([mediaPath]);
+      if (mediaPath && !messageSaved) await supabase.storage.from("passogram-media").remove([mediaPath]);
       console.error("Passogram voice message could not be sent:", error);
       showToast("Your voice message couldn't be sent. Please try again.");
     }
