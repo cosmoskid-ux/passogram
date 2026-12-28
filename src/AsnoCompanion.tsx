@@ -211,13 +211,16 @@ export function AsnoCompanion({ userId }: { userId: string }) {
   async function saveAdoption() {
     setBusy(true);
     setError("");
-    const { data, error: saveError } = await supabase.from("asno_companions").insert({
-      user_id: userId, adoption_status: "adopted", color: selectedColour, outfit: selectedOutfit, display_name: displayName.trim() || null, adopted_at: new Date().toISOString(),
-      hibernating: false, food_level: 100, water_level: 100, care_points: 0, form_stage: "baby",
-      updated_at: new Date().toISOString()
-    }).select("user_id, adoption_status, color, outfit, display_name, hibernating, food_level, water_level, care_points, form_stage, last_fed_at, last_watered_at").single();
+    const { data, error: saveError } = await supabase.rpc("asno_adopt", {
+      p_color: selectedColour,
+      p_outfit: selectedOutfit,
+      p_display_name: displayName.trim() || null
+    }).single();
     if (saveError || !data) {
-      setError("We couldn't save your ASNO yet. Please try again.");
+      console.error("ASNO adoption failed", saveError);
+      setError(saveError?.code === "23505"
+        ? "An ASNO choice already exists for this account. Refresh Passogram and try again."
+        : "We couldn't save your ASNO yet. Please check your connection and try again.");
       setBusy(false);
       return;
     }
