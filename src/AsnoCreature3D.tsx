@@ -38,7 +38,7 @@ float mapScene(vec3 p){
     vec3 tuft=vec3(cos(a)*.57,.35+sin(a*1.7)*.22,sin(a)*.39);
     d=smin(d,sdSphere(p-tuft,.19),.12);
   }
-  float waveLift=step(1.5,uAction)*.30*(.5+.5*sin(uTime*8.));
+  float waveLift=(1.-step(.08,abs(uAction-2.)))*.30*(.5+.5*sin(uTime*8.));
   d=smin(d,sdEllipsoid(p-vec3(-.58,-.19+waveLift,.08),vec3(.16,.24,.22)),.11);
   d=smin(d,sdEllipsoid(p-vec3(.58,-.19,.08),vec3(.16,.24,.22)),.11);
   d=smin(d,sdEllipsoid(p-vec3(-.34,-.69,.12),vec3(.28,.13,.34)),.1);
@@ -66,7 +66,7 @@ void main(){
   vec2 uv=(vUv-.5)*vec2(uResolution.x/uResolution.y,1.);
   vec3 ro=vec3(0.,.05,3.25),rd=normalize(vec3(uv,-1.75));
   float yaw=sin(uTime*.22)*.10;
-  if(uAction>.5&&uAction<1.5) yaw=sin(uTime*2.5)*.35;
+  if(uAction>6.5) yaw=sin(uTime*2.5)*.35;
   float cs=cos(yaw),sn=sin(yaw);rd.xz=mat2(cs,-sn,sn,cs)*rd.xz;
   vec3 pos;float t=rayMarch(ro,rd,pos);
   vec3 bg=mix(vec3(.025,.025,.065),vec3(.10,.075,.17),vUv.y);
