@@ -222,3 +222,15 @@
 .asno-creature-3d.is-sleepy {
   filter:brightness(.94) saturate(.86)!important;
 }
+
+/* DOM-aware ASNO interface exploration: anchored outside live hit areas. */
+.asno-floating-trigger.asno-world-roaming{position:fixed!important;z-index:1100!important;pointer-events:auto;transition:left .8s cubic-bezier(.2,.8,.2,1),top .8s cubic-bezier(.2,.8,.2,1),transform .8s ease!important;}
+.asno-floating-trigger.asno-world-button .asno-creature-3d{animation:asno-world-hang 1.2s ease-in-out 2;}
+.asno-floating-trigger.asno-world-post .asno-creature-3d,.asno-floating-trigger.asno-world-label .asno-creature-3d{animation:asno-world-walk 1.5s ease-in-out 2;}
+.asno-floating-trigger.asno-world-logo .asno-creature-3d{animation:asno-world-glide 1.7s ease-in-out 2;}
+.asno-floating-trigger.asno-world-dock .asno-creature-3d{animation:asno-world-hop .7s ease-in-out 3;}
+@keyframes asno-world-hang{0%,100%{translate:0 0;rotate:0}30%,70%{translate:0 8px;rotate:-8deg}50%{translate:0 11px;rotate:8deg}}
+@keyframes asno-world-walk{0%,100%{translate:-5px 0}50%{translate:5px -3px}}
+@keyframes asno-world-glide{0%,100%{translate:-10px 0;rotate:-5deg}50%{translate:10px -10px;rotate:5deg}}
+@keyframes asno-world-hop{0%,100%{translate:0 0}50%{translate:0 -15px}}
+@media(prefers-reduced-motion:reduce){.asno-floating-trigger.asno-world-roaming,.asno-floating-trigger.asno-world-roaming .asno-creature-3d{animation:none!important;transition:none!important}}

@@ -235,38 +235,6 @@ export function AsnoCreature3D({
         }
       }
 
-      // Tiny playful props are drawn in the same canvas so tricks stay attached to ASNO.
-      const prop = (x: number, y: number, r: number, fill: string) => { ellipse(x, y, r, r, fill); ellipse(x-r*.28, y-r*.32, r*.25, r*.25, "rgba(255,255,255,.82)"); };
-      if (props.action === "juggle" || props.action === "bounce") {
-        const p = (t * (props.action === "juggle" ? 3.2 : 2.4)) % (Math.PI * 2);
-        if (props.action === "juggle") {
-          prop(-88, -100 - Math.abs(Math.sin(p)) * 62, 11, "#F6C85F");
-          prop(0, -132 - Math.abs(Math.sin(p + 2.1)) * 54, 11, "#F18FB5");
-          prop(88, -100 - Math.abs(Math.sin(p + 4.2)) * 62, 11, "#72CBEA");
-        } else {
-          prop(0, 176 - Math.abs(Math.sin(p)) * 48, 18, "#F6C85F");
-        }
-      }
-      if (props.action === "plane") {
-        const px = Math.sin(t * 1.8) * 150;
-        ctx.save(); ctx.translate(px, -172 + Math.sin(t * 3) * 8); ctx.rotate(-.12);
-        ctx.fillStyle = "#E9C76D"; ctx.beginPath(); ctx.moveTo(-30,0); ctx.lineTo(18,-7); ctx.lineTo(35,0); ctx.lineTo(18,7); ctx.closePath(); ctx.fill();
-        ctx.fillStyle = "#A8DFF2"; ctx.beginPath(); ctx.moveTo(-4,-2); ctx.lineTo(-18,-20); ctx.lineTo(8,-5); ctx.closePath(); ctx.fill();
-        ctx.restore();
-      }
-      if (props.action === "web") {
-        ctx.strokeStyle = "rgba(225,235,255,.9)"; ctx.lineWidth = 3; ctx.lineCap = "round";
-        ctx.beginPath(); ctx.moveTo(105,-65); ctx.quadraticCurveTo(155,-135,190,-205); ctx.stroke();
-        ctx.beginPath(); ctx.arc(190,-205,8,0,Math.PI*2); ctx.stroke();
-      }
-      if (props.action === "glide") {
-        ctx.strokeStyle = "rgba(205,190,255,.55)"; ctx.lineWidth = 5; ctx.beginPath();
-        ctx.moveTo(-175,-175); ctx.quadraticCurveTo(0,-220,175,-175); ctx.stroke();
-      }
-      if (props.action === "dock") {
-        prop(-112, 180 + Math.sin(t*8)*7, 9, "#BDA7FF"); prop(112, 180 + Math.sin(t*8+1)*7, 9, "#E9C76D");
-      }
-
       ctx.restore();
       frame = requestAnimationFrame(draw);
     };
