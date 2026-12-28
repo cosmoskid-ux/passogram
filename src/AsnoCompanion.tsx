@@ -106,13 +106,13 @@ export function AsnoCompanion({ userId }: { userId: string }) {
   // ASNO follows a calm, repeating autonomous behaviour cycle. Blinking is handled independently by its GLSL renderer.
   useEffect(() => {
     if (record?.adoption_status !== "adopted" || record.hibernating) return;
-    const sequence = ["sit", "wave", "stand", "jump", "fly", "nod", "wave", "sit"];
+    const sequence = ["sit", "wave", "stand", "jump", "glide", "juggle", "bounce", "plane", "web", "dock", "nod", "sit"];
     let index = 0;
     let timer = 0;
     const advance = () => {
       setAnimation(sequence[index]);
       index = (index + 1) % sequence.length;
-      timer = window.setTimeout(advance, 2600);
+      timer = window.setTimeout(advance, ["plane","web","juggle","bounce"].includes(sequence[(index + sequence.length - 1) % sequence.length]) ? 3600 : 2600);
     };
     advance();
     return () => window.clearTimeout(timer);
@@ -302,7 +302,7 @@ export function AsnoCompanion({ userId }: { userId: string }) {
       </section>
     </div>}
 
-    {adopted && <button type="button" className={`asno-floating-trigger ${animation === "fly" ? "asno-floating-fly" : ""}`} aria-label="Open ASNO companion" style={{ transform: `translate3d(${position.x}px, ${position.y}px, 0)` }} onPointerDown={(event: ReactPointerEvent<HTMLButtonElement>) => { dragRef.current = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, originX: position.x, originY: position.y }; draggedRef.current = false; event.currentTarget.setPointerCapture(event.pointerId); }} onPointerMove={(event: ReactPointerEvent<HTMLButtonElement>) => { const drag = dragRef.current; if (!drag || drag.pointerId !== event.pointerId) return; const dx = event.clientX - drag.startX, dy = event.clientY - drag.startY; if (Math.abs(dx) + Math.abs(dy) > 5) draggedRef.current = true; if (!draggedRef.current) return; const x = Math.max(-window.innerWidth + 58, Math.min(0, drag.originX + dx)); const y = Math.max(0, Math.min(window.innerHeight - 62, drag.originY + dy)); setPosition({ x, y }); }} onPointerUp={(event: ReactPointerEvent<HTMLButtonElement>) => { if (dragRef.current?.pointerId === event.pointerId) { dragRef.current = null; try { localStorage.setItem("passogram:asno-position:v1", JSON.stringify(position)); } catch { /* Position remains available for this session. */ } }}} onClick={() => { if (draggedRef.current) { draggedRef.current = false; try { localStorage.setItem("passogram:asno-position:v1", JSON.stringify(position)); } catch { /* Optional position persistence. */ } return; } setPanelOpen(value => !value); }}>
+    {adopted && <button type="button" className={`asno-floating-trigger ${["fly","glide","plane","web"].includes(animation) ? "asno-floating-fly" : ""} ${animation === "dock" ? "asno-floating-dock" : ""}`} aria-label="Open ASNO companion" style={{ transform: `translate3d(${position.x}px, ${position.y}px, 0)` }} onPointerDown={(event: ReactPointerEvent<HTMLButtonElement>) => { dragRef.current = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, originX: position.x, originY: position.y }; draggedRef.current = false; event.currentTarget.setPointerCapture(event.pointerId); }} onPointerMove={(event: ReactPointerEvent<HTMLButtonElement>) => { const drag = dragRef.current; if (!drag || drag.pointerId !== event.pointerId) return; const dx = event.clientX - drag.startX, dy = event.clientY - drag.startY; if (Math.abs(dx) + Math.abs(dy) > 5) draggedRef.current = true; if (!draggedRef.current) return; const x = Math.max(-window.innerWidth + 58, Math.min(0, drag.originX + dx)); const y = Math.max(0, Math.min(window.innerHeight - 62, drag.originY + dy)); setPosition({ x, y }); }} onPointerUp={(event: ReactPointerEvent<HTMLButtonElement>) => { if (dragRef.current?.pointerId === event.pointerId) { dragRef.current = null; try { localStorage.setItem("passogram:asno-position:v1", JSON.stringify(position)); } catch { /* Position remains available for this session. */ } }}} onClick={() => { if (draggedRef.current) { draggedRef.current = false; try { localStorage.setItem("passogram:asno-position:v1", JSON.stringify(position)); } catch { /* Optional position persistence. */ } return; } setPanelOpen(value => !value); }}>
       <AsnoCreature3D colour={colour.value} outfit={outfit} sleepy={Boolean(record?.hibernating)} small stage={evolution.id} action={animation} need={carePrompt}/>
       {record?.hibernating && <span className="asno-sleep-indicator">zZ</span>}
     </button>}
