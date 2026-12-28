@@ -270,8 +270,6 @@ function DailyBreakReminder({ userId }: { userId: string }) {
         </div>
       </section>
     </div>
-    <DailyBreakReminder key={userId} userId={userId}/>
-    </>
   );
 }
 
@@ -349,7 +347,7 @@ export function WellnessReminders({ userId }: { userId: string }) {
     setOpen(false);
   };
 
-  if (!open) return <DailyBreakReminder userId={userId}/>;
+  if (!open) return <DailyBreakReminder key={userId} userId={userId}/>;
   return (
     <>
     <div className="water-reminder-backdrop" role="presentation">
@@ -370,5 +368,7 @@ export function WellnessReminders({ userId }: { userId: string }) {
         </div>
       </section>
     </div>
+    <DailyBreakReminder key={userId} userId={userId}/>
+    </>
   );
 }
