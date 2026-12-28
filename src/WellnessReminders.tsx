@@ -115,6 +115,168 @@ function WaterPourIllustration() {
   );
 }
 
+
+const BREAK_INTERVAL = 12 * HOUR;
+const BREAK_SNOOZE_INTERVAL = 30 * 60 * 1000;
+
+type BreakSession = { elapsedMs: number; nextBreakAt: number };
+
+function readBreakSession(userId: string): BreakSession {
+  const fallback = { elapsedMs: 0, nextBreakAt: BREAK_INTERVAL };
+  try {
+    const raw = localStorage.getItem(`passogram:wellness-break:v1:${userId}`);
+    if (!raw) return fallback;
+    const value = JSON.parse(raw) as Partial<BreakSession>;
+    if (typeof value.elapsedMs !== "number" || !Number.isFinite(value.elapsedMs) ||
+        typeof value.nextBreakAt !== "number" || !Number.isFinite(value.nextBreakAt)) return fallback;
+    return { elapsedMs: Math.max(0, value.elapsedMs), nextBreakAt: Math.max(0, value.nextBreakAt) };
+  } catch {
+    return fallback;
+  }
+}
+
+async function showBreakNotification() {
+  if (!("Notification" in window) || Notification.permission !== "granted") return;
+  const options: NotificationOptions = {
+    body: "You've been on Passogram for 12 hours. Take some time to rest, recharge and enjoy the world beyond your screen.",
+    icon: import.meta.env.BASE_URL + "passogram-logo.jpg",
+    badge: import.meta.env.BASE_URL + "passogram-logo.jpg",
+    tag: "passogram-daily-break-reminder",
+    silent: true,
+  };
+  try {
+    if ("serviceWorker" in navigator) {
+      const registration = await navigator.serviceWorker.getRegistration(import.meta.env.BASE_URL + "push/");
+      if (registration) {
+        await registration.showNotification("Time for a little break.", options);
+        return;
+      }
+    }
+    new Notification("Time for a little break.", options);
+  } catch {
+    // In-app reminder remains available if system notifications are unavailable.
+  }
+}
+
+function MidnightMoonIllustration() {
+  return (
+    <svg className="break-reminder-moon" viewBox="0 0 240 150" role="img" aria-label="A glowing crescent moon surrounded by stars">
+      <defs>
+        <radialGradient id="midnight-moon-glow">
+          <stop offset="0" stopColor="#dfe8fa" stopOpacity=".34"/>
+          <stop offset="1" stopColor="#dfe8fa" stopOpacity="0"/>
+        </radialGradient>
+        <linearGradient id="midnight-moon-surface" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#ffffff"/>
+          <stop offset="1" stopColor="#aebbd5"/>
+        </linearGradient>
+      </defs>
+      <circle cx="120" cy="76" r="68" fill="url(#midnight-moon-glow)"/>
+      <path d="M139 24c-29 7-45 38-35 67 8 23 31 37 55 33-12 12-29 18-47 15-34-6-57-39-50-73 7-34 40-55 74-48 1 2 2 4 3 6Z" fill="url(#midnight-moon-surface)"/>
+      <g fill="#e7edf8">
+        <path d="M49 35l3 8 8 3-8 3-3 8-3-8-8-3 8-3z"/>
+        <path d="M190 37l2.5 6.5L199 46l-6.5 2.5L190 55l-2.5-6.5L181 46l6.5-2.5z"/>
+        <path d="M183 103l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/>
+        <circle cx="78" cy="112" r="2.2"/><circle cx="161" cy="22" r="1.8"/><circle cx="211" cy="76" r="1.6"/>
+      </g>
+    </svg>
+  );
+}
+
+function DailyBreakReminder({ userId }: { userId: string }) {
+  const [open, setOpen] = useState(false);
+  const sessionRef = useRef<BreakSession>(readBreakSession(userId));
+
+  useEffect(() => {
+    sessionRef.current = readBreakSession(userId);
+    let lastPersistAt = Date.now();
+    const storageKey = `passogram:wellness-break:v1:${userId}`;
+    let lastActiveAt: number | null = document.visibilityState === "visible" ? Date.now() : null;
+    const persist = () => {
+      try { localStorage.setItem(storageKey, JSON.stringify(sessionRef.current)); } catch { /* persistence may be unavailable */ }
+    };
+    const tick = () => {
+      if (document.visibilityState !== "visible") {
+        lastActiveAt = null;
+        return;
+      }
+      const now = Date.now();
+      if (lastActiveAt === null) {
+        lastActiveAt = now;
+        return;
+      }
+      const delta = Math.max(0, Math.min(now - lastActiveAt, 5000));
+      lastActiveAt = now;
+      if (!delta) return;
+      const current = sessionRef.current;
+      current.elapsedMs += delta;
+      if (current.elapsedMs >= current.nextBreakAt && !open) {
+        current.nextBreakAt = current.elapsedMs + BREAK_INTERVAL;
+        persist();
+        setOpen(true);
+        playSoftChime();
+        void showBreakNotification();
+      } else if (now - lastPersistAt >= 10000) {
+        lastPersistAt = now;
+        persist();
+      }
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState !== "visible") {
+        lastActiveAt = null;
+        persist();
+      } else {
+        lastActiveAt = Date.now();
+      }
+    };
+    const handlePageHide = persist;
+    const timer = window.setInterval(tick, 1000);
+    document.addEventListener("visibilitychange", handleVisibility);
+    window.addEventListener("pagehide", handlePageHide);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", handleVisibility);
+      window.removeEventListener("pagehide", handlePageHide);
+      persist();
+    };
+  }, [userId, open]);
+
+  const dismiss = (takeBreak: boolean) => {
+    const current = sessionRef.current;
+    current.nextBreakAt = takeBreak
+      ? current.elapsedMs + BREAK_INTERVAL
+      : current.elapsedMs + BREAK_SNOOZE_INTERVAL;
+    persistBreakSession(userId, current);
+    setOpen(false);
+  };
+
+  if (!open) return null;
+  return (
+    <div className="break-reminder-backdrop" role="presentation">
+      <section className="break-reminder-card" role="dialog" aria-modal="true" aria-labelledby="break-reminder-title" aria-describedby="break-reminder-copy">
+        <div className="break-reminder-stars break-reminder-stars-left" aria-hidden="true"/>
+        <div className="break-reminder-stars break-reminder-stars-right" aria-hidden="true"/>
+        <div className="break-reminder-content">
+          <div className="break-reminder-kicker">✦ PASSOGRAM WELLNESS ✦</div>
+          <MidnightMoonIllustration/>
+          <h2 id="break-reminder-title">Time for a little break.</h2>
+          <p className="break-reminder-lead">You've been on Passogram for 12 hours.</p>
+          <p id="break-reminder-copy" className="break-reminder-copy">Take some time to rest, recharge and enjoy the world beyond your screen.</p>
+          <div className="break-reminder-actions">
+            <button type="button" className="break-reminder-primary" onClick={() => dismiss(true)}>Take a break</button>
+            <button type="button" className="break-reminder-secondary" onClick={() => dismiss(false)}>Maybe later</button>
+          </div>
+          <span className="break-reminder-footnote">A gentle reminder from Passogram.</span>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function persistBreakSession(userId: string, session: BreakSession) {
+  try { localStorage.setItem(`passogram:wellness-break:v1:${userId}`, JSON.stringify(session)); } catch { /* persistence may be unavailable */ }
+}
+
 export function WellnessReminders({ userId }: { userId: string }) {
   const [open, setOpen] = useState(false);
   const sessionRef = useRef<ReminderSession>(readSession(userId));
@@ -185,8 +347,9 @@ export function WellnessReminders({ userId }: { userId: string }) {
     setOpen(false);
   };
 
-  if (!open) return null;
+  if (!open) return <DailyBreakReminder key={userId} userId={userId}/>;
   return (
+    <>
     <div className="water-reminder-backdrop" role="presentation">
       <section className="water-reminder-card" role="dialog" aria-modal="true" aria-labelledby="water-reminder-title" aria-describedby="water-reminder-copy">
         <div className="water-reminder-smoke water-reminder-smoke-left" aria-hidden="true"/>
@@ -205,5 +368,7 @@ export function WellnessReminders({ userId }: { userId: string }) {
         </div>
       </section>
     </div>
+    <DailyBreakReminder key={userId} userId={userId}/>
+    </>
   );
 }
