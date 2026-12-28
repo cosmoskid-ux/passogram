@@ -100,7 +100,8 @@ export function AsnoCompanion({ userId }: { userId: string }) {
       const safeTop = Math.max(76, Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--safe-area-inset-top")) || 0);
       const topbar = document.querySelector<HTMLElement>(".topbar");
       const headerBottom = topbar?.getBoundingClientRect().bottom ?? safeTop + 52;
-      const minY = Math.max(safeTop + 54, headerBottom + 8);
+      // The trigger is bottom-anchored; reserve its full 48px height above this point.
+      const minY = Math.max(safeTop + 60, headerBottom + 56);
       const maxY = getScreenMode() === "feed"
         ? Math.min(window.innerHeight - 64, minY + Math.max(42, Math.min(78, window.innerHeight * .095)))
         : Math.max(minY + 36, window.innerHeight - 92);
