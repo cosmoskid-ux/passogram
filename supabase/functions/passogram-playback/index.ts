@@ -77,18 +77,16 @@ async function rewriteVariantPlaylist(
   const original = await readPlaylist(storage, bucket, playlistPath, allowedPrefix);
   const parent = playlistDirectory(playlistPath);
   const lines = original.split(/\r?\n/);
-  const rewritten: string[] = [];
-  for (const line of lines) {
+  // Sign independent HLS segments concurrently. Sequential signing made startup
+  // time grow linearly with clip length and delayed playback on mobile networks.
+  const rewritten = await Promise.all(lines.map(async line => {
     const value = line.trim();
-    if (!value || value.startsWith("#")) {
-      rewritten.push(line);
-      continue;
-    }
+    if (!value || value.startsWith("#")) return line;
     const objectPath = safeRelativePath(parent, value);
     if (!objectPath.startsWith(allowedPrefix)) throw new Error("HLS segment escaped its authorized media folder.");
     if (objectPath.endsWith(".m3u8")) throw new Error("Nested HLS playlists are not supported.");
-    rewritten.push(await signedObjectUrl(storage, bucket, objectPath));
-  }
+    return signedObjectUrl(storage, bucket, objectPath);
+  }));
   return rewritten.join("\n");
 }
 
