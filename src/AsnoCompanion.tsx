@@ -129,8 +129,8 @@ function AsnoCreature({ colour, outfit, sleepy = false, small = false, stage = "
     <circle cx="90" cy="39" r={level === "baby" ? 7 : level === "young" ? 9 : 11} fill={`url(#${uid}-core)`} stroke={colour} strokeWidth="2.6"/>
     <circle cx="87" cy="36" r="2.5" fill="#FFFFFF" opacity=".95"/>
     <path d="M90 27 Q90 20 90 16" stroke="#E8C77C" strokeWidth="2" strokeLinecap="round"/>
-    {level !== "baby" && <><path d="M43 69 Q32 58 38 48 M137 69 Q148 58 142 48" fill="none" stroke="url(#${uid}-metal)" strokeWidth="3.5" strokeLinecap="round"/><circle cx="38" cy="48" r="3" fill="#EBD28C"/><circle cx="142" cy="48" r="3" fill="#EBD28C"/></>}
-    {(level === "advanced" || level === "rare" || level === "legendary") && <g fill="none" stroke="url(#${uid}-metal)" strokeWidth="2">
+    {level !== "baby" && <><path d="M43 69 Q32 58 38 48 M137 69 Q148 58 142 48" fill="none" stroke={`url(#${uid}-metal)`} strokeWidth="3.5" strokeLinecap="round"/><circle cx="38" cy="48" r="3" fill="#EBD28C"/><circle cx="142" cy="48" r="3" fill="#EBD28C"/></>}
+    {(level === "advanced" || level === "rare" || level === "legendary") && <g fill="none" stroke={`url(#${uid}-metal)`} strokeWidth="2">
       <path d="M38 106 Q28 119 43 128 L51 121 M142 106 Q152 119 137 128 L129 121"/>
       <path d="M58 39 Q68 29 77 33 M122 39 Q112 29 103 33"/>
       <path d="M49 91 L43 98 M131 91 L137 98"/>
