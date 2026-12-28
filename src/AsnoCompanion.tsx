@@ -8,6 +8,7 @@ type AsnoRecord = {
   adoption_status: "adopted" | "declined";
   color: string;
   outfit: string;
+  display_name: string | null;
   hibernating: boolean;
   food_level: number;
   water_level: number;
@@ -75,6 +76,7 @@ export function AsnoCompanion({ userId }: { userId: string }) {
   const [fullOpen, setFullOpen] = useState(false);
   const [selectedColour, setSelectedColour] = useState<string>("royal-purple");
   const [selectedOutfit, setSelectedOutfit] = useState<string>("none");
+  const [displayName, setDisplayName] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
@@ -98,7 +100,7 @@ export function AsnoCompanion({ userId }: { userId: string }) {
     }
     setEligible(true);
     const { data, error: loadError } = await supabase.from("asno_companions")
-      .select("user_id, adoption_status, color, outfit, hibernating, food_level, water_level, care_points, form_stage, last_fed_at, last_watered_at")
+      .select("user_id, adoption_status, color, outfit, display_name, hibernating, food_level, water_level, care_points, form_stage, last_fed_at, last_watered_at")
       .eq("user_id", userId).maybeSingle();
     if (loadError) {
       setError("ASNO is temporarily unavailable. Please try again later.");
@@ -110,6 +112,7 @@ export function AsnoCompanion({ userId }: { userId: string }) {
     if (next?.adoption_status === "adopted") {
       setSelectedColour(next.color);
       setSelectedOutfit(next.outfit);
+      setDisplayName(next.display_name || "");
     }
     setLoading(false);
   }, [userId]);
@@ -129,7 +132,7 @@ export function AsnoCompanion({ userId }: { userId: string }) {
     setBusy(true);
     setError("");
     const { data, error: saveError } = await supabase.from("asno_companions").upsert({
-      user_id: userId, adoption_status: "adopted", color: selectedColour, outfit: selectedOutfit, adopted_at: new Date().toISOString(),
+      user_id: userId, adoption_status: "adopted", color: selectedColour, outfit: selectedOutfit, display_name: displayName.trim() || null, adopted_at: new Date().toISOString(),
       hibernating: false, food_level: 100, water_level: 100, care_points: 0, form_stage: "baby",
       updated_at: new Date().toISOString()
     }, { onConflict: "user_id" }).select("user_id, adoption_status, color, outfit, hibernating, food_level, water_level, care_points, form_stage, last_fed_at, last_watered_at").single();
@@ -148,11 +151,11 @@ export function AsnoCompanion({ userId }: { userId: string }) {
     setBusy(true);
     setError("");
     const { error: saveError } = await supabase.from("asno_companions").upsert({
-      user_id: userId, adoption_status: "declined", color: "royal-purple", outfit: "none",
+      user_id: userId, adoption_status: "declined", color: "royal-purple", outfit: "none", display_name: null,
       updated_at: new Date().toISOString()
     }, { onConflict: "user_id" });
     if (saveError) setError("We couldn't save your choice. Please try again.");
-    else { setRecord({ user_id: userId, adoption_status: "declined", color: "royal-purple", outfit: "none", hibernating: false, food_level: 100, water_level: 100, care_points: 0, form_stage: "baby", last_fed_at: null, last_watered_at: null }); }
+    else { setRecord({ user_id: userId, adoption_status: "declined", color: "royal-purple", outfit: "none", display_name: null, hibernating: false, food_level: 100, water_level: 100, care_points: 0, form_stage: "baby", last_fed_at: null, last_watered_at: null }); }
     setBusy(false);
   }
 
@@ -217,6 +220,7 @@ export function AsnoCompanion({ userId }: { userId: string }) {
         <div className="asno-kicker">MAKE YOURS UNIQUE</div>
         <h2 id="asno-setup-title">Customise your ASNO</h2>
         <p>Choose a colour and an outfit. You can change these as you discover more styles.</p>
+        <label className="asno-name-field"><span>Give your ASNO a name <small>(optional)</small></span><input value={displayName} onChange={event => setDisplayName(event.target.value.slice(0, 20))} maxLength={20} placeholder="e.g. Nova"/></label>
         <div className="asno-choice-section"><strong>Choose a colour</strong><div className="asno-colour-options">
           {COLOURS.map(item => <button key={item.id} type="button" className={selectedColour === item.id ? "selected" : ""} style={{ "--asno-swatch": item.value } as CSSProperties} onClick={() => setSelectedColour(item.id)} aria-label={item.name} aria-pressed={selectedColour === item.id}/>)}
         </div><div className="asno-choice-caption">{COLOURS.find(item => item.id === selectedColour)?.name}</div></div>
@@ -235,7 +239,7 @@ export function AsnoCompanion({ userId }: { userId: string }) {
 
     {adopted && panelOpen && <div className="asno-panel-backdrop" onClick={() => setPanelOpen(false)}>
       <section className="asno-panel" ref={panelRef} role="dialog" aria-modal="true" aria-label="ASNO companion" onClick={event => event.stopPropagation()}>
-        <header><div><span className="asno-kicker">YOUR COMPANION</span><h2>ASNO</h2></div><button type="button" onClick={() => setPanelOpen(false)} aria-label="Close ASNO"><X size={19}/></button></header>
+        <header><div><span className="asno-kicker">YOUR COMPANION</span><h2>{record?.display_name || "ASNO"}</h2></div><button type="button" onClick={() => setPanelOpen(false)} aria-label="Close ASNO"><X size={19}/></button></header>
         <div className="asno-panel-creature"><AsnoCreature colour={colour.value} outfit={outfit} sleepy={Boolean(record?.hibernating)}/><strong>{record?.hibernating ? "Hibernating" : "Happy to see you"}</strong><small>{record?.form_stage || "baby"} form</small></div>
         <div className="asno-status-bars">
           <div><span>Food</span><strong>{record?.food_level ?? 100}%</strong><i><b style={{ width: (record?.food_level ?? 100) + "%" }}/></i></div>
@@ -257,7 +261,7 @@ export function AsnoCompanion({ userId }: { userId: string }) {
 
     {adopted && fullOpen && <div className="asno-fullscreen" role="dialog" aria-modal="true" aria-label="ASNO world">
       <header><button type="button" onClick={() => setFullOpen(false)}><X size={20}/> Close</button><span>ASNO WORLD</span><span>{record?.form_stage || "Baby"} form</span></header>
-      <div className="asno-world-scene"><div className="asno-world-stars"/><AsnoCreature colour={colour.value} outfit={outfit} sleepy={Boolean(record?.hibernating)}/><h1>ASNO</h1><p>{record?.hibernating ? "Resting safely in hibernation." : "Your little companion is ready to explore."}</p><div className="asno-world-stats"><span><Heart size={16}/> {record?.care_points ?? 0} care moments</span><span><History size={16}/> {record?.form_stage || "Baby"} stage</span></div></div>
+      <div className="asno-world-scene"><div className="asno-world-stars"/><AsnoCreature colour={colour.value} outfit={outfit} sleepy={Boolean(record?.hibernating)}/><h1>{record?.display_name || "ASNO"}</h1><p>{record?.hibernating ? "Resting safely in hibernation." : "Your little companion is ready to explore."}</p><div className="asno-world-stats"><span><Heart size={16}/> {record?.care_points ?? 0} care moments</span><span><History size={16}/> {record?.form_stage || "Baby"} stage</span></div></div>
       <div className="asno-world-actions"><button type="button" onClick={() => void updateCare("food")} disabled={busy || record?.hibernating}><Utensils/> Feed</button><button type="button" onClick={() => void updateCare("water")} disabled={busy || record?.hibernating}><Droplets/> Water</button><button type="button" onClick={() => void updateCare("hibernate")} disabled={busy}><Moon/> {record?.hibernating ? "Wake up" : "Hibernate"}</button></div>
       {error && <p className="asno-error" role="alert">{error}</p>}
     </div>}
