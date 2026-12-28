@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { CSSProperties, FormEvent, PointerEvent as ReactPointerEvent } from "react";
 import { ChevronRight, Droplets, Heart, History, Moon, Sparkles, Utensils, X } from "lucide-react";
 import { supabase } from "./lib/supabase";
@@ -49,32 +49,33 @@ function getEvolution(carePoints: number) {
 }
 
 function AsnoCreature({ colour, outfit, sleepy = false, small = false, stage = "baby" }: { colour: string; outfit: string; sleepy?: boolean; small?: boolean; stage?: string }) {
+  const uid = "asno-" + useId().replace(/:/g, "");
   const evolution = getEvolution(EVOLUTION_STAGES.find(item => item.id === stage)?.threshold ?? 0);
   const level = evolution.id;
   return <svg className={`asno-creature asno-stage-${level} ${small ? "is-small" : ""}`} viewBox="0 0 180 180" role="img" aria-label={`ASNO, a fluffy ${level} stage companion`}>
     <defs>
-      <radialGradient id="asno-fur" cx="31%" cy="20%" r="83%">
+      <radialGradient id={uid + "-fur"} cx="31%" cy="20%" r="83%">
         <stop offset="0" stopColor="#FFFDF6"/><stop offset=".28" stopColor="#F5E9D9"/><stop offset=".62" stopColor="#D8C9C0"/><stop offset="1" stopColor="#8B829B"/>
       </radialGradient>
-      <radialGradient id="asno-face" cx="48%" cy="28%" r="78%">
+      <radialGradient id={uid + "-face"} cx="48%" cy="28%" r="78%">
         <stop offset="0" stopColor="#FFF9F2"/><stop offset=".65" stopColor="#EBDDD8"/><stop offset="1" stopColor="#B7A6B0"/>
       </radialGradient>
-      <radialGradient id="asno-eye" cx="30%" cy="22%" r="75%">
+      <radialGradient id={uid + "-eye"} cx="30%" cy="22%" r="75%">
         <stop offset="0" stopColor="#FFFFFF"/><stop offset=".18" stopColor="#C9F8FF"/><stop offset=".55" stopColor="#55CDE9"/><stop offset="1" stopColor="#152D5C"/>
       </radialGradient>
-      <linearGradient id="asno-metal" x1="0" x2="1" y1="0" y2="1">
+      <linearGradient id={uid + "-metal"} x1="0" x2="1" y1="0" y2="1">
         <stop stopColor="#FFF0BC"/><stop offset=".3" stopColor="#D9B45F"/><stop offset=".65" stopColor="#8C642C"/><stop offset="1" stopColor="#F5D994"/>
       </linearGradient>
-      <linearGradient id="asno-fabric" x1="0" x2="1" y1="0" y2="1">
+      <linearGradient id={uid + "-fabric"} x1="0" x2="1" y1="0" y2="1">
         <stop stopColor="#B7A5F2"/><stop offset=".48" stopColor="#6551A6"/><stop offset="1" stopColor="#282A55"/>
       </linearGradient>
-      <radialGradient id="asno-core" cx="30%" cy="22%" r="80%">
+      <radialGradient id={uid + "-core"} cx="30%" cy="22%" r="80%">
         <stop stopColor="#FFFCE9"/><stop offset=".3" stopColor="#FFE39A"/><stop offset=".72" stopColor="#D49A3C"/><stop offset="1" stopColor="#68401C"/>
       </radialGradient>
-      <filter id="asno-soft-shadow" x="-50%" y="-50%" width="200%" height="220%">
+      <filter id={uid + "-soft-shadow"} x="-50%" y="-50%" width="200%" height="220%">
         <feGaussianBlur stdDeviation="5"/>
       </filter>
-      <filter id="asno-fur-grain" x="-10%" y="-10%" width="120%" height="120%">
+      <filter id={uid + "-fur-grain"} x="-10%" y="-10%" width="120%" height="120%">
         <feTurbulence type="fractalNoise" baseFrequency=".72" numOctaves="2" seed="8" result="noise"/>
         <feColorMatrix in="noise" type="saturate" values="0" result="mono"/>
         <feComponentTransfer><feFuncA type="table" tableValues="0 .11"/></feComponentTransfer>
@@ -82,21 +83,21 @@ function AsnoCreature({ colour, outfit, sleepy = false, small = false, stage = "
       </filter>
     </defs>
 
-    <ellipse cx="90" cy="157" rx="48" ry="9" fill="#030615" opacity=".46" filter="url(#asno-soft-shadow)"/>
+    <ellipse cx="90" cy="157" rx="48" ry="9" fill="#030615" opacity=".46" filter={`url(#${uid}-soft-shadow)`}/>
     <ellipse cx="90" cy="158" rx="39" ry="5" fill={colour} opacity=".22"/>
 
     {/* Soft feet and tiny hands, tucked naturally into the fluffy body. */}
     <ellipse cx="65" cy="145" rx="18" ry="10" fill="#D8C8C2" stroke="#F9F0E8" strokeWidth="2"/>
     <ellipse cx="115" cy="145" rx="18" ry="10" fill="#D8C8C2" stroke="#F9F0E8" strokeWidth="2"/>
-    <path d="M47 111 Q24 111 29 132 Q35 142 53 129 M133 111 Q156 111 151 132 Q145 142 127 129" fill="url(#asno-fur)" stroke="#BCAEB8" strokeWidth="2"/>
+    <path d="M47 111 Q24 111 29 132 Q35 142 53 129 M133 111 Q156 111 151 132 Q145 142 127 129" fill={`url(#${uid}-fur)`} stroke="#BCAEB8" strokeWidth="2"/>
 
     {/* Fluffy silhouette: overlapping tufts create a soft, dimensional coat. */}
-    <path d="M90 20 C78 9 66 17 64 28 C49 18 36 29 40 43 C23 44 18 59 29 70 C17 82 23 98 36 103 C29 119 41 132 56 128 C63 145 80 148 90 137 C101 149 119 143 123 129 C140 134 153 120 145 105 C161 95 158 79 146 70 C157 55 146 40 132 42 C132 25 116 18 105 29 C101 17 95 14 90 20Z" fill="url(#asno-fur)" stroke="#FFF5E9" strokeWidth="2.5" filter="url(#asno-fur-grain)"/>
+    <path d="M90 20 C78 9 66 17 64 28 C49 18 36 29 40 43 C23 44 18 59 29 70 C17 82 23 98 36 103 C29 119 41 132 56 128 C63 145 80 148 90 137 C101 149 119 143 123 129 C140 134 153 120 145 105 C161 95 158 79 146 70 C157 55 146 40 132 42 C132 25 116 18 105 29 C101 17 95 14 90 20Z" fill={`url(#${uid}-fur)`} stroke="#FFF5E9" strokeWidth="2.5" filter={`url(#${uid}-fur-grain)`}/>
     <path d="M43 52 Q35 35 51 34 M62 30 Q57 18 72 23 M113 29 Q125 16 130 35 M141 55 Q155 52 148 67 M34 91 Q21 101 39 111 M141 103 Q157 112 139 121" fill="none" stroke="#FFFDF7" strokeWidth="4" strokeLinecap="round" opacity=".72"/>
     <path d="M48 118 Q58 132 67 126 M113 129 Q126 135 133 119 M29 75 Q21 85 34 91 M145 77 Q157 84 144 92" fill="none" stroke="#B9AAB2" strokeWidth="2.2" strokeLinecap="round" opacity=".48"/>
 
     {/* Face and soft skin shading. */}
-    <ellipse cx="90" cy="83" rx="48" ry="42" fill="url(#asno-face)" opacity=".98"/>
+    <ellipse cx="90" cy="83" rx="48" ry="42" fill={`url(#${uid}-face)`} opacity=".98"/>
     <ellipse cx="57" cy="100" rx="10" ry="6" fill="#E9A8AC" opacity=".27"/>
     <ellipse cx="123" cy="100" rx="10" ry="6" fill="#E9A8AC" opacity=".27"/>
     <path d="M55 61 Q68 49 79 57 M101 57 Q113 49 125 62" fill="none" stroke="#FFFFFF" strokeWidth="3" strokeLinecap="round" opacity=".7"/>
@@ -106,18 +107,18 @@ function AsnoCreature({ colour, outfit, sleepy = false, small = false, stage = "
     <ellipse cx="110" cy="82" rx="13" ry="17" fill="#25253C"/>
     {sleepy
       ? <><path d="M57 83 Q70 93 83 83 M97 83 Q110 93 123 83" fill="none" stroke="#6ABBD5" strokeWidth="4" strokeLinecap="round"/></>
-      : <><ellipse cx="70" cy="82" rx="10" ry="14" fill="url(#asno-eye)"/><ellipse cx="110" cy="82" rx="10" ry="14" fill="url(#asno-eye)"/><circle cx="66" cy="76" r="4" fill="#FFFFFF"/><circle cx="106" cy="76" r="4" fill="#FFFFFF"/><circle cx="75" cy="89" r="2" fill="#D9FBFF"/><circle cx="115" cy="89" r="2" fill="#D9FBFF"/></>}
+      : <><ellipse cx="70" cy="82" rx="10" ry="14" fill={`url(#${uid}-eye)`}/><ellipse cx="110" cy="82" rx="10" ry="14" fill={`url(#${uid}-eye)`}/><circle cx="66" cy="76" r="4" fill="#FFFFFF"/><circle cx="106" cy="76" r="4" fill="#FFFFFF"/><circle cx="75" cy="89" r="2" fill="#D9FBFF"/><circle cx="115" cy="89" r="2" fill="#D9FBFF"/></>}
     <path d="M85 101 Q90 106 95 101" fill="none" stroke="#A77D83" strokeWidth="2.4" strokeLinecap="round"/>
     <ellipse cx="90" cy="96" rx="3.2" ry="2.2" fill="#D89AA2"/>
 
     {/* A fitted soft vest: shaped to the torso, with seams, piping and fabric folds. */}
     {outfit !== "none" && <g>
-      <path d="M48 111 Q64 120 75 118 L90 127 L105 118 Q118 120 132 110 L126 137 Q110 151 90 149 Q69 151 54 137Z" fill="url(#asno-fabric)" stroke="#E7D9FF" strokeWidth="2"/>
+      <path d="M48 111 Q64 120 75 118 L90 127 L105 118 Q118 120 132 110 L126 137 Q110 151 90 149 Q69 151 54 137Z" fill={`url(#${uid}-fabric)`} stroke="#E7D9FF" strokeWidth="2"/>
       <path d="M75 118 Q82 128 90 127 Q98 128 105 118 L101 145 Q90 151 79 145Z" fill="#342B65" opacity=".8"/>
       <path d="M53 128 Q65 139 76 137 M127 128 Q115 139 104 137" fill="none" stroke="#F1E8FF" strokeWidth="1.6" opacity=".72"/>
       <path d="M61 119 Q65 126 64 133 M119 119 Q115 126 116 133" fill="none" stroke="#D8C8FF" strokeWidth="1.4" opacity=".65"/>
       <path d="M87 128 L90 133 L93 128" fill="none" stroke="#F7E3A4" strokeWidth="2"/>
-      <circle cx="90" cy="137" r="4.5" fill="url(#asno-core)" stroke="#FFF1C5" strokeWidth="1"/>
+      <circle cx="90" cy="137" r="4.5" fill={`url(#${uid}-core)`} stroke="#FFF1C5" strokeWidth="1"/>
       {outfit === "royal" && <path d="M54 114 Q90 130 126 114 L137 145 Q112 161 90 155 Q68 161 43 145Z" fill="#6C3D91" stroke="#E6C6FF" strokeWidth="2" opacity=".88"/>}
       {outfit === "space-explorer" && <><path d="M54 120 Q90 134 126 120" fill="none" stroke="#E8F5FF" strokeWidth="3"/><circle cx="116" cy="132" r="5" fill="#7AE4F4" stroke="#FFFFFF" strokeWidth="1.2"/></>}
       {outfit === "futuristic" && <><path d="M58 123 L67 145 M122 123 L113 145" stroke="#D9F4FF" strokeWidth="2.4"/><path d="M82 143 L90 147 L98 143" fill="none" stroke="#D9F4FF" strokeWidth="2"/></>}
@@ -125,16 +126,16 @@ function AsnoCreature({ colour, outfit, sleepy = false, small = false, stage = "
     </g>}
 
     {/* Integrated living energy core and progressively richer robotic features. */}
-    <circle cx="90" cy="39" r={level === "baby" ? 7 : level === "young" ? 9 : 11} fill="url(#asno-core)" stroke="#FFF2C4" strokeWidth="1.8"/>
+    <circle cx="90" cy="39" r={level === "baby" ? 7 : level === "young" ? 9 : 11} fill={`url(#${uid}-core)`} stroke={colour} strokeWidth="2.6"/>
     <circle cx="87" cy="36" r="2.5" fill="#FFFFFF" opacity=".95"/>
     <path d="M90 27 Q90 20 90 16" stroke="#E8C77C" strokeWidth="2" strokeLinecap="round"/>
-    {level !== "baby" && <><path d="M43 69 Q32 58 38 48 M137 69 Q148 58 142 48" fill="none" stroke="url(#asno-metal)" strokeWidth="3.5" strokeLinecap="round"/><circle cx="38" cy="48" r="3" fill="#EBD28C"/><circle cx="142" cy="48" r="3" fill="#EBD28C"/></>}
-    {(level === "advanced" || level === "rare" || level === "legendary") && <g fill="none" stroke="url(#asno-metal)" strokeWidth="2">
+    {level !== "baby" && <><path d="M43 69 Q32 58 38 48 M137 69 Q148 58 142 48" fill="none" stroke="url(#${uid}-metal)" strokeWidth="3.5" strokeLinecap="round"/><circle cx="38" cy="48" r="3" fill="#EBD28C"/><circle cx="142" cy="48" r="3" fill="#EBD28C"/></>}
+    {(level === "advanced" || level === "rare" || level === "legendary") && <g fill="none" stroke="url(#${uid}-metal)" strokeWidth="2">
       <path d="M38 106 Q28 119 43 128 L51 121 M142 106 Q152 119 137 128 L129 121"/>
       <path d="M58 39 Q68 29 77 33 M122 39 Q112 29 103 33"/>
       <path d="M49 91 L43 98 M131 91 L137 98"/>
     </g>}
-    {(level === "rare" || level === "legendary") && <g fill="url(#asno-metal)" stroke="#FFF0BE" strokeWidth="1">
+    {(level === "rare" || level === "legendary") && <g fill={`url(#${uid}-metal)`} stroke="#FFF0BE" strokeWidth="1">
       <path d="M46 43 L38 29 L55 35Z"/><path d="M134 43 L142 29 L125 35Z"/>
       <circle cx="46" cy="43" r="3"/><circle cx="134" cy="43" r="3"/>
     </g>}
