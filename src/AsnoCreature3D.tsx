@@ -225,7 +225,7 @@ export function AsnoCreature3D({
     "asno-stage-" + stage,
     "asno-action-" + action,
     sleepy ? "is-sleepy" : "",
-    props.outfit !== "none" ? "has-outfit" : ""
+    outfit !== "none" ? "has-outfit" : ""
   ].filter(Boolean).join(" ");
 
   return (
