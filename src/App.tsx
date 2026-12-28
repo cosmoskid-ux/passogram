@@ -10,6 +10,7 @@ import type { SpotlightContent } from "./SpotlightViewer";
 import { MomentEngagement } from "./MomentEngagement";
 import { PushNotificationSettings } from "./PushNotificationSettings";
 import { WellnessReminders } from "./WellnessReminders";
+import { AsnoCompanion } from "./AsnoCompanion";
 import { unregisterPushDevice } from "./lib/pushNotifications";
 import {
   ArrowLeft, Bookmark, Heart, House, MessageCircle, MoreHorizontal, Plus,
@@ -5180,6 +5181,7 @@ export default function App() {
   return (
     <main className={`app-shell ${searchOpen ? "search-mode" : ""} ${selectedProfile ? "profile-mode" : ""}`}>
       {currentUserIdForFeed && <WellnessReminders key={currentUserIdForFeed} userId={currentUserIdForFeed} />}
+      {currentUserIdForFeed && <AsnoCompanion key={currentUserIdForFeed} userId={currentUserIdForFeed} />}
       {spotlightOpenError && (
         <div role="alert" style={{ position: "fixed", zIndex: 120, top: "calc(env(safe-area-inset-top, 0px) + 12px)", left: 16, right: 16, maxWidth: 520, margin: "0 auto", padding: "13px 16px", borderRadius: 14, background: "rgba(28, 24, 43, 0.97)", border: "1px solid rgba(217, 180, 95, 0.45)", color: "#F4EBDD", boxShadow: "0 12px 34px rgba(0,0,0,.35)", fontSize: 13, lineHeight: 1.45 }}>
           <strong style={{ display: "block", marginBottom: 4, color: "#E5C77D" }}>Spotlight couldn't open</strong>
