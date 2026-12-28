@@ -77,16 +77,21 @@ async function rewriteVariantPlaylist(
   const original = await readPlaylist(storage, bucket, playlistPath, allowedPrefix);
   const parent = playlistDirectory(playlistPath);
   const lines = original.split(/\r?\n/);
-  // Sign independent HLS segments concurrently. Sequential signing made startup
-  // time grow linearly with clip length and delayed playback on mobile networks.
-  const rewritten = await Promise.all(lines.map(async line => {
-    const value = line.trim();
-    if (!value || value.startsWith("#")) return line;
-    const objectPath = safeRelativePath(parent, value);
-    if (!objectPath.startsWith(allowedPrefix)) throw new Error("HLS segment escaped its authorized media folder.");
-    if (objectPath.endsWith(".m3u8")) throw new Error("Nested HLS playlists are not supported.");
-    return signedObjectUrl(storage, bucket, objectPath);
-  }));
+  // Sign independent HLS segments in small concurrent batches. Sequential
+  // signing delayed startup; unbounded concurrency could overload Storage.
+  const rewritten: string[] = [];
+  for (let offset = 0; offset < lines.length; offset += 8) {
+    const batch = lines.slice(offset, offset + 8);
+    const signedBatch = await Promise.all(batch.map(async line => {
+      const value = line.trim();
+      if (!value || value.startsWith("#")) return line;
+      const objectPath = safeRelativePath(parent, value);
+      if (!objectPath.startsWith(allowedPrefix)) throw new Error("HLS segment escaped its authorized media folder.");
+      if (objectPath.endsWith(".m3u8")) throw new Error("Nested HLS playlists are not supported.");
+      return signedObjectUrl(storage, bucket, objectPath);
+    }));
+    rewritten.push(...signedBatch);
+  }
   return rewritten.join("\n");
 }
 
