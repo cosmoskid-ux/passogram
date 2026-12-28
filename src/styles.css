@@ -6776,7 +6776,7 @@ body:has(.group-chat-screen) .dock {
 .asno-save-adoption { width:100%; margin-top:4px; }
 .asno-error { margin:10px 0 0!important; color:#FF9FAD!important; font-size:12px!important; }
 .asno-success { margin:10px 0 0; color:#8DE1B8; font-size:12px; }
-.asno-floating-trigger { position:fixed; z-index:85; top:max(66px,calc(env(safe-area-inset-top, 0px) + 62px)); right:9px; display:grid; place-items:center; width:50px; height:50px; padding:2px; border:1px solid rgba(186,176,255,.4); border-radius:50%; background:rgba(20,25,51,.94); box-shadow:0 7px 24px rgba(0,0,0,.32),0 0 18px rgba(129,116,223,.16); touch-action:none; cursor:grab; }
+.asno-floating-trigger { position:fixed; z-index:85; top:max(66px,calc(env(safe-area-inset-top, 0px) + 62px)); right:9px; display:grid; place-items:center; width:62px; height:62px; padding:0; border:0; border-radius:0; background:transparent; box-shadow:none; touch-action:none; cursor:grab; }
 .asno-floating-trigger:active { cursor:grabbing; }
 .asno-sleep-indicator { position:absolute; top:-7px; right:-5px; color:#BDEBFF; font-size:11px; font-weight:900; }
 .asno-panel-backdrop { position:fixed; inset:0; z-index:190; background:rgba(3,6,17,.25); }

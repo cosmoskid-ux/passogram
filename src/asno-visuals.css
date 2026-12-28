@@ -73,3 +73,61 @@
   .asno-evolution-track i,
   .asno-world-evolution>i>b { transition:none!important; }
 }
+
+
+/* Living character motion: independent gestures layered over the soft idle hover. */
+.asno-floating-trigger {
+  background:transparent!important;
+  border:0!important;
+  border-radius:0!important;
+  box-shadow:none!important;
+  outline-offset:5px;
+}
+.asno-floating-trigger .asno-creature { animation:asno-bob 3.6s ease-in-out infinite, asno-drift 13s ease-in-out infinite; }
+.asno-creature .asno-eyes { transform-box:fill-box; transform-origin:center; animation:asno-blink 5.8s infinite; }
+.asno-creature .asno-arms { transform-box:fill-box; transform-origin:center; }
+.asno-creature.asno-action-wave .asno-arms { animation:asno-wave .55s ease-in-out 4; }
+.asno-creature.asno-action-jump { animation:asno-jump .62s cubic-bezier(.2,.8,.25,1) 3; }
+.asno-creature.asno-action-sit { animation:asno-sit 1.1s ease-in-out forwards; }
+.asno-creature.asno-action-spin { animation:asno-spin .8s ease-in-out 3; }
+.asno-creature.asno-action-nod { animation:asno-nod .42s ease-in-out 5; }
+.asno-creature.asno-action-fly { animation:asno-fly 2.4s ease-in-out 1; }
+.asno-creature.asno-action-dream { animation:asno-dream 2.4s ease-in-out 1; }
+@keyframes asno-blink { 0%,43%,47%,100%{transform:scaleY(1)} 45%{transform:scaleY(.08)} }
+@keyframes asno-drift { 0%,100%{translate:0 0} 25%{translate:4px -5px} 50%{translate:-2px -9px} 75%{translate:-5px -3px} }
+@keyframes asno-wave { 0%,100%{rotate:0deg} 50%{rotate:-28deg} }
+@keyframes asno-jump { 0%,100%{translate:0 0} 45%{translate:0 -32px} 65%{translate:0 -25px} }
+@keyframes asno-sit { 0%{translate:0 0;scale:1} 100%{translate:0 9px;scale:1 .9} }
+@keyframes asno-spin { 0%{rotate:0deg} 100%{rotate:360deg} }
+@keyframes asno-nod { 0%,100%{rotate:0deg} 50%{rotate:9deg} }
+@keyframes asno-fly { 0%{translate:0 0} 25%{translate:32px -22px} 55%{translate:-24px -38px} 80%{translate:16px -18px} 100%{translate:0 0} }
+@keyframes asno-dream { 0%,100%{translate:0 0;scale:1} 50%{translate:0 -14px;scale:.96} }
+.asno-play-actions { display:flex; flex-wrap:wrap; justify-content:center; gap:7px; margin:10px 0 4px; }
+.asno-play-actions button {
+  border:1px solid rgba(207,190,255,.22); border-radius:999px; padding:8px 11px;
+  color:#F0EAFE; background:rgba(112,91,174,.16); font-size:12px; font-weight:650;
+}
+.asno-play-actions button:active { transform:scale(.96); }
+.asno-floating-trigger:focus-visible { outline:2px solid #DDBB67; }
+@media (prefers-reduced-motion:reduce) {
+  .asno-floating-trigger .asno-creature,
+  .asno-creature .asno-eyes,
+  .asno-creature.asno-action-wave,
+  .asno-creature.asno-action-jump,
+  .asno-creature.asno-action-sit,
+  .asno-creature.asno-action-spin,
+  .asno-creature.asno-action-nod,
+  .asno-creature.asno-action-fly,
+  .asno-creature.asno-action-dream { animation:none!important; }
+}
+
+.asno-floating-trigger.asno-floating-fly { animation:asno-screen-flight 2.55s cubic-bezier(.42,0,.25,1); }
+@keyframes asno-screen-flight {
+  0%,100% { translate:0 0; }
+  22% { translate:-27vw 12vh; }
+  48% { translate:-58vw -7vh; }
+  72% { translate:-34vw 22vh; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .asno-floating-trigger.asno-floating-fly { animation:none!important; }
+}
