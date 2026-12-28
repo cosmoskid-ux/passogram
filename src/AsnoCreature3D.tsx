@@ -27,6 +27,8 @@ export function AsnoCreature3D({
   need = null
 }: CreatureProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const propsRef = useRef({ colour, outfit, sleepy, stage, action, need });
+  propsRef.current = { colour, outfit, sleepy, stage, action, need };
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -35,11 +37,6 @@ export function AsnoCreature3D({
 
     let frame = 0;
     let alive = true;
-    const [red, green, blue] = colourParts(colour);
-    const fur = `rgb(${red}, ${green}, ${blue})`;
-    const lightFur = `rgb(${Math.min(255, red + 42)}, ${Math.min(255, green + 42)}, ${Math.min(255, blue + 42)})`;
-    const deepFur = `rgb(${Math.max(0, red - 42)}, ${Math.max(0, green - 42)}, ${Math.max(0, blue - 42)})`;
-    const stageLevel = ({ baby: 0, young: 1, advanced: 2, rare: 3, legendary: 4 } as Record<string, number>)[stage] ?? 0;
     const start = performance.now();
 
     const ellipse = (x: number, y: number, rx: number, ry: number, fill: string) => {
@@ -51,18 +48,24 @@ export function AsnoCreature3D({
 
     const draw = (now: number) => {
       if (!alive) return;
+      const props = propsRef.current;
+      const [red, green, blue] = colourParts(props.colour);
+      const fur = `rgb(${red}, ${green}, ${blue})`;
+      const lightFur = `rgb(${Math.min(255, red + 42)}, ${Math.min(255, green + 42)}, ${Math.min(255, blue + 42)})`;
+      const deepFur = `rgb(${Math.max(0, red - 42)}, ${Math.max(0, green - 42)}, ${Math.max(0, blue - 42)})`;
+      const stageLevel = ({ baby: 0, young: 1, advanced: 2, rare: 3, legendary: 4 } as Record<string, number>)[props.stage] ?? 0;
       const t = (now - start) / 1000;
       const phase = t % 3;
       const blinking = phase < 0.13;
       const bob = Math.sin(t * 2.1) * 5;
-      const wave = action === "wave" ? Math.sin(t * 10) * 0.55 : 0;
-      const jumping = action === "jump" ? Math.max(0, Math.sin((t % 1.45) * Math.PI / 1.45)) * 28 : 0;
-      const flying = action === "fly" ? Math.sin(t * 2.8) * 18 - 13 : 0;
-      const nod = action === "nod" ? Math.sin(t * 9) * 0.055 : 0;
-      const sitting = action === "sit" ? 9 : 0;
-      const standing = action === "stand" ? -7 : 0;
-      const turning = action === "spin" ? Math.max(0.12, Math.abs(Math.cos(t * 2.8))) : 1;
-      const sleepyScale = sleepy ? 0.985 : 1;
+      const wave = props.action === "wave" ? Math.sin(t * 10) * 0.55 : 0;
+      const jumping = props.action === "jump" ? Math.max(0, Math.sin((t % 1.45) * Math.PI / 1.45)) * 28 : 0;
+      const flying = props.action === "fly" ? Math.sin(t * 2.8) * 18 - 13 : 0;
+      const nod = props.action === "nod" ? Math.sin(t * 9) * 0.055 : 0;
+      const sitting = props.action === "sit" ? 9 : 0;
+      const standing = props.action === "stand" ? -7 : 0;
+      const turning = props.action === "spin" ? Math.max(0.12, Math.abs(Math.cos(t * 2.8))) : 1;
+      const sleepyScale = props.sleepy ? 0.985 : 1;
       const centerY = 246 + bob - jumping + flying + sitting + standing;
 
       ctx.clearRect(0, 0, 480, 480);
@@ -122,7 +125,7 @@ export function AsnoCreature3D({
       ellipse(-125, 70, 29, 38, deepFur);
       ctx.save();
       ctx.translate(125, 69);
-      ctx.rotate(action === "wave" ? -0.95 + wave : action === "fly" ? -0.45 : 0.22);
+      ctx.rotate(props.action === "wave" ? -0.95 + wave : props.action === "fly" ? -0.45 : 0.22);
       ellipse(0, 0, 28, 37, deepFur);
       ellipse(0, 0, 22, 30, lightFur);
       ctx.restore();
@@ -132,7 +135,7 @@ export function AsnoCreature3D({
       ellipse(50, 136, 29, 14, lightFur);
 
       // Big, glossy eyes with gentle colour-coded care signals.
-      const eyeGlow = need === "food" ? "#FFC46A" : need === "water" ? "#72DFFF" : "#C7B5FF";
+      const eyeGlow = props.need === "food" ? "#FFC46A" : props.need === "water" ? "#72DFFF" : "#C7B5FF";
       const eyeY = -13;
       for (const eyeX of [-53, 53]) {
         ellipse(eyeX, eyeY, 29, blinking ? 3 : 34, "rgba(42, 28, 67, .28)");
@@ -171,8 +174,8 @@ export function AsnoCreature3D({
       ctx.stroke();
 
       // Optional outfit choices become a tiny soft neck accessory, never a suit.
-      if (outfit !== "none") {
-        const accessory = outfit === "royal" ? "#E9C76D" : outfit === "space-explorer" ? "#86D9F2" : outfit === "casual" ? "#F0A5C5" : "#C7CBE2";
+      if (props.outfit !== "none") {
+        const accessory = props.outfit === "royal" ? "#E9C76D" : props.outfit === "space-explorer" ? "#86D9F2" : props.outfit === "casual" ? "#F0A5C5" : "#C7CBE2";
         ctx.fillStyle = accessory;
         ctx.beginPath();
         ctx.moveTo(-38, 91);
@@ -214,7 +217,7 @@ export function AsnoCreature3D({
       alive = false;
       cancelAnimationFrame(frame);
     };
-  }, [colour, outfit, sleepy, stage, action, need]);
+  }, []);
 
   const classes = [
     "asno-creature-3d",
@@ -222,7 +225,7 @@ export function AsnoCreature3D({
     "asno-stage-" + stage,
     "asno-action-" + action,
     sleepy ? "is-sleepy" : "",
-    outfit !== "none" ? "has-outfit" : ""
+    props.outfit !== "none" ? "has-outfit" : ""
   ].filter(Boolean).join(" ");
 
   return (
