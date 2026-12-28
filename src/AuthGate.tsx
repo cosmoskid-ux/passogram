@@ -275,7 +275,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
         setHasAppSession(false);
         setScreen("welcome");
       } else if (session.user.is_anonymous || (session.user.email && session.user.email_confirmed_at)) {
-        // Every signed-in identity, including legacy anonymous accounts, must pass profile setup.
+        // Every signed-in identity, including legacy anonymous accounts, must pass the mandatory profile setup gate.
         await routeAuthenticatedAccount(session.user);
       } else {
         setHasAppSession(false);
