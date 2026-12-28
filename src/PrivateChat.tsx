@@ -535,7 +535,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
             event: "INSERT", schema: "public", table: "direct_messages",
             filter: `sender_id=eq.${currentUserId}`
           }, payload => {
-            const row = payload.new as { id: string; sender_id: string; recipient_id: string; body: string; created_at: string };
+            const row = payload.new as { id: string; sender_id: string; recipient_id: string; body: string; created_at: string; reply_to_id?: string | null };
             if (row.recipient_id !== peer.id || row.sender_id !== currentUserId) return;
             void (async () => {
               const raw: ChatMessage = {
