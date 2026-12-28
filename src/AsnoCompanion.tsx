@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { CSSProperties, FormEvent, PointerEvent as ReactPointerEvent } from "react";
 import { ChevronRight, Droplets, Heart, History, Moon, Sparkles, Utensils, X } from "lucide-react";
 import { supabase } from "./lib/supabase";
@@ -66,7 +66,7 @@ export function AsnoCompanion({ userId }: { userId: string }) {
   const [askText, setAskText] = useState("");
   const [answer, setAnswer] = useState("");
   const [animation, setAnimation] = useState("idle");
-  const animationTimer = useRef<number | null>(null);
+  const [carePrompt, setCarePrompt] = useState<"food" | "water" | null>(null);
   const [position, setPosition] = useState(() => {
     try { const saved = JSON.parse(localStorage.getItem("passogram:asno-position:v1") || "{}"); return { x: Number(saved.x) || 0, y: Number(saved.y) || 0 }; }
     catch { return { x: 0, y: 0 }; }
@@ -103,12 +103,46 @@ export function AsnoCompanion({ userId }: { userId: string }) {
   }, [userId]);
 
   useEffect(() => { void loadRecord(); }, [loadRecord]);
-  useEffect(() => () => { if (animationTimer.current !== null) window.clearTimeout(animationTimer.current); }, []);\n\n  // ASNO follows a calm, repeating autonomous behaviour cycle. Blinking is handled independently by its GLSL renderer.\n  useEffect(() => {\n    if (record?.adoption_status !== "adopted" || record.hibernating) return;\n    const sequence = ["sit", "wave", "stand", "jump", "fly", "nod", "wave", "sit"];\n    let index = 0;\n    let timer = 0;\n    const advance = () => {\n      setAnimation(sequence[index]);\n      index = (index + 1) % sequence.length;\n      timer = window.setTimeout(advance, 2600);\n    };\n    advance();\n    return () => window.clearTimeout(timer);\n  }, [record?.adoption_status, record?.hibernating]);
-  const playAnimation = useCallback((next: string) => {
-    if (animationTimer.current !== null) window.clearTimeout(animationTimer.current);
-    setAnimation(next);
-    if (next !== "idle") animationTimer.current = window.setTimeout(() => setAnimation("idle"), 2600);
-  }, []);
+  // ASNO follows a calm, repeating autonomous behaviour cycle. Blinking is handled independently by its GLSL renderer.
+  useEffect(() => {
+    if (record?.adoption_status !== "adopted" || record.hibernating) return;
+    const sequence = ["sit", "wave", "stand", "jump", "fly", "nod", "wave", "sit"];
+    let index = 0;
+    let timer = 0;
+    const advance = () => {
+      setAnimation(sequence[index]);
+      index = (index + 1) % sequence.length;
+      timer = window.setTimeout(advance, 2600);
+    };
+    advance();
+    return () => window.clearTimeout(timer);
+  }, [record?.adoption_status, record?.hibernating]);
+  // Two-hour alternating care prompts are local UI reminders; care values remain stored by the existing Supabase care actions.
+  useEffect(() => {
+    if (record?.adoption_status !== "adopted" || record.hibernating) return;
+    const key = "passogram:asno-care-reminder:v1:" + userId;
+    const interval = 2 * 60 * 60 * 1000;
+    let timer = 0;
+    let nextKind: "food" | "water" = "food";
+    let dueAt = Date.now() + interval;
+    try {
+      const saved = JSON.parse(localStorage.getItem(key) || "null") as { dueAt?: number; nextKind?: "food" | "water" } | null;
+      if (saved?.nextKind === "food" || saved?.nextKind === "water") nextKind = saved.nextKind;
+      if (typeof saved?.dueAt === "number") dueAt = saved.dueAt;
+    } catch { /* Start a fresh reminder cycle if local reminder data is unavailable. */ }
+    const schedule = () => {
+      timer = window.setTimeout(() => {
+        const reminder = nextKind;
+        setCarePrompt(reminder);
+        nextKind = reminder === "food" ? "water" : "food";
+        dueAt = Date.now() + interval;
+        try { localStorage.setItem(key, JSON.stringify({ dueAt, nextKind })); } catch { /* Reminder still works for this session. */ }
+        schedule();
+      }, Math.max(0, dueAt - Date.now()));
+    };
+    schedule();
+    return () => window.clearTimeout(timer);
+  }, [record?.adoption_status, record?.hibernating, userId]);
 
   useEffect(() => {
     if (!panelOpen) return;
@@ -195,6 +229,7 @@ export function AsnoCompanion({ userId }: { userId: string }) {
     } else {
       const next = data as AsnoRecord;
       setRecord(next);
+      if (kind === "food" || kind === "water") setCarePrompt(null);
       if (next.care_points > record.care_points) {
         const nextStage = getEvolution(next.care_points);
         setNotice(nextStage.id !== getEvolution(record.care_points).id
@@ -268,9 +303,15 @@ export function AsnoCompanion({ userId }: { userId: string }) {
     </div>}
 
     {adopted && <button type="button" className={`asno-floating-trigger ${animation === "fly" ? "asno-floating-fly" : ""}`} aria-label="Open ASNO companion" style={{ transform: `translate3d(${position.x}px, ${position.y}px, 0)` }} onPointerDown={(event: ReactPointerEvent<HTMLButtonElement>) => { dragRef.current = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, originX: position.x, originY: position.y }; draggedRef.current = false; event.currentTarget.setPointerCapture(event.pointerId); }} onPointerMove={(event: ReactPointerEvent<HTMLButtonElement>) => { const drag = dragRef.current; if (!drag || drag.pointerId !== event.pointerId) return; const dx = event.clientX - drag.startX, dy = event.clientY - drag.startY; if (Math.abs(dx) + Math.abs(dy) > 5) draggedRef.current = true; if (!draggedRef.current) return; const x = Math.max(-window.innerWidth + 58, Math.min(0, drag.originX + dx)); const y = Math.max(0, Math.min(window.innerHeight - 62, drag.originY + dy)); setPosition({ x, y }); }} onPointerUp={(event: ReactPointerEvent<HTMLButtonElement>) => { if (dragRef.current?.pointerId === event.pointerId) { dragRef.current = null; try { localStorage.setItem("passogram:asno-position:v1", JSON.stringify(position)); } catch { /* Position remains available for this session. */ } }}} onClick={() => { if (draggedRef.current) { draggedRef.current = false; try { localStorage.setItem("passogram:asno-position:v1", JSON.stringify(position)); } catch { /* Optional position persistence. */ } return; } setPanelOpen(value => !value); }}>
-      <AsnoCreature3D colour={colour.value} outfit={outfit} sleepy={Boolean(record?.hibernating)} small stage={evolution.id} action={animation}/>
+      <AsnoCreature3D colour={colour.value} outfit={outfit} sleepy={Boolean(record?.hibernating)} small stage={evolution.id} action={animation} need={carePrompt}/>
       {record?.hibernating && <span className="asno-sleep-indicator">zZ</span>}
     </button>}
+    {adopted && carePrompt && <div className="asno-care-toast" role="status" aria-live="polite">
+      <span className="asno-care-toast-label">ASNO</span>
+      <p>{carePrompt === "food" ? "I'm getting hungry. Could I have something to eat?" : "I'm getting thirsty. Could I have some water?"}</p>
+      <div><button type="button" onClick={() => setPanelOpen(true)}>Open care</button><button type="button" className="asno-care-dismiss" aria-label="Dismiss reminder" onClick={() => setCarePrompt(null)}>×</button></div>
+    </div>}
+
 
     {adopted && panelOpen && <div className="asno-panel-backdrop" onClick={() => setPanelOpen(false)}>
       <section className="asno-panel" ref={panelRef} role="dialog" aria-modal="true" aria-label="ASNO companion" onClick={event => event.stopPropagation()}>
