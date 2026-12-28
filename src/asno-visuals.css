@@ -120,3 +120,14 @@
   .asno-creature.asno-action-fly,
   .asno-creature.asno-action-dream { animation:none!important; }
 }
+
+.asno-floating-trigger.asno-floating-fly { animation:asno-screen-flight 2.55s cubic-bezier(.42,0,.25,1); }
+@keyframes asno-screen-flight {
+  0%,100% { translate:0 0; }
+  22% { translate:-27vw 12vh; }
+  48% { translate:-58vw -7vh; }
+  72% { translate:-34vw 22vh; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .asno-floating-trigger.asno-floating-fly { animation:none!important; }
+}
