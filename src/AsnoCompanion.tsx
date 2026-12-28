@@ -78,7 +78,8 @@ export function AsnoCompanion({ userId }: { userId: string }) {
   const [worldMode, setWorldMode] = useState<"roam"|"post"|"label"|"button"|"logo"|"dock">("roam");
   const worldTargetRef = useRef<Element|null>(null);
 
-  // Discover real, visible interface anchors and follow their live geometry.
+  // Screen-aware movement: ASNO stays in a narrow top flight lane on feed surfaces,
+  // and gets a larger but still contained play area on utility screens such as Messages.
   useEffect(() => {
     if (record?.adoption_status !== "adopted" || record.hibernating || panelOpen || setupOpen) {
       setWorldPoint(null); worldTargetRef.current = null; return;
@@ -88,38 +89,70 @@ export function AsnoCompanion({ userId }: { userId: string }) {
     let timer = 0;
     let raf = 0;
     let active = true;
+    const getScreenMode = () => {
+      const route = window.history.state?.passogramRoute;
+      const tab = String(route?.activeTab || document.querySelector("[aria-current='page']")?.textContent || "Home").toLowerCase();
+      const path = window.location.hash.toLowerCase();
+      const feedSurface = /home|posts?|reels?/.test(tab) || /#(home|posts?|reels?)/.test(path);
+      return feedSurface ? "feed" : "open";
+    };
+    const bounds = () => {
+      const safeTop = Math.max(76, Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--safe-area-inset-top")) || 0);
+      const topbar = document.querySelector<HTMLElement>(".topbar");
+      const headerBottom = topbar?.getBoundingClientRect().bottom ?? safeTop + 52;
+      const minY = Math.max(safeTop + 54, headerBottom + 8);
+      const maxY = getScreenMode() === "feed"
+        ? Math.min(window.innerHeight - 64, minY + Math.max(42, Math.min(78, window.innerHeight * .095)))
+        : Math.max(minY + 36, window.innerHeight - 92);
+      return {
+        minX: 34, maxX: Math.max(34, window.innerWidth - 34),
+        minY: Math.min(minY, window.innerHeight - 64),
+        maxY: Math.max(Math.min(maxY, window.innerHeight - 64), Math.min(minY, window.innerHeight - 64))
+      };
+    };
     const visible = (el: Element) => {
       const r = el.getBoundingClientRect(), st = getComputedStyle(el);
       return r.width > 28 && r.height > 12 && r.bottom > 0 && r.top < innerHeight &&
         r.right > 0 && r.left < innerWidth && st.display !== "none" && st.visibility !== "hidden" &&
-        Number(st.opacity) > .1 && !el.closest(".asno-companion-panel,.asno-adoption-backdrop,.asno-floating-trigger");
+        Number(st.opacity) > .1 && !el.closest(".asno-companion-panel,.asno-adoption-backdrop,.asno-floating-trigger,.asno-care-toast");
+    };
+    const clampPoint = (x: number, y: number) => {
+      const b = bounds();
+      return { x: Math.max(b.minX, Math.min(b.maxX, x)), y: Math.max(b.minY, Math.min(b.maxY, y)) };
     };
     const choose = () => {
       if (!active) return;
+      const feedSurface = getScreenMode() === "feed";
+      const b = bounds();
       const candidates: Array<{el:Element;mode:"post"|"label"|"button"|"logo"|"dock";score:number}> = [];
       const add = (selector:string, mode:"post"|"label"|"button"|"logo"|"dock", score:number) => {
         document.querySelectorAll(selector).forEach(el => {
           if (!visible(el)) return;
           const r=el.getBoundingClientRect();
           if (r.width > innerWidth*.94 || r.height > innerHeight*.72) return;
+          // On Home, Posts and Reels, never follow content into the feed/video region.
+          if (feedSurface && (r.top > b.maxY + 12 || r.bottom < b.minY - 50)) return;
           candidates.push({el,mode,score:score+Math.random()*.8});
         });
       };
-      // Real content wins; the brand mark is a last-resort anchor, never the default.
-      add('article,[role="article"],[data-post-id],.post-card,.feed-post',"post",6);
-      add('nav button, [role="navigation"] button, .navigation-dock button',"dock",4.5);
-      add('button:not(.asno-floating-trigger):not([disabled]),[role="button"]:not([aria-disabled="true"])',"button",3.5);
-      add('h1,h2,h3,label,[data-asno-anchor="label"]',"label",2.2);
-      add('[aria-label*="Passogram" i],[data-testid*="logo" i],header img,header svg,.app-logo',"logo",0.7);
+      if (!feedSurface) {
+        add('article,[role="article"],[data-post-id],.post-card,.feed-post',"post",5);
+        add('nav button, [role="navigation"] button, .navigation-dock button',"dock",4);
+        add('button:not(.asno-floating-trigger):not([disabled]),[role="button"]:not([aria-disabled="true"])',"button",3);
+        add('h1,h2,h3,label,[data-asno-anchor="label"]',"label",2);
+        add('[aria-label*="Passogram" i],[data-testid*="logo" i],header img,header svg,.app-logo',"logo",1);
+      } else {
+        // Feed surfaces use only the clear top lane; no post/reel element is an anchor.
+        add('header img,header svg,.app-logo,[data-testid*="logo" i]',"logo",1);
+      }
       const previous=worldTargetRef.current;
       const fresh=candidates.filter(item=>item.el!==previous);
       const pool=fresh.length ? fresh : candidates;
       if (!pool.length) {
         worldTargetRef.current=null;
         setWorldMode("roam");
-        // Never make the pet disappear just because a screen has no recognised anchor.
-        setWorldPoint({x:Math.max(58,innerWidth*.78),y:Math.max(130,innerHeight*.72)});
-        timer=window.setTimeout(choose,3000);
+        setWorldPoint(clampPoint(innerWidth*.72, b.minY + (b.maxY-b.minY)*.5));
+        timer=window.setTimeout(choose,2600);
         return;
       }
       const highest=Math.max(...pool.map(item=>item.score));
@@ -128,28 +161,26 @@ export function AsnoCompanion({ userId }: { userId: string }) {
       worldTargetRef.current=target.el;
       setWorldMode(target.mode);
       const r=target.el.getBoundingClientRect();
-      // Keep the whole 48px pet on-screen, above the target's hit area.
-      setWorldPoint({
-        x:Math.max(58,Math.min(innerWidth-58,r.left+r.width*.5)),
-        y:Math.max(126,Math.min(innerHeight-92,r.top-10))
-      });
-      timer=window.setTimeout(choose,3200+Math.random()*1800);
+      setWorldPoint(clampPoint(r.left+r.width*.5, r.top-10));
+      timer=window.setTimeout(choose,2800+Math.random()*1600);
     };
     const follow=()=> {
       const el=worldTargetRef.current;
-      if (!el || !visible(el)) { clearTimeout(timer); choose(); return; }
+      if (!el || !visible(el)) { clearTimeout(timer); worldTargetRef.current=null; choose(); return; }
       const r=el.getBoundingClientRect();
-      setWorldPoint({x:Math.max(34,Math.min(innerWidth-34,r.left+r.width*.5)),y:Math.max(38,Math.min(innerHeight-48,r.top-8))});
+      setWorldPoint(clampPoint(r.left+r.width*.5,r.top-8));
     };
     const onScroll=()=>{cancelAnimationFrame(raf);raf=requestAnimationFrame(follow);};
     choose();
     window.addEventListener("scroll",onScroll,true);
     window.addEventListener("resize",onScroll);
+    window.addEventListener("popstate",onScroll);
     const observer=new MutationObserver(()=>{ if(!worldTargetRef.current?.isConnected) { clearTimeout(timer); worldTargetRef.current=null; choose(); }});
     observer.observe(document.body,{childList:true,subtree:true});
-    return ()=>{active=false;clearTimeout(timer);cancelAnimationFrame(raf);observer.disconnect();window.removeEventListener("scroll",onScroll,true);window.removeEventListener("resize",onScroll);};
+    const routeTimer=window.setInterval(()=>{ if(getScreenMode()!==lastMode){lastMode=getScreenMode();worldTargetRef.current=null;clearTimeout(timer);choose();}},500);
+    let lastMode=getScreenMode();
+    return ()=>{active=false;clearTimeout(timer);clearInterval(routeTimer);cancelAnimationFrame(raf);observer.disconnect();window.removeEventListener("scroll",onScroll,true);window.removeEventListener("resize",onScroll);window.removeEventListener("popstate",onScroll);};
   },[record?.adoption_status,record?.hibernating,panelOpen,setupOpen]);
-
 
   const loadRecord = useCallback(async () => {
     setLoading(true);
