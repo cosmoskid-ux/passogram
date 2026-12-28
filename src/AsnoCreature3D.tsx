@@ -66,6 +66,8 @@ export function AsnoCreature3D({
       const standing = props.action === "stand" ? -7 : 0;
       const turning = props.action === "spin" ? Math.max(0.12, Math.abs(Math.cos(t * 2.8))) : 1;
       const sleepyScale = props.sleepy ? 0.985 : 1;
+      const earTwitch = Math.sin(t * 1.7) * 0.07 + (props.action === "celebrate" ? Math.sin(t * 9) * 0.16 : 0);
+      const tailWag = Math.sin(t * 4.2) * 0.32;
       const centerY = 246 + bob - jumping + flying + sitting + standing;
 
       ctx.clearRect(0, 0, 480, 480);
@@ -82,15 +84,23 @@ export function AsnoCreature3D({
       ctx.scale(turning, sleepyScale);
       ctx.rotate(nod);
 
-      // Tiny ears and soft ear interiors.
+      // A tiny tail sits behind the body and gently swishes.
       ctx.save();
-      ctx.rotate(-0.18);
+      ctx.translate(0, 105);
+      ctx.rotate(tailWag);
+      ellipse(0, 38, 18, 34, deepFur);
+      ellipse(0, 35, 12, 25, lightFur);
+      ctx.restore();
+
+      // Tiny ears and soft ear interiors; their angle changes subtly with movement.
+      ctx.save();
+      ctx.rotate(-0.18 - earTwitch);
       ellipse(-91, -103, 43, 48, deepFur);
       ellipse(-91, -105, 31, 36, lightFur);
       ellipse(-91, -104, 17, 23, "rgba(244, 174, 205, .72)");
       ctx.restore();
       ctx.save();
-      ctx.rotate(0.18);
+      ctx.rotate(0.18 + earTwitch);
       ellipse(91, -103, 43, 48, deepFur);
       ellipse(91, -105, 31, 36, lightFur);
       ellipse(91, -104, 17, 23, "rgba(244, 174, 205, .72)");
@@ -121,18 +131,27 @@ export function AsnoCreature3D({
       ctx.quadraticCurveTo(1, -140, -29, -126);
       ctx.fill();
 
-      // Tiny paws; one lifts naturally during the wave gesture.
-      ellipse(-125, 70, 29, 38, deepFur);
+      // Short, naturally attached arms with rounded paws. Both respond to gestures.
       ctx.save();
-      ctx.translate(125, 69);
-      ctx.rotate(props.action === "wave" ? -0.95 + wave : props.action === "fly" ? -0.45 : 0.22);
-      ellipse(0, 0, 28, 37, deepFur);
-      ellipse(0, 0, 22, 30, lightFur);
+      ctx.translate(-119, 65);
+      ctx.rotate(props.action === "wave" ? 0.42 : props.action === "fly" ? -0.5 : Math.sin(t * 2) * 0.045);
+      ellipse(0, 5, 24, 34, deepFur);
+      ellipse(-1, 2, 19, 27, lightFur);
       ctx.restore();
-      ellipse(-50, 139, 39, 22, deepFur);
-      ellipse(50, 139, 39, 22, deepFur);
-      ellipse(-50, 136, 29, 14, lightFur);
-      ellipse(50, 136, 29, 14, lightFur);
+      ctx.save();
+      ctx.translate(119, 65);
+      ctx.rotate(props.action === "wave" ? -0.95 + wave : props.action === "fly" ? -0.5 : Math.sin(t * 2 + 0.7) * 0.045);
+      ellipse(0, 5, 24, 34, deepFur);
+      ellipse(0, 2, 19, 27, lightFur);
+      ctx.restore();
+
+      // Tiny legs connect the plush body to the little oval feet.
+      ellipse(-49, 132, 23, 25, deepFur);
+      ellipse(49, 132, 23, 25, deepFur);
+      ellipse(-50, 151, 37, 21, deepFur);
+      ellipse(50, 151, 37, 21, deepFur);
+      ellipse(-50, 147, 28, 13, lightFur);
+      ellipse(50, 147, 28, 13, lightFur);
 
       // Big, glossy eyes with gentle colour-coded care signals.
       const eyeGlow = props.need === "food" ? "#FFC46A" : props.need === "water" ? "#72DFFF" : "#C7B5FF";
@@ -173,18 +192,26 @@ export function AsnoCreature3D({
       ctx.quadraticCurveTo(4, 66, 17, 62);
       ctx.stroke();
 
-      // Optional outfit choices become a tiny soft neck accessory, never a suit.
+      // Accessories only: legacy selection values are rendered on the head, never as clothing.
       if (props.outfit !== "none") {
         const accessory = props.outfit === "royal" ? "#E9C76D" : props.outfit === "space-explorer" ? "#86D9F2" : props.outfit === "casual" ? "#F0A5C5" : "#C7CBE2";
-        ctx.fillStyle = accessory;
-        ctx.beginPath();
-        ctx.moveTo(-38, 91);
-        ctx.quadraticCurveTo(0, 110, 38, 91);
-        ctx.lineTo(25, 112);
-        ctx.quadraticCurveTo(0, 124, -25, 112);
-        ctx.closePath();
-        ctx.fill();
-        ellipse(0, 108, 8, 8, "#FFF0C6");
+        if (props.outfit === "royal") {
+          // Small floating crown.
+          ctx.fillStyle = accessory;
+          ctx.beginPath();
+          ctx.moveTo(-31, -133); ctx.lineTo(-27, -158); ctx.lineTo(-10, -143);
+          ctx.lineTo(0, -165); ctx.lineTo(12, -143); ctx.lineTo(29, -158);
+          ctx.lineTo(32, -132); ctx.closePath(); ctx.fill();
+          ellipse(0, -132, 32, 7, "#F7DFA0");
+        } else {
+          // A small decorative headband/gem sits above the eyes.
+          ctx.strokeStyle = accessory;
+          ctx.lineWidth = 9;
+          ctx.lineCap = "round";
+          ctx.beginPath(); ctx.arc(0, -111, 53, Math.PI * 1.12, Math.PI * 1.88); ctx.stroke();
+          ellipse(0, -161, 9, 10, accessory);
+          ellipse(-3, -164, 3, 3, "rgba(255,255,255,.9)");
+        }
       }
 
       // Later forms gain a few delicate sparkles, while retaining the same cute shape.
