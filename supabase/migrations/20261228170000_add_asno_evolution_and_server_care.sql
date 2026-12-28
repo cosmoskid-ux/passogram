@@ -18,7 +18,7 @@ end;
 
 -- Prevent clients from directly editing care totals or care meters.
 revoke update on public.asno_companions from authenticated;
-grant update (color, outfit, display_name, hibernating)
+grant update (color, outfit, display_name, hibernating, updated_at)
   on public.asno_companions to authenticated;
 
 drop policy if exists "Users can create their own ASNO choice" on public.asno_companions;
