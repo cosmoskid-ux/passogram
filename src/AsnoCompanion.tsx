@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { CSSProperties, FormEvent, PointerEvent as ReactPointerEvent } from "react";
 import { ChevronRight, Droplets, Heart, History, Moon, Sparkles, Utensils, X } from "lucide-react";
 import { supabase } from "./lib/supabase";
+import "./asno-visuals.css";
 
 type AsnoRecord = {
   user_id: string;
@@ -35,35 +36,114 @@ const OUTFITS = [
   { id: "futuristic", name: "Futuristic", detail: "A sleek silver suit" }
 ] as const;
 
-function AsnoCreature({ colour, outfit, sleepy = false, small = false }: { colour: string; outfit: string; sleepy?: boolean; small?: boolean }) {
-  return <svg className={`asno-creature ${small ? "is-small" : ""}`} viewBox="0 0 120 120" role="img" aria-label="ASNO, a round floating alien companion">
+const EVOLUTION_STAGES = [
+  { id: "baby", name: "Baby", threshold: 0, next: 100 },
+  { id: "young", name: "Young", threshold: 100, next: 300 },
+  { id: "advanced", name: "Advanced", threshold: 300, next: 600 },
+  { id: "rare", name: "Rare", threshold: 600, next: 1000 },
+  { id: "legendary", name: "Legendary", threshold: 1000, next: 1000 }
+] as const;
+
+function getEvolution(carePoints: number) {
+  return [...EVOLUTION_STAGES].reverse().find(stage => carePoints >= stage.threshold) || EVOLUTION_STAGES[0];
+}
+
+function AsnoCreature({ colour, outfit, sleepy = false, small = false, stage = "baby" }: { colour: string; outfit: string; sleepy?: boolean; small?: boolean; stage?: string }) {
+  const uid = "asno-" + useId().replace(/:/g, "");
+  const evolution = getEvolution(EVOLUTION_STAGES.find(item => item.id === stage)?.threshold ?? 0);
+  const level = evolution.id;
+  return <svg className={`asno-creature asno-stage-${level} ${small ? "is-small" : ""}`} viewBox="0 0 180 180" role="img" aria-label={`ASNO, a fluffy ${level} stage companion`}>
     <defs>
-      <radialGradient id="asno-body" cx="34%" cy="24%" r="76%">
-        <stop offset="0%" stopColor="#FFFFFF" stopOpacity=".9"/>
-        <stop offset="30%" stopColor={colour}/>
-        <stop offset="100%" stopColor="#22264D"/>
+      <radialGradient id={uid + "-fur"} cx="31%" cy="20%" r="83%">
+        <stop offset="0" stopColor="#FFFDF6"/><stop offset=".28" stopColor="#F5E9D9"/><stop offset=".62" stopColor={colour} stopOpacity=".55"/><stop offset="1" stopColor="#8B829B"/>
       </radialGradient>
-      <linearGradient id="asno-eye" x1="0" x2="1" y1="0" y2="1">
-        <stop stopColor="#D7FFFF"/><stop offset=".55" stopColor="#62E2F5"/><stop offset="1" stopColor="#3272B8"/>
+      <radialGradient id={uid + "-face"} cx="48%" cy="28%" r="78%">
+        <stop offset="0" stopColor="#FFF9F2"/><stop offset=".65" stopColor="#EBDDD8"/><stop offset="1" stopColor="#B7A6B0"/>
+      </radialGradient>
+      <radialGradient id={uid + "-eye"} cx="30%" cy="22%" r="75%">
+        <stop offset="0" stopColor="#FFFFFF"/><stop offset=".18" stopColor="#C9F8FF"/><stop offset=".55" stopColor="#55CDE9"/><stop offset="1" stopColor="#152D5C"/>
+      </radialGradient>
+      <linearGradient id={uid + "-metal"} x1="0" x2="1" y1="0" y2="1">
+        <stop stopColor="#FFF0BC"/><stop offset=".3" stopColor="#D9B45F"/><stop offset=".65" stopColor="#8C642C"/><stop offset="1" stopColor="#F5D994"/>
       </linearGradient>
+      <linearGradient id={uid + "-fabric"} x1="0" x2="1" y1="0" y2="1">
+        <stop stopColor="#B7A5F2"/><stop offset=".48" stopColor="#6551A6"/><stop offset="1" stopColor="#282A55"/>
+      </linearGradient>
+      <radialGradient id={uid + "-core"} cx="30%" cy="22%" r="80%">
+        <stop stopColor="#FFFCE9"/><stop offset=".3" stopColor="#FFE39A"/><stop offset=".72" stopColor="#D49A3C"/><stop offset="1" stopColor="#68401C"/>
+      </radialGradient>
+      <filter id={uid + "-soft-shadow"} x="-50%" y="-50%" width="200%" height="220%">
+        <feGaussianBlur stdDeviation="5"/>
+      </filter>
+      <filter id={uid + "-fur-grain"} x="-10%" y="-10%" width="120%" height="120%">
+        <feTurbulence type="fractalNoise" baseFrequency=".72" numOctaves="2" seed="8" result="noise"/>
+        <feColorMatrix in="noise" type="saturate" values="0" result="mono"/>
+        <feComponentTransfer><feFuncA type="table" tableValues="0 .11"/></feComponentTransfer>
+        <feBlend in="SourceGraphic" mode="soft-light"/>
+      </filter>
     </defs>
-    <ellipse cx="60" cy="106" rx="35" ry="6" fill={colour} opacity=".18"/>
-    <path d="M26 78 Q9 79 12 94 Q20 101 35 88 M94 78 Q111 79 108 94 Q100 101 85 88" fill={colour} stroke="#C9D5FF" strokeOpacity=".55" strokeWidth="2.5" strokeLinecap="round"/>
-    <ellipse cx="39" cy="99" rx="12" ry="6" fill={colour}/>
-    <ellipse cx="81" cy="99" rx="12" ry="6" fill={colour}/>
-    <circle cx="60" cy="57" r="46" fill="url(#asno-body)" stroke="#DCE5FF" strokeOpacity=".7" strokeWidth="2.5"/>
-    <path d="M34 27 Q60 12 86 27" fill="none" stroke="#FFFFFF" strokeOpacity=".55" strokeWidth="3" strokeLinecap="round"/>
-    {outfit === "royal" && <><path d="M38 19 L43 5 L55 15 L66 4 L77 18 L87 9 L84 29 L37 29Z" fill="#E8C76D" stroke="#FFF0B7" strokeWidth="2"/><circle cx="60" cy="18" r="3" fill="#8B78E6"/></>}
-    {outfit === "space-explorer" && <path d="M22 61 Q60 87 98 61 L93 86 Q60 105 27 86Z" fill="#C6D7E9" fillOpacity=".85" stroke="#FFFFFF" strokeWidth="2"/>}
-    {outfit === "futuristic" && <path d="M23 72 Q60 91 97 72 L92 92 Q60 108 28 92Z" fill="#AFC5D7" fillOpacity=".85" stroke="#F0F6FF" strokeWidth="2"/>}
-    {outfit === "casual" && <path d="M24 75 Q60 92 96 75 L91 94 Q60 108 29 94Z" fill="#6D4FA8" stroke="#D7C9FF" strokeWidth="2"/>}
-    <ellipse cx="43" cy="57" rx="12" ry="17" fill="#111A3B"/>
-    <ellipse cx="77" cy="57" rx="12" ry="17" fill="#111A3B"/>
-    {sleepy ? <><path d="M33 58 Q43 66 53 58 M67 58 Q77 66 87 58" fill="none" stroke="#A5F4FF" strokeWidth="3.5" strokeLinecap="round"/></> : <><ellipse cx="43" cy="57" rx="9" ry="13" fill="url(#asno-eye)"/><ellipse cx="77" cy="57" rx="9" ry="13" fill="url(#asno-eye)"/><circle cx="39" cy="51" r="3" fill="#FFFFFF"/><circle cx="73" cy="51" r="3" fill="#FFFFFF"/></>}
-    <path d="M54 78 Q60 84 66 78" fill="none" stroke="#F0F2FF" strokeWidth="2.5" strokeLinecap="round"/>
-    {outfit === "space-explorer" && <><circle cx="60" cy="91" r="4" fill="#5ADCF2"/><path d="M29 40 Q60 12 91 40" fill="none" stroke="#EAF6FF" strokeWidth="2" opacity=".8"/></>}
-    {outfit === "futuristic" && <path d="M51 23 L60 15 L69 23" fill="none" stroke="#E8F7FF" strokeWidth="2.5" strokeLinecap="round"/>}
-    <circle cx="60" cy="17" r="5" fill="#F4D77B" stroke="#FFF2C1" strokeWidth="1.5"/>
+
+    <ellipse cx="90" cy="157" rx="48" ry="9" fill="#030615" opacity=".46" filter={`url(#${uid}-soft-shadow)`}/>
+    <ellipse cx="90" cy="158" rx="39" ry="5" fill={colour} opacity=".22"/>
+
+    {/* Soft feet and tiny hands, tucked naturally into the fluffy body. */}
+    <ellipse cx="65" cy="145" rx="18" ry="10" fill="#D8C8C2" stroke="#F9F0E8" strokeWidth="2"/>
+    <ellipse cx="115" cy="145" rx="18" ry="10" fill="#D8C8C2" stroke="#F9F0E8" strokeWidth="2"/>
+    <path d="M47 111 Q24 111 29 132 Q35 142 53 129 M133 111 Q156 111 151 132 Q145 142 127 129" fill={`url(#${uid}-fur)`} stroke="#BCAEB8" strokeWidth="2"/>
+
+    {/* Fluffy silhouette: overlapping tufts create a soft, dimensional coat. */}
+    <path d="M90 20 C78 9 66 17 64 28 C49 18 36 29 40 43 C23 44 18 59 29 70 C17 82 23 98 36 103 C29 119 41 132 56 128 C63 145 80 148 90 137 C101 149 119 143 123 129 C140 134 153 120 145 105 C161 95 158 79 146 70 C157 55 146 40 132 42 C132 25 116 18 105 29 C101 17 95 14 90 20Z" fill={`url(#${uid}-fur)`} stroke="#FFF5E9" strokeWidth="2.5" filter={`url(#${uid}-fur-grain)`}/>
+    <path d="M43 52 Q35 35 51 34 M62 30 Q57 18 72 23 M113 29 Q125 16 130 35 M141 55 Q155 52 148 67 M34 91 Q21 101 39 111 M141 103 Q157 112 139 121" fill="none" stroke="#FFFDF7" strokeWidth="4" strokeLinecap="round" opacity=".72"/>
+    <path d="M48 118 Q58 132 67 126 M113 129 Q126 135 133 119 M29 75 Q21 85 34 91 M145 77 Q157 84 144 92" fill="none" stroke="#B9AAB2" strokeWidth="2.2" strokeLinecap="round" opacity=".48"/>
+
+    {/* Face and soft skin shading. */}
+    <ellipse cx="90" cy="83" rx="48" ry="42" fill={`url(#${uid}-face)`} opacity=".98"/>
+    <ellipse cx="57" cy="100" rx="10" ry="6" fill="#E9A8AC" opacity=".27"/>
+    <ellipse cx="123" cy="100" rx="10" ry="6" fill="#E9A8AC" opacity=".27"/>
+    <path d="M55 61 Q68 49 79 57 M101 57 Q113 49 125 62" fill="none" stroke="#FFFFFF" strokeWidth="3" strokeLinecap="round" opacity=".7"/>
+
+    {/* Big glossy eyes with layered reflections. */}
+    <ellipse cx="70" cy="82" rx="13" ry="17" fill="#25253C"/>
+    <ellipse cx="110" cy="82" rx="13" ry="17" fill="#25253C"/>
+    {sleepy
+      ? <><path d="M57 83 Q70 93 83 83 M97 83 Q110 93 123 83" fill="none" stroke="#6ABBD5" strokeWidth="4" strokeLinecap="round"/></>
+      : <><ellipse cx="70" cy="82" rx="10" ry="14" fill={`url(#${uid}-eye)`}/><ellipse cx="110" cy="82" rx="10" ry="14" fill={`url(#${uid}-eye)`}/><circle cx="66" cy="76" r="4" fill="#FFFFFF"/><circle cx="106" cy="76" r="4" fill="#FFFFFF"/><circle cx="75" cy="89" r="2" fill="#D9FBFF"/><circle cx="115" cy="89" r="2" fill="#D9FBFF"/></>}
+    <path d="M85 101 Q90 106 95 101" fill="none" stroke="#A77D83" strokeWidth="2.4" strokeLinecap="round"/>
+    <ellipse cx="90" cy="96" rx="3.2" ry="2.2" fill="#D89AA2"/>
+
+    {/* A fitted soft vest: shaped to the torso, with seams, piping and fabric folds. */}
+    {outfit !== "none" && <g>
+      <path d="M48 111 Q64 120 75 118 L90 127 L105 118 Q118 120 132 110 L126 137 Q110 151 90 149 Q69 151 54 137Z" fill={`url(#${uid}-fabric)`} stroke="#E7D9FF" strokeWidth="2"/>
+      <path d="M75 118 Q82 128 90 127 Q98 128 105 118 L101 145 Q90 151 79 145Z" fill="#342B65" opacity=".8"/>
+      <path d="M53 128 Q65 139 76 137 M127 128 Q115 139 104 137" fill="none" stroke="#F1E8FF" strokeWidth="1.6" opacity=".72"/>
+      <path d="M61 119 Q65 126 64 133 M119 119 Q115 126 116 133" fill="none" stroke="#D8C8FF" strokeWidth="1.4" opacity=".65"/>
+      <path d="M87 128 L90 133 L93 128" fill="none" stroke="#F7E3A4" strokeWidth="2"/>
+      <circle cx="90" cy="137" r="4.5" fill={`url(#${uid}-core)`} stroke="#FFF1C5" strokeWidth="1"/>
+      {outfit === "royal" && <path d="M54 114 Q90 130 126 114 L137 145 Q112 161 90 155 Q68 161 43 145Z" fill="#6C3D91" stroke="#E6C6FF" strokeWidth="2" opacity=".88"/>}
+      {outfit === "space-explorer" && <><path d="M54 120 Q90 134 126 120" fill="none" stroke="#E8F5FF" strokeWidth="3"/><circle cx="116" cy="132" r="5" fill="#7AE4F4" stroke="#FFFFFF" strokeWidth="1.2"/></>}
+      {outfit === "futuristic" && <><path d="M58 123 L67 145 M122 123 L113 145" stroke="#D9F4FF" strokeWidth="2.4"/><path d="M82 143 L90 147 L98 143" fill="none" stroke="#D9F4FF" strokeWidth="2"/></>}
+      {outfit === "casual" && <path d="M76 119 Q90 133 104 119" fill="none" stroke="#F2C4D9" strokeWidth="3" strokeLinecap="round"/>}
+    </g>}
+
+    {/* Integrated living energy core and progressively richer robotic features. */}
+    <circle cx="90" cy="39" r={level === "baby" ? 7 : level === "young" ? 9 : 11} fill={`url(#${uid}-core)`} stroke={colour} strokeWidth="2.6"/>
+    <circle cx="87" cy="36" r="2.5" fill="#FFFFFF" opacity=".95"/>
+    <path d="M90 27 Q90 20 90 16" stroke="#E8C77C" strokeWidth="2" strokeLinecap="round"/>
+    {level !== "baby" && <><path d="M43 69 Q32 58 38 48 M137 69 Q148 58 142 48" fill="none" stroke={`url(#${uid}-metal)`} strokeWidth="3.5" strokeLinecap="round"/><circle cx="38" cy="48" r="3" fill="#EBD28C"/><circle cx="142" cy="48" r="3" fill="#EBD28C"/></>}
+    {(level === "advanced" || level === "rare" || level === "legendary") && <g fill="none" stroke={`url(#${uid}-metal)`} strokeWidth="2">
+      <path d="M38 106 Q28 119 43 128 L51 121 M142 106 Q152 119 137 128 L129 121"/>
+      <path d="M58 39 Q68 29 77 33 M122 39 Q112 29 103 33"/>
+      <path d="M49 91 L43 98 M131 91 L137 98"/>
+    </g>}
+    {(level === "rare" || level === "legendary") && <g fill={`url(#${uid}-metal)`} stroke="#FFF0BE" strokeWidth="1">
+      <path d="M46 43 L38 29 L55 35Z"/><path d="M134 43 L142 29 L125 35Z"/>
+      <circle cx="46" cy="43" r="3"/><circle cx="134" cy="43" r="3"/>
+    </g>}
+    {level === "legendary" && <g fill="none" stroke="#E9C66E" opacity=".88">
+      <ellipse cx="90" cy="83" rx="72" ry="65" strokeWidth="1.5" strokeDasharray="3 7"/>
+      <path d="M90 7 L95 16 L90 25 L85 16Z" fill="#E9C66E" stroke="#FFF2C4"/>
+      <circle cx="20" cy="83" r="2.5" fill="#E9C66E"/><circle cx="160" cy="83" r="2.5" fill="#E9C66E"/>
+    </g>}
   </svg>;
 }
 
@@ -131,11 +211,11 @@ export function AsnoCompanion({ userId }: { userId: string }) {
   async function saveAdoption() {
     setBusy(true);
     setError("");
-    const { data, error: saveError } = await supabase.from("asno_companions").upsert({
+    const { data, error: saveError } = await supabase.from("asno_companions").insert({
       user_id: userId, adoption_status: "adopted", color: selectedColour, outfit: selectedOutfit, display_name: displayName.trim() || null, adopted_at: new Date().toISOString(),
       hibernating: false, food_level: 100, water_level: 100, care_points: 0, form_stage: "baby",
       updated_at: new Date().toISOString()
-    }, { onConflict: "user_id" }).select("user_id, adoption_status, color, outfit, display_name, hibernating, food_level, water_level, care_points, form_stage, last_fed_at, last_watered_at").single();
+    }).select("user_id, adoption_status, color, outfit, display_name, hibernating, food_level, water_level, care_points, form_stage, last_fed_at, last_watered_at").single();
     if (saveError || !data) {
       setError("We couldn't save your ASNO yet. Please try again.");
       setBusy(false);
@@ -150,10 +230,10 @@ export function AsnoCompanion({ userId }: { userId: string }) {
   async function declineAdoption() {
     setBusy(true);
     setError("");
-    const { error: saveError } = await supabase.from("asno_companions").upsert({
+    const { error: saveError } = await supabase.from("asno_companions").insert({
       user_id: userId, adoption_status: "declined", color: "royal-purple", outfit: "none", display_name: null,
       updated_at: new Date().toISOString()
-    }, { onConflict: "user_id" });
+    });
     if (saveError) setError("We couldn't save your choice. Please try again.");
     else { setRecord({ user_id: userId, adoption_status: "declined", color: "royal-purple", outfit: "none", display_name: null, hibernating: false, food_level: 100, water_level: 100, care_points: 0, form_stage: "baby", last_fed_at: null, last_watered_at: null }); }
     setBusy(false);
@@ -163,15 +243,32 @@ export function AsnoCompanion({ userId }: { userId: string }) {
     if (!record) return;
     setBusy(true);
     setError("");
-    const patch = kind === "food"
-      ? { food_level: Math.min(100, record.food_level + 25), care_points: record.care_points + 1, last_fed_at: new Date().toISOString(), updated_at: new Date().toISOString() }
-      : kind === "water"
-        ? { water_level: Math.min(100, record.water_level + 25), care_points: record.care_points + 1, last_watered_at: new Date().toISOString(), updated_at: new Date().toISOString() }
-        : { hibernating: !record.hibernating, updated_at: new Date().toISOString() };
-    const { data, error: updateError } = await supabase.from("asno_companions").update(patch)
-      .eq("user_id", userId).select("user_id, adoption_status, color, outfit, display_name, hibernating, food_level, water_level, care_points, form_stage, last_fed_at, last_watered_at").single();
-    if (updateError || !data) setError("We couldn't update ASNO's care status. Please try again.");
-    else setRecord(data as AsnoRecord);
+    setNotice("");
+    if (kind === "hibernate") {
+      const { data, error: updateError } = await supabase.from("asno_companions").update({
+        hibernating: !record.hibernating, updated_at: new Date().toISOString()
+      }).eq("user_id", userId)
+        .select("user_id, adoption_status, color, outfit, display_name, hibernating, food_level, water_level, care_points, form_stage, last_fed_at, last_watered_at").single();
+      if (updateError || !data) setError("We couldn't update ASNO's care status. Please try again.");
+      else setRecord(data as AsnoRecord);
+      setBusy(false);
+      return;
+    }
+    const { data, error: careError } = await supabase.rpc("asno_record_care", { p_kind: kind }).single();
+    if (careError || !data) {
+      setError("We couldn't update ASNO's care status. Please try again.");
+    } else {
+      const next = data as AsnoRecord;
+      setRecord(next);
+      if (next.care_points > record.care_points) {
+        const nextStage = getEvolution(next.care_points);
+        setNotice(nextStage.id !== getEvolution(record.care_points).id
+          ? "A wonderful milestone! ASNO evolved into " + nextStage.name + "!"
+          : "ASNO loved that care. You earned 1 care point!");
+      } else {
+        setNotice("ASNO has already received this kind of care recently. Try again in a few hours.");
+      }
+    }
     setBusy(false);
   }
 
@@ -195,12 +292,15 @@ export function AsnoCompanion({ userId }: { userId: string }) {
   const adopted = record?.adoption_status === "adopted";
   const colour = COLOURS.find(item => item.id === (record?.color || selectedColour)) || COLOURS[0];
   const outfit = record?.outfit || selectedOutfit;
+  const evolution = getEvolution(record?.care_points ?? 0);
+  const pointsToNext = Math.max(0, evolution.next - (record?.care_points ?? 0));
+  const evolutionProgress = evolution.id === "legendary" ? 100 : Math.min(100, Math.max(0, ((record?.care_points ?? 0) - evolution.threshold) / (evolution.next - evolution.threshold) * 100));
 
   return <>
     {!adopted && !setupOpen && <div className="asno-adoption-backdrop" role="dialog" aria-modal="true" aria-labelledby="asno-adoption-title">
       <section className="asno-adoption-card">
         <div className="asno-new-label">NEW</div>
-        <div className="asno-adoption-art"><AsnoCreature colour={COLOURS[0].value} outfit="none"/></div>
+        <div className="asno-adoption-art"><AsnoCreature colour={COLOURS[0].value} outfit="none" stage="baby"/></div>
         <div className="asno-kicker">A NEW PASSOGRAM COMPANION</div>
         <h2 id="asno-adoption-title">Meet ASNO!</h2>
         <p>A little floating companion is waiting for you. Would you like to adopt your own ASNO?</p>
@@ -216,7 +316,7 @@ export function AsnoCompanion({ userId }: { userId: string }) {
       <section className="asno-adoption-card asno-setup-card">
         <button type="button" className="asno-close" onClick={() => setSetupOpen(false)} aria-label="Close adoption setup"><X size={19}/></button>
         <div className="asno-new-label">NEW</div>
-        <div className="asno-adoption-art"><AsnoCreature colour={COLOURS.find(item => item.id === selectedColour)?.value || COLOURS[0].value} outfit={selectedOutfit}/></div>
+        <div className="asno-adoption-art"><AsnoCreature colour={COLOURS.find(item => item.id === selectedColour)?.value || COLOURS[0].value} outfit={selectedOutfit} stage="baby"/></div>
         <div className="asno-kicker">MAKE YOURS UNIQUE</div>
         <h2 id="asno-setup-title">Customise your ASNO</h2>
         <p>Choose a colour and an outfit. You can change these as you discover more styles.</p>
@@ -233,17 +333,22 @@ export function AsnoCompanion({ userId }: { userId: string }) {
     </div>}
 
     {adopted && <button type="button" className="asno-floating-trigger" aria-label="Open ASNO companion" style={{ transform: `translate3d(${position.x}px, ${position.y}px, 0)` }} onPointerDown={(event: ReactPointerEvent<HTMLButtonElement>) => { dragRef.current = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, originX: position.x, originY: position.y }; draggedRef.current = false; event.currentTarget.setPointerCapture(event.pointerId); }} onPointerMove={(event: ReactPointerEvent<HTMLButtonElement>) => { const drag = dragRef.current; if (!drag || drag.pointerId !== event.pointerId) return; const dx = event.clientX - drag.startX, dy = event.clientY - drag.startY; if (Math.abs(dx) + Math.abs(dy) > 5) draggedRef.current = true; if (!draggedRef.current) return; const x = Math.max(-window.innerWidth + 58, Math.min(0, drag.originX + dx)); const y = Math.max(0, Math.min(window.innerHeight - 62, drag.originY + dy)); setPosition({ x, y }); }} onPointerUp={(event: ReactPointerEvent<HTMLButtonElement>) => { if (dragRef.current?.pointerId === event.pointerId) { dragRef.current = null; try { localStorage.setItem("passogram:asno-position:v1", JSON.stringify(position)); } catch { /* Position remains available for this session. */ } }}} onClick={() => { if (draggedRef.current) { draggedRef.current = false; try { localStorage.setItem("passogram:asno-position:v1", JSON.stringify(position)); } catch { /* Optional position persistence. */ } return; } setPanelOpen(value => !value); }}>
-      <AsnoCreature colour={colour.value} outfit={outfit} sleepy={Boolean(record?.hibernating)} small/>
+      <AsnoCreature colour={colour.value} outfit={outfit} sleepy={Boolean(record?.hibernating)} small stage={evolution.id}/>
       {record?.hibernating && <span className="asno-sleep-indicator">zZ</span>}
     </button>}
 
     {adopted && panelOpen && <div className="asno-panel-backdrop" onClick={() => setPanelOpen(false)}>
       <section className="asno-panel" ref={panelRef} role="dialog" aria-modal="true" aria-label="ASNO companion" onClick={event => event.stopPropagation()}>
         <header><div><span className="asno-kicker">YOUR COMPANION</span><h2>{record?.display_name || "ASNO"}</h2></div><button type="button" onClick={() => setPanelOpen(false)} aria-label="Close ASNO"><X size={19}/></button></header>
-        <div className="asno-panel-creature"><AsnoCreature colour={colour.value} outfit={outfit} sleepy={Boolean(record?.hibernating)}/><strong>{record?.hibernating ? "Hibernating" : "Happy to see you"}</strong><small>{record?.form_stage || "baby"} form</small></div>
+        <div className="asno-panel-creature"><AsnoCreature colour={colour.value} outfit={outfit} sleepy={Boolean(record?.hibernating)} stage={evolution.id}/><strong>{record?.hibernating ? "Hibernating" : "Happy to see you"}</strong><small>{evolution.name} form</small></div>
         <div className="asno-status-bars">
           <div><span>Food</span><strong>{record?.food_level ?? 100}%</strong><i><b style={{ width: (record?.food_level ?? 100) + "%" }}/></i></div>
           <div><span>Water</span><strong>{record?.water_level ?? 100}%</strong><i><b className="water" style={{ width: (record?.water_level ?? 100) + "%" }}/></i></div>
+        </div>
+        <div className="asno-evolution-progress">
+          <div className="asno-evolution-heading"><span>Evolution progress</span><strong>{evolution.name}</strong></div>
+          <div className="asno-evolution-track"><i style={{ width: evolutionProgress + "%" }}/></div>
+          <small>{evolution.id === "legendary" ? "Legendary stage reached!" : pointsToNext + " more care points to " + EVOLUTION_STAGES[EVOLUTION_STAGES.findIndex(item => item.id === evolution.id) + 1].name}</small>
         </div>
         <div className="asno-action-grid">
           <button type="button" onClick={() => void updateCare("food")} disabled={busy || record?.hibernating}><Utensils size={18}/>Feed</button>
@@ -261,7 +366,7 @@ export function AsnoCompanion({ userId }: { userId: string }) {
 
     {adopted && fullOpen && <div className="asno-fullscreen" role="dialog" aria-modal="true" aria-label="ASNO world">
       <header><button type="button" onClick={() => setFullOpen(false)}><X size={20}/> Close</button><span>ASNO WORLD</span><span>{record?.form_stage || "Baby"} form</span></header>
-      <div className="asno-world-scene"><div className="asno-world-stars"/><AsnoCreature colour={colour.value} outfit={outfit} sleepy={Boolean(record?.hibernating)}/><h1>{record?.display_name || "ASNO"}</h1><p>{record?.hibernating ? "Resting safely in hibernation." : "Your little companion is ready to explore."}</p><div className="asno-world-stats"><span><Heart size={16}/> {record?.care_points ?? 0} care moments</span><span><History size={16}/> {record?.form_stage || "Baby"} stage</span></div></div>
+      <div className="asno-world-scene"><div className="asno-world-stars"/><AsnoCreature colour={colour.value} outfit={outfit} sleepy={Boolean(record?.hibernating)} stage={evolution.id}/><h1>{record?.display_name || "ASNO"}</h1><p>{record?.hibernating ? "Resting safely in hibernation." : "Your little companion is ready to explore."}</p><div className="asno-world-stats"><span><Heart size={16}/> {record?.care_points ?? 0} care points</span><span><History size={16}/> {evolution.name} stage</span></div><div className="asno-world-evolution"><div><strong>Next evolution</strong><span>{evolution.id === "legendary" ? "Legendary achieved" : pointsToNext + " care points to the next stage"}</span></div><i><b style={{ width: evolutionProgress + "%" }}/></i></div></div>
       <div className="asno-world-actions"><button type="button" onClick={() => void updateCare("food")} disabled={busy || record?.hibernating}><Utensils/> Feed</button><button type="button" onClick={() => void updateCare("water")} disabled={busy || record?.hibernating}><Droplets/> Water</button><button type="button" onClick={() => void updateCare("hibernate")} disabled={busy}><Moon/> {record?.hibernating ? "Wake up" : "Hibernate"}</button></div>
       {error && <p className="asno-error" role="alert">{error}</p>}
     </div>}
