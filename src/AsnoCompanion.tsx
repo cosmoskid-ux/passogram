@@ -90,6 +90,11 @@ export function AsnoCompanion({ userId }: { userId: string }) {
   const loadRecord = useCallback(async () => {
     setLoading(true);
     setError("");
+    const { data: authData, error: authError } = await supabase.auth.getUser();
+    if (authError || !authData.user || authData.user.is_anonymous || authData.user.id !== userId) {
+      setLoading(false);
+      return;
+    }
     const { data, error: loadError } = await supabase.from("asno_companions")
       .select("user_id, adoption_status, color, outfit, hibernating, food_level, water_level, care_points, form_stage, last_fed_at, last_watered_at")
       .eq("user_id", userId).maybeSingle();
