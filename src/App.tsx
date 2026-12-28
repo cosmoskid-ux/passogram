@@ -760,8 +760,9 @@ function claimFirstPlaybackNotice(): boolean {
 
 let activePostVideo: HTMLVideoElement | null = null;
 
-function PostVideo({ src, muted, label, autoPlay = false, trimStart = 0, trimEnd }: { src: string; muted?: boolean; label?: string; autoPlay?: boolean; trimStart?: number | null; trimEnd?: number | null }) {
+function PostVideo({ src, muted, label, autoPlay = false, trimStart = 0, trimEnd, mediaItem }: { src: string; muted?: boolean; label?: string; autoPlay?: boolean; trimStart?: number | null; trimEnd?: number | null; mediaItem?: SharedMediaItem }) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const shellRef = useRef<HTMLDivElement | null>(null);
   const [loading, setLoading] = useState(false);
   const [showFirstNotice, setShowFirstNotice] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -769,43 +770,86 @@ function PostVideo({ src, muted, label, autoPlay = false, trimStart = 0, trimEnd
 
   useEffect(() => {
     const video = videoRef.current;
-    if (!video || !src) return;
+    const shell = shellRef.current;
+    if (!video || !shell || (!src && !mediaItem)) return;
     let hls: Hls | null = null;
-    const isHls = src.includes(".m3u8") || src.includes("stream.mux.com") || src.startsWith("blob:");
-    if (isHls && Hls.isSupported()) {
-      hls = new Hls({
-        enableWorker: true,
-        lowLatencyMode: false,
-        capLevelToPlayerSize: true,
-        backBufferLength: 20,
-        maxBufferLength: 18,
-        maxMaxBufferLength: 36
-      });
-      hls.attachMedia(video);
-      hls.on(Hls.Events.MEDIA_ATTACHED, () => hls?.loadSource(src));
-      hls.on(Hls.Events.ERROR, (_event, data) => {
-        if (!data.fatal || !hls) return;
-        if (data.type === Hls.ErrorTypes.NETWORK_ERROR) hls.startLoad();
-        else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) hls.recoverMediaError();
-        else {
-          hls.destroy();
-          hls = null;
+    let disposed = false;
+    let resolving = false;
+    let attached = false;
+
+    const preparePlayback = async () => {
+      if (disposed || resolving) return;
+      if (attached) { hls?.startLoad(); return; }
+      resolving = true;
+      try {
+        const playbackSrc = src || (mediaItem ? await getSharedMediaPlaybackUrl(mediaItem) : "");
+        if (disposed) return;
+        if (!playbackSrc) throw new Error("This video is not ready for playback.");
+        attached = true;
+        const isHls = playbackSrc.includes(".m3u8") || playbackSrc.includes("stream.mux.com") || playbackSrc.startsWith("blob:");
+        if (isHls && Hls.isSupported()) {
+          hls = new Hls({
+            enableWorker: true,
+            lowLatencyMode: false,
+            capLevelToPlayerSize: true,
+            backBufferLength: 12,
+            maxBufferLength: 12,
+            maxMaxBufferLength: 24
+          });
+          hls.on(Hls.Events.MEDIA_ATTACHED, () => hls?.loadSource(playbackSrc));
+          hls.on(Hls.Events.ERROR, (_event, data) => {
+            if (!data.fatal || !hls) return;
+            if (data.type === Hls.ErrorTypes.NETWORK_ERROR) hls.startLoad();
+            else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) hls.recoverMediaError();
+            else {
+              hls.destroy();
+              hls = null;
+              setLoading(false);
+              setShowFirstNotice(false);
+              setFailed(true);
+            }
+          });
+          hls.attachMedia(video);
+        } else {
+          video.src = playbackSrc;
+          video.load();
+        }
+      } catch (error) {
+        if (!disposed) {
+          console.warn("Passogram post playback could not be prepared:", error);
           setLoading(false);
           setShowFirstNotice(false);
           setFailed(true);
         }
-      });
-    } else {
-      video.src = src;
-    }
+      } finally {
+        resolving = false;
+      }
+    };
+
+    const observer = typeof IntersectionObserver !== "undefined"
+      ? new IntersectionObserver(entries => {
+          const entry = entries[0];
+          if (!entry) return;
+          if (entry.isIntersecting) void preparePlayback();
+          else {
+            video.pause();
+            hls?.stopLoad();
+          }
+        }, { rootMargin: "400px 0px", threshold: 0.01 })
+      : null;
+    if (observer) observer.observe(shell);
+    else void preparePlayback();
+
     return () => {
+      disposed = true;
+      observer?.disconnect();
       if (activePostVideo === video) activePostVideo = null;
       if (hls) hls.destroy();
       video.pause();
       video.removeAttribute("src");
       video.load();
     };
-  }, [src, attempt]);
+  }, [src, mediaItem?.id, attempt]);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -839,14 +883,14 @@ function PostVideo({ src, muted, label, autoPlay = false, trimStart = 0, trimEnd
   }, [src, trimStart, trimEnd, attempt]);
 
   return (
-    <div className="post-video-shell">
+    <div className="post-video-shell" ref={shellRef}>
       <video
         ref={videoRef}
         controls
         autoPlay={autoPlay}
         playsInline
         muted={muted}
-        preload="metadata"
+        preload="none"
         aria-label={label}
         onLoadStart={() => {
           setLoading(true);
@@ -2769,8 +2813,15 @@ export default function App() {
         if (error) throw error;
         const rows = (data ?? []) as Omit<SharedMediaItem, "mediaUrl">[];
         const hydrated = await Promise.all(rows.map(async row => {
-          try { return { ...row, mediaUrl: await getSharedMediaPlaybackUrl(row) } as SharedMediaItem; }
-          catch (error) { console.warn("Passogram media is not currently playable:", row.id, error); return null; }
+          try {
+            // Feed videos are resolved only when their player approaches the viewport.
+            // Moments keep their existing eager URL behavior because their viewers use
+            // the resolved URL outside the Home/Reels playback components.
+            if (row.media_mime_type.startsWith("video/") && (row.content_type === "Post" || row.content_type === "Reel")) {
+              return { ...row, mediaUrl: "" } as SharedMediaItem;
+            }
+            return { ...row, mediaUrl: await getSharedMediaPlaybackUrl(row) } as SharedMediaItem;
+          } catch (error) { console.warn("Passogram media is not currently playable:", row.id, error); return null; }
         }));
         if (!active) return;
         const ready = hydrated.filter((item): item is SharedMediaItem => Boolean(item));
@@ -2939,18 +2990,9 @@ export default function App() {
           .limit(100);
         if (error) throw error;
         const rows = (data ?? []) as Omit<SharedMediaItem, "mediaUrl">[];
-        const latestOwnedLegacyVideoReelId = rows.find(row => row.owner_id === currentUserId && row.media_mime_type.startsWith("video/") && row.processing_status === "ready" && !row.playback_variants?.hls_path && !row.media_path.startsWith("mux://"))?.id;
-        const hydrated = await Promise.all(rows.map(async row => {
-          try {
-            const mediaUrl = row.id === latestOwnedLegacyVideoReelId
-              ? await migrateLegacyReelToMux(row)
-              : await getSharedMediaPlaybackUrl(row);
-            return { ...row, mediaUrl } as SharedMediaItem;
-          } catch (error) {
-            console.warn("Passogram Reel is not currently playable:", row.id, error);
-            return null;
-          }
-        }));
+        // Keep Reel records lightweight here. ReelsScreen resolves only the
+        // selected Reel and the upcoming Reel instead of signing every video at once.
+        const hydrated = rows.map(row => ({ ...row, mediaUrl: "" } as SharedMediaItem));
         if (!active) return;
         const ready = hydrated.filter((item): item is SharedMediaItem => Boolean(item));
         setRemoteMedia(current => {
@@ -5472,7 +5514,7 @@ export default function App() {
                   avatarUrl: isMine ? myProfileAvatarUrl : creator?.avatar_url ?? null,
                   location: item.location || "", image: item.mediaUrl, alt: item.caption || "Passogram post",
                   caption: item.caption, track: item.selected_track || "", mediaType: item.media_mime_type, videoMuted: item.video_muted,
-                  trimStart: item.trim_start, trimEnd: item.trim_end, processingStatus: item.processing_status
+                  trimStart: item.trim_start, trimEnd: item.trim_end, processingStatus: item.processing_status, mediaItem: item
                 };
               }), ...posts].map(post => (
                 <article className="post-card" id={post.id} key={post.id}>
@@ -5487,7 +5529,7 @@ export default function App() {
                     <button className="post-more-trigger" type="button" aria-label="Post options" aria-haspopup="menu" onClick={() => { setPostMenu(post); setPostMenuMessage(""); }}><MoreHorizontal size={21} /></button>
                   </div>
                   <div className="post-media">
-                    {post.mediaType?.startsWith("video/") ? (post.image ? <PostVideo src={post.image} muted={post.videoMuted} label={post.alt} trimStart={post.trimStart} trimEnd={post.trimEnd} /> : <div className="post-video-preparing"><Video size={30}/><strong>{post.processingStatus === "failed" ? "Video needs attention" : "Preparing video…"}</strong><span>{post.processingStatus === "failed" ? "Your post is saved, but video processing failed." : "Your post is published. Playback will appear here when ready."}</span></div>) : <img src={post.image} alt={post.alt} loading="lazy" />}
+                    {post.mediaType?.startsWith("video/") ? (post.processingStatus === "processing" || post.processingStatus === "failed" ? <div className="post-video-preparing"><Video size={30}/><strong>{post.processingStatus === "failed" ? "Video needs attention" : "Preparing video…"}</strong><span>{post.processingStatus === "failed" ? "Your post is saved, but video processing failed." : "Your post is published. Playback will appear here when ready."}</span></div> : <PostVideo src={post.image} mediaItem={post.mediaItem} muted={post.videoMuted} label={post.alt} trimStart={post.trimStart} trimEnd={post.trimEnd} />) : <img src={post.image} alt={post.alt} loading="lazy" />}
                     {post.image && <button className="sound-control" type="button" aria-label="Sound is off"><Volume2 size={17} /></button>}
                     <div className="media-caption"><CaptionPreview caption={post.caption} className="media-caption-copy" /><span>♫ {post.track}</span></div>
                     <RepostersDisplay kind="post" itemId={post.id} count={postEngagementCounts[post.id]?.reposts ?? 0} className="post-reposters-float" />
