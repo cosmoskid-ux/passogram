@@ -115,6 +115,11 @@ function AsnoCreature({ colour, outfit, sleepy = false, small = false, stage = "
     {/* A fitted soft vest: shaped to the torso, with seams, piping and fabric folds. */}
     {outfit !== "none" && <g>
       <path d="M48 111 Q64 120 75 118 L90 127 L105 118 Q118 120 132 110 L126 137 Q110 151 90 149 Q69 151 54 137Z" fill={`url(#${uid}-fabric)`} stroke="#E7D9FF" strokeWidth="2"/>
+      {/* Tailored shoulder guards, panel seams and waist hardware: fitted gear, never a neck wrap. */}
+      <path d="M49 115 Q56 108 68 113 L72 122 Q60 126 51 122Z M131 115 Q124 108 112 113 L108 122 Q120 126 129 122Z" fill={`url(#${uid}-metal)`} stroke="#FFF0BE" strokeWidth="1.4"/>
+      <path d="M59 139 Q90 148 121 139" fill="none" stroke="#EBD69A" strokeWidth="2.2"/>
+      <path d="M70 124 L70 139 M110 124 L110 139" stroke="#D8C8FF" strokeWidth="1.5" opacity=".8"/>
+      <rect x="82" y="139" width="16" height="6" rx="2.5" fill={`url(#${uid}-metal)`} stroke="#FFF0BE" strokeWidth=".8"/>
       <path d="M75 118 Q82 128 90 127 Q98 128 105 118 L101 145 Q90 151 79 145Z" fill="#342B65" opacity=".8"/>
       <path d="M53 128 Q65 139 76 137 M127 128 Q115 139 104 137" fill="none" stroke="#F1E8FF" strokeWidth="1.6" opacity=".72"/>
       <path d="M61 119 Q65 126 64 133 M119 119 Q115 126 116 133" fill="none" stroke="#D8C8FF" strokeWidth="1.4" opacity=".65"/>
@@ -141,7 +146,6 @@ function AsnoCreature({ colour, outfit, sleepy = false, small = false, stage = "
       <circle cx="46" cy="43" r="3"/><circle cx="134" cy="43" r="3"/>
     </g>}
     {level === "legendary" && <g fill="none" stroke="#E9C66E" opacity=".88">
-      <path d="M28 83 Q90 18 152 83 Q90 148 28 83Z" strokeWidth="1.5" strokeDasharray="3 7"/>
       <path d="M90 7 L95 16 L90 25 L85 16Z" fill="#E9C66E" stroke="#FFF2C4"/>
       <circle cx="20" cy="83" r="2.5" fill="#E9C66E"/><circle cx="160" cy="83" r="2.5" fill="#E9C66E"/>
     </g>}
