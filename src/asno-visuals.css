@@ -190,3 +190,35 @@
   .asno-care-toast { right:68px;bottom:calc(16px + env(safe-area-inset-bottom,0px));width:min(260px,calc(100vw - 86px)); }
 }
 @media(prefers-reduced-motion:reduce) { .asno-care-toast { animation:none; } }
+
+
+/* Cute plush renderer: keep the canvas clean and let its drawing loop handle gestures. */
+.asno-creature-3d,
+.asno-floating-trigger .asno-creature-3d,
+.asno-creature-3d.asno-action-sit,
+.asno-creature-3d.asno-action-wave,
+.asno-creature-3d.asno-action-stand,
+.asno-creature-3d.asno-action-jump,
+.asno-creature-3d.asno-action-fly,
+.asno-creature-3d.asno-action-nod,
+.asno-creature-3d.asno-action-spin {
+  filter:none!important;
+  animation:none!important;
+  background:transparent!important;
+  box-shadow:none!important;
+}
+.asno-creature-3d {
+  display:block;
+  width:min(220px,68vw);
+  height:auto;
+  aspect-ratio:1;
+  overflow:visible;
+  transform-origin:50% 50%;
+}
+.asno-creature-3d.is-small {
+  width:48px;
+  height:48px;
+}
+.asno-creature-3d.is-sleepy {
+  filter:brightness(.94) saturate(.86)!important;
+}
