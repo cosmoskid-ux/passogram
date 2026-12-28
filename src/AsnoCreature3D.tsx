@@ -97,16 +97,16 @@ export function AsnoCreature3D({
       ctx.restore();
 
       // One round plush silhouette: no armour, plates, panels or exposed machinery.
-      const bodyGradient = ctx.createRadialGradient(185, -91, 12, 244, 15, 215);
+      const bodyGradient = ctx.createRadialGradient(-55, -91, 12, 4, 15, 215);
       bodyGradient.addColorStop(0, lightFur);
       bodyGradient.addColorStop(0.72, fur);
       bodyGradient.addColorStop(1, deepFur);
-      ellipse(240, 5, 139, 153, bodyGradient);
+      ellipse(0, 5, 139, 153, bodyGradient);
 
       // Small, soft fur scallops around the outline.
       for (let i = 0; i < 34; i++) {
         const angle = (Math.PI * 2 * i) / 34;
-        const x = 240 + Math.cos(angle) * 132;
+        const x = Math.cos(angle) * 132;
         const y = 5 + Math.sin(angle) * 146;
         ellipse(x, y, 10 + (i % 3), 12 + (i % 2) * 2, i % 2 ? fur : lightFur);
       }
@@ -114,11 +114,11 @@ export function AsnoCreature3D({
       // A little top tuft gives Baby ASNO its recognisable silhouette.
       ctx.fillStyle = lightFur;
       ctx.beginPath();
-      ctx.moveTo(211, -126);
-      ctx.quadraticCurveTo(198, -163, 220, -158);
-      ctx.quadraticCurveTo(232, -183, 244, -151);
-      ctx.quadraticCurveTo(267, -167, 267, -128);
-      ctx.quadraticCurveTo(241, -140, 211, -126);
+      ctx.moveTo(-29, -126);
+      ctx.quadraticCurveTo(-42, -163, -20, -158);
+      ctx.quadraticCurveTo(-8, -183, 4, -151);
+      ctx.quadraticCurveTo(27, -167, 27, -128);
+      ctx.quadraticCurveTo(1, -140, -29, -126);
       ctx.fill();
 
       // Tiny paws; one lifts naturally during the wave gesture.
