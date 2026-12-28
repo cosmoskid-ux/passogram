@@ -210,11 +210,11 @@ export function AsnoCompanion({ userId }: { userId: string }) {
   async function saveAdoption() {
     setBusy(true);
     setError("");
-    const { data, error: saveError } = await supabase.from("asno_companions").upsert({
+    const { data, error: saveError } = await supabase.from("asno_companions").insert({
       user_id: userId, adoption_status: "adopted", color: selectedColour, outfit: selectedOutfit, display_name: displayName.trim() || null, adopted_at: new Date().toISOString(),
       hibernating: false, food_level: 100, water_level: 100, care_points: 0, form_stage: "baby",
       updated_at: new Date().toISOString()
-    }, { onConflict: "user_id" }).select("user_id, adoption_status, color, outfit, display_name, hibernating, food_level, water_level, care_points, form_stage, last_fed_at, last_watered_at").single();
+    }).select("user_id, adoption_status, color, outfit, display_name, hibernating, food_level, water_level, care_points, form_stage, last_fed_at, last_watered_at").single();
     if (saveError || !data) {
       setError("We couldn't save your ASNO yet. Please try again.");
       setBusy(false);
@@ -229,10 +229,10 @@ export function AsnoCompanion({ userId }: { userId: string }) {
   async function declineAdoption() {
     setBusy(true);
     setError("");
-    const { error: saveError } = await supabase.from("asno_companions").upsert({
+    const { error: saveError } = await supabase.from("asno_companions").insert({
       user_id: userId, adoption_status: "declined", color: "royal-purple", outfit: "none", display_name: null,
       updated_at: new Date().toISOString()
-    }, { onConflict: "user_id" });
+    });
     if (saveError) setError("We couldn't save your choice. Please try again.");
     else { setRecord({ user_id: userId, adoption_status: "declined", color: "royal-purple", outfit: "none", display_name: null, hibernating: false, food_level: 100, water_level: 100, care_points: 0, form_stage: "baby", last_fed_at: null, last_watered_at: null }); }
     setBusy(false);
