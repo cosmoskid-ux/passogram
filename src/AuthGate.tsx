@@ -299,7 +299,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
         setRecoveryMode(true); setScreen("setPassword"); setHasAppSession(false); setChecking(false);
       } else if (session?.user.user_metadata?.passogram_registration_pending) {
         setScreen("welcome"); setHasAppSession(false); setChecking(false);
-      } else if (session?.user.is_anonymous && !registrationFlowRef.current) {
+      } else if (event === "SIGNED_IN" && session?.user.is_anonymous && !registrationFlowRef.current) {
         void routeAuthenticatedAccount(session.user);
       } else if (session?.user.email && session.user.email_confirmed_at && finishingRegistrationRef.current) {
         setScreen("welcomeComplete"); setHasAppSession(false); setChecking(false);
