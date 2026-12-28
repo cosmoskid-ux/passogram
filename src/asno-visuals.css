@@ -244,3 +244,21 @@
 @media (prefers-reduced-motion:reduce) {
   .asno-floating-trigger.asno-floating-fly { animation:none!important; }
 }
+
+
+/* ASNO containment: position is computed inside this invisible, screen-specific play area. */
+.asno-floating-trigger.asno-world-roaming {
+  position:fixed!important;
+  z-index:1100!important;
+  max-width:64px;
+  max-height:64px;
+  overflow:visible;
+  pointer-events:auto;
+  transition:left .65s cubic-bezier(.2,.8,.2,1),top .65s cubic-bezier(.2,.8,.2,1)!important;
+  contain:layout style;
+}
+.asno-floating-trigger.asno-world-roaming.asno-floating-fly { animation:none!important; }
+.asno-floating-trigger.asno-world-roaming .asno-creature-3d { max-width:48px; max-height:48px; }
+@media(prefers-reduced-motion:reduce) {
+  .asno-floating-trigger.asno-world-roaming { transition:none!important; }
+}
