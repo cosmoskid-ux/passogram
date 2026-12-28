@@ -17,6 +17,7 @@ uniform float uStage;
 uniform vec3 uTint;
 uniform float uAction;
 uniform float uNeed;
+uniform float uOutfit;
 #define MAX_STEPS 72
 #define MAX_DIST 8.0
 #define SURF 0.0015
@@ -37,13 +38,14 @@ float mapScene(vec3 p){
     vec3 tuft=vec3(cos(a)*.57,.35+sin(a*1.7)*.22,sin(a)*.39);
     d=smin(d,sdSphere(p-tuft,.19),.12);
   }
-  d=smin(d,sdEllipsoid(p-vec3(-.48,-.25,.02),vec3(.22,.31,.25)),.13);
-  d=smin(d,sdEllipsoid(p-vec3(.48,-.25,.02),vec3(.22,.31,.25)),.13);
+  float waveLift=step(1.5,uAction)*.30*(.5+.5*sin(uTime*8.));
+  d=smin(d,sdEllipsoid(p-vec3(-.58,-.19+waveLift,.08),vec3(.16,.24,.22)),.11);
+  d=smin(d,sdEllipsoid(p-vec3(.58,-.19,.08),vec3(.16,.24,.22)),.11);
   d=smin(d,sdEllipsoid(p-vec3(-.34,-.69,.12),vec3(.28,.13,.34)),.1);
   d=smin(d,sdEllipsoid(p-vec3(.34,-.69,.12),vec3(.28,.13,.34)),.1);
   // Soft, tailored torso panel; it follows the body's curvature instead of hanging like a cloak.
   float vest=sdEllipsoid(p-vec3(0.,-.42,.405),vec3(.49,.31,.19));
-  d=smin(d,vest,.035);
+  if(uOutfit>.5) d=smin(d,vest,.035);
   // Face muzzle and tiny nose.
   d=smin(d,sdEllipsoid(p-vec3(0.,.12,.49),vec3(.22,.14,.105)),.09);
   d=smin(d,sdSphere(p-vec3(0.,.19,.585),.045),.025);
@@ -78,7 +80,7 @@ void main(){
     vec3 base=uTint*(.76+fur);
     vec3 face=vec3(.82,.72,.72);
     if(pos.y>.02&&pos.y<.62&&abs(pos.x)<.48&&pos.z>.32) base=mix(base,face,.83);
-    if(pos.y<-.25&&pos.z>.38) base=mix(base,vec3(.22,.18,.38),.78);
+    if(uOutfit>.5&&pos.y<-.25&&pos.z>.38) base=mix(base,uOutfit>3.5?vec3(.55,.72,.79):uOutfit>2.5?vec3(.67,.39,.53):uOutfit>1.5?vec3(.34,.22,.55):vec3(.22,.34,.48),.78);
     // stage-dependent metallic sheen
     float metal=clamp((uStage-.5)*.18,0.,.55);
     vec3 reflected=reflect(rd,n);
@@ -112,6 +114,8 @@ function compile(gl: WebGLRenderingContext, type: number, source: string) {
 export function AsnoCreature3D({ colour, outfit, sleepy=false, small=false, stage="baby", action="idle", need=null }: {colour:string;outfit:string;sleepy?:boolean;small?:boolean;stage?:string;action?:string;need?:"food"|"water"|null}) {
   const canvasRef=useRef<HTMLCanvasElement>(null);
   const stageIndex=({baby:0,young:1,advanced:2,rare:3,legendary:4} as Record<string,number>)[stage]??0;
+  const outfitIndex=({none:0,"space-explorer":1,royal:2,casual:3,futuristic:4} as Record<string,number>)[outfit]??0;
+  const actionIndex=({idle:0,sit:1,wave:2,stand:3,jump:4,fly:5,nod:6,spin:7} as Record<string,number>)[action]??0;
   const needIndex=need==="food"?1:need==="water"?2:0;
   useEffect(()=>{
     const canvas=canvasRef.current;if(!canvas)return;
@@ -127,7 +131,7 @@ export function AsnoCreature3D({ colour, outfit, sleepy=false, small=false, stag
       const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
       gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
       const loc=gl.getAttribLocation(program,"aPosition");gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);
-      const resolution=gl.getUniformLocation(program,"uResolution"),time=gl.getUniformLocation(program,"uTime"),blink=gl.getUniformLocation(program,"uBlink"),stageLoc=gl.getUniformLocation(program,"uStage"),tint=gl.getUniformLocation(program,"uTint"),act=gl.getUniformLocation(program,"uAction"),needLoc=gl.getUniformLocation(program,"uNeed");
+      const resolution=gl.getUniformLocation(program,"uResolution"),time=gl.getUniformLocation(program,"uTime"),blink=gl.getUniformLocation(program,"uBlink"),stageLoc=gl.getUniformLocation(program,"uStage"),tint=gl.getUniformLocation(program,"uTint"),act=gl.getUniformLocation(program,"uAction"),needLoc=gl.getUniformLocation(program,"uNeed"),outfitLoc=gl.getUniformLocation(program,"uOutfit");
       const raw=colour.replace("#",""),rgb=[0,2,4].map(i=>parseInt(raw.slice(i,i+2),16)/255);
       const start=performance.now();
       const draw=(now:number)=>{
@@ -138,14 +142,14 @@ export function AsnoCreature3D({ colour, outfit, sleepy=false, small=false, stag
         gl.uniform2f(resolution,w,h);const seconds=(now-start)/1000;
         gl.uniform1f(time,seconds);gl.uniform1f(blink,(seconds%3)/3);
         gl.uniform1f(stageLoc,stageIndex);gl.uniform3f(tint,rgb[0],rgb[1],rgb[2]);
-        gl.uniform1f(act,action==="spin"?1:0);gl.uniform1f(needLoc,needIndex);
+        gl.uniform1f(act,actionIndex);gl.uniform1f(needLoc,needIndex);gl.uniform1f(outfitLoc,outfitIndex);
         gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
         frame=requestAnimationFrame(draw);
       };
       frame=requestAnimationFrame(draw);
     }catch(error){console.error("ASNO WebGL renderer unavailable; showing fallback surface.",error);}
     return()=>{alive=false;cancelAnimationFrame(frame);if(program)gl.deleteProgram(program);};
-  },[colour,stageIndex,action,needIndex]);
+  },[colour,stageIndex,action,actionIndex,needIndex,outfitIndex]);
   const classes=["asno-creature-3d",small?"is-small":"", "asno-stage-"+stage,"asno-action-"+action,sleepy?"is-sleepy":"",outfit!=="none"?"has-outfit":"",outfit==="royal"?"outfit-royal":""].filter(Boolean).join(" ");
   return <canvas ref={canvasRef} className={classes} role="img" aria-label={`ASNO, a dimensional ${stage} companion`} style={{"--asno-render-colour":colour} as CSSProperties}/>;
 }
