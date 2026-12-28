@@ -116,10 +116,10 @@ export function AsnoCreature3D({ colour, outfit, sleepy=false, small=false, stag
   const stageIndex=({baby:0,young:1,advanced:2,rare:3,legendary:4} as Record<string,number>)[stage]??0;
   const outfitIndex=({none:0,"space-explorer":1,royal:2,casual:3,futuristic:4} as Record<string,number>)[outfit]??0;
   const actionIndex=({idle:0,sit:1,wave:2,stand:3,jump:4,fly:5,nod:6,spin:7} as Record<string,number>)[action]??0;
+  const needIndex=need==="food"?1:need==="water"?2:0;
   const actionRef=useRef(actionIndex);actionRef.current=actionIndex;
   const needRef=useRef(needIndex);needRef.current=needIndex;
   const outfitRef=useRef(outfitIndex);outfitRef.current=outfitIndex;
-  const needIndex=need==="food"?1:need==="water"?2:0;
   useEffect(()=>{
     const canvas=canvasRef.current;if(!canvas)return;
     const gl=canvas.getContext("webgl",{alpha:true,antialias:true,premultipliedAlpha:true});
