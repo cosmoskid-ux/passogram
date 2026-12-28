@@ -5703,7 +5703,7 @@ export default function App() {
           <button className={activeTab === label || (label === "Create" && createOpen) ? "dock-item active" : "dock-item"} key={label} type="button" aria-label={label} onClick={() => {
             if (label === "Home") goHome();
             else if (label === "Create") { setCreateOpen(true); }
-            else if (label === "My Page") openProfile(ownProfile);
+            else if (label === "My Page") { setSelectedProfile(null); setSearchOpen(false); setActiveTab("My Page"); }
             else { setSelectedProfile(null); setActiveTab(label); }
           }}>
             <Icon size={20} strokeWidth={1.8} /><span>{label}</span>
