@@ -74,6 +74,66 @@ export function AsnoCompanion({ userId }: { userId: string }) {
   const dragRef = useRef<{ pointerId: number; startX: number; startY: number; originX: number; originY: number } | null>(null);
   const draggedRef = useRef(false);
   const panelRef = useRef<HTMLDivElement>(null);
+  const [worldPoint, setWorldPoint] = useState<{x:number;y:number}|null>(null);
+  const [worldMode, setWorldMode] = useState<"roam"|"post"|"label"|"button"|"logo"|"dock">("roam");
+  const worldTargetRef = useRef<Element|null>(null);
+
+  // Discover real, visible interface anchors and follow their live geometry.
+  useEffect(() => {
+    if (record?.adoption_status !== "adopted" || record.hibernating || panelOpen || setupOpen) {
+      setWorldPoint(null); worldTargetRef.current = null; return;
+    }
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduced) return;
+    let timer = 0;
+    let raf = 0;
+    let active = true;
+    const visible = (el: Element) => {
+      const r = el.getBoundingClientRect(), st = getComputedStyle(el);
+      return r.width > 28 && r.height > 12 && r.bottom > 0 && r.top < innerHeight &&
+        r.right > 0 && r.left < innerWidth && st.display !== "none" && st.visibility !== "hidden" &&
+        Number(st.opacity) > .1 && !el.closest(".asno-companion-panel,.asno-adoption-backdrop,.asno-floating-trigger");
+    };
+    const choose = () => {
+      if (!active) return;
+      const candidates: Array<{el:Element;mode:"post"|"label"|"button"|"logo"|"dock";score:number}> = [];
+      const add = (selector:string, mode:"post"|"label"|"button"|"logo"|"dock", score:number) => {
+        document.querySelectorAll(selector).forEach(el => {
+          if (!visible(el)) return;
+          const r=el.getBoundingClientRect();
+          if (r.width > innerWidth*.94 || r.height > innerHeight*.72) return;
+          candidates.push({el,mode,score:score+Math.random()*.35});
+        });
+      };
+      add('article,[role="article"],[data-post-id],.post-card,.feed-post',"post",3);
+      add('[aria-label*="Passogram" i],[data-testid*="logo" i],header img,header svg,.app-logo',"logo",4);
+      add('nav button, [role="navigation"] button, .navigation-dock button',"dock",2);
+      add('button:not(.asno-floating-trigger):not([disabled]),[role="button"]:not([aria-disabled="true"])',"button",1);
+      add('h1,h2,h3,label,[data-asno-anchor="label"]',"label",.5);
+      const target=candidates.sort((a,b)=>b.score-a.score)[0];
+      if (!target) { setWorldPoint(null); worldTargetRef.current=null; return; }
+      worldTargetRef.current=target.el;
+      setWorldMode(target.mode);
+      const r=target.el.getBoundingClientRect();
+      // Place ASNO just above the selected element; never cover its hit area.
+      setWorldPoint({x:Math.max(34,Math.min(innerWidth-34,r.left+r.width*.5)),y:Math.max(38,Math.min(innerHeight-48,r.top-8))});
+      timer=window.setTimeout(choose, 4200 + Math.random()*2600);
+    };
+    const follow=()=> {
+      const el=worldTargetRef.current;
+      if (!el || !visible(el)) { setWorldPoint(null); return; }
+      const r=el.getBoundingClientRect();
+      setWorldPoint({x:Math.max(34,Math.min(innerWidth-34,r.left+r.width*.5)),y:Math.max(38,Math.min(innerHeight-48,r.top-8))});
+    };
+    const onScroll=()=>{cancelAnimationFrame(raf);raf=requestAnimationFrame(follow);};
+    choose();
+    window.addEventListener("scroll",onScroll,true);
+    window.addEventListener("resize",onScroll);
+    const observer=new MutationObserver(()=>{ if(!worldTargetRef.current?.isConnected) { worldTargetRef.current=null; setWorldPoint(null); }});
+    observer.observe(document.body,{childList:true,subtree:true});
+    return ()=>{active=false;clearTimeout(timer);cancelAnimationFrame(raf);observer.disconnect();window.removeEventListener("scroll",onScroll,true);window.removeEventListener("resize",onScroll);};
+  },[record?.adoption_status,record?.hibernating,panelOpen,setupOpen]);
+
 
   const loadRecord = useCallback(async () => {
     setLoading(true);
@@ -106,13 +166,13 @@ export function AsnoCompanion({ userId }: { userId: string }) {
   // ASNO follows a calm, repeating autonomous behaviour cycle. Blinking is handled independently by its GLSL renderer.
   useEffect(() => {
     if (record?.adoption_status !== "adopted" || record.hibernating) return;
-    const sequence = ["sit", "wave", "stand", "jump", "fly", "nod", "wave", "sit"];
+    const sequence = ["sit", "wave", "stand", "jump", "glide", "juggle", "bounce", "plane", "web", "dock", "nod", "sit"];
     let index = 0;
     let timer = 0;
     const advance = () => {
       setAnimation(sequence[index]);
       index = (index + 1) % sequence.length;
-      timer = window.setTimeout(advance, 2600);
+      timer = window.setTimeout(advance, ["plane","web","juggle","bounce"].includes(sequence[(index + sequence.length - 1) % sequence.length]) ? 3600 : 2600);
     };
     advance();
     return () => window.clearTimeout(timer);
@@ -302,7 +362,7 @@ export function AsnoCompanion({ userId }: { userId: string }) {
       </section>
     </div>}
 
-    {adopted && <button type="button" className={`asno-floating-trigger ${animation === "fly" ? "asno-floating-fly" : ""}`} aria-label="Open ASNO companion" style={{ transform: `translate3d(${position.x}px, ${position.y}px, 0)` }} onPointerDown={(event: ReactPointerEvent<HTMLButtonElement>) => { dragRef.current = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, originX: position.x, originY: position.y }; draggedRef.current = false; event.currentTarget.setPointerCapture(event.pointerId); }} onPointerMove={(event: ReactPointerEvent<HTMLButtonElement>) => { const drag = dragRef.current; if (!drag || drag.pointerId !== event.pointerId) return; const dx = event.clientX - drag.startX, dy = event.clientY - drag.startY; if (Math.abs(dx) + Math.abs(dy) > 5) draggedRef.current = true; if (!draggedRef.current) return; const x = Math.max(-window.innerWidth + 58, Math.min(0, drag.originX + dx)); const y = Math.max(0, Math.min(window.innerHeight - 62, drag.originY + dy)); setPosition({ x, y }); }} onPointerUp={(event: ReactPointerEvent<HTMLButtonElement>) => { if (dragRef.current?.pointerId === event.pointerId) { dragRef.current = null; try { localStorage.setItem("passogram:asno-position:v1", JSON.stringify(position)); } catch { /* Position remains available for this session. */ } }}} onClick={() => { if (draggedRef.current) { draggedRef.current = false; try { localStorage.setItem("passogram:asno-position:v1", JSON.stringify(position)); } catch { /* Optional position persistence. */ } return; } setPanelOpen(value => !value); }}>
+    {adopted && <button type="button" className={`asno-floating-trigger ${worldPoint ? "asno-world-roaming asno-world-" + worldMode : ""} ${["fly","glide","plane","web"].includes(animation) ? "asno-floating-fly" : ""} ${animation === "dock" ? "asno-floating-dock" : ""}`} aria-label="Open ASNO companion" style={worldPoint ? { left: worldPoint.x, top: worldPoint.y, right: "auto", bottom: "auto", transform: "translate(-50%, -100%)" } : { transform: `translate3d(${position.x}px, ${position.y}px, 0)` }} onPointerDown={(event: ReactPointerEvent<HTMLButtonElement>) => { dragRef.current = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, originX: position.x, originY: position.y }; draggedRef.current = false; event.currentTarget.setPointerCapture(event.pointerId); }} onPointerMove={(event: ReactPointerEvent<HTMLButtonElement>) => { const drag = dragRef.current; if (!drag || drag.pointerId !== event.pointerId) return; const dx = event.clientX - drag.startX, dy = event.clientY - drag.startY; if (Math.abs(dx) + Math.abs(dy) > 5) draggedRef.current = true; if (!draggedRef.current) return; const x = Math.max(-window.innerWidth + 58, Math.min(0, drag.originX + dx)); const y = Math.max(0, Math.min(window.innerHeight - 62, drag.originY + dy)); setPosition({ x, y }); }} onPointerUp={(event: ReactPointerEvent<HTMLButtonElement>) => { if (dragRef.current?.pointerId === event.pointerId) { dragRef.current = null; try { localStorage.setItem("passogram:asno-position:v1", JSON.stringify(position)); } catch { /* Position remains available for this session. */ } }}} onClick={() => { if (draggedRef.current) { draggedRef.current = false; try { localStorage.setItem("passogram:asno-position:v1", JSON.stringify(position)); } catch { /* Optional position persistence. */ } return; } setPanelOpen(value => !value); }}>
       <AsnoCreature3D colour={colour.value} outfit={outfit} sleepy={Boolean(record?.hibernating)} small stage={evolution.id} action={animation} need={carePrompt}/>
       {record?.hibernating && <span className="asno-sleep-indicator">zZ</span>}
     </button>}
