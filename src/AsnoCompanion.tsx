@@ -200,8 +200,8 @@ export function AsnoCompanion({ userId }: { userId: string }) {
         <h2 id="asno-adoption-title">Meet ASNO!</h2>
         <p>A little floating companion is waiting for you. Would you like to adopt your own ASNO?</p>
         <div className="asno-adoption-actions">
-          <button type="button" className="asno-primary" onClick={() => setSetupOpen(true)}>Adopt ASNO</button>
-          <button type="button" className="asno-secondary" onClick={() => void declineAdoption()} disabled={busy}>Not now</button>
+          <button type="button" className="asno-primary" onClick={() => setSetupOpen(true)}>Accept</button>
+          <button type="button" className="asno-secondary" onClick={() => void declineAdoption()} disabled={busy}>Reject</button>
         </div>
         {error && <p className="asno-error" role="alert">{error}</p>}
       </section>
