@@ -1,158 +1,239 @@
 import { useEffect, useRef } from "react";
 import type { CSSProperties } from "react";
 
-const vertex = `
-attribute vec2 aPosition;
-varying vec2 vUv;
-void main(){ vUv=aPosition*.5+.5; gl_Position=vec4(aPosition,0.,1.); }
-`;
+type CreatureProps = {
+  colour: string;
+  outfit: string;
+  sleepy?: boolean;
+  small?: boolean;
+  stage?: string;
+  action?: string;
+  need?: "food" | "water" | null;
+};
 
-const fragment = `
-precision highp float;
-varying vec2 vUv;
-uniform vec2 uResolution;
-uniform float uTime;
-uniform float uBlink;
-uniform float uStage;
-uniform vec3 uTint;
-uniform float uAction;
-uniform float uNeed;
-uniform float uOutfit;
-#define MAX_STEPS 72
-#define MAX_DIST 8.0
-#define SURF 0.0015
-float hash(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
-float noise(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x),mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y),f.z);}
-float sdEllipsoid(vec3 p,vec3 r){float k0=length(p/r);float k1=length(p/(r*r));return k0*(k0-1.)/k1;}
-float sdSphere(vec3 p,float r){return length(p)-r;}
-float sdRoundBox(vec3 p,vec3 b,float r){vec3 q=abs(p)-b;return length(max(q,0.))+min(max(q.x,max(q.y,q.z)),0.)-r;}
-float smin(float a,float b,float k){float h=max(k-abs(a-b),0.)/k;return min(a,b)-h*h*k*.25;}
-float mapScene(vec3 p){
-  float bob=sin(uTime*1.7)*.025;
-  p.y-=bob;
-  float body=sdEllipsoid(p-vec3(0.,-.08,0.),vec3(.72,.78,.53));
-  float head=sdEllipsoid(p-vec3(0.,.37,.015),vec3(.67,.59,.52));
-  float d=smin(body,head,.18);
-  for(int i=0;i<9;i++){
-    float a=float(i)*.698;
-    vec3 tuft=vec3(cos(a)*.57,.35+sin(a*1.7)*.22,sin(a)*.39);
-    d=smin(d,sdSphere(p-tuft,.19),.12);
-  }
-  float waveLift=(1.-step(.08,abs(uAction-2.)))*.30*(.5+.5*sin(uTime*8.));
-  d=smin(d,sdEllipsoid(p-vec3(-.58,-.19+waveLift,.08),vec3(.16,.24,.22)),.11);
-  d=smin(d,sdEllipsoid(p-vec3(.58,-.19,.08),vec3(.16,.24,.22)),.11);
-  d=smin(d,sdEllipsoid(p-vec3(-.34,-.69,.12),vec3(.28,.13,.34)),.1);
-  d=smin(d,sdEllipsoid(p-vec3(.34,-.69,.12),vec3(.28,.13,.34)),.1);
-  // Soft, tailored torso panel; it follows the body's curvature instead of hanging like a cloak.
-  float vest=sdEllipsoid(p-vec3(0.,-.42,.405),vec3(.49,.31,.19));
-  if(uOutfit>.5) d=smin(d,vest,.035);
-  // Face muzzle and tiny nose.
-  d=smin(d,sdEllipsoid(p-vec3(0.,.12,.49),vec3(.22,.14,.105)),.09);
-  d=smin(d,sdSphere(p-vec3(0.,.19,.585),.045),.025);
-  // Glossy inset eyes; eyelids close for a short pulse every three seconds.
-  float blink=smoothstep(.015,.075,uBlink)*(1.-smoothstep(.075,.14,uBlink));
-  float eyeY=.37;
-  float eyeOpen=mix(.125,.012,blink);
-  float left=sdEllipsoid(p-vec3(-.245,eyeY,.485),vec3(.105,max(.012,eyeOpen),.055));
-  float right=sdEllipsoid(p-vec3(.245,eyeY,.485),vec3(.105,max(.012,eyeOpen),.055));
-  d=min(d,min(left,right));
-  // Integrated energy core above the forehead.
-  d=min(d,sdSphere(p-vec3(0.,.94,.04),.105));
-  return d;
-}
-vec3 calcNormal(vec3 p){vec2 e=vec2(.0015,0.);return normalize(vec3(mapScene(p+e.xyy)-mapScene(p-e.xyy),mapScene(p+e.yxy)-mapScene(p-e.yxy),mapScene(p+e.yyx)-mapScene(p-e.yyx)));}
-float rayMarch(vec3 ro,vec3 rd,out vec3 pos){float t=0.;for(int i=0;i<MAX_STEPS;i++){pos=ro+rd*t;float h=mapScene(pos);if(h<SURF||t>MAX_DIST)break;t+=h*.82;}return t;}
-void main(){
-  vec2 uv=(vUv-.5)*vec2(uResolution.x/uResolution.y,1.);
-  vec3 ro=vec3(0.,.05,3.25),rd=normalize(vec3(uv,-1.75));
-  float yaw=sin(uTime*.22)*.10;
-  if(uAction>6.5) yaw=sin(uTime*2.5)*.35;
-  float cs=cos(yaw),sn=sin(yaw);rd.xz=mat2(cs,-sn,sn,cs)*rd.xz;
-  vec3 pos;float t=rayMarch(ro,rd,pos);
-  vec3 bg=mix(vec3(.025,.025,.065),vec3(.10,.075,.17),vUv.y);
-  vec3 col=bg;
-  if(t<MAX_DIST){
-    vec3 n=calcNormal(pos),light=normalize(vec3(-.55,.85,1.2));
-    float diff=max(dot(n,light),0.);
-    float rim=pow(1.-max(dot(n,-rd),0.),2.4);
-    float fur=noise(pos*vec3(95.,115.,95.))*.11+noise(pos*210.)*.035;
-    float edge=abs(mapScene(pos+ n*.012));
-    vec3 base=uTint*(.76+fur);
-    vec3 face=vec3(.82,.72,.72);
-    if(pos.y>.02&&pos.y<.62&&abs(pos.x)<.48&&pos.z>.32) base=mix(base,face,.83);
-    if(uOutfit>.5&&pos.y<-.25&&pos.z>.38) base=mix(base,uOutfit>3.5?vec3(.55,.72,.79):uOutfit>2.5?vec3(.67,.39,.53):uOutfit>1.5?vec3(.34,.22,.55):vec3(.22,.34,.48),.78);
-    // stage-dependent metallic sheen
-    float metal=clamp((uStage-.5)*.18,0.,.55);
-    vec3 reflected=reflect(rd,n);
-    float spec=pow(max(dot(reflected,light),0.),mix(18.,72.,metal));
-    col=base*(.25+.83*diff)+vec3(.34,.45,.68)*rim*.55+vec3(1.,.83,.56)*spec*(.18+metal);
-    col+=vec3(.22,.68,.9)*pow(max(dot(n,normalize(vec3(.8,.1,-1.))),0.),5.)*.12;
-    // Bright eye glints and core bloom are added by localized lighting.
-    float core=exp(-length(pos-vec3(0.,.94,.04))*19.);
-    col+=vec3(1.,.66,.25)*core*(.7+.3*sin(uTime*3.));
-    float eyes=exp(-length(pos-vec3(-.245,.37,.49))*32.)+exp(-length(pos-vec3(.245,.37,.49))*32.);
-    vec3 eyeTone=uNeed<1.5?vec3(.98,.66,.18):vec3(.22,.78,1.);
-    if(uNeed>.5) col=mix(col,eyeTone,smoothstep(.25,.9,eyes));
-    col+=vec3(.18,.72,1.)*eyes*.35;
-    float shade=1.-smoothstep(.0,.8,length(pos.xy-vec2(0.,-.1)))*.22;
-    col*=shade;
-  }
-  float vignette=1.-smoothstep(.35,.95,length((vUv-.5)*vec2(1.1,.9)));
-  col*=.72+.28*vignette;
-  gl_FragColor=vec4(pow(max(col,0.),vec3(.88)),1.);
-}
-`;
-
-function compile(gl: WebGLRenderingContext, type: number, source: string) {
-  const shader=gl.createShader(type);
-  if(!shader) throw new Error("Unable to create ASNO shader.");
-  gl.shaderSource(shader,source);gl.compileShader(shader);
-  if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS)){const message=gl.getShaderInfoLog(shader)||"Shader compilation failed";gl.deleteShader(shader);throw new Error(message);}
-  return shader;
+function colourParts(value: string) {
+  const hex = value.replace("#", "");
+  const safe = /^[0-9a-fA-F]{6}$/.test(hex) ? hex : "8174DF";
+  return [0, 2, 4].map(index => parseInt(safe.slice(index, index + 2), 16));
 }
 
-export function AsnoCreature3D({ colour, outfit, sleepy=false, small=false, stage="baby", action="idle", need=null }: {colour:string;outfit:string;sleepy?:boolean;small?:boolean;stage?:string;action?:string;need?:"food"|"water"|null}) {
-  const canvasRef=useRef<HTMLCanvasElement>(null);
-  const stageIndex=({baby:0,young:1,advanced:2,rare:3,legendary:4} as Record<string,number>)[stage]??0;
-  const outfitIndex=({none:0,"space-explorer":1,royal:2,casual:3,futuristic:4} as Record<string,number>)[outfit]??0;
-  const actionIndex=({idle:0,sit:1,wave:2,stand:3,jump:4,fly:5,nod:6,spin:7} as Record<string,number>)[action]??0;
-  const needIndex=need==="food"?1:need==="water"?2:0;
-  const actionRef=useRef(actionIndex);actionRef.current=actionIndex;
-  const needRef=useRef(needIndex);needRef.current=needIndex;
-  const outfitRef=useRef(outfitIndex);outfitRef.current=outfitIndex;
-  useEffect(()=>{
-    const canvas=canvasRef.current;if(!canvas)return;
-    const gl=canvas.getContext("webgl",{alpha:true,antialias:true,premultipliedAlpha:true});
-    if(!gl)return;
-    let program:WebGLProgram|null=null,frame=0,alive=true;
-    try{
-      const vs=compile(gl,gl.VERTEX_SHADER,vertex),fs=compile(gl,gl.FRAGMENT_SHADER,fragment);
-      program=gl.createProgram();if(!program)throw new Error("Unable to create ASNO program.");
-      gl.attachShader(program,vs);gl.attachShader(program,fs);gl.linkProgram(program);
-      if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(program)||"ASNO shader link failed");
-      gl.useProgram(program);
-      const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
-      gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
-      const loc=gl.getAttribLocation(program,"aPosition");gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);
-      const resolution=gl.getUniformLocation(program,"uResolution"),time=gl.getUniformLocation(program,"uTime"),blink=gl.getUniformLocation(program,"uBlink"),stageLoc=gl.getUniformLocation(program,"uStage"),tint=gl.getUniformLocation(program,"uTint"),act=gl.getUniformLocation(program,"uAction"),needLoc=gl.getUniformLocation(program,"uNeed"),outfitLoc=gl.getUniformLocation(program,"uOutfit");
-      const raw=colour.replace("#",""),rgb=[0,2,4].map(i=>parseInt(raw.slice(i,i+2),16)/255);
-      const start=performance.now();
-      const draw=(now:number)=>{
-        if(!alive)return;
-        const dpr=Math.min(window.devicePixelRatio||1,1.25),w=Math.max(1,Math.round(canvas.clientWidth*dpr)),h=Math.max(1,Math.round(canvas.clientHeight*dpr));
-        if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;gl.viewport(0,0,w,h);}
-        gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-        gl.uniform2f(resolution,w,h);const seconds=(now-start)/1000;
-        gl.uniform1f(time,seconds);gl.uniform1f(blink,(seconds%3)/3);
-        gl.uniform1f(stageLoc,stageIndex);gl.uniform3f(tint,rgb[0],rgb[1],rgb[2]);
-        gl.uniform1f(act,actionRef.current);gl.uniform1f(needLoc,needRef.current);gl.uniform1f(outfitLoc,outfitRef.current);
-        gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
-        frame=requestAnimationFrame(draw);
-      };
-      frame=requestAnimationFrame(draw);
-    }catch(error){console.error("ASNO WebGL renderer unavailable; showing fallback surface.",error);}
-    return()=>{alive=false;cancelAnimationFrame(frame);if(program)gl.deleteProgram(program);};
-  },[colour,stageIndex]);
-  const classes=["asno-creature-3d",small?"is-small":"", "asno-stage-"+stage,"asno-action-"+action,sleepy?"is-sleepy":"",outfit!=="none"?"has-outfit":"",outfit==="royal"?"outfit-royal":""].filter(Boolean).join(" ");
-  return <canvas ref={canvasRef} className={classes} role="img" aria-label={`ASNO, a dimensional ${stage} companion`} style={{"--asno-render-colour":colour} as CSSProperties}/>;
+export function AsnoCreature3D({
+  colour,
+  outfit,
+  sleepy = false,
+  small = false,
+  stage = "baby",
+  action = "idle",
+  need = null
+}: CreatureProps) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const ctx = canvas?.getContext("2d");
+    if (!canvas || !ctx) return;
+
+    let frame = 0;
+    let alive = true;
+    const [red, green, blue] = colourParts(colour);
+    const fur = `rgb(${red}, ${green}, ${blue})`;
+    const lightFur = `rgb(${Math.min(255, red + 42)}, ${Math.min(255, green + 42)}, ${Math.min(255, blue + 42)})`;
+    const deepFur = `rgb(${Math.max(0, red - 42)}, ${Math.max(0, green - 42)}, ${Math.max(0, blue - 42)})`;
+    const stageLevel = ({ baby: 0, young: 1, advanced: 2, rare: 3, legendary: 4 } as Record<string, number>)[stage] ?? 0;
+    const start = performance.now();
+
+    const ellipse = (x: number, y: number, rx: number, ry: number, fill: string) => {
+      ctx.beginPath();
+      ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fillStyle = fill;
+      ctx.fill();
+    };
+
+    const draw = (now: number) => {
+      if (!alive) return;
+      const t = (now - start) / 1000;
+      const phase = t % 3;
+      const blinking = phase < 0.13;
+      const bob = Math.sin(t * 2.1) * 5;
+      const wave = action === "wave" ? Math.sin(t * 10) * 0.55 : 0;
+      const jumping = action === "jump" ? Math.max(0, Math.sin((t % 1.45) * Math.PI / 1.45)) * 28 : 0;
+      const flying = action === "fly" ? Math.sin(t * 2.8) * 18 - 13 : 0;
+      const nod = action === "nod" ? Math.sin(t * 9) * 0.055 : 0;
+      const sitting = action === "sit" ? 9 : 0;
+      const standing = action === "stand" ? -7 : 0;
+      const turning = action === "spin" ? Math.max(0.12, Math.abs(Math.cos(t * 2.8))) : 1;
+      const sleepyScale = sleepy ? 0.985 : 1;
+      const centerY = 246 + bob - jumping + flying + sitting + standing;
+
+      ctx.clearRect(0, 0, 480, 480);
+
+      // A soft pool of light keeps the character readable without a mechanical frame.
+      const aura = ctx.createRadialGradient(240, 250, 25, 240, 250, 215);
+      aura.addColorStop(0, `rgba(${red}, ${green}, ${blue}, .25)`);
+      aura.addColorStop(1, `rgba(${red}, ${green}, ${blue}, 0)`);
+      ellipse(240, 260, 205, 205, aura);
+      ellipse(240, 411, 95, 15, "rgba(5, 5, 20, .22)");
+
+      ctx.save();
+      ctx.translate(240, centerY);
+      ctx.scale(turning, sleepyScale);
+      ctx.rotate(nod);
+
+      // Tiny ears and soft ear interiors.
+      ctx.save();
+      ctx.rotate(-0.18);
+      ellipse(-91, -103, 43, 48, deepFur);
+      ellipse(-91, -105, 31, 36, lightFur);
+      ellipse(-91, -104, 17, 23, "rgba(244, 174, 205, .72)");
+      ctx.restore();
+      ctx.save();
+      ctx.rotate(0.18);
+      ellipse(91, -103, 43, 48, deepFur);
+      ellipse(91, -105, 31, 36, lightFur);
+      ellipse(91, -104, 17, 23, "rgba(244, 174, 205, .72)");
+      ctx.restore();
+
+      // One round plush silhouette: no armour, plates, panels or exposed machinery.
+      const bodyGradient = ctx.createRadialGradient(185, -91, 12, 244, 15, 215);
+      bodyGradient.addColorStop(0, lightFur);
+      bodyGradient.addColorStop(0.72, fur);
+      bodyGradient.addColorStop(1, deepFur);
+      ellipse(240, 5, 139, 153, bodyGradient);
+
+      // Small, soft fur scallops around the outline.
+      for (let i = 0; i < 34; i++) {
+        const angle = (Math.PI * 2 * i) / 34;
+        const x = 240 + Math.cos(angle) * 132;
+        const y = 5 + Math.sin(angle) * 146;
+        ellipse(x, y, 10 + (i % 3), 12 + (i % 2) * 2, i % 2 ? fur : lightFur);
+      }
+
+      // A little top tuft gives Baby ASNO its recognisable silhouette.
+      ctx.fillStyle = lightFur;
+      ctx.beginPath();
+      ctx.moveTo(211, -126);
+      ctx.quadraticCurveTo(198, -163, 220, -158);
+      ctx.quadraticCurveTo(232, -183, 244, -151);
+      ctx.quadraticCurveTo(267, -167, 267, -128);
+      ctx.quadraticCurveTo(241, -140, 211, -126);
+      ctx.fill();
+
+      // Tiny paws; one lifts naturally during the wave gesture.
+      ellipse(-125, 70, 29, 38, deepFur);
+      ctx.save();
+      ctx.translate(125, 69);
+      ctx.rotate(action === "wave" ? -0.95 + wave : action === "fly" ? -0.45 : 0.22);
+      ellipse(0, 0, 28, 37, deepFur);
+      ellipse(0, 0, 22, 30, lightFur);
+      ctx.restore();
+      ellipse(-50, 139, 39, 22, deepFur);
+      ellipse(50, 139, 39, 22, deepFur);
+      ellipse(-50, 136, 29, 14, lightFur);
+      ellipse(50, 136, 29, 14, lightFur);
+
+      // Big, glossy eyes with gentle colour-coded care signals.
+      const eyeGlow = need === "food" ? "#FFC46A" : need === "water" ? "#72DFFF" : "#C7B5FF";
+      const eyeY = -13;
+      for (const eyeX of [-53, 53]) {
+        ellipse(eyeX, eyeY, 29, blinking ? 3 : 34, "rgba(42, 28, 67, .28)");
+        if (!blinking) {
+          const iris = ctx.createRadialGradient(eyeX - 7, eyeY - 10, 2, eyeX, eyeY, 27);
+          iris.addColorStop(0, "#FFFFFF");
+          iris.addColorStop(0.16, eyeGlow);
+          iris.addColorStop(0.58, "#55418F");
+          iris.addColorStop(1, "#211936");
+          ellipse(eyeX, eyeY, 23, 28, iris);
+          ellipse(eyeX - 7, eyeY - 10, 7, 8, "rgba(255,255,255,.98)");
+          ellipse(eyeX + 8, eyeY + 9, 3.5, 4, "rgba(255,255,255,.8)");
+        } else {
+          ctx.strokeStyle = "#49315E";
+          ctx.lineWidth = 5;
+          ctx.lineCap = "round";
+          ctx.beginPath();
+          ctx.moveTo(eyeX - 18, eyeY);
+          ctx.quadraticCurveTo(eyeX, eyeY + 8, eyeX + 18, eyeY);
+          ctx.stroke();
+        }
+      }
+
+      // Rosy cheeks, tiny nose and a friendly little smile.
+      ellipse(-91, 43, 22, 11, "rgba(255, 151, 190, .34)");
+      ellipse(91, 43, 22, 11, "rgba(255, 151, 190, .34)");
+      ellipse(0, 42, 10, 7, "#5C3B67");
+      ctx.strokeStyle = "#68465F";
+      ctx.lineWidth = 4;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(0, 51);
+      ctx.quadraticCurveTo(-4, 66, -17, 62);
+      ctx.moveTo(0, 51);
+      ctx.quadraticCurveTo(4, 66, 17, 62);
+      ctx.stroke();
+
+      // Optional outfit choices become a tiny soft neck accessory, never a suit.
+      if (outfit !== "none") {
+        const accessory = outfit === "royal" ? "#E9C76D" : outfit === "space-explorer" ? "#86D9F2" : outfit === "casual" ? "#F0A5C5" : "#C7CBE2";
+        ctx.fillStyle = accessory;
+        ctx.beginPath();
+        ctx.moveTo(-38, 91);
+        ctx.quadraticCurveTo(0, 110, 38, 91);
+        ctx.lineTo(25, 112);
+        ctx.quadraticCurveTo(0, 124, -25, 112);
+        ctx.closePath();
+        ctx.fill();
+        ellipse(0, 108, 8, 8, "#FFF0C6");
+      }
+
+      // Later forms gain a few delicate sparkles, while retaining the same cute shape.
+      if (stageLevel > 0) {
+        ctx.fillStyle = stageLevel >= 3 ? "rgba(255,224,151,.9)" : "rgba(221,207,255,.85)";
+        const sparkleCount = stageLevel + 1;
+        for (let i = 0; i < sparkleCount; i++) {
+          const sx = i % 2 === 0 ? -153 - i * 3 : 153 + i * 3;
+          const sy = -42 + i * 37;
+          ctx.beginPath();
+          ctx.moveTo(sx, sy - 8);
+          ctx.lineTo(sx + 3, sy - 3);
+          ctx.lineTo(sx + 9, sy);
+          ctx.lineTo(sx + 3, sy + 3);
+          ctx.lineTo(sx, sy + 9);
+          ctx.lineTo(sx - 3, sy + 3);
+          ctx.lineTo(sx - 9, sy);
+          ctx.lineTo(sx - 3, sy - 3);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+
+      ctx.restore();
+      frame = requestAnimationFrame(draw);
+    };
+
+    frame = requestAnimationFrame(draw);
+    return () => {
+      alive = false;
+      cancelAnimationFrame(frame);
+    };
+  }, [colour, outfit, sleepy, stage, action, need]);
+
+  const classes = [
+    "asno-creature-3d",
+    small ? "is-small" : "",
+    "asno-stage-" + stage,
+    "asno-action-" + action,
+    sleepy ? "is-sleepy" : "",
+    outfit !== "none" ? "has-outfit" : ""
+  ].filter(Boolean).join(" ");
+
+  return (
+    <canvas
+      ref={canvasRef}
+      className={classes}
+      role="img"
+      aria-label={`ASNO, a cute fluffy ${stage} companion`}
+      style={{ "--asno-render-colour": colour } as CSSProperties}
+      width={480}
+      height={480}
+    />
+  );
 }
