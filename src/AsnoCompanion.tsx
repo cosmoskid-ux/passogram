@@ -69,6 +69,7 @@ function AsnoCreature({ colour, outfit, sleepy = false, small = false }: { colou
 export function AsnoCompanion({ userId }: { userId: string }) {
   const [record, setRecord] = useState<AsnoRecord | null>(null);
   const [loading, setLoading] = useState(true);
+  const [eligible, setEligible] = useState(false);
   const [setupOpen, setSetupOpen] = useState(false);
   const [panelOpen, setPanelOpen] = useState(false);
   const [fullOpen, setFullOpen] = useState(false);
@@ -95,6 +96,7 @@ export function AsnoCompanion({ userId }: { userId: string }) {
       setLoading(false);
       return;
     }
+    setEligible(true);
     const { data, error: loadError } = await supabase.from("asno_companions")
       .select("user_id, adoption_status, color, outfit, hibernating, food_level, water_level, care_points, form_stage, last_fed_at, last_watered_at")
       .eq("user_id", userId).maybeSingle();
@@ -184,7 +186,7 @@ export function AsnoCompanion({ userId }: { userId: string }) {
     setAnswer(response);
   }
 
-  if (loading) return null;
+  if (loading || !eligible) return null;
   if (record?.adoption_status === "declined") return null;
 
   const adopted = record?.adoption_status === "adopted";
