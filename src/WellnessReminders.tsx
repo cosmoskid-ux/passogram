@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { supabase } from "./lib/supabase";
 import "./wellness-reminders.css";
 
 const HOUR = 60 * 60 * 1000;
@@ -59,7 +58,7 @@ async function showWaterNotification() {
   };
   try {
     if ("serviceWorker" in navigator) {
-      const registration = await navigator.serviceWorker.getRegistration(import.meta.env.BASE_URL);
+      const registration = await navigator.serviceWorker.getRegistration(import.meta.env.BASE_URL + "push/");
       if (registration) {
         await registration.showNotification("Time to hydrate!", options);
         return;
