@@ -189,7 +189,7 @@ function DailyBreakReminder({ userId }: { userId: string }) {
 
   useEffect(() => {
     sessionRef.current = readBreakSession(userId);
-    setOpen(false);
+    let lastPersistAt = Date.now();
     const storageKey = `passogram:wellness-break:v1:${userId}`;
     let lastActiveAt: number | null = document.visibilityState === "visible" ? Date.now() : null;
     const persist = () => {
@@ -216,7 +216,8 @@ function DailyBreakReminder({ userId }: { userId: string }) {
         setOpen(true);
         playSoftChime();
         void showBreakNotification();
-      } else {
+      } else if (now - lastPersistAt >= 10000) {
+        lastPersistAt = now;
         persist();
       }
     };
@@ -269,7 +270,7 @@ function DailyBreakReminder({ userId }: { userId: string }) {
         </div>
       </section>
     </div>
-    <DailyBreakReminder userId={userId}/>
+    <DailyBreakReminder key={userId} userId={userId}/>
     </>
   );
 }
