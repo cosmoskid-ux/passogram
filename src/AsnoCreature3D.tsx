@@ -39,7 +39,7 @@ export function AsnoCreature3D({
     let alive = true;
     const start = performance.now();
 
-    const ellipse = (x: number, y: number, rx: number, ry: number, fill: string) => {
+    const ellipse = (x: number, y: number, rx: number, ry: number, fill: string | CanvasGradient) => {
       ctx.beginPath();
       ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
       ctx.fillStyle = fill;
