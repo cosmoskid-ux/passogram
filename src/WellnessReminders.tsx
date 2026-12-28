@@ -54,7 +54,6 @@ async function showWaterNotification() {
     icon: import.meta.env.BASE_URL + "passogram-logo.jpg",
     badge: import.meta.env.BASE_URL + "passogram-logo.jpg",
     tag: "passogram-water-reminder",
-    renotify: true
   };
   try {
     if ("serviceWorker" in navigator) {
