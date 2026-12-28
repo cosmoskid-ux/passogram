@@ -16,7 +16,7 @@ import {
   Repeat2, Search, Send, Share2, Star, UserRound, Video, Volume2, Gauge,
   AlignLeft, AlignCenter, AlignRight,
   ImagePlus, Clapperboard, Sparkles, Camera, Users, Gamepad2, DoorOpen,
-  GraduationCap, Pin, Paintbrush, Music2, Pencil, Eye, Check, BadgeCheck, Flame,
+  GraduationCap, Pin, Paintbrush, Music2, Pencil, Eye, Check, BadgeCheck, Flame, SmilePlus,
   Download, FolderPlus, Flag, Trash2, Edit3, MessageSquare, ChevronDown, Bell, Settings, LogOut
 } from "lucide-react";
 
@@ -1757,6 +1757,13 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileHandle, ownPr
   const [ownThought, setOwnThought] = useState<ThoughtRecord | null>(null);
   const [sharedThoughts, setSharedThoughts] = useState<Array<{ thought: ThoughtRecord; profile: Profile }>>([]);
   const [selectedSharedThought, setSelectedSharedThought] = useState<{ thought: ThoughtRecord; profile: Profile } | null>(null);
+  const [sharedThoughtLiked, setSharedThoughtLiked] = useState(false);
+  const [sharedThoughtLikeBusy, setSharedThoughtLikeBusy] = useState(false);
+  const [sharedThoughtReplyDraft, setSharedThoughtReplyDraft] = useState("");
+  const [sharedThoughtReplyBusy, setSharedThoughtReplyBusy] = useState(false);
+  const [sharedThoughtReplyError, setSharedThoughtReplyError] = useState("");
+  const [sharedThoughtReactionOpen, setSharedThoughtReactionOpen] = useState(false);
+  const [sharedThoughtReactionBusy, setSharedThoughtReactionBusy] = useState(false);
   const [thoughtViewerOpen, setThoughtViewerOpen] = useState(false);
   const [musicProfileOpen, setMusicProfileOpen] = useState<Profile | null>(null);
   const [thoughtLiked, setThoughtLiked] = useState(false);
@@ -1976,6 +1983,84 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileHandle, ownPr
       console.error("Thought could not be deleted:", error);
       setThoughtReplyError("Your note couldn't be deleted. Please try again.");
     }
+  }
+
+  async function openSharedThought(entry: { thought: ThoughtRecord; profile: Profile }) {
+    setSelectedSharedThought(entry);
+    setSharedThoughtLiked(false);
+    setSharedThoughtReplyDraft("");
+    setSharedThoughtReplyError("");
+    setSharedThoughtReactionOpen(false);
+    try {
+      const userId = await getOrCreatePassogramUserId();
+      const { data, error } = await supabase.from("thought_likes")
+        .select("id").eq("thought_id", entry.thought.id).eq("user_id", userId).maybeSingle();
+      if (error) throw error;
+      setSharedThoughtLiked(Boolean(data));
+    } catch (error) {
+      console.error("Thought like status could not load:", error);
+      setSharedThoughtReplyError("Some Thought activity couldn't load. You can still read this Thought.");
+    }
+  }
+
+  async function toggleSharedThoughtLike() {
+    if (!selectedSharedThought || sharedThoughtLikeBusy) return;
+    setSharedThoughtLikeBusy(true);
+    setSharedThoughtReplyError("");
+    try {
+      const userId = await getOrCreatePassogramUserId();
+      if (sharedThoughtLiked) {
+        const { error } = await supabase.from("thought_likes").delete()
+          .eq("thought_id", selectedSharedThought.thought.id).eq("user_id", userId);
+        if (error) throw error;
+        setSharedThoughtLiked(false);
+      } else {
+        const { error } = await supabase.from("thought_likes").insert({
+          thought_id: selectedSharedThought.thought.id, user_id: userId
+        });
+        if (error) throw error;
+        setSharedThoughtLiked(true);
+      }
+    } catch (error) {
+      console.error("Shared Thought Like could not be saved:", error);
+      setSharedThoughtReplyError("Your Like couldn't be saved. Please try again.");
+    } finally { setSharedThoughtLikeBusy(false); }
+  }
+
+  async function submitSharedThoughtReply(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const content = sharedThoughtReplyDraft.trim();
+    if (!selectedSharedThought || !content || sharedThoughtReplyBusy) return;
+    setSharedThoughtReplyBusy(true);
+    setSharedThoughtReplyError("");
+    try {
+      const userId = await getOrCreatePassogramUserId();
+      const { error } = await supabase.from("thought_replies").insert({
+        thought_id: selectedSharedThought.thought.id, user_id: userId, content
+      });
+      if (error) throw error;
+      setSharedThoughtReplyDraft("");
+    } catch (error) {
+      console.error("Shared Thought reply could not be sent:", error);
+      setSharedThoughtReplyError("Your reply couldn't be sent. Please try again.");
+    } finally { setSharedThoughtReplyBusy(false); }
+  }
+
+  async function sendSharedThoughtReaction(reaction: string) {
+    if (!selectedSharedThought || sharedThoughtReactionBusy) return;
+    setSharedThoughtReactionBusy(true);
+    setSharedThoughtReplyError("");
+    try {
+      const userId = await getOrCreatePassogramUserId();
+      const { error } = await supabase.from("thought_replies").insert({
+        thought_id: selectedSharedThought.thought.id, user_id: userId, content: reaction
+      });
+      if (error) throw error;
+      setSharedThoughtReactionOpen(false);
+    } catch (error) {
+      console.error("Shared Thought reaction could not be sent:", error);
+      setSharedThoughtReplyError("Your reaction couldn't be sent. Please try again.");
+    } finally { setSharedThoughtReactionBusy(false); }
   }
 
   async function toggleThoughtLike() {
@@ -2267,7 +2352,7 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileHandle, ownPr
                 className="thought-bubble-item has-note"
                 key={thought.id}
                 type="button"
-                onClick={() => setSelectedSharedThought({ thought, profile })}
+                onClick={() => void openSharedThought({ thought, profile })}
                 aria-label={profile.name + " Thought: " + thought.content}
               >
                 <span className="thought-bubble-trail" aria-hidden="true"><i /><i /></span>
@@ -2415,8 +2500,8 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileHandle, ownPr
       )}
 
       {selectedSharedThought && (
-        <div className="thought-viewer-backdrop" role="presentation" onClick={() => setSelectedSharedThought(null)}>
-          <section className="thought-viewer thought-viewer-sheet" role="dialog" aria-modal="true" aria-label={selectedSharedThought.profile.name + " Thought"} onClick={event => event.stopPropagation()}>
+        <div className="thought-viewer-backdrop shared-thought-backdrop" role="presentation" onClick={() => { setSelectedSharedThought(null); setSharedThoughtReactionOpen(false); }}>
+          <section className="thought-viewer thought-viewer-sheet shared-thought-sheet" role="dialog" aria-modal="true" aria-label={selectedSharedThought.profile.name + " Thought"} onClick={event => event.stopPropagation()}>
             <div className="thought-sheet-drag-area"><span className="thought-sheet-drag-handle" /></div>
             <header className="thought-viewer-topbar">
               <button type="button" onClick={() => setSelectedSharedThought(null)} aria-label="Close Thought">×</button>
@@ -2442,6 +2527,28 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileHandle, ownPr
             {selectedSharedThought.thought.lyrics?.trim() && (
               <div className="thought-lyrics"><p>{selectedSharedThought.thought.lyrics}</p></div>
             )}
+            <div className="shared-thought-engagement">
+              <div className="shared-thought-action-row">
+                <button type="button" className={sharedThoughtLiked ? "shared-thought-like is-liked" : "shared-thought-like"} onClick={() => void toggleSharedThoughtLike()} disabled={sharedThoughtLikeBusy} aria-label={sharedThoughtLiked ? "Unlike Thought" : "Like Thought"} aria-pressed={sharedThoughtLiked}>
+                  <Heart size={21} fill={sharedThoughtLiked ? "currentColor" : "none"}/><span>{sharedThoughtLiked ? "Liked" : "Like"}</span>
+                </button>
+                <button type="button" className="shared-thought-react" onClick={() => setSharedThoughtReactionOpen(open => !open)} aria-expanded={sharedThoughtReactionOpen} aria-label="React to Thought">
+                  <SmilePlus size={20}/><span>React</span>
+                </button>
+              </div>
+              {sharedThoughtReactionOpen && (
+                <div className="shared-thought-reaction-picker" aria-label="Choose a reaction">
+                  {["❤️","😂","😮","😢","🔥","👏"].map(reaction => (
+                    <button key={reaction} type="button" onClick={() => void sendSharedThoughtReaction(reaction)} disabled={sharedThoughtReactionBusy} aria-label={"Send reaction " + reaction}>{reaction}</button>
+                  ))}
+                </div>
+              )}
+              <form className="shared-thought-reply-form" onSubmit={submitSharedThoughtReply}>
+                <input value={sharedThoughtReplyDraft} onChange={event => setSharedThoughtReplyDraft(event.target.value)} maxLength={300} placeholder="Write a reply…" aria-label="Write a reply to this Thought"/>
+                <button type="submit" disabled={!sharedThoughtReplyDraft.trim() || sharedThoughtReplyBusy} aria-label="Send reply"><Send size={18}/></button>
+              </form>
+              {sharedThoughtReplyError && <p className="shared-thought-error" role="alert">{sharedThoughtReplyError}</p>}
+            </div>
           </section>
         </div>
       )}
