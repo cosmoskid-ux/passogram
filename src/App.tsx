@@ -59,13 +59,22 @@ function MomentVideoPlayer({ src, muted, mediaItemId, trimStart = 0, trimEnd, on
         for (let attempt = 0; attempt < 60; attempt++) {
           if (!active) return;
           const { data, error } = await supabase.from("media_items")
-            .select("processing_status, processing_error, mux_playback_id, playback_variants")
+            .select("processing_status, processing_error, mux_playback_id, playback_variants, media_path")
             .eq("id", mediaItemId).maybeSingle();
           if (error) throw error;
           if (data?.processing_status === "failed") throw new Error(data.processing_error || "This video couldn't be prepared for playback.");
           if (data?.processing_status === "ready" && (data.mux_playback_id || data.playback_variants?.hls_path)) {
             const playbackUrl = await getMuxMediaItemPlaybackUrl(mediaItemId);
             if (active) setResolvedSrc(playbackUrl);
+            return;
+          }
+          // Older uploads may be queued while the optional transcoding worker is
+          // unavailable. Their original private Storage object is still playable.
+          if (data?.processing_status === "processing" && data.media_path && !String(data.media_path).startsWith("mux://")) {
+            const { data: original, error: originalError } = await supabase.storage
+              .from("passogram-media").createSignedUrl(data.media_path, 24 * 60 * 60);
+            if (originalError || !original?.signedUrl) throw originalError ?? new Error("The original video file is unavailable.");
+            if (active) setResolvedSrc(original.signedUrl);
             return;
           }
           await new Promise(resolve => window.setTimeout(resolve, 2000));
@@ -439,7 +448,9 @@ async function uploadSharedMedia(detail: {
   const mediaId = crypto.randomUUID();
   const safeName = (uploadName || "passogram-media").replace(/[^a-zA-Z0-9._-]/g, "-").slice(-100);
   // New videos are stored in Passogram and queued for the shared Engine.
-  const useEngine = ["Moments", "Post", "Reel"].includes(detail.type) && mediaToUpload.type.startsWith("video/");
+  // Keep original uploaded video files immediately playable until the shared
+  // transcoding worker is deployed and verified for every account.
+  const useEngine = false;
   const mediaPath = ownerId + "/" + mediaId + "-" + safeName;
   if (useEngine && mediaToUpload.size > 6 * 1024 * 1024) {
     detail.onProgress?.("Uploading video to Passogram…");
@@ -5940,7 +5951,7 @@ export default function App() {
                   setDockLastInteraction(Date.now());
                   if (label === "Home") goHome();
                   else if (label === "Add") { setCreateOpen(true); }
-                  else if (label === "My Page") { setSelectedProfile(null); setSearchOpen(false); setActiveTab("My Page"); }
+                  else if (label === "My Page") { setSelectedProfile(ownProfile); setSearchOpen(false); setSearchQuery(""); setProfileEditOpen(false); setActiveTab("My Page"); }
                   else { setSelectedProfile(null); setActiveTab(label); }
                 }}
               >
