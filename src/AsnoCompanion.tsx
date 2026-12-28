@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { CSSProperties, FormEvent, PointerEvent as ReactPointerEvent } from "react";
 import { ChevronRight, Droplets, Heart, History, Moon, Sparkles, Utensils, X } from "lucide-react";
 import { supabase } from "./lib/supabase";
 
@@ -78,6 +79,12 @@ export function AsnoCompanion({ userId }: { userId: string }) {
   const [error, setError] = useState("");
   const [askText, setAskText] = useState("");
   const [answer, setAnswer] = useState("");
+  const [position, setPosition] = useState(() => {
+    try { const saved = JSON.parse(localStorage.getItem("passogram:asno-position:v1") || "{}"); return { x: Number(saved.x) || 0, y: Number(saved.y) || 0 }; }
+    catch { return { x: 0, y: 0 }; }
+  });
+  const dragRef = useRef<{ pointerId: number; startX: number; startY: number; originX: number; originY: number } | null>(null);
+  const draggedRef = useRef(false);
   const panelRef = useRef<HTMLDivElement>(null);
 
   const loadRecord = useCallback(async () => {
@@ -115,7 +122,7 @@ export function AsnoCompanion({ userId }: { userId: string }) {
     setBusy(true);
     setError("");
     const { data, error: saveError } = await supabase.from("asno_companions").upsert({
-      user_id: userId, adoption_status: "adopted", color: selectedColour, outfit: selectedOutfit,
+      user_id: userId, adoption_status: "adopted", color: selectedColour, outfit: selectedOutfit, adopted_at: new Date().toISOString(),
       hibernating: false, food_level: 100, water_level: 100, care_points: 0, form_stage: "baby",
       updated_at: new Date().toISOString()
     }, { onConflict: "user_id" }).select("user_id, adoption_status, color, outfit, hibernating, food_level, water_level, care_points, form_stage, last_fed_at, last_watered_at").single();
@@ -158,7 +165,7 @@ export function AsnoCompanion({ userId }: { userId: string }) {
     setBusy(false);
   }
 
-  function askAsno(event: React.FormEvent) {
+  function askAsno(event: FormEvent) {
     event.preventDefault();
     const question = askText.trim();
     if (!question) return;
@@ -204,7 +211,7 @@ export function AsnoCompanion({ userId }: { userId: string }) {
         <h2 id="asno-setup-title">Customise your ASNO</h2>
         <p>Choose a colour and an outfit. You can change these as you discover more styles.</p>
         <div className="asno-choice-section"><strong>Choose a colour</strong><div className="asno-colour-options">
-          {COLOURS.map(item => <button key={item.id} type="button" className={selectedColour === item.id ? "selected" : ""} style={{ "--asno-swatch": item.value } as React.CSSProperties} onClick={() => setSelectedColour(item.id)} aria-label={item.name} aria-pressed={selectedColour === item.id}/>)}
+          {COLOURS.map(item => <button key={item.id} type="button" className={selectedColour === item.id ? "selected" : ""} style={{ "--asno-swatch": item.value } as CSSProperties} onClick={() => setSelectedColour(item.id)} aria-label={item.name} aria-pressed={selectedColour === item.id}/>)}
         </div><div className="asno-choice-caption">{COLOURS.find(item => item.id === selectedColour)?.name}</div></div>
         <div className="asno-choice-section"><strong>Choose a dress code</strong><div className="asno-outfit-options">
           {OUTFITS.map(item => <button key={item.id} type="button" className={selectedOutfit === item.id ? "selected" : ""} onClick={() => setSelectedOutfit(item.id)} aria-pressed={selectedOutfit === item.id}><span>{item.name}</span><small>{item.detail}</small></button>)}
@@ -214,7 +221,7 @@ export function AsnoCompanion({ userId }: { userId: string }) {
       </section>
     </div>}
 
-    {adopted && <button type="button" className="asno-floating-trigger" aria-label="Open ASNO companion" onClick={() => setPanelOpen(value => !value)}>
+    {adopted && <button type="button" className="asno-floating-trigger" aria-label="Open ASNO companion" style={{ transform: `translate3d(${position.x}px, ${position.y}px, 0)` }} onPointerDown={(event: ReactPointerEvent<HTMLButtonElement>) => { dragRef.current = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, originX: position.x, originY: position.y }; draggedRef.current = false; event.currentTarget.setPointerCapture(event.pointerId); }} onPointerMove={(event: ReactPointerEvent<HTMLButtonElement>) => { const drag = dragRef.current; if (!drag || drag.pointerId !== event.pointerId) return; const dx = event.clientX - drag.startX, dy = event.clientY - drag.startY; if (Math.abs(dx) + Math.abs(dy) > 5) draggedRef.current = true; if (!draggedRef.current) return; const x = Math.max(-window.innerWidth + 58, Math.min(0, drag.originX + dx)); const y = Math.max(0, Math.min(window.innerHeight - 62, drag.originY + dy)); setPosition({ x, y }); }} onPointerUp={(event: ReactPointerEvent<HTMLButtonElement>) => { if (dragRef.current?.pointerId === event.pointerId) { dragRef.current = null; try { localStorage.setItem("passogram:asno-position:v1", JSON.stringify(position)); } catch { /* Position remains available for this session. */ } }} onClick={() => { if (draggedRef.current) { draggedRef.current = false; try { localStorage.setItem("passogram:asno-position:v1", JSON.stringify(position)); } catch { /* Optional position persistence. */ } return; } setPanelOpen(value => !value); }}>
       <AsnoCreature colour={colour.value} outfit={outfit} sleepy={Boolean(record?.hibernating)} small/>
       {record?.hibernating && <span className="asno-sleep-indicator">zZ</span>}
     </button>}
