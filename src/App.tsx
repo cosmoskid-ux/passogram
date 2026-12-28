@@ -3580,7 +3580,7 @@ export default function App() {
   const [searchCategory, setSearchCategory] = useState<"Accounts" | "Reels" | "Posts" | "Verified users">("Accounts");
   const [selectedProfile, setSelectedProfile] = useState<Profile | null>(null);
   const [selectedProfileActivity, setSelectedProfileActivity] = useState<{ isOnline: boolean; lastActiveAt: string | null }>({ isOnline: false, lastActiveAt: null });
-  const [profileFollowStats, setProfileFollowStats] = useState({ followers: 0, following: 0, isFollowing: false });
+  const [profileFollowStats, setProfileFollowStats] = useState({ followers: 0, following: 0, isFollowing: false, isFollowedByViewer: false });
   const [profileFollowBusy, setProfileFollowBusy] = useState(false);
   const [profileFollowError, setProfileFollowError] = useState("");
   const [activeProfileMoment, setActiveProfileMoment] = useState<ProfileMoment | null>(null);
@@ -3649,25 +3649,45 @@ export default function App() {
   useEffect(() => {
     let active = true;
     const profileId = selectedProfile?.id;
-    if (!profileId) { setProfileFollowStats({ followers: 0, following: 0, isFollowing: false }); setProfileFollowError(""); return () => { active = false; }; }
-    void (async () => {
+    if (!profileId) {
+      setProfileFollowStats({ followers: 0, following: 0, isFollowing: false, isFollowedByViewer: false });
+      setProfileFollowError("");
+      return () => { active = false; };
+    }
+    const loadProfileFollowStats = async () => {
       try {
         const { data: authData, error: authError } = await supabase.auth.getUser();
         if (authError) throw authError;
         const viewerId = authData.user?.id;
         if (!viewerId) return;
-        const [followersResult, followingResult, relationResult] = await Promise.all([
+        const [followersResult, followingResult, relationResult, followedByResult] = await Promise.all([
           supabase.from("follows").select("follower_id", { count: "exact", head: true }).eq("following_id", profileId),
           supabase.from("follows").select("following_id", { count: "exact", head: true }).eq("follower_id", profileId),
-          supabase.from("follows").select("follower_id").eq("follower_id", viewerId).eq("following_id", profileId).maybeSingle()
+          supabase.from("follows").select("follower_id").eq("follower_id", viewerId).eq("following_id", profileId).maybeSingle(),
+          supabase.from("follows").select("follower_id").eq("follower_id", profileId).eq("following_id", viewerId).maybeSingle()
         ]);
         if (followersResult.error) throw followersResult.error;
         if (followingResult.error) throw followingResult.error;
         if (relationResult.error) throw relationResult.error;
-        if (active) setProfileFollowStats({ followers: followersResult.count ?? 0, following: followingResult.count ?? 0, isFollowing: Boolean(relationResult.data) });
-      } catch (error) { if (active) setProfileFollowError(error instanceof Error ? error.message : "Follow information couldn't be loaded."); }
-    })();
-    return () => { active = false; };
+        if (followedByResult.error) throw followedByResult.error;
+        if (active) setProfileFollowStats({
+          followers: followersResult.count ?? 0,
+          following: followingResult.count ?? 0,
+          isFollowing: Boolean(relationResult.data),
+          isFollowedByViewer: Boolean(followedByResult.data)
+        });
+      } catch (error) {
+        if (active) setProfileFollowError(error instanceof Error ? error.message : "Follow information couldn't be loaded.");
+      }
+    };
+    void loadProfileFollowStats();
+    const channel = supabase.channel("profile-follow-stats-" + profileId)
+      .on("postgres_changes", { event: "*", schema: "public", table: "follows" }, () => { void loadProfileFollowStats(); })
+      .subscribe();
+    return () => {
+      active = false;
+      void supabase.removeChannel(channel);
+    };
   }, [selectedProfile?.id]);
 
   useEffect(() => {
@@ -4678,13 +4698,20 @@ export default function App() {
       if (!viewerId) throw new Error("Sign in to follow Passogram members.");
       if (viewerId === targetId) return;
       if (profileFollowStats.isFollowing) {
-        const { error } = await supabase.from("follows").delete().eq("follower_id", viewerId).eq("following_id", targetId);
+        const { data, error } = await supabase.from("follows").delete()
+          .eq("follower_id", viewerId).eq("following_id", targetId).select("follower_id").maybeSingle();
         if (error) throw error;
-        setProfileFollowStats(current => ({ ...current, followers: Math.max(0, current.followers - 1), isFollowing: false }));
+        if (data) setProfileFollowStats(current => ({ ...current, followers: Math.max(0, current.followers - 1), isFollowing: false }));
       } else {
-        const { error } = await supabase.from("follows").upsert({ follower_id: viewerId, following_id: targetId }, { onConflict: "follower_id,following_id", ignoreDuplicates: true });
+        const { data, error } = await supabase.from("follows")
+          .upsert({ follower_id: viewerId, following_id: targetId }, { onConflict: "follower_id,following_id", ignoreDuplicates: true })
+          .select("follower_id").maybeSingle();
         if (error) throw error;
-        setProfileFollowStats(current => ({ ...current, followers: current.followers + 1, isFollowing: true }));
+        setProfileFollowStats(current => ({
+          ...current,
+          followers: data ? current.followers + 1 : current.followers,
+          isFollowing: true
+        }));
       }
     } catch (error) { setProfileFollowError(error instanceof Error ? error.message : "Your follow couldn't be updated."); }
     finally { setProfileFollowBusy(false); }
@@ -5328,8 +5355,9 @@ export default function App() {
                       <span><strong>{profileFollowStats.followers}</strong> Followers</span>
                       <span><strong>{profileFollowStats.following}</strong> Following</span>
                     </div>
+                    {profileFollowStats.isFollowedByViewer && <p className="profile-follows-you" aria-label="This person follows you">Follows you</p>}
                     <div className="profile-follow-actions">
-                      <button className="follow-button" type="button" disabled={profileFollowBusy} onClick={() => void toggleSelectedProfileFollow()}>{profileFollowBusy ? "Please wait…" : profileFollowStats.isFollowing ? "Following" : "Follow"}</button>
+                      <button className="follow-button" type="button" disabled={profileFollowBusy} onClick={() => void toggleSelectedProfileFollow()}>{profileFollowBusy ? "Please wait…" : profileFollowStats.isFollowing ? "Following" : profileFollowStats.isFollowedByViewer ? "Follow Back" : "Follow"}</button>
                       {profileFollowStats.isFollowing && <button className="profile-message-button" type="button" onClick={messageSelectedProfile}><MessageCircle size={16}/> Message</button>}
                     </div>
                     {profileFollowError && <p className="profile-follow-error" role="alert">{profileFollowError}</p>}
