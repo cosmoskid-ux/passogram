@@ -5938,10 +5938,7 @@ export default function App() {
               setDockExpanded(true);
             }}
           >
-            <span className="dock-orb-aura" aria-hidden="true" />
-            <span className="dock-orb-ring" aria-hidden="true" />
-            <span className="dock-orb-core"><span className="dock-orb-inner" /></span>
-            <span className="dock-orb-particles" aria-hidden="true"><i /><i /><i /></span>
+            <span className="dock-orb-core" aria-hidden="true" />
           </button>
         ) : (
           <>
