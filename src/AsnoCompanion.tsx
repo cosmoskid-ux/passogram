@@ -55,7 +55,7 @@ function AsnoCreature({ colour, outfit, sleepy = false, small = false, stage = "
   return <svg className={`asno-creature asno-stage-${level} ${small ? "is-small" : ""}`} viewBox="0 0 180 180" role="img" aria-label={`ASNO, a fluffy ${level} stage companion`}>
     <defs>
       <radialGradient id={uid + "-fur"} cx="31%" cy="20%" r="83%">
-        <stop offset="0" stopColor="#FFFDF6"/><stop offset=".28" stopColor="#F5E9D9"/><stop offset=".62" stopColor="#D8C9C0"/><stop offset="1" stopColor="#8B829B"/>
+        <stop offset="0" stopColor="#FFFDF6"/><stop offset=".28" stopColor="#F5E9D9"/><stop offset=".62" stopColor={colour} stopOpacity=".55"/><stop offset="1" stopColor="#8B829B"/>
       </radialGradient>
       <radialGradient id={uid + "-face"} cx="48%" cy="28%" r="78%">
         <stop offset="0" stopColor="#FFF9F2"/><stop offset=".65" stopColor="#EBDDD8"/><stop offset="1" stopColor="#B7A6B0"/>
