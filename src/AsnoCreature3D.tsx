@@ -15,7 +15,7 @@ uniform float uTime;
 uniform float uBlink;
 uniform float uStage;
 uniform vec3 uTint;
-uniform float uAction;
+uniform float uAction;\nuniform float uNeed;
 #define MAX_STEPS 90
 #define MAX_DIST 8.0
 #define SURF 0.0015
@@ -106,9 +106,9 @@ function compile(gl: WebGLRenderingContext, type: number, source: string) {
   return shader;
 }
 
-export function AsnoCreature3D({ colour, outfit, sleepy=false, small=false, stage="baby", action="idle" }: {colour:string;outfit:string;sleepy?:boolean;small?:boolean;stage?:string;action?:string}) {
+export function AsnoCreature3D({ colour, outfit, sleepy=false, small=false, stage="baby", action="idle", need=null }: {colour:string;outfit:string;sleepy?:boolean;small?:boolean;stage?:string;action?:string;need?:"food"|"water"|null}) {
   const canvasRef=useRef<HTMLCanvasElement>(null);
-  const stageIndex=({baby:0,young:1,advanced:2,rare:3,legendary:4} as Record<string,number>)[stage]??0;
+  const stageIndex=({baby:0,young:1,advanced:2,rare:3,legendary:4} as Record<string,number>)[stage]??0;\n  const needIndex=need==="food"?1:need==="water"?2:0;
   useEffect(()=>{
     const canvas=canvasRef.current;if(!canvas)return;
     const gl=canvas.getContext("webgl",{alpha:true,antialias:true,premultipliedAlpha:true});
@@ -123,25 +123,25 @@ export function AsnoCreature3D({ colour, outfit, sleepy=false, small=false, stag
       const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
       gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
       const loc=gl.getAttribLocation(program,"aPosition");gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);
-      const resolution=gl.getUniformLocation(program,"uResolution"),time=gl.getUniformLocation(program,"uTime"),blink=gl.getUniformLocation(program,"uBlink"),stageLoc=gl.getUniformLocation(program,"uStage"),tint=gl.getUniformLocation(program,"uTint"),act=gl.getUniformLocation(program,"uAction");
+      const resolution=gl.getUniformLocation(program,"uResolution"),time=gl.getUniformLocation(program,"uTime"),blink=gl.getUniformLocation(program,"uBlink"),stageLoc=gl.getUniformLocation(program,"uStage"),tint=gl.getUniformLocation(program,"uTint"),act=gl.getUniformLocation(program,"uAction"),needLoc=gl.getUniformLocation(program,"uNeed");
       const raw=colour.replace("#",""),rgb=[0,2,4].map(i=>parseInt(raw.slice(i,i+2),16)/255);
       const start=performance.now();
       const draw=(now:number)=>{
         if(!alive)return;
-        const dpr=Math.min(window.devicePixelRatio||1,1.65),w=Math.max(1,Math.round(canvas.clientWidth*dpr)),h=Math.max(1,Math.round(canvas.clientHeight*dpr));
+        const dpr=Math.min(window.devicePixelRatio||1,1.25),w=Math.max(1,Math.round(canvas.clientWidth*dpr)),h=Math.max(1,Math.round(canvas.clientHeight*dpr));
         if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;gl.viewport(0,0,w,h);}
         gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
         gl.uniform2f(resolution,w,h);const seconds=(now-start)/1000;
         gl.uniform1f(time,seconds);gl.uniform1f(blink,(seconds%3)/3);
         gl.uniform1f(stageLoc,stageIndex);gl.uniform3f(tint,rgb[0],rgb[1],rgb[2]);
-        gl.uniform1f(act,action==="spin"?1:0);
+        gl.uniform1f(act,action==="spin"?1:0);gl.uniform1f(needLoc,needIndex);
         gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
         frame=requestAnimationFrame(draw);
       };
       frame=requestAnimationFrame(draw);
     }catch(error){console.error("ASNO WebGL renderer unavailable; showing fallback surface.",error);}
     return()=>{alive=false;cancelAnimationFrame(frame);if(program)gl.deleteProgram(program);};
-  },[colour,stageIndex,action]);
+  },[colour,stageIndex,action,needIndex]);
   const classes=["asno-creature-3d",small?"is-small":"", "asno-stage-"+stage,"asno-action-"+action,sleepy?"is-sleepy":"",outfit!=="none"?"has-outfit":"",outfit==="royal"?"outfit-royal":""].filter(Boolean).join(" ");
   return <canvas ref={canvasRef} className={classes} role="img" aria-label={`ASNO, a dimensional ${stage} companion`} style={{"--asno-render-colour":colour} as CSSProperties}/>;
 }
