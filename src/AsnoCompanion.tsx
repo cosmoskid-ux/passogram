@@ -48,11 +48,11 @@ function getEvolution(carePoints: number) {
   return [...EVOLUTION_STAGES].reverse().find(stage => carePoints >= stage.threshold) || EVOLUTION_STAGES[0];
 }
 
-function AsnoCreature({ colour, outfit, sleepy = false, small = false, stage = "baby" }: { colour: string; outfit: string; sleepy?: boolean; small?: boolean; stage?: string }) {
+function AsnoCreature({ colour, outfit, sleepy = false, small = false, stage = "baby", action = "idle" }: { colour: string; outfit: string; sleepy?: boolean; small?: boolean; stage?: string; action?: string }) {
   const uid = "asno-" + useId().replace(/:/g, "");
   const evolution = getEvolution(EVOLUTION_STAGES.find(item => item.id === stage)?.threshold ?? 0);
   const level = evolution.id;
-  return <svg className={`asno-creature asno-stage-${level} ${small ? "is-small" : ""}`} viewBox="0 0 180 180" role="img" aria-label={`ASNO, a fluffy ${level} stage companion`}>
+  return <svg className={`asno-creature asno-stage-${level} asno-action-${action} ${small ? "is-small" : ""}`} viewBox="0 0 180 180" role="img" aria-label={`ASNO, a fluffy ${level} stage companion`}>
     <defs>
       <radialGradient id={uid + "-fur"} cx="31%" cy="20%" r="83%">
         <stop offset="0" stopColor="#FFFDF6"/><stop offset=".28" stopColor="#F5E9D9"/><stop offset=".62" stopColor={colour} stopOpacity=".55"/><stop offset="1" stopColor="#8B829B"/>
@@ -89,7 +89,7 @@ function AsnoCreature({ colour, outfit, sleepy = false, small = false, stage = "
     {/* Soft feet and tiny hands, tucked naturally into the fluffy body. */}
     <ellipse cx="65" cy="145" rx="18" ry="10" fill="#D8C8C2" stroke="#F9F0E8" strokeWidth="2"/>
     <ellipse cx="115" cy="145" rx="18" ry="10" fill="#D8C8C2" stroke="#F9F0E8" strokeWidth="2"/>
-    <path d="M47 111 Q24 111 29 132 Q35 142 53 129 M133 111 Q156 111 151 132 Q145 142 127 129" fill={`url(#${uid}-fur)`} stroke="#BCAEB8" strokeWidth="2"/>
+    <path className="asno-arms" d="M47 111 Q24 111 29 132 Q35 142 53 129 M133 111 Q156 111 151 132 Q145 142 127 129" fill={`url(#${uid}-fur)`} stroke="#BCAEB8" strokeWidth="2"/>
 
     {/* Fluffy silhouette: overlapping tufts create a soft, dimensional coat. */}
     <path d="M90 20 C78 9 66 17 64 28 C49 18 36 29 40 43 C23 44 18 59 29 70 C17 82 23 98 36 103 C29 119 41 132 56 128 C63 145 80 148 90 137 C101 149 119 143 123 129 C140 134 153 120 145 105 C161 95 158 79 146 70 C157 55 146 40 132 42 C132 25 116 18 105 29 C101 17 95 14 90 20Z" fill={`url(#${uid}-fur)`} stroke="#FFF5E9" strokeWidth="2.5" filter={`url(#${uid}-fur-grain)`}/>
@@ -103,11 +103,12 @@ function AsnoCreature({ colour, outfit, sleepy = false, small = false, stage = "
     <path d="M55 61 Q68 49 79 57 M101 57 Q113 49 125 62" fill="none" stroke="#FFFFFF" strokeWidth="3" strokeLinecap="round" opacity=".7"/>
 
     {/* Big glossy eyes with layered reflections. */}
-    <ellipse cx="70" cy="82" rx="13" ry="17" fill="#25253C"/>
+    <g className="asno-eyes"><ellipse cx="70" cy="82" rx="13" ry="17" fill="#25253C"/>
     <ellipse cx="110" cy="82" rx="13" ry="17" fill="#25253C"/>
     {sleepy
       ? <><path d="M57 83 Q70 93 83 83 M97 83 Q110 93 123 83" fill="none" stroke="#6ABBD5" strokeWidth="4" strokeLinecap="round"/></>
       : <><ellipse cx="70" cy="82" rx="10" ry="14" fill={`url(#${uid}-eye)`}/><ellipse cx="110" cy="82" rx="10" ry="14" fill={`url(#${uid}-eye)`}/><circle cx="66" cy="76" r="4" fill="#FFFFFF"/><circle cx="106" cy="76" r="4" fill="#FFFFFF"/><circle cx="75" cy="89" r="2" fill="#D9FBFF"/><circle cx="115" cy="89" r="2" fill="#D9FBFF"/></>}
+    </g>
     <path d="M85 101 Q90 106 95 101" fill="none" stroke="#A77D83" strokeWidth="2.4" strokeLinecap="round"/>
     <ellipse cx="90" cy="96" rx="3.2" ry="2.2" fill="#D89AA2"/>
 
@@ -140,7 +141,7 @@ function AsnoCreature({ colour, outfit, sleepy = false, small = false, stage = "
       <circle cx="46" cy="43" r="3"/><circle cx="134" cy="43" r="3"/>
     </g>}
     {level === "legendary" && <g fill="none" stroke="#E9C66E" opacity=".88">
-      <ellipse cx="90" cy="83" rx="72" ry="65" strokeWidth="1.5" strokeDasharray="3 7"/>
+      <path d="M28 83 Q90 18 152 83 Q90 148 28 83Z" strokeWidth="1.5" strokeDasharray="3 7"/>
       <path d="M90 7 L95 16 L90 25 L85 16Z" fill="#E9C66E" stroke="#FFF2C4"/>
       <circle cx="20" cy="83" r="2.5" fill="#E9C66E"/><circle cx="160" cy="83" r="2.5" fill="#E9C66E"/>
     </g>}
@@ -162,6 +163,8 @@ export function AsnoCompanion({ userId }: { userId: string }) {
   const [error, setError] = useState("");
   const [askText, setAskText] = useState("");
   const [answer, setAnswer] = useState("");
+  const [animation, setAnimation] = useState("idle");
+  const animationTimer = useRef<number | null>(null);
   const [position, setPosition] = useState(() => {
     try { const saved = JSON.parse(localStorage.getItem("passogram:asno-position:v1") || "{}"); return { x: Number(saved.x) || 0, y: Number(saved.y) || 0 }; }
     catch { return { x: 0, y: 0 }; }
@@ -198,6 +201,12 @@ export function AsnoCompanion({ userId }: { userId: string }) {
   }, [userId]);
 
   useEffect(() => { void loadRecord(); }, [loadRecord]);
+  useEffect(() => () => { if (animationTimer.current !== null) window.clearTimeout(animationTimer.current); }, []);
+  const playAnimation = useCallback((next: string) => {
+    if (animationTimer.current !== null) window.clearTimeout(animationTimer.current);
+    setAnimation(next);
+    if (next !== "idle") animationTimer.current = window.setTimeout(() => setAnimation("idle"), 2600);
+  }, []);
 
   useEffect(() => {
     if (!panelOpen) return;
@@ -227,6 +236,27 @@ export function AsnoCompanion({ userId }: { userId: string }) {
     setRecord(data as AsnoRecord);
     setSetupOpen(false);
     setNotice("Your ASNO has been adopted!");
+    setBusy(false);
+  }
+
+  async function saveCustomization() {
+    setBusy(true);
+    setError("");
+    const { data, error: saveError } = await supabase.from("asno_companions").update({
+      color: selectedColour,
+      outfit: selectedOutfit,
+      display_name: displayName.trim() || null,
+      updated_at: new Date().toISOString()
+    }).eq("user_id", userId).eq("adoption_status", "adopted")
+      .select("user_id, adoption_status, color, outfit, display_name, hibernating, food_level, water_level, care_points, form_stage, last_fed_at, last_watered_at").single();
+    if (saveError || !data) {
+      console.error("ASNO customization failed", saveError);
+      setError("We couldn't save these changes. Please try again.");
+    } else {
+      setRecord(data as AsnoRecord);
+      setSetupOpen(false);
+      setNotice("Your ASNO customisation has been saved.");
+    }
     setBusy(false);
   }
 
@@ -318,11 +348,11 @@ export function AsnoCompanion({ userId }: { userId: string }) {
     {setupOpen && <div className="asno-adoption-backdrop" role="dialog" aria-modal="true" aria-labelledby="asno-setup-title">
       <section className="asno-adoption-card asno-setup-card">
         <button type="button" className="asno-close" onClick={() => setSetupOpen(false)} aria-label="Close adoption setup"><X size={19}/></button>
-        <div className="asno-new-label">NEW</div>
-        <div className="asno-adoption-art"><AsnoCreature colour={COLOURS.find(item => item.id === selectedColour)?.value || COLOURS[0].value} outfit={selectedOutfit} stage="baby"/></div>
-        <div className="asno-kicker">MAKE YOURS UNIQUE</div>
-        <h2 id="asno-setup-title">Customise your ASNO</h2>
-        <p>Choose a colour and an outfit. You can change these as you discover more styles.</p>
+        {!adopted && <div className="asno-new-label">NEW</div>}
+        <div className="asno-adoption-art"><AsnoCreature colour={COLOURS.find(item => item.id === selectedColour)?.value || COLOURS[0].value} outfit={selectedOutfit} stage={evolution.id}/></div>
+        <div className="asno-kicker">{adopted ? "PERSONALISE YOUR COMPANION" : "MAKE YOURS UNIQUE"}</div>
+        <h2 id="asno-setup-title">{adopted ? "Customise ASNO" : "Customise your ASNO"}</h2>
+        <p>Choose a colour, fitted gear and name. Your care points and evolution progress will stay exactly as they are.</p>
         <label className="asno-name-field"><span>Give your ASNO a name <small>(optional)</small></span><input value={displayName} onChange={event => setDisplayName(event.target.value.slice(0, 20))} maxLength={20} placeholder="e.g. Nova"/></label>
         <div className="asno-choice-section"><strong>Choose a colour</strong><div className="asno-colour-options">
           {COLOURS.map(item => <button key={item.id} type="button" className={selectedColour === item.id ? "selected" : ""} style={{ "--asno-swatch": item.value } as CSSProperties} onClick={() => setSelectedColour(item.id)} aria-label={item.name} aria-pressed={selectedColour === item.id}/>)}
@@ -331,19 +361,27 @@ export function AsnoCompanion({ userId }: { userId: string }) {
           {OUTFITS.map(item => <button key={item.id} type="button" className={selectedOutfit === item.id ? "selected" : ""} onClick={() => setSelectedOutfit(item.id)} aria-pressed={selectedOutfit === item.id}><span>{item.name}</span><small>{item.detail}</small></button>)}
         </div></div>
         {error && <p className="asno-error" role="alert">{error}</p>}
-        <button type="button" className="asno-primary asno-save-adoption" onClick={() => void saveAdoption()} disabled={busy}>{busy ? "Saving…" : "Adopt my ASNO"}</button>
+        <button type="button" className="asno-primary asno-save-adoption" onClick={() => void (adopted ? saveCustomization() : saveAdoption())} disabled={busy}>{busy ? "Saving…" : adopted ? "Save changes" : "Adopt my ASNO"}</button>
       </section>
     </div>}
 
     {adopted && <button type="button" className="asno-floating-trigger" aria-label="Open ASNO companion" style={{ transform: `translate3d(${position.x}px, ${position.y}px, 0)` }} onPointerDown={(event: ReactPointerEvent<HTMLButtonElement>) => { dragRef.current = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, originX: position.x, originY: position.y }; draggedRef.current = false; event.currentTarget.setPointerCapture(event.pointerId); }} onPointerMove={(event: ReactPointerEvent<HTMLButtonElement>) => { const drag = dragRef.current; if (!drag || drag.pointerId !== event.pointerId) return; const dx = event.clientX - drag.startX, dy = event.clientY - drag.startY; if (Math.abs(dx) + Math.abs(dy) > 5) draggedRef.current = true; if (!draggedRef.current) return; const x = Math.max(-window.innerWidth + 58, Math.min(0, drag.originX + dx)); const y = Math.max(0, Math.min(window.innerHeight - 62, drag.originY + dy)); setPosition({ x, y }); }} onPointerUp={(event: ReactPointerEvent<HTMLButtonElement>) => { if (dragRef.current?.pointerId === event.pointerId) { dragRef.current = null; try { localStorage.setItem("passogram:asno-position:v1", JSON.stringify(position)); } catch { /* Position remains available for this session. */ } }}} onClick={() => { if (draggedRef.current) { draggedRef.current = false; try { localStorage.setItem("passogram:asno-position:v1", JSON.stringify(position)); } catch { /* Optional position persistence. */ } return; } setPanelOpen(value => !value); }}>
-      <AsnoCreature colour={colour.value} outfit={outfit} sleepy={Boolean(record?.hibernating)} small stage={evolution.id}/>
+      <AsnoCreature colour={colour.value} outfit={outfit} sleepy={Boolean(record?.hibernating)} small stage={evolution.id} action={animation}/>
       {record?.hibernating && <span className="asno-sleep-indicator">zZ</span>}
     </button>}
 
     {adopted && panelOpen && <div className="asno-panel-backdrop" onClick={() => setPanelOpen(false)}>
       <section className="asno-panel" ref={panelRef} role="dialog" aria-modal="true" aria-label="ASNO companion" onClick={event => event.stopPropagation()}>
         <header><div><span className="asno-kicker">YOUR COMPANION</span><h2>{record?.display_name || "ASNO"}</h2></div><button type="button" onClick={() => setPanelOpen(false)} aria-label="Close ASNO"><X size={19}/></button></header>
-        <div className="asno-panel-creature"><AsnoCreature colour={colour.value} outfit={outfit} sleepy={Boolean(record?.hibernating)} stage={evolution.id}/><strong>{record?.hibernating ? "Hibernating" : "Happy to see you"}</strong><small>{evolution.name} form</small></div>
+        <div className="asno-panel-creature"><AsnoCreature colour={colour.value} outfit={outfit} sleepy={Boolean(record?.hibernating)} stage={evolution.id} action={animation}/><strong>{record?.hibernating ? "Hibernating" : "Happy to see you"}</strong><small>{evolution.name} form</small></div>
+        <div className="asno-play-actions" aria-label="Play with ASNO">
+          <button type="button" onClick={() => playAnimation("wave")}>👋 Wave</button>
+          <button type="button" onClick={() => playAnimation("jump")}>↟ Jump</button>
+          <button type="button" onClick={() => playAnimation("sit")}>Sit down</button>
+          <button type="button" onClick={() => playAnimation("spin")}>⟳ Spin</button>
+          <button type="button" onClick={() => playAnimation("nod")}>Nod</button>
+          <button type="button" onClick={() => playAnimation("fly")}>✦ Fly</button>
+        </div>
         <div className="asno-status-bars">
           <div><span>Food</span><strong>{record?.food_level ?? 100}%</strong><i><b style={{ width: (record?.food_level ?? 100) + "%" }}/></i></div>
           <div><span>Water</span><strong>{record?.water_level ?? 100}%</strong><i><b className="water" style={{ width: (record?.water_level ?? 100) + "%" }}/></i></div>
@@ -357,6 +395,7 @@ export function AsnoCompanion({ userId }: { userId: string }) {
           <button type="button" onClick={() => void updateCare("food")} disabled={busy || record?.hibernating}><Utensils size={18}/>Feed</button>
           <button type="button" onClick={() => void updateCare("water")} disabled={busy || record?.hibernating}><Droplets size={18}/>Give water</button>
           <button type="button" onClick={() => void updateCare("hibernate")} disabled={busy}><Moon size={18}/>{record?.hibernating ? "Wake up" : "Hibernate"}</button>
+          <button type="button" onClick={() => { setSelectedColour(record?.color || "royal-purple"); setSelectedOutfit(record?.outfit || "none"); setDisplayName(record?.display_name || ""); setSetupOpen(true); }}><Sparkles size={18}/>Customise ASNO</button>
           <button type="button" onClick={() => setFullOpen(true)}><Sparkles size={18}/>ASNO world</button>
         </div>
         <form className="asno-ask-form" onSubmit={askAsno}><label htmlFor="asno-question">Ask ASNO about Passogram</label><div><input id="asno-question" value={askText} onChange={event => setAskText(event.target.value)} placeholder="Try “How do I message?”"/><button type="submit" aria-label="Ask ASNO"><ChevronRight size={19}/></button></div></form>
@@ -369,8 +408,8 @@ export function AsnoCompanion({ userId }: { userId: string }) {
 
     {adopted && fullOpen && <div className="asno-fullscreen" role="dialog" aria-modal="true" aria-label="ASNO world">
       <header><button type="button" onClick={() => setFullOpen(false)}><X size={20}/> Close</button><span>ASNO WORLD</span><span>{record?.form_stage || "Baby"} form</span></header>
-      <div className="asno-world-scene"><div className="asno-world-stars"/><AsnoCreature colour={colour.value} outfit={outfit} sleepy={Boolean(record?.hibernating)} stage={evolution.id}/><h1>{record?.display_name || "ASNO"}</h1><p>{record?.hibernating ? "Resting safely in hibernation." : "Your little companion is ready to explore."}</p><div className="asno-world-stats"><span><Heart size={16}/> {record?.care_points ?? 0} care points</span><span><History size={16}/> {evolution.name} stage</span></div><div className="asno-world-evolution"><div><strong>Next evolution</strong><span>{evolution.id === "legendary" ? "Legendary achieved" : pointsToNext + " care points to the next stage"}</span></div><i><b style={{ width: evolutionProgress + "%" }}/></i></div></div>
-      <div className="asno-world-actions"><button type="button" onClick={() => void updateCare("food")} disabled={busy || record?.hibernating}><Utensils/> Feed</button><button type="button" onClick={() => void updateCare("water")} disabled={busy || record?.hibernating}><Droplets/> Water</button><button type="button" onClick={() => void updateCare("hibernate")} disabled={busy}><Moon/> {record?.hibernating ? "Wake up" : "Hibernate"}</button></div>
+      <div className="asno-world-scene"><div className="asno-world-stars"/><AsnoCreature colour={colour.value} outfit={outfit} sleepy={Boolean(record?.hibernating)} stage={evolution.id} action={animation}/><h1>{record?.display_name || "ASNO"}</h1><p>{record?.hibernating ? "Resting safely in hibernation." : "Your little companion is ready to explore."}</p><div className="asno-world-stats"><span><Heart size={16}/> {record?.care_points ?? 0} care points</span><span><History size={16}/> {evolution.name} stage</span></div><div className="asno-world-evolution"><div><strong>Next evolution</strong><span>{evolution.id === "legendary" ? "Legendary achieved" : pointsToNext + " care points to the next stage"}</span></div><i><b style={{ width: evolutionProgress + "%" }}/></i></div></div>
+      <div className="asno-world-actions"><button type="button" onClick={() => playAnimation("dream")}>✧ Dream</button><button type="button" onClick={() => playAnimation("wave")}>👋 Wave</button><button type="button" onClick={() => void updateCare("food")} disabled={busy || record?.hibernating}><Utensils/> Feed</button><button type="button" onClick={() => void updateCare("water")} disabled={busy || record?.hibernating}><Droplets/> Water</button><button type="button" onClick={() => void updateCare("hibernate")} disabled={busy}><Moon/> {record?.hibernating ? "Wake up" : "Hibernate"}</button></div>
       {error && <p className="asno-error" role="alert">{error}</p>}
     </div>}
   </>;
