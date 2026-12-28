@@ -14,8 +14,11 @@ permissions:
   pages: write
   id-token: write
 
+# Keep pull-request validation isolated from production deployments.
+# A new PR run may replace an older run for that same PR, but can never
+# cancel a deployment running from main.
 concurrency:
-  group: pages
+  group: pages-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || 'production' }}
   cancel-in-progress: true
 
 jobs:
