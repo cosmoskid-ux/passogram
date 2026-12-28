@@ -2234,7 +2234,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
                   <div className="private-message-stack">
                     {message.replyToId && <button type="button" className="private-message-reply-quote" onClick={() => jumpToOriginalMessage(message.replyToId!)}><span>{originalReply ? (originalReply.fromMe ? "You" : person.name) : "Original message"}</span><strong>{originalReply ? getReplyPreviewText(originalReply) : "Original message unavailable"}</strong></button>}
                     {pinnedMessages.includes(message.id) && <span className="private-pinned-label"><Pin size={11}/> Pinned</span>}
-                    {replyDraft === message.text && <span className="private-reply-context">Replying to this message</span>}
+                    {replyDraft?.id === message.id && <span className="private-reply-context">Replying to this message</span>}
                     {message.kind === "voice" && message.audioUrl ? (
                       <div className="private-message-bubble private-message-voice-bubble" onPointerDown={() => startMessageLongPress(message.id)} onPointerUp={cancelMessageLongPress} onPointerLeave={cancelMessageLongPress} onPointerCancel={cancelMessageLongPress} onContextMenu={event => { event.preventDefault(); openMessageMenu(message.id); }}>
                         <VoiceMessageBubble src={message.audioUrl} duration={message.duration || 0} initials={message.fromMe ? (ownProfileName.trim().charAt(0).toUpperCase() || "Y") : person.initials} tone={message.fromMe ? "violet" : person.tone} fromMe={message.fromMe} avatarUrl={message.fromMe ? ownProfileAvatarUrl : person.avatarUrl} senderName={message.fromMe ? ownProfileName : person.name}/>
