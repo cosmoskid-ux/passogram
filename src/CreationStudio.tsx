@@ -35,6 +35,175 @@ export type MomentEditChanges = {
   stickers: string[]; drawingDataUrl?: string;
 };
 
+
+type VideoExportEdits = {
+  trimStart: number; trimEnd: number; muted: boolean; filter: string; adjustments: string;
+  transform: string; textLayers: TextLayer[]; stickers: string[];
+  stickerTransforms: Record<number, StickerTransform>; drawingDataUrl?: string;
+};
+async function renderEditedVideo(source: Blob, edits: VideoExportEdits, onProgress?: (message: string) => void): Promise<Blob> {
+  const sourceUrl = URL.createObjectURL(source);
+  const video = document.createElement("video");
+  video.src = sourceUrl; video.preload = "auto"; video.playsInline = true; video.muted = edits.muted;
+  const waitFor = (event: string) => new Promise<void>((resolve, reject) => {
+    const done = () => { cleanup(); resolve(); };
+    const fail = () => { cleanup(); reject(new Error("Passogram couldn't read this video for export. Please try an MP4 video and try again.")); };
+    const cleanup = () => { video.removeEventListener(event, done); video.removeEventListener("error", fail); };
+    video.addEventListener(event, done, { once: true }); video.addEventListener("error", fail, { once: true });
+  });
+  try {
+    await waitFor("loadedmetadata");
+    const duration = Number.isFinite(video.duration) ? video.duration : edits.trimEnd;
+    const start = Math.max(0, Math.min(edits.trimStart, Math.max(0, duration - 0.05)));
+    const end = Math.max(start + 0.05, Math.min(edits.trimEnd, duration));
+    if (!Number.isFinite(end) || end <= start) throw new Error("Choose a valid video section before publishing.");
+    const width = Math.max(2, Math.min(1280, video.videoWidth || 720) & ~1);
+    const height = Math.max(2, Math.round(width * (video.videoHeight || 1280) / Math.max(1, video.videoWidth || 720)) & ~1);
+    const canvas = document.createElement("canvas"); canvas.width = width; canvas.height = height;
+    const ctx = canvas.getContext("2d", { alpha: false });
+    if (!ctx) throw new Error("This browser couldn't prepare the edited video.");
+    const stickerImages = await Promise.all(edits.stickers.map(async value => {
+      if (!/^https?:\/\//i.test(value)) return null;
+      const image = new Image(); image.crossOrigin = "anonymous"; image.src = value;
+      await new Promise<void>((resolve, reject) => {
+        image.onload = () => resolve();
+        image.onerror = () => reject(new Error("A GIF or sticker couldn't be loaded for publishing. Remove that sticker or try again with a different one."));
+      });
+      return image;
+    }));
+    let drawingImage: HTMLImageElement | null = null;
+    if (edits.drawingDataUrl && edits.drawingDataUrl !== "data:,") {
+      drawingImage = new Image(); drawingImage.src = edits.drawingDataUrl;
+      await new Promise<void>((resolve, reject) => {
+        drawingImage!.onload = () => resolve();
+        drawingImage!.onerror = () => reject(new Error("Your drawing couldn't be prepared for publishing. Please try again."));
+      });
+    }
+    const seek = (time: number) => new Promise<void>((resolve, reject) => {
+      if (Math.abs(video.currentTime - time) < 0.025) { resolve(); return; }
+      const done = () => { cleanup(); resolve(); };
+      const fail = () => { cleanup(); reject(new Error("Passogram couldn't seek through this video. Please try again.")); };
+      const cleanup = () => { video.removeEventListener("seeked", done); video.removeEventListener("error", fail); };
+      video.addEventListener("seeked", done, { once: true }); video.addEventListener("error", fail, { once: true });
+      video.currentTime = time;
+    });
+    await seek(start);
+    const stream = canvas.captureStream(30);
+    const capture = video as HTMLVideoElement & { captureStream?: () => MediaStream; mozCaptureStream?: () => MediaStream };
+    const sourceStream = capture.captureStream?.() ?? capture.mozCaptureStream?.();
+    if (!edits.muted && sourceStream) sourceStream.getAudioTracks().forEach(track => stream.addTrack(track));
+    const candidates = ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"];
+    const mimeType = candidates.find(type => typeof MediaRecorder !== "undefined" && MediaRecorder.isTypeSupported(type));
+    if (typeof MediaRecorder === "undefined" || (!mimeType && !MediaRecorder.isTypeSupported("video/webm"))) {
+      throw new Error("Video export isn't supported by this browser yet. Please use the latest Chrome browser to publish edited videos.");
+    }
+    const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+    const chunks: BlobPart[] = [];
+    const finished = new Promise<Blob>((resolve, reject) => {
+      recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
+      recorder.onerror = () => reject(new Error("Video export stopped unexpectedly. Your original video and edits are still here; please try again."));
+      recorder.onstop = () => {
+        const result = new Blob(chunks, { type: recorder.mimeType || "video/webm" });
+        if (result.size < 1024) reject(new Error("The edited video export was empty. Please try publishing again."));
+        else resolve(result);
+      };
+    });
+    const scale = width / 360;
+    const drawText = (layer: TextLayer) => {
+      const fontSize = Math.max(12, (layer.size || 30) * scale);
+      ctx.save(); ctx.translate(width * layer.x / 100, height * layer.y / 100);
+      ctx.rotate((layer.rotation || 0) * Math.PI / 180); ctx.scale(layer.scale ?? 1, layer.scale ?? 1);
+      ctx.font = (layer.italic ? "italic " : "") + (layer.weight === "normal" ? "400 " : "700 ") + fontSize + "px " + (layer.font || "Arial") + ", sans-serif";
+      ctx.textAlign = layer.align || "center"; ctx.textBaseline = "middle";
+      const lines = String(layer.text || "").split("\n"); const lineHeight = fontSize * 1.18;
+      const maxWidth = width * .84; const wrapped: string[] = [];
+      for (const line of lines) {
+        let current = "";
+        for (const word of line.split(" ")) {
+          const next = current ? current + " " + word : word;
+          if (current && ctx.measureText(next).width > maxWidth) { wrapped.push(current); current = word; } else current = next;
+        }
+        wrapped.push(current);
+      }
+      const widest = Math.max(0, ...wrapped.map(line => ctx.measureText(line).width));
+      const totalHeight = wrapped.length * lineHeight;
+      if (layer.background) {
+        const padX = 10 * scale, padY = 6 * scale;
+        ctx.fillStyle = layer.backgroundColor || "#111827";
+        ctx.globalAlpha = Math.max(0, Math.min(100, layer.backgroundOpacity ?? 72)) / 100;
+        const left = layer.align === "left" ? -padX : layer.align === "right" ? -widest-padX : -widest/2-padX;
+        const x = left, y = -totalHeight/2-padY, w = widest+padX*2, h = totalHeight+padY*2, r = (layer.backgroundRadius ?? 12)*scale;
+        ctx.beginPath(); ctx.roundRect(x,y,w,h,Math.min(r,w/2,h/2)); ctx.fill(); ctx.globalAlpha = 1;
+      }
+      ctx.shadowColor = layer.shadowColor || "rgba(0,0,0,.65)";
+      ctx.shadowBlur = (layer.shadowBlur ?? 8) * scale; ctx.shadowOffsetY = (layer.shadowDistance ?? 2) * scale;
+      ctx.fillStyle = layer.color || "#fff"; ctx.strokeStyle = layer.outlineColor || "#161616";
+      ctx.lineWidth = (layer.outlineWidth || 0) * scale;
+      wrapped.forEach((line,index) => {
+        const y = (index - (wrapped.length-1)/2) * lineHeight;
+        if (layer.outlineWidth) ctx.strokeText(line,0,y);
+        ctx.fillText(line,0,y);
+        if (layer.underline) {
+          const measured = ctx.measureText(line).width;
+          const x = layer.align === "left" ? 0 : layer.align === "right" ? -measured : -measured/2;
+          ctx.beginPath(); ctx.moveTo(x,y+fontSize*.42); ctx.lineTo(x+measured,y+fontSize*.42);
+          ctx.lineWidth = Math.max(1,scale); ctx.strokeStyle = layer.color || "#fff"; ctx.stroke();
+        }
+      });
+      ctx.restore();
+    };
+    const drawFrame = () => {
+      const time = video.currentTime;
+      ctx.save(); ctx.fillStyle = "#000"; ctx.fillRect(0,0,width,height);
+      const translate = edits.transform.match(/translate\((-?[\d.]+)%,\s*(-?[\d.]+)%\)/);
+      const rotate = edits.transform.match(/rotate\((-?[\d.]+)deg\)/);
+      const scaleMatch = edits.transform.match(/scale\(([\d.]+)\)/);
+      const flipX = /scaleX\(-1\)/.test(edits.transform), flipY = /scaleY\(-1\)/.test(edits.transform);
+      ctx.translate(width/2 + (translate ? Number(translate[1])*width/100 : 0), height/2 + (translate ? Number(translate[2])*height/100 : 0));
+      ctx.rotate((rotate ? Number(rotate[1]) : 0) * Math.PI/180);
+      const factor = scaleMatch ? Number(scaleMatch[1]) : 1;
+      ctx.scale(factor*(flipX?-1:1),factor*(flipY?-1:1));
+      ctx.filter = ((edits.filter === "none" ? "" : edits.filter) + " " + edits.adjustments).trim() || "none";
+      ctx.drawImage(video,-width/2,-height/2,width,height); ctx.restore();
+      edits.textLayers.filter(layer => time >= (layer.start ?? 0) && time <= (layer.end ?? end)).forEach(drawText);
+      edits.stickers.forEach((sticker,index) => {
+        const transform = edits.stickerTransforms[index] ?? {x:22+(index%4)*18,y:28+Math.floor(index/4)*15,scale:1};
+        ctx.save(); ctx.translate(width*transform.x/100,height*transform.y/100); ctx.scale(transform.scale,transform.scale);
+        const image = stickerImages[index];
+        if (image) {
+          const size = Math.min(width*.22,48*scale); ctx.drawImage(image,-size/2,-size/2,size,size);
+        } else {
+          ctx.font = (42*scale) + 'px "Apple Color Emoji","Segoe UI Emoji",sans-serif';
+          ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.shadowColor = "#0007"; ctx.shadowBlur = 6*scale; ctx.fillText(sticker,0,0);
+        }
+        ctx.restore();
+      });
+      if (drawingImage) ctx.drawImage(drawingImage,0,0,width,height);
+    };
+    onProgress?.("Rendering your edited video…");
+    await video.play(); recorder.start(250);
+    await new Promise<void>((resolve,reject) => {
+      let raf = 0, stopped = false;
+      const stop = (error?: Error) => {
+        if (stopped) return; stopped = true; cancelAnimationFrame(raf);
+        if (recorder.state !== "inactive") recorder.stop();
+        if (error) reject(error); else resolve();
+      };
+      const frame = () => {
+        if (video.currentTime >= end || video.ended) { stop(); return; }
+        drawFrame(); raf = requestAnimationFrame(frame);
+      };
+      video.addEventListener("error", () => stop(new Error("Video export failed while reading the source clip.")), { once: true });
+      frame();
+    });
+    const output = await finished;
+    stream.getTracks().forEach(track => track.stop()); sourceStream?.getTracks().forEach(track => track.stop());
+    video.pause(); return output;
+  } finally {
+    video.pause(); video.removeAttribute("src"); video.load(); URL.revokeObjectURL(sourceUrl);
+  }
+}
+
 const DB_NAME = "passogram-creation-studio";
 const DB_VERSION = 1;
 const STORE_DRAFTS = "drafts";
@@ -912,42 +1081,48 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
     setPublishStatus("Preparing your post…");
     setSaveError("");
     try {
+      let uploadMedia = media;
+      let uploadMediaName = mediaName;
       const drawingDataUrl = drawCanvasRef.current?.toDataURL("image/png");
+      if (mediaKind === "video") {
+        uploadMedia = await renderEditedVideo(media, {
+          trimStart, trimEnd, muted: videoMuted, filter: previewFilter, adjustments: adjustmentsFilter,
+          transform: String(previewStyle.transform ?? ""), textLayers, stickers, stickerTransforms,
+          drawingDataUrl: drawingDataUrl && drawingDataUrl !== "data:," ? drawingDataUrl : undefined
+        }, setPublishStatus);
+        uploadMediaName = mediaName.replace(/\.[^.]+$/, "") + ".webm";
+      }
       const publishEdits = {
-        trimStart: mediaKind === "video" ? trimStart : 0,
-        trimEnd: mediaKind === "video" ? trimEnd : 0,
+        trimStart: mediaKind === "video" ? 0 : 0,
+        trimEnd: mediaKind === "video" ? Math.max(0, trimEnd - trimStart) : 0,
         videoMuted,
-        filterStyle: String(previewStyle.filter ?? ""),
-        transformStyle: String(previewStyle.transform ?? ""),
-        textLayers: [...textLayers],
-        stickers: [...stickers],
-        stickerTransforms: {...stickerTransforms},
-        drawingDataUrl: drawingDataUrl && drawingDataUrl !== "data:," ? drawingDataUrl : undefined
+        filterStyle: "",
+        transformStyle: "",
+        textLayers: [],
+        stickers: [],
+        stickerTransforms: {},
+        drawingDataUrl: undefined
       };
       await storeRecord(STORE_PUBLISHED, {
-        id: `${destination.toLowerCase()}-${Date.now()}`, type: destination, media, mediaName, caption,
+        id: destination.toLowerCase() + "-" + Date.now(), type: destination, media: uploadMedia, mediaName: uploadMediaName, caption,
         location, taggedPeople, audience, selectedTrack, ...publishEdits, createdAt: Date.now()
       } satisfies PublishedItem);
       await new Promise<void>((resolve, reject) => {
         const timeout = window.setTimeout(() => reject(new Error("The upload is taking too long. Your editor is still open; please try again.")), 120000);
         window.dispatchEvent(new CustomEvent("passogram:creation-published", {
           detail: {
-            type: destination, media, mediaName, caption, location, taggedPeople, audience, selectedTrack, ...publishEdits,
+            type: destination, media: uploadMedia, mediaName: uploadMediaName, caption, location, taggedPeople, audience, selectedTrack, ...publishEdits,
             onProgress: (message: string) => setPublishStatus(message),
-            onComplete: (error?: Error) => {
-              window.clearTimeout(timeout);
-              if (error) reject(error);
-              else resolve();
-            }
+            onComplete: (error?: Error) => { window.clearTimeout(timeout); if (error) reject(error); else resolve(); }
           }
         }));
       });
       if (draftId) await deleteRecord(STORE_DRAFTS, draftId);
-      showToast(`${destination} published successfully.`);
+      showToast(destination + " published successfully.");
       window.setTimeout(onClose, 750);
     } catch (error) {
       console.error("Passogram publish failed:", error);
-      setSaveError("Publishing didn't finish. Your media is still here; please try again.");
+      setSaveError(error instanceof Error ? error.message : "Publishing didn't finish. Your media is still here; please try again.");
     } finally { setPublishing(false); setPublishStatus(""); }
   }
 
@@ -1233,7 +1408,7 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
     }
     if (stage === "editor") {
       if (editMoment) { closeStudio(); return true; }
-      setStage(mediaKind === "video" ? "trim" : "select");
+      setStage("select");
       return false;
     }
     if (stage === "trim") {
