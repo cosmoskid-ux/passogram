@@ -1,0 +1,45 @@
+.water-reminder-backdrop {
+  position: fixed;
+  z-index: 180;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  padding: max(20px, env(safe-area-inset-top)) 18px max(20px, env(safe-area-inset-bottom));
+  background: rgba(12, 29, 48, .28);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+}
+.water-reminder-card {
+  position: relative;
+  isolation: isolate;
+  width: min(100%, 410px);
+  max-height: min(88dvh, 720px);
+  overflow: hidden;
+  border: 1px solid rgba(150, 220, 247, .72);
+  border-radius: 28px;
+  background: linear-gradient(155deg, #ffffff 0%, #effaff 48%, #e1f5ff 100%);
+  box-shadow: 0 28px 90px rgba(10, 67, 105, .24), inset 0 1px 0 rgba(255,255,255,.95);
+  color: #24516b;
+  animation: water-reminder-arrive .48s cubic-bezier(.2,.82,.2,1) both;
+}
+.water-reminder-content { position: relative; z-index: 2; max-height: min(88dvh, 720px); overflow-y: auto; padding: 20px 25px 19px; text-align: center; }
+.water-reminder-kicker { display:flex; align-items:center; justify-content:center; gap:9px; color:#4b9fc4; font-size:.65rem; font-weight:850; letter-spacing:.17em; }
+.water-reminder-sparkle { color:#7bc9e9; font-size:.8rem; }
+.water-reminder-illustration { display:block; width:min(100%, 285px); height:auto; margin:5px auto 0; filter:drop-shadow(0 9px 12px rgba(76,166,205,.12)); }
+.water-reminder-card h2 { margin:0 0 9px; color:#24516b; font-size:clamp(1.55rem,6vw,1.9rem); font-weight:800; letter-spacing:-.045em; }
+.water-reminder-lead { margin:0 auto 7px; color:#24516b; font-size:.98rem; font-weight:750; line-height:1.4; }
+.water-reminder-copy { max-width:290px; margin:0 auto 18px; color:#52788b; font-size:.86rem; line-height:1.55; }
+.water-reminder-actions { display:grid; gap:9px; }
+.water-reminder-actions button { min-height:46px; border-radius:14px; font:inherit; font-size:.9rem; font-weight:750; transition:transform .16s ease, box-shadow .16s ease; }
+.water-reminder-actions button:active { transform:scale(.98); }
+.water-reminder-primary { border:1px solid #55b5dc; color:#fff; background:linear-gradient(135deg,#71c8e9,#3d9ecb); box-shadow:0 7px 18px rgba(66,164,207,.22); }
+.water-reminder-secondary { border:1px solid rgba(83,166,204,.28); color:#357da0; background:rgba(255,255,255,.78); }
+.water-reminder-footnote { display:block; margin-top:13px; color:#78a2b5; font-size:.68rem; }
+.water-reminder-smoke { position:absolute; z-index:0; top:7%; bottom:5%; width:38%; pointer-events:none; opacity:.8; filter:blur(22px); background:radial-gradient(ellipse at 45% 35%,rgba(24,113,225,.42),transparent 58%),radial-gradient(ellipse at 55% 68%,rgba(74,178,255,.5),transparent 57%),radial-gradient(ellipse at 30% 82%,rgba(67,119,226,.28),transparent 52%); animation:water-cosmic-drift 8s ease-in-out infinite alternate; }
+.water-reminder-smoke-left { left:-19%; transform-origin:center; }
+.water-reminder-smoke-right { right:-19%; transform:scaleX(-1); animation-delay:-4s; }
+@keyframes water-cosmic-drift { from { translate:0 -9px; scale:.94 .98; opacity:.58; } to { translate:0 11px; scale:1.08 1.02; opacity:.9; } }
+@keyframes water-reminder-arrive { from { opacity:0; transform:translateY(12px) scale(.97); } to { opacity:1; transform:translateY(0) scale(1); } }
+@media (prefers-reduced-motion:reduce) { .water-reminder-card,.water-reminder-smoke { animation:none; } .water-reminder-actions button { transition:none; } }
+@media (max-width:380px) { .water-reminder-content { padding:16px 19px 16px; } .water-reminder-illustration { width:min(100%,245px); } }
