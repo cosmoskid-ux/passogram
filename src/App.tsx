@@ -611,6 +611,7 @@ type FeedPost = {
   alt?: string;
   ownerId?: string;
   processingStatus?: "processing" | "ready" | "failed";
+  mediaItem?: SharedMediaItem;
 };
 
 const posts: FeedPost[] = []; // Amara and Kai sample feed posts removed by request.
