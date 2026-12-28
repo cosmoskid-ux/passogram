@@ -308,12 +308,15 @@ export function AsnoCompanion({ userId }: { userId: string }) {
   async function declineAdoption() {
     setBusy(true);
     setError("");
-    const { error: saveError } = await supabase.from("asno_companions").insert({
-      user_id: userId, adoption_status: "declined", color: "royal-purple", outfit: "none", display_name: null,
-      updated_at: new Date().toISOString()
-    });
-    if (saveError) setError("We couldn't save your choice. Please try again.");
-    else { setRecord({ user_id: userId, adoption_status: "declined", color: "royal-purple", outfit: "none", display_name: null, hibernating: false, food_level: 100, water_level: 100, care_points: 0, form_stage: "baby", last_fed_at: null, last_watered_at: null }); }
+    const { data, error: saveError } = await supabase.rpc("asno_decline").single();
+    if (saveError || !data) {
+      console.error("ASNO rejection failed", saveError);
+      setError("We couldn't save your choice. Please try again.");
+    } else {
+      setRecord(data as AsnoRecord);
+      setSetupOpen(false);
+      setNotice("Your choice has been saved. You won't be asked to adopt ASNO again.");
+    }
     setBusy(false);
   }
 
@@ -385,7 +388,7 @@ export function AsnoCompanion({ userId }: { userId: string }) {
         <p>A little floating companion is waiting for you. Would you like to adopt your own ASNO?</p>
         <div className="asno-adoption-actions">
           <button type="button" className="asno-primary" onClick={() => setSetupOpen(true)}>Accept</button>
-          <button type="button" className="asno-secondary" onClick={() => void declineAdoption()} disabled={busy}>Reject</button>
+          <button type="button" className="asno-secondary" onClick={() => void declineAdoption()} disabled={busy}>{busy ? "Saving…" : "Reject"}</button>
         </div>
         {error && <p className="asno-error" role="alert">{error}</p>}
       </section>
