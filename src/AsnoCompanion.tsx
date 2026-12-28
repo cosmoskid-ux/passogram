@@ -135,7 +135,7 @@ export function AsnoCompanion({ userId }: { userId: string }) {
       user_id: userId, adoption_status: "adopted", color: selectedColour, outfit: selectedOutfit, display_name: displayName.trim() || null, adopted_at: new Date().toISOString(),
       hibernating: false, food_level: 100, water_level: 100, care_points: 0, form_stage: "baby",
       updated_at: new Date().toISOString()
-    }, { onConflict: "user_id" }).select("user_id, adoption_status, color, outfit, hibernating, food_level, water_level, care_points, form_stage, last_fed_at, last_watered_at").single();
+    }, { onConflict: "user_id" }).select("user_id, adoption_status, color, outfit, display_name, hibernating, food_level, water_level, care_points, form_stage, last_fed_at, last_watered_at").single();
     if (saveError || !data) {
       setError("We couldn't save your ASNO yet. Please try again.");
       setBusy(false);
@@ -169,7 +169,7 @@ export function AsnoCompanion({ userId }: { userId: string }) {
         ? { water_level: Math.min(100, record.water_level + 25), care_points: record.care_points + 1, last_watered_at: new Date().toISOString(), updated_at: new Date().toISOString() }
         : { hibernating: !record.hibernating, updated_at: new Date().toISOString() };
     const { data, error: updateError } = await supabase.from("asno_companions").update(patch)
-      .eq("user_id", userId).select("user_id, adoption_status, color, outfit, hibernating, food_level, water_level, care_points, form_stage, last_fed_at, last_watered_at").single();
+      .eq("user_id", userId).select("user_id, adoption_status, color, outfit, display_name, hibernating, food_level, water_level, care_points, form_stage, last_fed_at, last_watered_at").single();
     if (updateError || !data) setError("We couldn't update ASNO's care status. Please try again.");
     else setRecord(data as AsnoRecord);
     setBusy(false);
