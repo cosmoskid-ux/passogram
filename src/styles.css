@@ -6233,3 +6233,156 @@ body:has(.group-chat-screen) .dock {
   font-weight: 700;
   letter-spacing: .02em;
 }
+
+
+/* Passogram Orb Navigation Dock V2 — black dormant state, golden energy reveal. */
+.dock {
+  position: fixed;
+  z-index: 15;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  width: 100%;
+  height: calc(76px + env(safe-area-inset-bottom));
+  align-items: center;
+  justify-content: space-around;
+  gap: 0;
+  padding: 0 10px env(safe-area-inset-bottom);
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: #000;
+  box-shadow: none;
+  transform: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  isolation: isolate;
+}
+.dock.dock-dormant {
+  justify-content: center;
+}
+.dock-orb {
+  position: relative;
+  display: grid;
+  width: 46px;
+  height: 46px;
+  flex: 0 0 46px;
+  place-items: center;
+  padding: 0;
+  border: 1px solid rgba(231, 194, 105, .42);
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 42%, rgba(37, 31, 19, .72), #050505 72%);
+  box-shadow: 0 0 13px rgba(224, 180, 77, .12), inset 0 0 12px rgba(227, 190, 104, .08);
+  -webkit-tap-highlight-color: transparent;
+}
+.dock-orb::before {
+  position: absolute;
+  inset: -7px;
+  border: 1px solid rgba(219, 179, 87, .12);
+  border-radius: inherit;
+  content: "";
+  animation: dock-orb-breathe 3.2s ease-in-out infinite;
+}
+.dock-orb-core {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff3c8 0, #e5c16e 34%, #9c6e25 75%);
+  box-shadow: 0 0 7px #e5c16e, 0 0 19px rgba(226, 183, 83, .68), 0 0 31px rgba(196, 145, 44, .25);
+}
+.dock-energy {
+  position: absolute;
+  z-index: -1;
+  inset: 2px 5px;
+  overflow: hidden;
+  border-radius: 17px;
+  pointer-events: none;
+}
+.dock-energy::before {
+  position: absolute;
+  inset: -180%;
+  background: conic-gradient(from 0deg, transparent 0 68%, rgba(221, 174, 66, .05) 72%, #d7a83d 76%, #fff0b5 78%, #c18a2d 80%, transparent 84% 100%);
+  content: "";
+  animation: dock-energy-race 1.05s cubic-bezier(.2,.7,.25,1) 1 both;
+}
+.dock-energy::after {
+  position: absolute;
+  inset: 1px;
+  border-radius: 16px;
+  background: #000;
+  content: "";
+}
+.dock-item {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  width: 20%;
+  min-width: 0;
+  height: 62px;
+  flex: 1 1 20%;
+  place-items: center;
+  padding: 7px 2px 10px;
+  border: 0;
+  border-radius: 0;
+  color: rgba(224, 218, 205, .78);
+  background: transparent;
+  font-size: 0;
+  -webkit-tap-highlight-color: transparent;
+  animation: dock-button-emerge .48s cubic-bezier(.16,.82,.25,1) both;
+}
+.dock-item:nth-of-type(2) { animation-delay: .07s; }
+.dock-item:nth-of-type(3) { animation-delay: .13s; }
+.dock-item:nth-of-type(4) { animation-delay: .19s; }
+.dock-item:nth-of-type(5) { animation-delay: .25s; }
+.dock-item svg {
+  filter: drop-shadow(0 0 4px rgba(220, 178, 83, .12));
+  transition: color .18s ease, filter .18s ease, transform .18s ease;
+}
+.dock-item.active {
+  color: #f0d58e;
+  background: transparent;
+}
+.dock-item.active svg {
+  color: #f0d58e;
+  filter: drop-shadow(0 0 5px rgba(241, 202, 111, .72)) drop-shadow(0 0 12px rgba(218, 165, 59, .42));
+}
+.dock-item.active::after {
+  position: absolute;
+  bottom: 1px;
+  left: 50%;
+  width: 27px;
+  height: 7px;
+  border-bottom: 2px solid #d9b45f;
+  border-radius: 50%;
+  box-shadow: 0 3px 8px rgba(226, 185, 88, .42);
+  content: "";
+  transform: translateX(-50%);
+}
+.dock-item.dock-add svg {
+  box-sizing: content-box;
+  width: 21px;
+  height: 21px;
+  padding: 9px;
+  border: 1px solid rgba(224, 187, 100, .74);
+  border-radius: 50%;
+  color: #f0d58e;
+  filter: drop-shadow(0 0 7px rgba(224, 187, 100, .22));
+}
+@keyframes dock-orb-breathe {
+  0%, 100% { opacity: .35; transform: scale(.94); }
+  50% { opacity: .9; transform: scale(1.08); }
+}
+@keyframes dock-energy-race {
+  0% { transform: rotate(0deg); opacity: 0; }
+  12% { opacity: 1; }
+  100% { transform: rotate(720deg); opacity: 0; }
+}
+@keyframes dock-button-emerge {
+  0% { opacity: 0; transform: translateY(13px) scale(.72); filter: brightness(2.2); }
+  55% { opacity: 1; transform: translateY(-2px) scale(1.04); filter: brightness(1.45); }
+  100% { opacity: 1; transform: translateY(0) scale(1); filter: brightness(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dock-orb::before, .dock-energy::before, .dock-item { animation: none !important; }
+}
