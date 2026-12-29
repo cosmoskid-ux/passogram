@@ -15,6 +15,7 @@ create table if not exists public.asno_world_state (
   exploration_mode text not null default 'direct' check (exploration_mode in ('direct', 'autonomous')),
   last_rest_started_at timestamptz,
   rest_completes_at timestamptz,
+  hibernation_started_at timestamptz,
   updated_at timestamptz not null default now()
 );
 alter table public.asno_world_state enable row level security;
