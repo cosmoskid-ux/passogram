@@ -413,3 +413,36 @@
   .asno-floating-trigger.asno-floating-sleeping,
   .asno-care-point-pop { animation:none!important; }
 }
+
+
+/* The immersive ASNO world sits above the app-level floating companion, so expose its sleep control inside the world layer too. */
+.asno-world-sleep-wake {
+  position:fixed;
+  z-index:1502;
+  top:calc(env(safe-area-inset-top,0px) + 76px);
+  right:12px;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  gap:0;
+  padding:0;
+  border:0;
+  color:#E8E7F4;
+  background:transparent;
+  font-size:9px;
+  font-weight:700;
+}
+.asno-world-sleep-wake .asno-creature-3d {
+  width:58px;
+  height:58px;
+  animation:asno-sleep-hover 3.8s ease-in-out infinite;
+}
+.asno-world-care-point-pop {
+  position:fixed;
+  z-index:1503;
+  top:calc(env(safe-area-inset-top,0px) + 82px);
+  right:82px;
+}
+@media(prefers-reduced-motion:reduce) {
+  .asno-world-sleep-wake .asno-creature-3d { animation:none!important; }
+}
