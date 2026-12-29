@@ -8,7 +8,7 @@ type Companion = { user_id: string; color: string; outfit: string; display_name:
 type Discovery = { id: string; name: string; environment: string; found_at: string; };
 type Milestone = { id: string; title: string; detail: string; achieved_at: string; };
 type WorldState = { user_id: string; cleanliness: number; energy: number; happiness: number; eye_color: string; accessory: string; personality: string; active_environment: string; unlocked_environments: string[]; discoveries: Discovery[]; milestones: Milestone[]; exploration_mode: "direct" | "autonomous"; last_rest_started_at: string | null; rest_completes_at: string | null; hibernation_started_at: string | null; };
-type Props = { userId: string; record: Companion; onCare: (kind: "food" | "water" | "hibernate" | "wake") => Promise<void>; onCustomize: () => void; onClose: () => void; onAppearanceChange: (eyeColour: string, accessory: string) => void; };
+type Props = { userId: string; record: Companion; carePointPopup: boolean; onCare: (kind: "food" | "water" | "hibernate" | "wake") => Promise<void>; onCustomize: () => void; onClose: () => void; onAppearanceChange: (eyeColour: string, accessory: string) => void; };
 
 const ENVIRONMENTS = [
   { id: "garden", name: "Whispering Garden", stage: "baby", detail: "ASNO's peaceful first home", icon: "🌿" },
@@ -23,7 +23,7 @@ const DISCOVERIES = ["A moonlit feather", "A tiny glowing seed", "A smooth river
 const EYES: Record<string, string> = { violet: "#B9A4FF", blue: "#78C8FF", green: "#8FE0B6", amber: "#F5C66F", rose: "#F3A9C8", silver: "#D8E4F0" };
 const defaults = (userId: string): WorldState => ({ user_id: userId, cleanliness: 100, energy: 100, happiness: 100, eye_color: "violet", accessory: "none", personality: "curious", active_environment: "garden", unlocked_environments: ["garden"], discoveries: [], milestones: [], exploration_mode: "direct", last_rest_started_at: null, rest_completes_at: null, hibernation_started_at: null });
 
-export function AsnoLivingWorld({ userId, record, onCare, onCustomize, onClose, onAppearanceChange }: Props) {
+export function AsnoLivingWorld({ userId, record, carePointPopup, onCare, onCustomize, onClose, onAppearanceChange }: Props) {
   const [world, setWorld] = useState<WorldState>(() => defaults(userId));
   const [screen, setScreen] = useState<"home" | "care" | "customize" | "evolution" | "activities" | "world" | "memories">("home");
   const [loading, setLoading] = useState(true);
@@ -158,6 +158,8 @@ export function AsnoLivingWorld({ userId, record, onCare, onCustomize, onClose, 
       <div><span>ASNO'S WORLD</span><strong>{screen === "home" ? place.name : screen[0].toUpperCase() + screen.slice(1)}</strong></div>
       <span className="asno-world-stage">{record.form_stage}</span>
     </header>
+    {resting && !record.hibernating && <button type="button" className="asno-world-sleep-wake" aria-label="Wake ASNO" onClick={() => void wakeAsno()}>{creature}<span>Tap to wake</span></button>}
+    {carePointPopup && <span className="asno-care-point-pop asno-world-care-point-pop" aria-hidden="true">+1</span>}
     {screen === "home" && <main className="asno-world-home">
       <div className="asno-world-scene" data-environment={place.id}><span className="asno-world-scenery">{place.icon}</span>{creature}<div className="asno-world-place"><strong>{place.name}</strong><small>{place.detail}</small></div></div>
       <div className="asno-world-home-status"><span>{record.display_name || "ASNO"}</span><span>{record.hibernating ? "Hibernating" : resting ? "Sleeping · " + restLabel : "Curious and ready"}</span></div>
