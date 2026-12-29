@@ -10,6 +10,8 @@ import type { SpotlightContent } from "./SpotlightViewer";
 import { MomentEngagement } from "./MomentEngagement";
 import { SnapsScreen } from "./SnapsScreen";
 import { PushNotificationSettings } from "./PushNotificationSettings";
+import { SettingsScreen } from "./SettingsScreen";
+import type { SettingsAppearance } from "./SettingsScreen";
 import { WellnessReminders } from "./WellnessReminders";
 import { AsnoCompanion } from "./AsnoCompanion";
 import { unregisterPushDevice } from "./lib/pushNotifications";
@@ -789,14 +791,14 @@ const MUSIC_TRACKS: MusicTrack[] = [
   { id: "midnight-walk-demo", title: "Midnight Walk", artist: "Passogram Demo", duration: 228, category: "Suggested", keywords: "night city soft electronic", artwork: "night" }
 ];
 
-type UniversalAppearance = { themeId: string; accent: string; backgroundImage: string };
+type UniversalAppearance = SettingsAppearance;
 const UNIVERSAL_THEMES = [
   { id: "midnight", name: "Midnight Elegance", bg: "#080D20", surface: "#151B32", accent: "#8060D5", gold: "#D9B45F", muted: "#AEB6CC" },
   { id: "ocean", name: "Ocean Glass", bg: "#091923", surface: "#142B3A", accent: "#63AFC0", gold: "#D9B45F", muted: "#AFC5D0" },
   { id: "velvet", name: "Velvet Dusk", bg: "#170F22", surface: "#281A35", accent: "#A879C8", gold: "#D9B45F", muted: "#C1AEC9" },
   { id: "golden", name: "Golden Hour", bg: "#171522", surface: "#292538", accent: "#B58A4C", gold: "#E5C77D", muted: "#C5BDAD" }
 ];
-const DEFAULT_APPEARANCE: UniversalAppearance = { themeId: "midnight", accent: "#8060D5", backgroundImage: "" };
+const DEFAULT_APPEARANCE: UniversalAppearance = { themeId: "midnight", accent: "#8060D5", backgroundImage: "", mode: "dark" };
 
 async function getOrCreatePassogramUserId() {
   const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
@@ -4230,19 +4232,35 @@ export default function App() {
 
   useEffect(() => {
     const root = document.documentElement;
-    root.style.setProperty("--passogram-bg", activeAppearanceTheme.bg);
-    root.style.setProperty("--passogram-surface", activeAppearanceTheme.surface);
-    root.style.setProperty("--passogram-accent", appearance.accent || activeAppearanceTheme.accent);
-    root.style.setProperty("--passogram-gold", activeAppearanceTheme.gold);
-    root.style.setProperty("--passogram-muted", activeAppearanceTheme.muted);
-    root.style.setProperty("--night", activeAppearanceTheme.bg);
-    root.style.setProperty("--purple", appearance.accent || activeAppearanceTheme.accent);
-    root.style.setProperty("--gold", activeAppearanceTheme.gold);
-    root.style.setProperty("--muted", activeAppearanceTheme.muted);
-    root.style.setProperty("--passogram-wallpaper", appearance.backgroundImage
-      ? `linear-gradient(rgba(8,13,32,.76),rgba(8,13,32,.82)),url("${appearance.backgroundImage}")`
-      : "none");
+    const media = window.matchMedia("(prefers-color-scheme: light)");
+    const applyAppearance = () => {
+      const light = appearance.mode === "light" || (appearance.mode === "system" && media.matches);
+      const bg = light ? "#F7F6FB" : activeAppearanceTheme.bg;
+      const surface = light ? "#FFFFFF" : activeAppearanceTheme.surface;
+      const muted = light ? "#6F7082" : activeAppearanceTheme.muted;
+      const gold = light ? "#A77C2D" : activeAppearanceTheme.gold;
+      const accent = appearance.accent || activeAppearanceTheme.accent;
+      root.dataset.passogramMode = light ? "light" : "dark";
+      root.style.colorScheme = light ? "light" : "dark";
+      root.style.setProperty("--passogram-bg", bg);
+      root.style.setProperty("--passogram-surface", surface);
+      root.style.setProperty("--passogram-accent", accent);
+      root.style.setProperty("--passogram-gold", gold);
+      root.style.setProperty("--passogram-muted", muted);
+      root.style.setProperty("--night", bg);
+      root.style.setProperty("--purple", accent);
+      root.style.setProperty("--gold", gold);
+      root.style.setProperty("--muted", muted);
+      root.style.setProperty("--pearl", light ? "#28263A" : "#F7FBFD");
+      root.style.setProperty("--line", light ? "rgba(57,48,84,.15)" : "rgba(207,216,255,.12)");
+      root.style.setProperty("--passogram-wallpaper", appearance.backgroundImage
+        ? `linear-gradient(${light ? "rgba(247,246,251,.78),rgba(247,246,251,.84)" : "rgba(8,13,32,.76),rgba(8,13,32,.82)"}),url("${appearance.backgroundImage}")`
+        : "none");
+    };
+    applyAppearance();
+    if (appearance.mode === "system") media.addEventListener("change", applyAppearance);
     try { localStorage.setItem("passogram-universal-appearance", JSON.stringify(appearance)); } catch { /* Keep the current session appearance if storage is full. */ }
+    return () => media.removeEventListener("change", applyAppearance);
   }, [appearance, activeAppearanceTheme]);
 
   async function logOutOfPassogram() {
@@ -5356,110 +5374,49 @@ export default function App() {
           onOpen={openNotification} activeAnnouncement={activeAnnouncement}
           onCloseAnnouncement={() => setActiveAnnouncement(null)}/>
       ) : settingsOpen ? (
-        <section className="screen-section appearance-settings" aria-label="Universal appearance settings">
-          <button className="back-button" type="button" onClick={goBack}><ArrowLeft size={19}/> Back to My Page</button>
-          <div className="screen-heading"><div><div className="section-kicker">YOUR PASSOGRAM</div><h1>Settings</h1></div></div>
-          {currentUserIdForFeed === "02ed6195-94bc-4251-b87e-1fefa6639166" && (
-            <button type="button" className="official-users-entry official-users-settings-entry"
-              onClick={() => setActiveTab("Users")}>
+        <SettingsScreen
+          onBack={goBack}
+          accountIsPrivate={accountIsPrivate}
+          privacyBusy={privacyBusy}
+          privacyError={privacyError}
+          updatePrivateAccount={value => void updatePrivateAccount(value)}
+          showOnlineStatus={showOnlineStatus}
+          showLastActive={showLastActive}
+          activityPrivacyBusy={activityPrivacyBusy}
+          activityPrivacyError={activityPrivacyError}
+          updateActivityPrivacy={(online, lastActive) => void updateActivityPrivacy(online, lastActive)}
+          appearance={appearance}
+          setAppearance={setAppearance}
+          themes={UNIVERSAL_THEMES}
+          updateUniversalBackground={updateUniversalBackground}
+          onLogout={() => void logOutOfPassogram()}
+          adminEntry={currentUserIdForFeed === "02ed6195-94bc-4251-b87e-1fefa6639166" ? (
+            <button type="button" className="official-users-entry official-users-settings-entry" onClick={() => setActiveTab("Users")}>
               <span className="official-users-entry-icon"><Users size={17}/></span>
               <span><strong>Users</strong><small>Registered account overview</small></span>
               <ChevronDown size={17} className="official-users-entry-arrow"/>
             </button>
-          )}
-          <div className="privacy-settings-card account-security-card">
-            <div className="section-kicker">ACCOUNT SECURITY</div>
-            <h2 className="appearance-section-title">Secure your account</h2>
-            <p className="appearance-intro">Add an email and password to this existing Passogram account. Keep your current profile, posts, followers and conversations—no new account needed.</p>
-            <button type="button" className="account-security-action" onClick={() => window.dispatchEvent(new Event("passogram:secure-account"))}>Secure my account</button>
-          </div>
-          <div className="privacy-settings-card">
-            <div className="section-kicker">ACCOUNT &amp; PRIVACY</div>
-            <h2 className="appearance-section-title">Private account</h2>
-            <p className="appearance-intro">When your account is private, only approved followers can see your posts, Reels, Moments, Spotlights and Thoughts. Your name and profile details can still be discovered.</p>
-            <label className="privacy-toggle-row">
-              <span><strong>{accountIsPrivate ? "Private account is on" : "Private account is off"}</strong><small>{accountIsPrivate ? "New followers must request access." : "Anyone can follow you without approval."}</small></span>
-              <input type="checkbox" checked={accountIsPrivate} onChange={event => void updatePrivateAccount(event.target.checked)} disabled={privacyBusy}/>
-            </label>
-            {privacyBusy && <p className="privacy-status" role="status">Updating account privacy…</p>}
-            {privacyError && <p className="privacy-error" role="alert">{privacyError}</p>}
-          </div>
-          <div className="privacy-settings-card">
-            <div className="section-kicker">ACTIVITY PRIVACY</div>
-            <h2 className="appearance-section-title">Online &amp; last active</h2>
-            <p className="appearance-intro">Choose whether other Passogram members can see when you're online or when you were last active.</p>
-            <label className="privacy-toggle-row">
-              <span><strong>Show Online Status</strong><small>Show the green dot and Active now label while you're using Passogram.</small></span>
-              <input type="checkbox" checked={showOnlineStatus} onChange={event => void updateActivityPrivacy(event.target.checked, showLastActive)} disabled={activityPrivacyBusy}/>
-            </label>
-            <label className="privacy-toggle-row">
-              <span><strong>Show Last Active</strong><small>Show a relative timestamp when you're offline.</small></span>
-              <input type="checkbox" checked={showLastActive} onChange={event => void updateActivityPrivacy(showOnlineStatus, event.target.checked)} disabled={activityPrivacyBusy}/>
-            </label>
-            {activityPrivacyBusy && <p className="privacy-status" role="status">Updating activity privacy…</p>}
-            {activityPrivacyError && <p className="privacy-error" role="alert">{activityPrivacyError}</p>}
-          </div>
-          <div className="privacy-settings-card">
-            <PushNotificationSettings />
-          <div className="privacy-requests-heading"><div><div className="section-kicker">ACCOUNT ACTIVITY</div><h2 className="appearance-section-title">Follow requests</h2></div><span>{followRequests.length}</span></div>
-            {followRequestsLoading ? <p className="privacy-status">Loading requests…</p> : followRequests.length ? (
-              <div className="privacy-request-list">
-                {followRequests.map(request => {
-                  const personName = request.requester?.full_name || request.requester?.username || "Passogram member";
-                  const personHandle = request.requester?.username ? "@" + request.requester.username : "@member";
-                  return <div className="privacy-request-row" key={request.id}>
-                    <Avatar profile={{ initials: personName.slice(0, 1).toUpperCase(), tone: "plum", avatarUrl: request.requester?.avatar_url }} />
-                    <div className="privacy-request-person"><strong>{personName}</strong><small>{personHandle}</small></div>
-                    <button type="button" className="privacy-request-accept" onClick={() => void respondToFollowRequest(request.id, "accepted")} disabled={Boolean(followRequestActionId)}>{followRequestActionId === request.id ? "…" : "Accept"}</button>
-                    <button type="button" className="privacy-request-decline" onClick={() => void respondToFollowRequest(request.id, "declined")} disabled={Boolean(followRequestActionId)}>Decline</button>
-                  </div>;
-                })}
-              </div>
-            ) : <p className="privacy-status">No pending follow requests.</p>}
-          </div>
-          <h2 className="appearance-section-title">Appearance</h2>
-          <p className="appearance-intro">Choose how Passogram looks on your device; your changes are personal to you.</p>
-          <h2 className="appearance-section-title">Choose a theme</h2>
-          <div className="universal-theme-grid">
-            {UNIVERSAL_THEMES.map(item => (
-              <button type="button" key={item.id} className={appearance.themeId === item.id ? "universal-theme-card is-selected" : "universal-theme-card"} onClick={() => setAppearance(current => ({ ...current, themeId: item.id, accent: item.accent }))}>
-                <span className="universal-theme-swatch" style={{ background: item.bg }}>
-                  <i style={{ background: item.surface }}/>
-                  <i style={{ background: appearance.themeId === item.id ? appearance.accent : item.accent }}/>
-                  <b style={{ background: item.gold }}/>
-                </span>
-                <strong>{item.name}</strong>
-                {appearance.themeId === item.id && <Check size={16}/>}
-              </button>
-            ))}
-          </div>
-          <h2 className="appearance-section-title">Your accent colour</h2>
-          <label className="appearance-colour-control">
-            <span><strong>Custom accent</strong><small>Personalise buttons and highlights.</small></span>
-            <input type="color" value={appearance.accent} onChange={event => setAppearance(current => ({ ...current, accent: event.target.value }))}/>
-          </label>
-          <h2 className="appearance-section-title">Your background</h2>
-          <label className="appearance-background-picker">
-            <ImagePlus size={20}/>
-            <span><strong>Choose a background image</strong><small>Use an image from your device (up to 1.5 MB).</small></span>
-            <input type="file" accept="image/*" onChange={updateUniversalBackground}/>
-          </label>
-          {appearance.backgroundImage && <button type="button" className="appearance-clear-background" onClick={() => setAppearance(current => ({ ...current, backgroundImage: "" }))}>Remove custom background</button>}
-          <div className="appearance-live-preview">
-            <span className="section-kicker">LIVE PREVIEW</span>
-            <strong>Midnight Elegance, your way</strong>
-            <p>Your universal appearance follows you across Passogram screens.</p>
-            <span className="appearance-preview-action">Preview accent</span>
-          </div>
-          <div className="privacy-settings-card settings-logout-card">
-            <div className="section-kicker">SESSION</div>
-            <h2 className="appearance-section-title">Log out</h2>
-            <p className="appearance-intro">Sign out of Passogram on this device. Your account and content will stay saved.</p>
-            <button type="button" className="settings-signout-action" onClick={() => void logOutOfPassogram()}>
-              <LogOut size={17}/> Log out
-            </button>
-          </div>
-        </section>
+          ) : null}
+          followRequestsContent={
+            <section className="ps-detail-group">
+              <h2>FOLLOW REQUESTS <span>{followRequests.length}</span></h2>
+              {followRequestsLoading ? <p className="privacy-status">Loading requests…</p> : followRequests.length ? (
+                <div className="privacy-request-list">
+                  {followRequests.map(request => {
+                    const personName = request.requester?.full_name || request.requester?.username || "Passogram member";
+                    const personHandle = request.requester?.username ? "@" + request.requester.username : "@member";
+                    return <div className="privacy-request-row" key={request.id}>
+                      <Avatar profile={{ initials: personName.slice(0, 1).toUpperCase(), tone: "plum", avatarUrl: request.requester?.avatar_url }} />
+                      <div className="privacy-request-person"><strong>{personName}</strong><small>{personHandle}</small></div>
+                      <button type="button" className="privacy-request-accept" onClick={() => void respondToFollowRequest(request.id, "accepted")} disabled={Boolean(followRequestActionId)}>{followRequestActionId === request.id ? "…" : "Accept"}</button>
+                      <button type="button" className="privacy-request-decline" onClick={() => void respondToFollowRequest(request.id, "declined")} disabled={Boolean(followRequestActionId)}>Decline</button>
+                    </div>;
+                  })}
+                </div>
+              ) : <p className="privacy-status">No pending follow requests.</p>}
+            </section>
+          }
+        />
       ) : searchOpen ? (
         <section className="screen-section passogram-search-screen" aria-label={`${searchCategory} search`}>
           <button className="search-back-button" type="button" onClick={goBack} aria-label="Go back"><ArrowLeft size={22}/></button>
