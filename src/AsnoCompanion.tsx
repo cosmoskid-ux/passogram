@@ -540,6 +540,6 @@ export function AsnoCompanion({ userId }: { userId: string }) {
         <button type="button" className="asno-expand-button" onClick={() => setFullOpen(true)}>Open full ASNO screen <ChevronRight size={16}/></button>
       </section>
     </div>}
-    {adopted && fullOpen && <AsnoLivingWorld userId={userId} record={record!} onCare={updateCare} onCustomize={() => { setFullOpen(false); setSelectedColour(record?.color || "mint-green"); setSelectedOutfit(record?.outfit || "none"); setDisplayName(record?.display_name || ""); setSetupOpen(true); }} onClose={() => setFullOpen(false)} onAppearanceChange={handleWorldAppearanceChange} />}
+    {adopted && fullOpen && <AsnoLivingWorld userId={userId} record={record!} carePointPopup={carePointPopup} onCare={updateCare} onCustomize={() => { setFullOpen(false); setSelectedColour(record?.color || "mint-green"); setSelectedOutfit(record?.outfit || "none"); setDisplayName(record?.display_name || ""); setSetupOpen(true); }} onClose={() => setFullOpen(false)} onAppearanceChange={handleWorldAppearanceChange} />}
   </>;
 }
