@@ -2137,9 +2137,9 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileHandle, ownPr
         };
         return [next, ...current.filter(item => item.userId !== thoughtOwnerId)];
       });
+      // Keep the sender on the Thought; the message is available in the
+      // recipient's private conversation without forcing a navigation change.
       setSharedThoughtReplyDraft("");
-      setSelectedSharedThought(null);
-      setActiveChat({ person, preview: "You: " + content, hasHistory: true });
     } catch (error) {
       console.error("Shared Thought reply could not be sent:", error);
       setSharedThoughtReplyError("Your reply couldn't be sent. Please try again.");
