@@ -78,6 +78,7 @@ export function SnapsScreen({ userId, username, fullName, avatarUrl }: {
   const [backgroundColors, setBackgroundColors] = useState(["#59428b","#263b72","#17152f"]);
   const [stickerOverlays, setStickerOverlays] = useState<SnapSticker[]>([]);
   const [stickerDrawerOpen, setStickerDrawerOpen] = useState(false);
+  const [stickerDragId, setStickerDragId] = useState<string | null>(null);
   const viewerTapTimer = useRef<number | null>(null);
   const previewStageRef = useRef<HTMLDivElement>(null);
   const [viewerCounts, setViewerCounts] = useState<Record<string,number>>({});
@@ -267,7 +268,7 @@ export function SnapsScreen({ userId, username, fullName, avatarUrl }: {
   function closeCreation() {
     stopCamera();setPickerOpen(false);
     if(capturedPreview)URL.revokeObjectURL(capturedPreview);
-    setCapturedPreview("");setCapturedFile(null);
+    setCapturedPreview("");setCapturedFile(null);setStickerOverlays([]);setStickerDragId(null);
   }
 
   async function recordSnapView(snap: SnapRow) {
