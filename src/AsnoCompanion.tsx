@@ -348,7 +348,6 @@ export function AsnoCompanion({ userId }: { userId: string }) {
       if (updateError || !data) {
         setError("We couldn't update ASNO's care status. Please try again.");
       } else {
-        setRecord(data as AsnoRecord);
         if (enteringHibernation) {
           const { error: pauseError } = await supabase.from("asno_world_state").upsert({
             user_id: userId, hibernation_started_at: new Date().toISOString()
@@ -369,6 +368,7 @@ export function AsnoCompanion({ userId }: { userId: string }) {
             if (resumeError) setError("ASNO woke up, but its rest timer couldn't be resumed.");
           }
         }
+        setRecord(data as AsnoRecord);
       }
       setBusy(false);
       return;
