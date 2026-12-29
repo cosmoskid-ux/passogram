@@ -35,6 +35,7 @@ export type ChatPerson = {
 type ChatMessage = {
   id: string;
   text: string;
+  thoughtCard?: { content: string; background?: string; textColor?: string; textSize?: string; textAlign?: "left" | "center" | "right"; fontStyle?: string };
   fromMe: boolean;
   time: string;
   imageUrl?: string;
@@ -53,7 +54,35 @@ type ChatMessage = {
 const GIPHY_MESSAGE_PREFIX = "[[PASSOGRAM_GIPHY]]";
 const STICKER_MESSAGE_PREFIX = "[[PASSOGRAM_STICKER]]";
 const DIRECT_MEDIA_MESSAGE_PREFIX = "[[PASSOGRAM_DIRECT_MEDIA]]";
-function decodeChatMessageBody(body: string): { text: string; imageUrl?: string; kind?: "sticker" | "voice"; mediaPath?: string; mediaIsVideo?: boolean; mediaIsAudio?: boolean; duration?: number } {
+const THOUGHT_REPLY_MESSAGE_PREFIX = "[[PASSOGRAM_THOUGHT_REPLY]]";
+function decodeChatMessageBody(body: string): { text: string; imageUrl?: string; kind?: "sticker" | "voice"; mediaPath?: string; mediaIsVideo?: boolean; mediaIsAudio?: boolean; duration?: number; thoughtCard?: ChatMessage["thoughtCard"] } {
+  if (body.startsWith(THOUGHT_REPLY_MESSAGE_PREFIX)) {
+    try {
+      const payload = JSON.parse(body.slice(THOUGHT_REPLY_MESSAGE_PREFIX.length)) as {
+        reply?: string;
+        thought?: { content?: string; background?: string; textColor?: string; textSize?: string; textAlign?: string; fontStyle?: string };
+      };
+      if (typeof payload.reply === "string" && payload.thought && typeof payload.thought.content === "string") {
+        const reply = payload.reply;
+        const thought = payload.thought;
+        const safeColor = (value?: string) => value && /^#[0-9a-f]{3,8}$/i.test(value) ? value : undefined;
+        const safeSize = (value?: string) => value && /^(?:\d+(?:\.\d+)?)(?:px|rem|em|%)$/.test(value) ? value : undefined;
+        const safeAlign = thought.textAlign === "left" || thought.textAlign === "right" ? thought.textAlign : "center";
+        const safeFont: string = ["elegant-serif", "modern-sans", "handwritten", "classic", "minimal"].includes(thought.fontStyle || "") ? (thought.fontStyle || "classic") : "classic";
+        return {
+          text: reply,
+          thoughtCard: {
+            content: payload.thought.content,
+            background: safeColor(thought.background),
+            textColor: safeColor(thought.textColor),
+            textSize: safeSize(thought.textSize),
+            textAlign: safeAlign,
+            fontStyle: safeFont
+          }
+        };
+      }
+    } catch { /* Keep malformed legacy content readable as text. */ }
+  }
   if (body.startsWith(DIRECT_MEDIA_MESSAGE_PREFIX)) {
     try {
       const payload = JSON.parse(body.slice(DIRECT_MEDIA_MESSAGE_PREFIX.length)) as { path?: string; video?: boolean; audio?: boolean; duration?: number };
@@ -433,7 +462,9 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     async function loadDirectConversation() {
       try {
         setMessagePeerId(null);
-        setMessages([]);
+        // Keep the inbox preview visible until the saved conversation has
+        // loaded successfully. A transient network/auth failure must not make
+        // an existing conversation look as though its messages were erased.
         const username = person.handle.replace(/^@/, "").trim();
         let peerId = person.userId || null;
         if (!peerId) {
@@ -445,24 +476,52 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
         if (!peerId || peerId === currentUserId) {
           if (active) {
             setMessagePeerId(null);
-            setMessages([]);
-            setShowFirstContactIntro(true);
+            showToast("We couldn't identify this conversation member. Please reopen the chat.");
           }
           return;
         }
         if (!active) return;
         setMessagePeerId(peerId);
-        const { data: rows, error: messagesError } = await supabase.from("direct_messages")
-          .select("id,sender_id,recipient_id,body,created_at,read_at,reply_to_id")
-          .or(`and(sender_id.eq.${currentUserId},recipient_id.eq.${peerId}),and(sender_id.eq.${peerId},recipient_id.eq.${currentUserId})`)
-          .order("created_at", { ascending: true }).limit(500);
-        if (messagesError) throw messagesError;
+
+        // Fetch each direction independently. This avoids an ambiguous OR
+        // filter and pages through long conversations instead of silently
+        // truncating history at a fixed 500-message limit.
+        const pageSize = 500;
+        const fetchMessageDirection = async (senderId: string, recipientId: string) => {
+          const directionRows: Array<{
+            id: string;
+            sender_id: string;
+            recipient_id: string;
+            body: string;
+            created_at: string;
+            read_at: string | null;
+            reply_to_id: string | null;
+          }> = [];
+          for (let offset = 0; ; offset += pageSize) {
+            const { data: page, error } = await supabase.from("direct_messages")
+              .select("id,sender_id,recipient_id,body,created_at,read_at,reply_to_id")
+              .eq("sender_id", senderId)
+              .eq("recipient_id", recipientId)
+              .order("created_at", { ascending: true })
+              .order("id", { ascending: true })
+              .range(offset, offset + pageSize - 1);
+            if (error) throw error;
+            directionRows.push(...(page ?? []));
+            if (!page || page.length < pageSize) break;
+          }
+          return directionRows;
+        };
+        const [sentRows, receivedRows] = await Promise.all([
+          fetchMessageDirection(currentUserId!, peerId),
+          fetchMessageDirection(peerId, currentUserId!)
+        ]);
         if (!active) return;
-        const loadedRows = rows ?? [];
+        const loadedRows = [...sentRows, ...receivedRows]
+          .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
         const loadedIds = new Set(loadedRows.map(row => row.id));
         const missingReplyIds = Array.from(new Set(loadedRows
           .map(row => row.reply_to_id)
-          .filter((id): id is string => Boolean(id) && !loadedIds.has(id))));
+          .filter((id): id is string => typeof id === "string" && !loadedIds.has(id))));
         let referencedRows: typeof loadedRows = [];
         if (missingReplyIds.length) {
           const { data: originals, error: originalsError } = await supabase.from("direct_messages")
@@ -2248,6 +2307,26 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
                     {message.kind === "voice" && message.audioUrl ? (
                       <div className="private-message-bubble private-message-voice-bubble" onPointerDown={() => startMessageLongPress(message.id)} onPointerUp={cancelMessageLongPress} onPointerLeave={cancelMessageLongPress} onPointerCancel={cancelMessageLongPress} onContextMenu={event => { event.preventDefault(); openMessageMenu(message.id); }}>
                         <VoiceMessageBubble src={message.audioUrl} duration={message.duration || 0} initials={message.fromMe ? (ownProfileName.trim().charAt(0).toUpperCase() || "Y") : person.initials} tone={message.fromMe ? "violet" : person.tone} fromMe={message.fromMe} avatarUrl={message.fromMe ? ownProfileAvatarUrl : person.avatarUrl} senderName={message.fromMe ? ownProfileName : person.name}/>
+                      </div>
+                     ) : message.thoughtCard ? (
+                      <div className="private-thought-reply-message">
+                        <div className="private-thought-reply-card" style={{
+                          background: message.thoughtCard.background || "#242044",
+                          color: message.thoughtCard.textColor || "#f7fbfd",
+                          fontSize: message.thoughtCard.textSize || "1.1rem",
+                          textAlign: message.thoughtCard.textAlign || "center",
+                          fontFamily: ({
+                            "elegant-serif": '"Iowan Old Style", "Palatino Linotype", Georgia, serif',
+                            "modern-sans": 'Inter, "Helvetica Neue", Arial, sans-serif',
+                            handwritten: '"Brush Script MT", "Segoe Script", cursive',
+                            classic: 'Georgia, "Times New Roman", serif',
+                            minimal: '"Avenir Next", "Helvetica Neue", Arial, sans-serif'
+                          } as Record<string, string>)[message.thoughtCard.fontStyle || "classic"] || 'Georgia, "Times New Roman", serif'
+                        }}>
+                          <span className="private-thought-reply-avatar"><TinyAvatar initials={message.fromMe ? person.initials : (ownProfileName.trim().charAt(0).toUpperCase() || "Y")} tone={message.fromMe ? person.tone : "violet"} avatarUrl={message.fromMe ? person.avatarUrl : ownProfileAvatarUrl}/></span>
+                          <span className="private-thought-reply-content">{message.thoughtCard.content}</span>
+                        </div>
+                        <button type="button" className="private-message-bubble private-thought-reply-text" onPointerDown={() => startMessageLongPress(message.id)} onPointerUp={cancelMessageLongPress} onPointerLeave={cancelMessageLongPress} onPointerCancel={cancelMessageLongPress} onContextMenu={event => { event.preventDefault(); openMessageMenu(message.id); }} onClick={() => { if (suppressMessageClickRef.current) suppressMessageClickRef.current = false; }}>{message.text}</button>
                       </div>
                     ) : (
                       <button type="button" className={`private-message-bubble ${(message.imageUrl || message.videoUrl) ? "private-message-image-bubble" : ""} ${message.kind === "sticker" ? "private-message-sticker" : ""}`} onPointerDown={() => startMessageLongPress(message.id)} onPointerUp={cancelMessageLongPress} onPointerLeave={cancelMessageLongPress} onPointerCancel={cancelMessageLongPress} onContextMenu={event => { event.preventDefault(); openMessageMenu(message.id); }} onClick={() => { if (suppressMessageClickRef.current) suppressMessageClickRef.current = false; }}>{message.imageUrl ? <img className="private-message-drawing" src={message.imageUrl} alt={message.text === "GIF" ? "GIF message" : message.kind === "drawing" ? "Drawing attachment" : "Photo attachment"} loading="lazy" decoding="async"/> : message.videoUrl ? <video className="private-message-drawing" src={message.videoUrl} controls playsInline preload="metadata"/> : message.text}</button>
