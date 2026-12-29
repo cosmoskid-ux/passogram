@@ -110,7 +110,10 @@ export function AsnoLivingWorld({ userId, record, carePointPopup, onCare, onCust
   const wakeAsno = async () => {
     await onCare("wake");
     const { data, error } = await supabase.from("asno_world_state").select("*").eq("user_id", userId).maybeSingle();
-    if (!error && data) setWorld({ ...defaults(userId), ...data } as WorldState);
+    if (!error && data) {
+      setWorld({ ...defaults(userId), ...data } as WorldState);
+      if (!data.rest_completes_at) setAnimation("wave");
+    }
   };
 
   const bathe = () => {
