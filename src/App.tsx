@@ -2065,10 +2065,22 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileHandle, ownPr
     setSharedThoughtReplyError("");
     try {
       const userId = await getOrCreatePassogramUserId();
-      const { error } = await supabase.from("thought_replies").insert({
+      const thoughtOwnerId = selectedSharedThought.thought.user_id;
+      const { error: replyError } = await supabase.from("thought_replies").insert({
         thought_id: selectedSharedThought.thought.id, user_id: userId, content
       });
-      if (error) throw error;
+      if (replyError) throw replyError;
+
+      // A reply to another person's Thought is also delivered as a normal
+      // private message, so it appears in their Inbox and conversation.
+      if (thoughtOwnerId !== userId) {
+        const { error: messageError } = await supabase.from("direct_messages").insert({
+          sender_id: userId,
+          recipient_id: thoughtOwnerId,
+          body: content
+        });
+        if (messageError) throw messageError;
+      }
       setSharedThoughtReplyDraft("");
     } catch (error) {
       console.error("Shared Thought reply could not be sent:", error);
