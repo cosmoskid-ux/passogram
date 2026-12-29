@@ -371,7 +371,6 @@ export function AsnoCompanion({ userId }: { userId: string }) {
     setNotice("");
     if (kind === "wake") {
       const startedAt = restState?.last_rest_started_at ? Date.parse(restState.last_rest_started_at) : Date.now();
-      const completesAt = restState?.rest_completes_at ? Date.parse(restState.rest_completes_at) : Date.now();
       const elapsed = Math.max(0, Math.min(6 * 60 * 60 * 1000, Date.now() - startedAt));
       const energy = Math.min(100, Math.max(5, Math.round(5 + (elapsed / (6 * 60 * 60 * 1000)) * 95)));
       const { error: wakeError } = await supabase.from("asno_world_state").upsert({
