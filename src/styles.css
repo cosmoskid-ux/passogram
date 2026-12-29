@@ -6967,3 +6967,8 @@ body:has(.group-chat-screen) .dock {
 .private-menu-panel.private-gif-sheet > header { flex:0 0 auto; }
 @keyframes private-gif-sheet-rise { from { transform:translateY(34px); opacity:.72; } to { transform:translateY(0); opacity:1; } }
 @media(prefers-reduced-motion:reduce) { .private-menu-panel.private-gif-sheet { animation:none; transition:none; } }
+
+
+/* Override the earlier fixed-size picker rule specifically for the draggable sheet. */
+.private-menu-panel:has(.private-chat-gif-picker).private-gif-sheet { width:100%; height:72dvh; max-height:calc(100dvh - env(safe-area-inset-top,0px)); }
+.private-menu-panel:has(.private-chat-gif-picker).private-gif-sheet.is-expanded { width:100%; height:100dvh; max-height:100dvh; min-height:100dvh; }
