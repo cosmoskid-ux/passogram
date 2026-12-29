@@ -3998,6 +3998,48 @@ export default function App() {
     } catch { return DEFAULT_APPEARANCE; }
   });
 
+  const [appearancePreferencesReady, setAppearancePreferencesReady] = useState(false);
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      try {
+        const userId = await getOrCreatePassogramUserId();
+        const { data, error } = await supabase.from("profiles")
+          .select("appearance_preferences").eq("id", userId).maybeSingle();
+        if (error) throw error;
+        const saved = data?.appearance_preferences;
+        if (active && saved && typeof saved === "object" && !Array.isArray(saved)) {
+          setAppearance(current => ({ ...DEFAULT_APPEARANCE, ...current, ...saved }));
+        }
+      } catch (error) {
+        console.warn("Passogram appearance preferences could not be loaded from the account:", error);
+      } finally {
+        if (active) setAppearancePreferencesReady(true);
+      }
+    })();
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!appearancePreferencesReady) return;
+    let active = true;
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        try {
+          const userId = await getOrCreatePassogramUserId();
+          const { error } = await supabase.from("profiles").update({
+            appearance_preferences: appearance,
+            updated_at: new Date().toISOString()
+          }).eq("id", userId);
+          if (error) throw error;
+        } catch (error) {
+          if (active) console.warn("Passogram appearance preferences could not be saved to the account:", error);
+        }
+      })();
+    }, 450);
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [appearance, appearancePreferencesReady]);
+
   useEffect(() => {
     let active = true;
     const profileId = selectedProfile?.id;
