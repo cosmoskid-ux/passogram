@@ -268,13 +268,13 @@ export function AsnoCompanion({ userId }: { userId: string }) {
   }, [record?.adoption_status, record?.hibernating, userId]);
 
   useEffect(() => {
-    if (!panelOpen) return;
+    if (!panelOpen && !fullOpen) return;
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key === "Escape") { setPanelOpen(false); setFullOpen(false); }
     };
     window.addEventListener("keydown", closeOnEscape);
     return () => window.removeEventListener("keydown", closeOnEscape);
-  }, [panelOpen]);
+  }, [panelOpen, fullOpen]);
 
   async function saveAdoption() {
     setBusy(true);
