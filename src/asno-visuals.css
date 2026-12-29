@@ -509,3 +509,50 @@
   .asno-creature-2d,.asno-creature-2d * { animation:none!important; }
   .asno-creature-2d .asno-2d-light-trail { opacity:0!important; }
 }
+
+
+/* Baby ASNO: organic gestures, soft expression and a visibly plush belly. */
+.asno-creature-2d {
+  display:block;
+  width:min(220px,68vw);
+  height:auto;
+  overflow:visible;
+  filter:drop-shadow(0 11px 16px rgba(8,10,28,.32));
+  transform-origin:50% 78%;
+  animation:asno-2d-breathe 4.2s ease-in-out infinite;
+}
+.asno-creature-2d.is-small { width:48px;height:48px;filter:drop-shadow(0 3px 5px rgba(8,10,28,.38)); }
+.asno-2d-body { transform-box:fill-box;transform-origin:center;animation:asno-2d-body-breathe 4.2s ease-in-out infinite; }
+.asno-2d-belly { transform-box:fill-box;transform-origin:center;animation:asno-2d-belly-breathe 4.2s ease-in-out infinite; }
+.asno-2d-tentacle { transform-box:view-box; }
+.asno-2d-tentacle-left { transform-origin:111px 247px;animation:asno-2d-wave-left 3.1s ease-in-out infinite; }
+.asno-2d-tentacle-right { transform-origin:229px 247px;animation:asno-2d-wave-right 3.6s ease-in-out infinite; }
+.asno-creature-2d.asno-action-wave .asno-2d-tentacle-left { animation:asno-2d-wave-left 1.05s ease-in-out 3; }
+.asno-creature-2d.asno-action-wave .asno-2d-tentacle-right { animation:asno-2d-wave-right 1.2s ease-in-out 3; }
+.asno-2d-antennae { transform-box:fill-box;transform-origin:center;animation:asno-2d-antenna-sway 5.4s ease-in-out infinite; }
+.asno-2d-antenna-tip { transform-box:fill-box;transform-origin:center;animation:asno-2d-tip-glow 2.6s ease-in-out infinite; }
+.asno-2d-ears { transform-box:fill-box;transform-origin:50% 100%;animation:asno-2d-ear-sway 4.8s ease-in-out infinite; }
+.asno-2d-mouth { transform-box:fill-box;transform-origin:center;animation:asno-2d-smile 5.8s ease-in-out infinite; }
+.asno-2d-cheek { animation:asno-2d-cheek-warmth 5.8s ease-in-out infinite; }
+.asno-2d-light-trail { opacity:0; }
+.asno-creature-2d.is-flying .asno-2d-light-trail { opacity:1;animation:asno-2d-trail 1.3s ease-in-out infinite; }
+.asno-creature-2d.is-sleepy .asno-2d-ears { animation-duration:7s; }
+.asno-creature-2d.is-sleepy .asno-2d-tentacle { animation-play-state:paused; }
+@keyframes asno-2d-breathe { 0%,100%{translate:0 0}50%{translate:0 -2px} }
+@keyframes asno-2d-body-breathe { 0%,100%{scale:1 1}50%{scale:1.012 1.018} }
+@keyframes asno-2d-belly-breathe { 0%,100%{scale:1 1}50%{scale:1.035 1.045} }
+@keyframes asno-2d-wave-left { 0%,100%{rotate:0deg}22%{rotate:-9deg}48%{rotate:7deg}72%{rotate:-5deg} }
+@keyframes asno-2d-wave-right { 0%,100%{rotate:0deg}28%{rotate:8deg}54%{rotate:-7deg}78%{rotate:5deg} }
+@keyframes asno-2d-antenna-sway { 0%,100%{rotate:-1deg}50%{rotate:1.8deg} }
+@keyframes asno-2d-tip-glow { 0%,100%{opacity:.82;scale:.94;filter:drop-shadow(0 0 3px #A58AFF)}50%{opacity:1;scale:1.12;filter:drop-shadow(0 0 9px #B8A2FF) drop-shadow(0 0 15px #8DDCCB)} }
+@keyframes asno-2d-ear-sway { 0%,100%{rotate:-1deg}24%{rotate:2deg}50%{rotate:0deg}76%{rotate:-2deg} }
+@keyframes asno-2d-smile { 0%,78%,100%{scale:1 1}86%{scale:1 1.13}92%{scale:1 1.04} }
+@keyframes asno-2d-cheek-warmth { 0%,78%,100%{opacity:.28}86%,92%{opacity:.62} }
+@keyframes asno-2d-trail { 0%,100%{opacity:.48;translate:-3px 2px}50%{opacity:1;translate:4px -2px} }
+.asno-creature-2d.is-small .asno-2d-tentacle,
+.asno-creature-2d.is-small .asno-2d-antennae,
+.asno-creature-2d.is-small .asno-2d-ears,
+.asno-creature-2d.is-small .asno-2d-mouth { animation-duration:6s; }
+@media(prefers-reduced-motion:reduce) {
+  .asno-creature-2d,.asno-creature-2d * { animation:none!important;transition:none!important; }
+}
