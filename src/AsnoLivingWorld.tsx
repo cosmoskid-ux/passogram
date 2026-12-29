@@ -8,7 +8,7 @@ type Companion = { user_id: string; color: string; outfit: string; display_name:
 type Discovery = { id: string; name: string; environment: string; found_at: string; };
 type Milestone = { id: string; title: string; detail: string; achieved_at: string; };
 type WorldState = { user_id: string; cleanliness: number; energy: number; happiness: number; eye_color: string; accessory: string; personality: string; active_environment: string; unlocked_environments: string[]; discoveries: Discovery[]; milestones: Milestone[]; exploration_mode: "direct" | "autonomous"; last_rest_started_at: string | null; rest_completes_at: string | null; };
-type Props = { userId: string; record: Companion; onCare: (kind: "food" | "water" | "hibernate") => void; onCustomize: () => void; onClose: () => void; };
+type Props = { userId: string; record: Companion; onCare: (kind: "food" | "water" | "hibernate") => void; onCustomize: () => void; onClose: () => void; onAppearanceChange: (eyeColour: string, accessory: string) => void; };
 
 const ENVIRONMENTS = [
   { id: "garden", name: "Whispering Garden", stage: "baby", detail: "ASNO's peaceful first home", icon: "🌿" },
@@ -23,7 +23,7 @@ const DISCOVERIES = ["A moonlit feather", "A tiny glowing seed", "A smooth river
 const EYES: Record<string, string> = { violet: "#B9A4FF", blue: "#78C8FF", green: "#8FE0B6", amber: "#F5C66F", rose: "#F3A9C8", silver: "#D8E4F0" };
 const defaults = (userId: string): WorldState => ({ user_id: userId, cleanliness: 100, energy: 100, happiness: 100, eye_color: "violet", accessory: "none", personality: "curious", active_environment: "garden", unlocked_environments: ["garden"], discoveries: [], milestones: [], exploration_mode: "direct", last_rest_started_at: null, rest_completes_at: null });
 
-export function AsnoLivingWorld({ userId, record, onCare, onCustomize, onClose }: Props) {
+export function AsnoLivingWorld({ userId, record, onCare, onCustomize, onClose, onAppearanceChange }: Props) {
   const [world, setWorld] = useState<WorldState>(() => defaults(userId));
   const [screen, setScreen] = useState<"home" | "care" | "customize" | "evolution" | "activities" | "world" | "memories">("home");
   const [loading, setLoading] = useState(true);
@@ -35,9 +35,9 @@ export function AsnoLivingWorld({ userId, record, onCare, onCustomize, onClose }
     setSaving(true);
     const { error } = await supabase.from("asno_world_state").upsert(next, { onConflict: "user_id" });
     if (error) { console.error("ASNO world save failed", error); setMessage("That change couldn't be saved. Please try again."); }
-    else { setWorld(next); setMessage("Saved to ASNO's world."); }
+    else { setWorld(next); onAppearanceChange(EYES[next.eye_color] || EYES.violet, next.accessory); setMessage("Saved to ASNO's world."); }
     setSaving(false);
-  }, []);
+  }, [onAppearanceChange]);
 
   useEffect(() => {
     let active = true;
@@ -82,7 +82,7 @@ export function AsnoLivingWorld({ userId, record, onCare, onCustomize, onClose }
   }, [world.rest_completes_at, remaining, world.energy, world, persist]);
   const restLabel = Math.floor(remaining / 3600000) + "h " + Math.floor((remaining % 3600000) / 60000) + "m";
   const place = ENVIRONMENTS.find(item => item.id === world.active_environment) || ENVIRONMENTS[0];
-  const creature = <AsnoCreature3D colour={record.color} outfit={record.outfit} stage={record.form_stage} sleepy={record.hibernating || resting}/>;
+  const creature = <AsnoCreature3D colour={record.color} outfit={record.outfit} stage={record.form_stage} sleepy={record.hibernating || resting} eyeColour={EYES[world.eye_color] || EYES.violet} accessory={world.accessory}/>;
   const change = (patch: Partial<WorldState>) => void persist({ ...world, ...patch });
 
   const bathe = () => {
