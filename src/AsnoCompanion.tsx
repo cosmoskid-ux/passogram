@@ -340,12 +340,36 @@ export function AsnoCompanion({ userId }: { userId: string }) {
     setError("");
     setNotice("");
     if (kind === "hibernate") {
+      const enteringHibernation = !record.hibernating;
       const { data, error: updateError } = await supabase.from("asno_companions").update({
-        hibernating: !record.hibernating, updated_at: new Date().toISOString()
+        hibernating: enteringHibernation, updated_at: new Date().toISOString()
       }).eq("user_id", userId)
         .select("user_id, adoption_status, color, outfit, display_name, hibernating, food_level, water_level, care_points, form_stage, last_fed_at, last_watered_at").single();
-      if (updateError || !data) setError("We couldn't update ASNO's care status. Please try again.");
-      else setRecord(data as AsnoRecord);
+      if (updateError || !data) {
+        setError("We couldn't update ASNO's care status. Please try again.");
+      } else {
+        setRecord(data as AsnoRecord);
+        if (enteringHibernation) {
+          const { error: pauseError } = await supabase.from("asno_world_state").upsert({
+            user_id: userId, hibernation_started_at: new Date().toISOString()
+          }, { onConflict: "user_id" });
+          if (pauseError) setError("ASNO entered hibernation, but its rest timer couldn't be paused.");
+        } else {
+          const { data: worldData, error: worldError } = await supabase.from("asno_world_state")
+            .select("hibernation_started_at, rest_completes_at").eq("user_id", userId).maybeSingle();
+          if (!worldError && worldData) {
+            const pausedAt = worldData.hibernation_started_at ? new Date(worldData.hibernation_started_at).getTime() : Date.now();
+            const pausedFor = Math.max(0, Date.now() - pausedAt);
+            const nextCompletion = worldData.rest_completes_at
+              ? new Date(new Date(worldData.rest_completes_at).getTime() + pausedFor).toISOString()
+              : null;
+            const { error: resumeError } = await supabase.from("asno_world_state").update({
+              hibernation_started_at: null, rest_completes_at: nextCompletion
+            }).eq("user_id", userId);
+            if (resumeError) setError("ASNO woke up, but its rest timer couldn't be resumed.");
+          }
+        }
+      }
       setBusy(false);
       return;
     }
@@ -463,6 +487,6 @@ export function AsnoCompanion({ userId }: { userId: string }) {
         {answer && <p className="asno-answer" aria-live="polite">{answer}</p>}
         {notice && <p className="asno-success" role="status">{notice}</p>}
         {error && <p className="asno-error" role="alert">{error}</p>}
-        <button type="button" className="asno-expand-button" onClick={() => setFullOpen(true)}>Open full ASNO screen <ChevronRigh    {adopted && fullOpen && <AsnoLivingWorld userId={userId} record={record!} onCare={updateCare} onCustomize={() => { setSelectedColour(record?.color || "mint-green"); setSelectedOutfit(record?.outfit || "none"); setDisplayName(record?.display_name || ""); setSetupOpen(true); }} onClose={() => setFullOpen(false)} onAppearanceChange={handleWorldAppearanceChange} />}
+        <button type="button" className="asno-expand-button" onClick={() => setFullOpen(true)}>Open full ASNO screen <ChevronRigh    {adopted && fullOpen && <AsnoLivingWorld userId={userId} record={record!} onCare={updateCare} onCustomize={() => { setFullOpen(false); setSelectedColour(record?.color || "mint-green"); setSelectedOutfit(record?.outfit || "none"); setDisplayName(record?.display_name || ""); setSetupOpen(true); }} onClose={() => setFullOpen(false)} onAppearanceChange={handleWorldAppearanceChange} />}
   </>;
 }
