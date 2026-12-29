@@ -8,7 +8,7 @@ type Companion = { user_id: string; color: string; outfit: string; display_name:
 type Discovery = { id: string; name: string; environment: string; found_at: string; };
 type Milestone = { id: string; title: string; detail: string; achieved_at: string; };
 type WorldState = { user_id: string; cleanliness: number; energy: number; happiness: number; eye_color: string; accessory: string; personality: string; active_environment: string; unlocked_environments: string[]; discoveries: Discovery[]; milestones: Milestone[]; exploration_mode: "direct" | "autonomous"; last_rest_started_at: string | null; rest_completes_at: string | null; hibernation_started_at: string | null; };
-type Props = { userId: string; record: Companion; onCare: (kind: "food" | "water" | "hibernate") => void; onCustomize: () => void; onClose: () => void; onAppearanceChange: (eyeColour: string, accessory: string) => void; };
+type Props = { userId: string; record: Companion; onCare: (kind: "food" | "water" | "hibernate" | "wake") => void; onCustomize: () => void; onClose: () => void; onAppearanceChange: (eyeColour: string, accessory: string) => void; };
 
 const ENVIRONMENTS = [
   { id: "garden", name: "Whispering Garden", stage: "baby", detail: "ASNO's peaceful first home", icon: "🌿" },
@@ -155,6 +155,7 @@ export function AsnoLivingWorld({ userId, record, onCare, onCustomize, onClose, 
     {screen === "home" && <main className="asno-world-home">
       <div className="asno-world-scene" data-environment={place.id}><span className="asno-world-scenery">{place.icon}</span>{creature}<div className="asno-world-place"><strong>{place.name}</strong><small>{place.detail}</small></div></div>
       <div className="asno-world-home-status"><span>{record.display_name || "ASNO"}</span><span>{record.hibernating ? "Hibernating" : resting ? "Sleeping · " + restLabel : "Curious and ready"}</span></div>
+      <div className="asno-world-evolution"><div><strong>{record.care_points} care points</strong><span>{stageIndex === 4 ? "All stages reached" : Math.max(0, evolution.next) + " points to next stage"}</span></div><i><b style={{ width: evolution.progress + "%" }}/></i></div>
       <div className="asno-world-nav">
         <button onClick={() => setScreen("care")}><Heart/><span>Care</span></button>
         <button onClick={() => setScreen("customize")}><WandSparkles/><span>Customize</span></button>
@@ -182,7 +183,9 @@ export function AsnoLivingWorld({ userId, record, onCare, onCustomize, onClose, 
         <button disabled={record.hibernating || saving} onClick={() => { setAnimation("eat"); onCare("food"); setMessage("ASNO is enjoying " + selectedFood + "."); }}><Utensils/>Feed ASNO<small>{selectedFood}</small></button>
         <button disabled={record.hibernating || saving} onClick={() => { setAnimation("drink"); onCare("water"); setMessage("ASNO is having " + selectedDrink + "."); }}><Droplets/>Give a drink<small>{selectedDrink}</small></button>
         <button disabled={record.hibernating || saving} onClick={bathe}><Bath/>Bath time<small>Gentle warm water</small></button>
-        <button disabled={record.hibernating || saving || resting} onClick={sleep}><BedDouble/>Sleep<small>{resting ? "Resting · " + restLabel : "A peaceful six-hour rest"}</small></button>
+        {resting
+          ? <button disabled={saving || record.hibernating} onClick={() => onCare("wake")}><BedDouble/>Wake ASNO<small>End the rest and wake ASNO</small></button>
+          : <button disabled={record.hibernating || saving} onClick={sleep}><BedDouble/>Sleep<small>A peaceful six-hour rest</small></button>}
         <button disabled={saving} onClick={() => onCare("hibernate")}><Moon/>{record.hibernating ? "Wake from hibernation" : "Hibernate"}<small>Preserve ASNO's current state</small></button>
       </div>
       <p className="asno-world-note">Care changes are gentle. Hibernation preserves ASNO's state while you're away.</p>
