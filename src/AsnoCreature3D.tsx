@@ -60,7 +60,7 @@ export function AsnoCreature3D({
       const stageLevel = ({ baby: 0, young: 1, advanced: 2, rare: 3, legendary: 4 } as Record<string, number>)[props.stage] ?? 0;
       const t = (now - start) / 1000;
       const phase = t % 3;
-      const blinking = phase < 0.13;
+      const blinking = props.action === "sleep" || phase < 0.13;
       const bob = Math.sin(t * 2.1) * 5;
       const wave = props.action === "wave" ? Math.sin(t * 10) * 0.55 : 0;
       const jumping = props.action === "jump" ? Math.max(0, Math.sin((t % 1.05) * Math.PI / 1.05)) * 34 : 0;
@@ -72,10 +72,10 @@ export function AsnoCreature3D({
       const sitting = props.action === "sit" ? 17 : 0;
       const standing = props.action === "stand" ? -7 : 0;
       const turning = props.action === "spin" ? Math.max(0.12, Math.abs(Math.cos(t * 2.8))) : 1;
-      const sleepyScale = props.sleepy ? 0.985 : 1;
+      const sleepyScale = props.action === "sleep" ? 1 + Math.sin(t * 1.25) * 0.012 : props.sleepy ? 0.985 : 1;
       const earTwitch = Math.sin(t * 1.7) * 0.07 + (props.action === "celebrate" ? Math.sin(t * 9) * 0.16 : 0);
       const tailWag = Math.sin(t * 4.2) * 0.32;
-      const centerY = 246 + bob - jumping - bouncing + flying + sitting + standing;
+      const centerY = 246 + bob - jumping - bouncing + flying + sitting + standing + (props.action === "eat" ? Math.sin(t * 7) * 2 : 0);
 
       ctx.clearRect(0, 0, 480, 480);
 
@@ -112,6 +112,34 @@ export function AsnoCreature3D({
       ellipse(91, -105, 31, 36, lightFur);
       ellipse(91, -104, 17, 23, "rgba(244, 174, 205, .72)");
       ctx.restore();
+
+      // Subtle care cues: water ripples for bathing, a cup for drinking, and a small snack.
+      if (props.action === "bath") {
+        ctx.strokeStyle = "rgba(173,229,235,.68)";
+        ctx.lineWidth = 2;
+        const ripple = (t % 2.4) / 2.4;
+        ctx.beginPath();
+        ctx.ellipse(0, 151, 24 + ripple * 72, 8 + ripple * 13, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        for (let i = 0; i < 4; i++) {
+          const dx = Math.sin(t * 2 + i * 1.7) * (95 + i * 8);
+          const dy = 105 + Math.cos(t * 2.4 + i) * 17;
+          ellipse(dx, dy, 3.5, 5.5, "rgba(191,239,244,.72)");
+        }
+      }
+      if (props.action === "drink") {
+        ctx.save();
+        ctx.translate(92, 98);
+        ctx.fillStyle = "rgba(164,222,235,.72)";
+        ctx.strokeStyle = "rgba(224,246,250,.9)";
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.rect(-15, -22, 29, 39); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.ellipse(0, -22, 14, 4, 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+      }
+      if (props.action === "eat") {
+        ellipse(0, 108 + Math.sin(t * 7) * 3, 12, 10, "#D98B69");
+      }
 
       // One round plush silhouette: no armour, plates, panels or exposed machinery.
       const bodyGradient = ctx.createRadialGradient(-55, -91, 12, 4, 15, 215);
