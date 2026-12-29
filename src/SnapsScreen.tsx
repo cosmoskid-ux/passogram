@@ -29,8 +29,8 @@ function timeRemaining(value: string) {
 async function extractBackgroundColors(file: File): Promise<string[]> {
   const url = URL.createObjectURL(file);
   try {
-    const image = new Image(); image.src = url;
-    await new Promise<void>((resolve, reject) => { image.onload = () => resolve(); image.onerror = () => reject(new Error("Photo preview failed.")); });
+    const image = new Image();
+    await new Promise<void>((resolve, reject) => { image.onload = () => resolve(); image.onerror = () => reject(new Error("Photo preview failed.")); image.src = url; });
     const canvas = document.createElement("canvas"); canvas.width = 24; canvas.height = 24;
     const context = canvas.getContext("2d", { willReadFrequently: true });
     if (!context) throw new Error("Canvas unavailable.");
