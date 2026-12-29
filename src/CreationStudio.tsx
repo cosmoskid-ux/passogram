@@ -309,9 +309,9 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
   const [additionalPostMedia, setAdditionalPostMedia] = useState<Array<{ file: Blob; name: string }>>([]);
   const [activePostPhotoIndex, setActivePostPhotoIndex] = useState(0);
   const [additionalPostPreviewUrls, setAdditionalPostPreviewUrls] = useState<string[]>([]);
-  const activePostPhotoUrl = activePostPhotoIndex === 0 ? mediaUrl : (additionalPostPreviewUrls[activePostPhotoIndex - 1] || mediaUrl);
   const [mediaName, setMediaName] = useState("");
   const [mediaUrl, setMediaUrl] = useState("");
+  const activePostPhotoUrl = activePostPhotoIndex === 0 ? mediaUrl : (additionalPostPreviewUrls[activePostPhotoIndex - 1] || mediaUrl);
   const [mediaKind, setMediaKind] = useState<"image" | "video" | null>(null);
   useEffect(() => {
     const urls = additionalPostMedia.map(item => URL.createObjectURL(item.file));
