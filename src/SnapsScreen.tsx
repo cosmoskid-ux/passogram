@@ -159,17 +159,19 @@ export function SnapsScreen({ userId, username, fullName, avatarUrl }: {
   }
 
   async function advanceSnap() {
-    if (!activeGroup) return;
-    if (activeIndex >= activeGroup.snaps.length - 1) { setActiveOwnerId(null); return; }
-    const nextSnap = activeGroup.snaps[activeIndex + 1];
+    if (!activeGroup || slideAway) return;
+    const atEnd = activeIndex >= activeGroup.snaps.length - 1;
+    const feedPosition = feedOwnerIds?.indexOf(activeGroup.owner.id) ?? -1;
+    const nextOwner = atEnd && feedOwnerIds && feedPosition >= 0 ? groups.find(group => group.owner.id === feedOwnerIds[feedPosition + 1]) : null;
+    if (atEnd && !nextOwner) { if (feedOwnerIds) closeViewer(); else setActiveOwnerId(null); return; }
+    const nextSnap = atEnd ? nextOwner?.snaps[0] : activeGroup.snaps[activeIndex + 1];
     setSlideAway(true);
     window.setTimeout(async () => {
-      setActiveIndex(index => index + 1);
-      setSlideAway(false);
-      setReplyDraft("");
+      if (atEnd && nextOwner) { setActiveOwnerId(nextOwner.owner.id); setActiveIndex(0); }
+      else setActiveIndex(index => index + 1);
+      setSlideAway(false); setReplyDraft("");
       if (nextSnap) {
-        const { data } = await supabase.from("snap_replies").select("id,sender_id,content,created_at")
-          .eq("snap_id", nextSnap.id).order("created_at", { ascending: true }).limit(30);
+        const { data } = await supabase.from("snap_replies").select("id,sender_id,content,created_at").eq("snap_id", nextSnap.id).order("created_at", { ascending: true }).limit(30);
         setReplies((data ?? []) as SnapReply[]);
       }
     }, 260);
