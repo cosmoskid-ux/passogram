@@ -1837,8 +1837,6 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileHandle, ownPr
   const [musicProfileOpen, setMusicProfileOpen] = useState<Profile | null>(null);
   const [thoughtLiked, setThoughtLiked] = useState(false);
   const [thoughtLikeBusy, setThoughtLikeBusy] = useState(false);
-  const [thoughtReplyDraft, setThoughtReplyDraft] = useState("");
-  const [thoughtReplyBusy, setThoughtReplyBusy] = useState(false);
   const [thoughtReplyError, setThoughtReplyError] = useState("");
   const [thoughtReplies, setThoughtReplies] = useState<{id:string;content:string;created_at:string}[]>([]);
   const [thoughtViewsCount, setThoughtViewsCount] = useState(0);
@@ -2105,22 +2103,43 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileHandle, ownPr
     try {
       const userId = await getOrCreatePassogramUserId();
       const thoughtOwnerId = selectedSharedThought.thought.user_id;
-      const { error: replyError } = await supabase.from("thought_replies").insert({
-        thought_id: selectedSharedThought.thought.id, user_id: userId, content
-      });
-      if (replyError) throw replyError;
-
-      // A reply to another person's Thought is also delivered as a normal
-      // private message, so it appears in their Inbox and conversation.
-      if (thoughtOwnerId !== userId) {
-        const { error: messageError } = await supabase.from("direct_messages").insert({
-          sender_id: userId,
-          recipient_id: thoughtOwnerId,
-          body: content
-        });
-        if (messageError) throw messageError;
+      if (!thoughtOwnerId || thoughtOwnerId === userId) {
+        throw new Error("A Thought reply must be sent to another member.");
       }
+
+      // Thought replies are private messages, not public Thought comments.
+      const { data: savedMessage, error: messageError } = await supabase.from("direct_messages")
+        .insert({ sender_id: userId, recipient_id: thoughtOwnerId, body: content })
+        .select("id,sender_id,recipient_id,body,created_at")
+        .single();
+      if (messageError || !savedMessage) throw messageError ?? new Error("The private message was not saved.");
+
+      const profile = selectedSharedThought.profile;
+      const person: ChatPerson = {
+        userId: thoughtOwnerId,
+        name: profile.name,
+        handle: profile.handle,
+        initials: profile.initials,
+        tone: profile.tone,
+        avatarUrl: profile.avatarUrl ?? null,
+        bio: profile.bio,
+        displayName: profile.name
+      };
+      const time = new Date(savedMessage.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      setConversations(current => {
+        const existing = current.find(item => item.userId === thoughtOwnerId);
+        const next: InboxConversation = {
+          ...(existing || person), ...person,
+          pinned: existing?.pinned ?? false,
+          message: "You: " + content,
+          time,
+          unread: 0
+        };
+        return [next, ...current.filter(item => item.userId !== thoughtOwnerId)];
+      });
       setSharedThoughtReplyDraft("");
+      setSelectedSharedThought(null);
+      setActiveChat({ person, preview: "You: " + content, hasHistory: true });
     } catch (error) {
       console.error("Shared Thought reply could not be sent:", error);
       setSharedThoughtReplyError("Your reply couldn't be sent. Please try again.");
@@ -2167,26 +2186,6 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileHandle, ownPr
     } finally { setThoughtLikeBusy(false); }
   }
 
-  async function submitThoughtReply(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const content = thoughtReplyDraft.trim();
-    if (!ownThought || !content || thoughtReplyBusy) return;
-    setThoughtReplyBusy(true);
-    setThoughtReplyError("");
-    try {
-      const userId = await getOrCreatePassogramUserId();
-      const { data, error } = await supabase.from("thought_replies")
-        .insert({ thought_id: ownThought.id, user_id: userId, content })
-        .select("id,content,created_at").single();
-      if (error) throw error;
-      setThoughtReplies(rows => [...rows, data]);
-      setThoughtReplyDraft("");
-    } catch (error) {
-      console.error("Thought reply could not be sent:", error);
-      setThoughtReplyError("Your reply couldn't be sent. Please try again.");
-    } finally { setThoughtReplyBusy(false); }
-  }
-
   const shortcuts = [
     { label: "Games", icon: Gamepad2 },
     { label: "Rooms", icon: DoorOpen },
@@ -2194,16 +2193,46 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileHandle, ownPr
   ];
   // A conversation enters the inbox only after the first message is sent.
   type InboxConversation = ChatPerson & { pinned: boolean; message: string; time: string; unread: number };
-  const [conversations, setConversations] = useState<InboxConversation[]>(() => {
-    try { return JSON.parse(localStorage.getItem("passogram-inbox-conversations") || "[]") as InboxConversation[]; }
-    catch { return []; }
-  });
+  const [inboxOwnerId, setInboxOwnerId] = useState<string | null>(null);
+  const [conversations, setConversations] = useState<InboxConversation[]>([]);
   useEffect(() => {
-    try { localStorage.setItem("passogram-inbox-conversations", JSON.stringify(conversations)); }
+    let active = true;
+    const loadAccountInbox = (userId: string | null) => {
+      setConversations([]);
+      if (!userId) return;
+      try {
+        const cached = JSON.parse(localStorage.getItem("passogram-inbox-conversations:" + userId) || "[]");
+        if (active && Array.isArray(cached)) setConversations(cached as InboxConversation[]);
+      } catch { /* The database inbox remains the source of truth. */ }
+    };
+    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
+      const userId = session?.user.id ?? null;
+      setInboxOwnerId(userId);
+      loadAccountInbox(userId);
+    });
+    void supabase.auth.getSession().then(({ data, error }) => {
+      if (error) throw error;
+      if (!active) return;
+      const userId = data.session?.user.id ?? null;
+      setInboxOwnerId(userId);
+      loadAccountInbox(userId);
+    }).catch(error => console.warn("Passogram inbox account could not be loaded:", error));
+    return () => {
+      active = false;
+      authListener.subscription.unsubscribe();
+    };
+  }, []);
+  useEffect(() => {
+    if (!inboxOwnerId) return;
+    try { localStorage.setItem("passogram-inbox-conversations:" + inboxOwnerId, JSON.stringify(conversations)); }
     catch (error) { console.warn("Passogram couldn't save the inbox locally:", error); }
-  }, [conversations]);
+  }, [conversations, inboxOwnerId]);
 
   useEffect(() => {
+    if (!inboxOwnerId) {
+      setConversations([]);
+      return;
+    }
     let active = true;
     let channel: ReturnType<typeof supabase.channel> | null = null;
 
@@ -2211,7 +2240,7 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileHandle, ownPr
       const { data: authData, error: authError } = await supabase.auth.getUser();
       if (authError) throw authError;
       const userId = authData.user?.id;
-      if (!userId || !active) return;
+      if (!userId || userId !== inboxOwnerId || !active) return;
 
       const { data: rows, error: messagesError } = await supabase.from("direct_messages")
         .select("id,sender_id,recipient_id,body,created_at,read_at")
@@ -2287,9 +2316,9 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileHandle, ownPr
         }];
       });
       setConversations(previous => {
-        const previousByHandle = new Map(previous.map(item => [item.handle, item]));
+        const previousByUserId = new Map(previous.filter(item => item.userId).map(item => [item.userId as string, item]));
         return nextConversations.map(item => ({
-          ...item, pinned: previousByHandle.get(item.handle)?.pinned ?? false
+          ...item, pinned: previousByUserId.get(item.userId || "")?.pinned ?? false
         }));
       });
     }
@@ -2331,17 +2360,21 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileHandle, ownPr
       window.clearInterval(activityRefresh);
       if (channel) void supabase.removeChannel(channel);
     };
-  }, []);
+  }, [inboxOwnerId]);
   const filtered = conversations;
   const [chatContacts, setChatContacts] = useState<ChatPerson[]>([]);
   useEffect(() => {
+    if (!inboxOwnerId) {
+      setChatContacts([]);
+      return;
+    }
     let active = true;
     async function loadChatContacts() {
       try {
         const { data: authData, error: authError } = await supabase.auth.getUser();
         if (authError) throw authError;
         const userId = authData.user?.id;
-        if (!userId) return;
+        if (!userId || userId !== inboxOwnerId) return;
         const { data, error } = await supabase.from("profiles")
           .select("id,username,full_name,bio,avatar_url")
           .neq("id", userId).order("full_name", { ascending: true }).limit(100);
@@ -2368,7 +2401,7 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileHandle, ownPr
     }
     void loadChatContacts();
     return () => { active = false; };
-  }, []);
+  }, [inboxOwnerId]);
   const existingHandles = conversations.map(chat => chat.handle);
   useEffect(() => {
     if (!startMessageUserId || !chatContacts.length) return;
@@ -2539,10 +2572,7 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileHandle, ownPr
               </div>
             )}
             <div className="thought-viewer-actions">
-              <form className="thought-reply-form" onSubmit={submitThoughtReply}>
-                <input value={thoughtReplyDraft} onChange={event => setThoughtReplyDraft(event.target.value)} maxLength={300} placeholder="Reply to this Thought…" aria-label="Reply to this Thought"/>
-                <button type="submit" disabled={!thoughtReplyDraft.trim() || thoughtReplyBusy} aria-label="Send reply"><Send size={18}/></button>
-              </form>
+              <p className="thought-reply-private-note">Replies to your Thought are delivered to your private messages.</p>
               <button type="button" className={thoughtLiked ? "thought-viewer-like is-liked" : "thought-viewer-like"} onClick={() => void toggleThoughtLike()} disabled={thoughtLikeBusy} aria-label={thoughtLiked ? "Unlike Thought" : "Like Thought"} aria-pressed={thoughtLiked}><Heart size={21} fill={thoughtLiked ? "currentColor" : "none"}/></button>
             </div>
             {thoughtReplyError && <p className="thought-error" role="alert">{thoughtReplyError}</p>}
