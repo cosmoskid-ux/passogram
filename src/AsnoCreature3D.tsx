@@ -110,7 +110,7 @@ function createRig(colour: string, eyeColour: string) {
   root.add(body);
 
   // Smooth oval head and subtle muzzle create a soft, organic silhouette.
-  const head = sphere(unitSphere, bodyMat, [0, 0.77, 0.12], [0.76, 0.72, 0.61]);
+  const head = sphere(unitSphere, bodyMat, [0, 0.77, 0.12], [0.80, 0.75, 0.64]);
   root.add(head);
   root.add(sphere(unitSphere, lightMat, [0, 0.38, 0.57], [0.34, 0.23, 0.19]));
 
@@ -118,14 +118,14 @@ function createRig(colour: string, eyeColour: string) {
   const ears: THREE.Group[] = [];
   for (const side of [-1, 1]) {
     const ear = new THREE.Group();
-    ear.position.set(side * 0.57, 1.19, 0.03);
+    ear.position.set(side * 0.61, 1.21, 0.03);
     ear.rotation.z = side * -0.28;
     const outer = new THREE.Mesh(outerLeafGeo, bodyMat);
-    outer.scale.set(0.72, 0.93, 0.72);
+    outer.scale.set(0.84, 1.08, 0.76);
     outer.rotation.z = side * -0.12;
     const inner = new THREE.Mesh(innerLeafGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, side: THREE.DoubleSide }));
     inner.position.set(0, 0.01, 0.085);
-    inner.scale.set(0.63, 0.78, 0.72);
+    inner.scale.set(0.70, 0.90, 0.76);
     inner.rotation.z = side * -0.12;
     ear.add(outer, inner);
     root.add(ear);
@@ -137,15 +137,15 @@ function createRig(colour: string, eyeColour: string) {
   const eyeLids: THREE.Mesh[] = [];
   for (const side of [-1, 1]) {
     const eye = new THREE.Group();
-    eye.position.set(side * 0.31, 0.78, 0.65);
-    eye.add(sphere(unitSphere, darkViolet, [0, 0, 0], [0.205, 0.245, 0.105]));
-    eye.add(sphere(unitSphere, eyeMat, [0, 0, 0.075], [0.166, 0.205, 0.075]));
-    eye.add(sphere(unitSphere, darkViolet, [0, -0.01, 0.135], [0.087, 0.13, 0.035]));
-    eye.add(sphere(unitSphere, eyeWhite, [-0.052, 0.083, 0.17], [0.047, 0.054, 0.022]));
-    eye.add(sphere(unitSphere, eyeWhite, [0.057, -0.075, 0.166], [0.021, 0.024, 0.014]));
+    eye.position.set(side * 0.33, 0.80, 0.68);
+    eye.add(sphere(unitSphere, darkViolet, [0, 0, 0], [0.232, 0.275, 0.115]));
+    eye.add(sphere(unitSphere, eyeMat, [0, 0, 0.075], [0.188, 0.228, 0.082]));
+    eye.add(sphere(unitSphere, darkViolet, [0, -0.01, 0.135], [0.096, 0.145, 0.038]));
+    eye.add(sphere(unitSphere, eyeWhite, [-0.060, 0.095, 0.185], [0.052, 0.061, 0.024]));
+    eye.add(sphere(unitSphere, eyeWhite, [0.066, -0.085, 0.18], [0.024, 0.028, 0.015]));
     root.add(eye);
     eyes.push(eye);
-    const lid = sphere(unitSphere, bodyMat, [side * 0.31, 1.03, 0.69], [0.21, 0.006, 0.09]);
+    const lid = sphere(unitSphere, bodyMat, [side * 0.33, 1.08, 0.72], [0.235, 0.006, 0.095]);
     root.add(lid);
     eyeLids.push(lid);
   }
@@ -417,7 +417,7 @@ export function AsnoCreature3D({
       rig.head.rotation.z = p.action === "curious" ? Math.sin(t * 1.8) * 0.12 : p.action === "thinking" ? -0.09 : p.action === "playful" ? Math.sin(t * 3) * 0.08 : Math.sin(t * 0.8) * 0.018;
       rig.ears.forEach((ear, index) => {
         const side = index === 0 ? -1 : 1;
-        ear.rotation.z = side * (-0.28 + Math.sin(t * 1.65 + index) * 0.045 + (excited ? Math.sin(t * 7.5) * 0.09 : 0));
+        ear.rotation.z = side * (-0.28 + Math.sin(t * 1.65 + index) * 0.06 + (excited ? Math.sin(t * 7.5) * 0.13 : 0));
         ear.rotation.x = Math.sin(t * 1.25 + index) * 0.045;
       });
       const surprised = p.action === "surprised";
@@ -529,8 +529,8 @@ export function AsnoCreature3D({
           <path d="M165 77 C197 45 185 13 149 37 L128 78 Z" fill="var(--asno-render-colour)" />
           <path d="M77 68 C57 43 67 29 92 46 L108 76 Z M163 68 C183 43 173 29 148 46 L132 76 Z" fill="url(#asnoFallbackEar)" />
           <path d="M56 121 C55 83 78 68 120 70 C162 68 185 83 184 121 C186 171 161 201 120 203 C79 201 54 171 56 121Z" fill="url(#asnoFallbackPearl)" />
-          <ellipse cx="91" cy="117" rx="14" ry="18" fill="#8D70E7" /><ellipse cx="149" cy="117" rx="14" ry="18" fill="#8D70E7" />
-          <circle cx="86" cy="110" r="5" fill="#FFF" /><circle cx="144" cy="110" r="5" fill="#FFF" />
+          <ellipse cx="91" cy="117" rx="17" ry="21" fill="#8D70E7" /><ellipse cx="149" cy="117" rx="17" ry="21" fill="#8D70E7" />
+          <circle cx="85" cy="109" r="6" fill="#FFF" /><circle cx="143" cy="109" r="6" fill="#FFF" />
           <path d="M111 150 Q120 158 129 150" fill="none" stroke="#513A67" strokeWidth="3" strokeLinecap="round" />
           <circle cx="120" cy="177" r="12" fill="#A98AF3" stroke="#D9CBFF" strokeWidth="3" />
           <path d="M60 140 Q40 157 52 175 M180 140 Q200 157 188 175" fill="none" stroke="var(--asno-render-colour)" strokeWidth="13" strokeLinecap="round" />
