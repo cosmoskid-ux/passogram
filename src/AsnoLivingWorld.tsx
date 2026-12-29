@@ -30,6 +30,8 @@ export function AsnoLivingWorld({ userId, record, onCare, onCustomize, onClose, 
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
   const [animation, setAnimation] = useState("idle");
+  const [selectedFood, setSelectedFood] = useState(FOODS[0]);
+  const [selectedDrink, setSelectedDrink] = useState("Fresh water");
   const [clock, setClock] = useState(Date.now());
 
   const persist = useCallback(async (next: WorldState) => {
@@ -116,7 +118,7 @@ export function AsnoLivingWorld({ userId, record, onCare, onCustomize, onClose, 
     setAnimation("sleep");
     const started = new Date().toISOString();
     const completes = new Date(Date.now() + 6 * 60 * 60 * 1000).toISOString();
-    void persist({ ...world, energy: Math.max(world.energy, 5), last_rest_started_at: started, rest_completes_at: completes });
+    void persist({ ...world, energy: 5, last_rest_started_at: started, rest_completes_at: completes });
     setMessage("ASNO is settling in for a restful sleep. Rest continues while Passogram is closed.");
   };
   const discover = (environment: string) => {
