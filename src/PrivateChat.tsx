@@ -503,6 +503,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
               .eq("sender_id", senderId)
               .eq("recipient_id", recipientId)
               .order("created_at", { ascending: true })
+              .order("id", { ascending: true })
               .range(offset, offset + pageSize - 1);
             if (error) throw error;
             directionRows.push(...(page ?? []));
@@ -2322,7 +2323,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
                             minimal: '"Avenir Next", "Helvetica Neue", Arial, sans-serif'
                           } as Record<string, string>)[message.thoughtCard.fontStyle || "classic"] || 'Georgia, "Times New Roman", serif'
                         }}>
-                          <span className="private-thought-reply-avatar"><TinyAvatar initials={person.initials} tone={person.tone} avatarUrl={person.avatarUrl}/></span>
+                          <span className="private-thought-reply-avatar"><TinyAvatar initials={message.fromMe ? person.initials : (ownProfileName.trim().charAt(0).toUpperCase() || "Y")} tone={message.fromMe ? person.tone : "violet"} avatarUrl={message.fromMe ? person.avatarUrl : ownProfileAvatarUrl}/></span>
                           <span className="private-thought-reply-content">{message.thoughtCard.content}</span>
                         </div>
                         <button type="button" className="private-message-bubble private-thought-reply-text" onPointerDown={() => startMessageLongPress(message.id)} onPointerUp={cancelMessageLongPress} onPointerLeave={cancelMessageLongPress} onPointerCancel={cancelMessageLongPress} onContextMenu={event => { event.preventDefault(); openMessageMenu(message.id); }} onClick={() => { if (suppressMessageClickRef.current) suppressMessageClickRef.current = false; }}>{message.text}</button>
