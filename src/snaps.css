@@ -50,3 +50,22 @@
 .snap-replies-list{display:grid;gap:5px;max-height:110px;overflow:auto;padding:0 13px 12px}
 .snap-replies-list p{display:flex;gap:7px;margin:0;color:#cfc5e7;font-size:.68rem}
 .snap-replies-list strong{color:#e6d9ff}
+
+/* Fixed three-position Snap shelf: creation is never a storage tile. */
+.snap-create-tile{padding:0;align-items:stretch;justify-content:stretch}
+.snap-create-camera{display:flex;flex-direction:column;justify-content:center;gap:10px;width:100%;height:100%;padding:10px;border:0;color:#e7dcff;background:transparent}
+.snap-create-camera strong,.snap-tile-caption{color:#f4eaff;font-size:.72rem;font-weight:800;text-shadow:0 1px 5px #000}
+.snap-collection-tile,.snap-people-tile{background-position:center;background-size:cover}
+.snap-collection-tile:disabled,.snap-people-tile:disabled{opacity:1;color:#bdb4d4;background:linear-gradient(145deg,#272044,#15132b 70%,#20183b)}
+.snap-tile-caption{position:relative;z-index:1;align-self:flex-start;margin-top:auto}
+.snap-collection-tile small,.snap-people-tile small{position:relative;z-index:1;color:#c9bedf;font-size:.58rem}
+.snap-viewer-backdrop{position:fixed;z-index:9999;inset:0;display:block;padding:0;background:#05050c;backdrop-filter:none}
+.snap-viewer{display:flex;width:100%;height:100dvh;max-height:100dvh;flex-direction:column;overflow:hidden;border:0;border-radius:0;background:#05050c;box-shadow:none}
+.snap-viewer>header{min-height:58px;flex:0 0 auto;gap:8px;padding:8px 12px;padding-top:max(8px,env(safe-area-inset-top))}
+.snap-viewer>header>span{min-width:0;flex:1}
+.snap-viewer-back{display:flex;align-items:center;gap:4px;padding:7px 8px;border:0;color:#fff;background:transparent;font-size:.76rem}
+.snap-viewer-photo{width:100%;max-height:none;min-height:0;flex:1;display:flex;align-items:center;justify-content:center;touch-action:manipulation}
+.snap-viewer-photo img{width:100%;height:100%;max-height:none;object-fit:contain}
+.snap-viewer-meta,.snap-reaction-row,.snap-reply-form,.snap-replies-list{flex:0 0 auto}
+.snap-replies-list{max-height:12dvh;padding-bottom:max(10px,env(safe-area-inset-bottom))}
+@media(max-width:380px){.snap-tile-caption,.snap-create-camera strong{font-size:.62rem}}
