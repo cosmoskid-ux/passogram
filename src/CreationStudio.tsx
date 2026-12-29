@@ -183,18 +183,45 @@ async function renderEditedVideo(source: Blob, edits: VideoExportEdits, onProgre
     onProgress?.("Rendering your edited video…");
     await video.play(); recorder.start(250);
     await new Promise<void>((resolve,reject) => {
-      let raf = 0, stopped = false;
+      let raf = 0;
+      let videoFrame = 0;
+      let stopped = false;
+      const supportsVideoFrames = typeof video.requestVideoFrameCallback === "function";
+      const cancelScheduledFrame = () => {
+        if (raf) cancelAnimationFrame(raf);
+        if (videoFrame && typeof video.cancelVideoFrameCallback === "function") video.cancelVideoFrameCallback(videoFrame);
+        raf = 0;
+        videoFrame = 0;
+      };
       const stop = (error?: Error) => {
-        if (stopped) return; stopped = true; cancelAnimationFrame(raf);
+        if (stopped) return;
+        stopped = true;
+        cancelScheduledFrame();
+        video.removeEventListener("ended", onEnded);
         if (recorder.state !== "inactive") recorder.stop();
         if (error) reject(error); else resolve();
       };
+      const onEnded = () => stop();
       const frame = () => {
+        if (stopped) return;
         if (video.currentTime >= end || video.ended) { stop(); return; }
-        drawFrame(); raf = requestAnimationFrame(frame);
+        // Draw only when the browser has a decoded video frame. This avoids
+        // racing the canvas recorder on mobile browsers, where requestAnimationFrame
+        // can run before the first decoded frame or be throttled during playback.
+        drawFrame();
+        if (supportsVideoFrames) {
+          videoFrame = video.requestVideoFrameCallback(() => frame());
+        } else {
+          raf = requestAnimationFrame(frame);
+        }
       };
       video.addEventListener("error", () => stop(new Error("Video export failed while reading the source clip.")), { once: true });
-      frame();
+      video.addEventListener("ended", onEnded, { once: true });
+      if (supportsVideoFrames) {
+        videoFrame = video.requestVideoFrameCallback(() => frame());
+      } else {
+        raf = requestAnimationFrame(frame);
+      }
     });
     const output = await finished;
     stream.getTracks().forEach(track => track.stop()); sourceStream?.getTracks().forEach(track => track.stop());
