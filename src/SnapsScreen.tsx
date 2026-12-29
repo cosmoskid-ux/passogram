@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { Camera, Heart, Send, X, RefreshCw, Sparkles, Eye, Clock, ImagePlus } from "lucide-react";
+import { Camera, Heart, Send, X, RefreshCw, Sparkles, Eye, Clock, ImagePlus, Share2 } from "lucide-react";
+import { StickerLibrary } from "./StickerLibrary";
 import { supabase } from "./lib/supabase";
 import "./snaps.css";
 
-type SnapRow = { id: string; owner_id: string; media_path: string; created_at: string; expires_at: string; theme_id: string; background_colors: string[]; mediaUrl: string };
+type SnapSticker = { id:string; name:string; url:string; x:number; y:number; scale:number; rotation:number };
+type SnapRow = { id: string; owner_id: string; media_path: string; created_at: string; expires_at: string; theme_id: string; background_colors: string[]; sticker_overlays?: SnapSticker[] | null; mediaUrl: string };
 type SnapProfile = { id: string; username: string | null; full_name: string | null; avatar_url: string | null };
 type SnapReply = { id: string; sender_id: string; content: string; created_at: string };
 type SnapGroup = { owner: SnapProfile; snaps: SnapRow[] };
@@ -74,6 +76,11 @@ export function SnapsScreen({ userId, username, fullName, avatarUrl }: {
   const [capturedPreview, setCapturedPreview] = useState("");
   const [selectedTheme, setSelectedTheme] = useState("adaptive");
   const [backgroundColors, setBackgroundColors] = useState(["#59428b","#263b72","#17152f"]);
+  const [stickerOverlays, setStickerOverlays] = useState<SnapSticker[]>([]);
+  const [stickerDrawerOpen, setStickerDrawerOpen] = useState(false);
+  const [stickerDragId, setStickerDragId] = useState<string | null>(null);
+  const viewerTapTimer = useRef<number | null>(null);
+  const previewStageRef = useRef<HTMLDivElement>(null);
   const [viewerCounts, setViewerCounts] = useState<Record<string,number>>({});
   const [floatingReaction, setFloatingReaction] = useState<string | null>(null);
   const cameraStreamRef = useRef<MediaStream | null>(null);
@@ -109,7 +116,7 @@ export function SnapsScreen({ userId, username, fullName, avatarUrl }: {
           await supabase.from("snaps").delete().in("id", expiredRows.map(row => row.id)).eq("owner_id", userId);
         }
       }
-      const { data, error: snapError } = await supabase.from("snaps").select("id,owner_id,media_path,created_at,expires_at,theme_id,background_colors")
+      const { data, error: snapError } = await supabase.from("snaps").select("id,owner_id,media_path,created_at,expires_at,theme_id,background_colors,sticker_overlays")
         .gt("expires_at", now).order("created_at", { ascending: false }).limit(150);
       if (snapError) throw snapError;
       const rows = data ?? [];
@@ -200,7 +207,7 @@ export function SnapsScreen({ userId, username, fullName, avatarUrl }: {
     if (!file.type.startsWith("image/")) { setNotice("Snaps only support photos."); return; }
     stopCamera();
     if (capturedPreview) URL.revokeObjectURL(capturedPreview);
-    setCapturedFile(file); setCapturedPreview(URL.createObjectURL(file));
+    setCapturedFile(file); setCapturedPreview(URL.createObjectURL(file)); setStickerOverlays([]);
     setSelectedTheme("adaptive"); setBackgroundColors(await extractBackgroundColors(file));
     setCreationStep("theme"); setPickerOpen(true); setNotice("");
   }
@@ -218,6 +225,28 @@ export function SnapsScreen({ userId, username, fullName, avatarUrl }: {
     },"image/jpeg",.94);
   }
 
+  function moveSnapSticker(event: React.PointerEvent<HTMLDivElement>) {
+    if (!stickerDragId || !previewStageRef.current) return;
+    const bounds = previewStageRef.current.getBoundingClientRect();
+    const x = Math.max(4, Math.min(96, ((event.clientX - bounds.left) / bounds.width) * 100));
+    const y = Math.max(4, Math.min(96, ((event.clientY - bounds.top) / bounds.height) * 100));
+    setStickerOverlays(current => current.map(item => item.id === stickerDragId ? { ...item, x, y } : item));
+  }
+
+  function addSnapSticker(sticker: {id:string;name:string;url:string}) {
+    setStickerOverlays(current => [...current, { ...sticker, x:50, y:50, scale:1, rotation:0 }]);
+    setStickerDrawerOpen(false);
+  }
+
+  async function shareActiveSnap() {
+    if (!activeSnap) return;
+    try {
+      if (navigator.share) await navigator.share({ title: "Passogram Quick Snaps", text: "Open Passogram to view Quick Snaps.", url: window.location.origin + window.location.pathname + "#snaps" });
+      else if (navigator.clipboard) { await navigator.clipboard.writeText(activeSnap.mediaUrl); setNotice("Snap link copied."); }
+      else setNotice("Sharing isn't available on this device.");
+    } catch (cause) { if (!(cause instanceof Error && cause.name === "AbortError")) setNotice("This Snap couldn't be shared right now."); }
+  }
+
   async function submitSnap() {
     if(!capturedFile || !userId) return;
     setCreating(true); setNotice("");
@@ -226,11 +255,11 @@ export function SnapsScreen({ userId, username, fullName, avatarUrl }: {
       const id=crypto.randomUUID(), path=userId+"/snaps/"+id+"."+extension;
       const {error:uploadError}=await supabase.storage.from("passogram-media").upload(path,capturedFile,{contentType:capturedFile.type,upsert:false});
       if(uploadError) throw uploadError;
-      const {error:insertError}=await supabase.from("snaps").insert({id,owner_id:userId,media_path:path,theme_id:selectedTheme,background_colors:backgroundColors});
+      const {error:insertError}=await supabase.from("snaps").insert({id,owner_id:userId,media_path:path,theme_id:selectedTheme,background_colors:backgroundColors,sticker_overlays:stickerOverlays});
       if(insertError){await supabase.storage.from("passogram-media").remove([path]);throw insertError;}
       setPickerOpen(false);stopCamera();
       if(capturedPreview)URL.revokeObjectURL(capturedPreview);
-      setCapturedPreview("");setCapturedFile(null);
+      setCapturedPreview("");setCapturedFile(null);setStickerOverlays([]);
       await loadSnaps();setNotice("Snap submitted to your collection. It expires 24 hours from now.");
     } catch(cause){setNotice(cause instanceof Error?cause.message:"Your Snap couldn't be submitted.");}
     finally{setCreating(false);if(cameraInputRef.current)cameraInputRef.current.value="";if(galleryInputRef.current)galleryInputRef.current.value="";}
@@ -239,7 +268,7 @@ export function SnapsScreen({ userId, username, fullName, avatarUrl }: {
   function closeCreation() {
     stopCamera();setPickerOpen(false);
     if(capturedPreview)URL.revokeObjectURL(capturedPreview);
-    setCapturedPreview("");setCapturedFile(null);
+    setCapturedPreview("");setCapturedFile(null);setStickerOverlays([]);setStickerDragId(null);
   }
 
   async function recordSnapView(snap: SnapRow) {
@@ -329,17 +358,18 @@ export function SnapsScreen({ userId, username, fullName, avatarUrl }: {
       {(() => { const people = groups.filter(group => group.owner.id !== userId); const first = people[0]; const cover = first?.snaps[first.snaps.length - 1]; return <button type="button" className="snap-tile snap-people-tile" onClick={() => first && void openGroup(first, people.map(group => group.owner.id))} disabled={!first} style={cover ? { backgroundImage: "linear-gradient(180deg,rgba(5,7,20,.08),rgba(5,7,20,.72)),url(" + JSON.stringify(cover.mediaUrl) + ")" } : undefined}><span className="snap-tile-owner">{first?.owner.avatar_url ? <img src={first.owner.avatar_url} alt=""/> : <i>{first ? initials(first.owner) : "P"}</i>}<strong>{first?.owner.username ? "@" + first.owner.username : first?.owner.full_name || "Passogram"}</strong></span>{people.length > 0 && <span className="snap-count">{people.reduce((sum, group) => sum + group.snaps.length, 0)}</span>}<span className="snap-tile-caption">People's Snaps</span>{!first && <small>Friends' Snaps appear here</small>}</button>; })()}
     </div>}
     {notice && <p className="snaps-status" role="status">{notice}</p>}
-    {pickerOpen && <div className="snaps-creation-backdrop"><section className="snaps-creation-panel"><header><span>{creationStep === "camera" ? "QUICK SNAPS CAMERA" : "STYLE YOUR SNAP"}</span><button type="button" onClick={closeCreation} aria-label="Close"><X size={20}/></button></header>{creationStep === "camera" ? <div className="snap-camera-stage">{cameraActive ? <video ref={videoRef} autoPlay playsInline muted/> : <div className="snap-camera-fallback"><Camera size={38}/><strong>Camera ready</strong><small>Allow camera access or choose a photo.</small></div>}<div className="snap-camera-controls"><button type="button" onClick={() => {stopCamera();void openCamera(cameraFacing==="environment"?"user":"environment");}} aria-label="Switch camera"><RefreshCw size={21}/></button><button type="button" className="snap-shutter" onClick={() => void capturePhoto()} disabled={!cameraActive} aria-label="Take Snap"><i/></button><button type="button" onClick={() => galleryInputRef.current?.click()} aria-label="Choose from gallery"><ImagePlus size={21}/></button></div><small className="snap-camera-hint">Capture a photo, then choose its theme.</small></div> : <div className="snap-theme-stage">{capturedPreview && <div className={"snap-theme-preview theme-"+selectedTheme} style={{background:"linear-gradient(135deg,"+backgroundColors[0]+","+backgroundColors[1]+","+backgroundColors[2]+")"}}><img src={capturedPreview} alt="Snap preview"/><span className="snap-preview-rim" style={{boxShadow:"0 0 18px "+backgroundColors[0]+"66, inset 0 0 18px "+backgroundColors[1]+"44"}}/></div>}<div className="snap-theme-heading"><Sparkles size={17}/><span>Choose a theme</span><small>Your background blends automatically with the photo colours.</small></div><div className="snap-theme-options">{SNAP_THEMES.map(theme=><button type="button" key={theme.id} className={selectedTheme===theme.id?"is-selected":""} onClick={()=>setSelectedTheme(theme.id)}><i className="snap-theme-swatch" style={{background:"linear-gradient(135deg,"+backgroundColors[0]+","+backgroundColors[1]+","+backgroundColors[2]+")"}}/><strong>{theme.label}</strong><small>{theme.detail}</small></button>)}</div><div className="snap-submit-actions"><button type="button" className="snap-theme-back" onClick={()=>void openCamera(cameraFacing)} disabled={creating}>Retake</button><button type="button" className="snap-submit-button" onClick={()=>void submitSnap()} disabled={creating||!capturedFile}>{creating?"Submitting…":"Submit"}</button></div></div>}</section></div>}
+    {pickerOpen && <div className="snaps-creation-backdrop"><section className="snaps-creation-panel"><header><span>{creationStep === "camera" ? "QUICK SNAPS CAMERA" : "STYLE YOUR SNAP"}</span><button type="button" onClick={closeCreation} aria-label="Close"><X size={20}/></button></header>{creationStep === "camera" ? <div className="snap-camera-stage">{cameraActive ? <video ref={videoRef} autoPlay playsInline muted/> : <div className="snap-camera-fallback"><Camera size={38}/><strong>Camera ready</strong><small>Allow camera access or choose a photo.</small></div>}<div className="snap-camera-controls"><button type="button" onClick={() => {stopCamera();void openCamera(cameraFacing==="environment"?"user":"environment");}} aria-label="Switch camera"><RefreshCw size={21}/></button><button type="button" className="snap-shutter" onClick={() => void capturePhoto()} disabled={!cameraActive} aria-label="Take Snap"><i/></button><button type="button" onClick={() => galleryInputRef.current?.click()} aria-label="Choose from gallery"><ImagePlus size={21}/></button></div><small className="snap-camera-hint">Capture a photo, then choose its theme.</small></div> : <div className="snap-theme-stage">{capturedPreview && <div ref={previewStageRef} onPointerMove={moveSnapSticker} onPointerUp={()=>setStickerDragId(null)} onPointerCancel={()=>setStickerDragId(null)} className={"snap-theme-preview theme-"+selectedTheme} style={{background:"linear-gradient(135deg,"+backgroundColors[0]+","+backgroundColors[1]+","+backgroundColors[2]+")"}}><img src={capturedPreview} alt="Snap preview"/>{stickerOverlays.map(sticker=><img key={sticker.id} className="snap-preview-sticker" src={sticker.url} alt={sticker.name} onPointerDown={event=>{event.stopPropagation();setStickerDragId(sticker.id);}} style={{left:sticker.x+"%",top:sticker.y+"%",transform:"translate(-50%,-50%) scale("+sticker.scale+") rotate("+sticker.rotation+"deg)"}}/>)}<span className="snap-preview-rim" style={{boxShadow:"0 0 18px "+backgroundColors[0]+"66, inset 0 0 18px "+backgroundColors[1]+"44"}}/></div>}<div className="snap-theme-heading"><Sparkles size={17}/><span>Choose a theme</span><small>Swipe to explore. Colours adapt automatically to your photo.</small></div><div className="snap-theme-options">{SNAP_THEMES.map(theme=><button type="button" key={theme.id} className={selectedTheme===theme.id?"is-selected":""} onClick={()=>setSelectedTheme(theme.id)}><i className="snap-theme-swatch" style={{background:"linear-gradient(135deg,"+backgroundColors[0]+","+backgroundColors[1]+","+backgroundColors[2]+")"}}/><strong>{theme.label}</strong></button>)}</div><button type="button" className="snap-open-stickers" onClick={()=>setStickerDrawerOpen(true)}>＋ Add stickers</button><div className="snap-submit-actions"><button type="button" className="snap-theme-back" onClick={()=>void openCamera(cameraFacing)} disabled={creating}>Retake</button><button type="button" className="snap-submit-button" onClick={()=>void submitSnap()} disabled={creating||!capturedFile}>{creating?"Submitting…":"Submit"}</button></div></div>}</section></div>}
     <input ref={cameraInputRef} type="file" accept="image/*" capture={cameraFacing} hidden onChange={event=>void selectSnapPhoto(event.target.files?.[0])}/>
     <input ref={galleryInputRef} type="file" accept="image/*" hidden onChange={event=>void selectSnapPhoto(event.target.files?.[0])}/>
+    {stickerDrawerOpen && <div className="snap-sticker-drawer-backdrop"><section className="snap-sticker-drawer"><header><strong>Add stickers</strong><button type="button" onClick={()=>setStickerDrawerOpen(false)} aria-label="Close stickers"><X/></button></header><StickerLibrary mode="editor" onSelect={addSnapSticker} onClose={()=>setStickerDrawerOpen(false)}/></section></div>}
     {activeSnap && activeGroup && <div className="snap-viewer-backdrop">
       <section className="snap-viewer" onClick={() => void advanceSnap()} aria-label={activeGroup.owner.username ? "Snap by @" + activeGroup.owner.username : "Snap"}>
         <header><button type="button" className="snap-viewer-back" onClick={event => { event.stopPropagation(); closeViewer(); }} aria-label="Back from Snaps"><X size={22}/><span>Back</span></button><span>{activeGroup.owner.avatar_url ? <img src={activeGroup.owner.avatar_url} alt=""/> : initials(activeGroup.owner)}<strong>{activeGroup.owner.username ? "@" + activeGroup.owner.username : activeGroup.owner.full_name || "Passogram member"}</strong></span><small>{activeIndex + 1}/{activeGroup.snaps.length}</small></header>
         <div key={activeSnap.id} className="snap-evolving-background" style={{background:"radial-gradient(ellipse at 18% 20%,"+(activeSnap.background_colors?.[0]||"#59428b")+" 0%,transparent 58%),radial-gradient(ellipse at 82% 75%,"+(activeSnap.background_colors?.[1]||"#263b72")+" 0%,transparent 60%),linear-gradient(145deg,"+(activeSnap.background_colors?.[2]||"#17152f")+",#080a18)"}}/>
         {nextSnapInStack && <div className={"snap-viewer-underlay theme-"+(nextSnapInStack.theme_id||"adaptive")} style={{background:"linear-gradient(135deg,"+(nextSnapInStack.background_colors?.[0]||"#59428b")+","+(nextSnapInStack.background_colors?.[1]||"#263b72")+")"}} aria-hidden="true"><img src={nextSnapInStack.mediaUrl} alt=""/><span/></div>}
-        <button type="button" className={"snap-viewer-photo theme-"+(activeSnap.theme_id||"adaptive")+(slideAway?" is-sliding":"")} aria-label="Tap to advance Snap"><img src={activeSnap.mediaUrl} alt="Photo Snap"/><span className="snap-viewer-rim" style={{boxShadow:"0 0 18px "+(activeSnap.background_colors?.[0]||"#9b7bf0")+"66, inset 0 0 18px "+(activeSnap.background_colors?.[1]||"#263b72")+"44"}}/></button>
+        <button type="button" className={"snap-viewer-photo theme-"+(activeSnap.theme_id||"adaptive")+(slideAway?" is-sliding":"")} aria-label="Double tap to like, tap to reveal next Snap" onClick={event=>{event.stopPropagation();if(viewerTapTimer.current)window.clearTimeout(viewerTapTimer.current);viewerTapTimer.current=window.setTimeout(()=>{void advanceSnap();viewerTapTimer.current=null;},280);}} onDoubleClick={event=>{event.stopPropagation();if(viewerTapTimer.current)window.clearTimeout(viewerTapTimer.current);viewerTapTimer.current=null;setFloatingReaction("❤️");window.setTimeout(()=>setFloatingReaction(current=>current==="❤️"?null:current),900);void toggleLike();}}><img src={activeSnap.mediaUrl} alt="Photo Snap"/>{(activeSnap.sticker_overlays??[]).map(sticker=><img key={sticker.id} className="snap-viewer-sticker" src={sticker.url} alt={sticker.name} style={{left:sticker.x+"%",top:sticker.y+"%",transform:"translate(-50%,-50%) scale("+sticker.scale+") rotate("+sticker.rotation+"deg)"}}/>)}<span className="snap-viewer-rim" style={{boxShadow:"0 0 18px "+(activeSnap.background_colors?.[0]||"#9b7bf0")+"66, inset 0 0 18px "+(activeSnap.background_colors?.[1]||"#263b72")+"44"}}/></button>
         {floatingReaction && <div className="snap-ambient-reaction" aria-hidden="true">{floatingReaction}</div>}
-        <div className="snap-viewer-meta" onClick={event => event.stopPropagation()}><span className="snap-timeline"><Clock size={14}/><time>{relativeTime(activeSnap.created_at)} · {timeRemaining(activeSnap.expires_at)}</time></span><button type="button" className={likedIds.includes(activeSnap.id) ? "is-liked" : ""} onClick={() => void toggleLike()}><Heart size={19} fill={likedIds.includes(activeSnap.id) ? "currentColor" : "none"}/><span>{likeCounts[activeSnap.id] ?? 0}</span></button>{activeGroup.owner.id === userId && <span className="snap-view-count"><Eye size={15}/>{viewerCounts[activeSnap.id] ?? 0}</span>}</div>
+        <div className="snap-viewer-meta" onClick={event => event.stopPropagation()}><span className="snap-timeline"><Clock size={14}/><time>{relativeTime(activeSnap.created_at)} · {timeRemaining(activeSnap.expires_at)}</time></span><button type="button" className={likedIds.includes(activeSnap.id) ? "is-liked" : ""} onClick={() => void toggleLike()}><Heart size={19} fill={likedIds.includes(activeSnap.id) ? "currentColor" : "none"}/><span>{likeCounts[activeSnap.id] ?? 0}</span></button><button type="button" className="snap-share-button" onClick={()=>void shareActiveSnap()} aria-label="Share Snap"><Share2 size={18}/><span>Share</span></button>{activeGroup.owner.id === userId && <span className="snap-view-count"><Eye size={15}/>{viewerCounts[activeSnap.id] ?? 0}</span>}</div>
         <div className="snap-reaction-row" onClick={event => event.stopPropagation()}><span>React</span>{["❤️","😂","🔥","😍","👏"].map(emoji => <button type="button" key={emoji} onClick={() => void react(emoji)}>{emoji}</button>)}</div>
         <form className="snap-reply-form" onClick={event => event.stopPropagation()} onSubmit={sendReply}><input value={replyDraft} onChange={event => setReplyDraft(event.target.value)} maxLength={1000} placeholder="Reply to this Snap…" aria-label="Reply to Snap"/><button type="submit" disabled={!replyDraft.trim() || replyBusy} aria-label="Send reply"><Send size={18}/></button></form>
         {replies.length > 0 && <div className="snap-replies-list" onClick={event => event.stopPropagation()} aria-label="Snap replies">{replies.map(reply => <p key={reply.id}><strong>{reply.sender_id === userId ? "You" : "Reply"}</strong><span>{reply.content}</span></p>)}</div>}
