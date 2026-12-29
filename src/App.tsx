@@ -29,7 +29,14 @@ const GroupChatsScreen = lazy(() => import("./GroupChats"));
 // Group conversations currently use a local-first prototype; live sync is a later backend phase.
 const CreationStudio = lazy(() => import("./CreationStudio").then(module => ({ default: module.CreationStudio })));
 const SpotlightViewer = lazy(() => import("./SpotlightViewer").then(module => ({ default: module.SpotlightViewer })));
-const ScreenLoading = () => <div className="screen-loading" role="status">Loading Passogram…</div>;
+const ScreenLoading = () => <main className="app-opening-screen" role="status" aria-label="Opening Passogram">
+  <div className="app-opening-glow" aria-hidden="true" />
+  <div className="app-opening-mark">P</div>
+  <strong>Passogram</strong>
+  <span>Getting your space ready…</span>
+  <div className="app-opening-track"><i /></div>
+  <div className="app-opening-skeleton" aria-hidden="true"><i /><i /><i /></div>
+</main>;
 
 function PostPhotoCarousel({ photos }: { photos: Array<{ id: string; image: string; alt: string }> }) {
   const [activeIndex, setActiveIndex] = useState(0);
