@@ -238,6 +238,10 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
           setHasAppSession(true);
         }
       } else {
+        // Register an incomplete Google onboarding attempt on the server. The
+        // backend preserves the first timestamp and expires it after one hour.
+        const { error: registrationTrackingError } = await supabase.rpc("mark_incomplete_google_registration");
+        if (registrationTrackingError) throw registrationTrackingError;
         setProfileName(String(existingProfile?.full_name ?? metadata.full_name ?? metadata.name ?? ""));
         setProfileUsername(String(existingProfile?.username ?? metadata.username ?? "").replace(/^@/, "").toLowerCase());
         setProfilePhoto(null);
