@@ -2109,7 +2109,21 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileHandle, ownPr
 
       // Thought replies are private messages, not public Thought comments.
       const { data: savedMessage, error: messageError } = await supabase.from("direct_messages")
-        .insert({ sender_id: userId, recipient_id: thoughtOwnerId, body: content })
+        .insert({
+          sender_id: userId,
+          recipient_id: thoughtOwnerId,
+          body: "[[PASSOGRAM_THOUGHT_REPLY]]" + JSON.stringify({
+            reply: content,
+            thought: {
+              content: selectedSharedThought.thought.content,
+              background: selectedSharedThought.thought.thought_background,
+              textColor: selectedSharedThought.thought.text_color,
+              textSize: selectedSharedThought.thought.text_size,
+              textAlign: selectedSharedThought.thought.text_align,
+              fontStyle: selectedSharedThought.thought.font_style
+            }
+          })
+        })
         .select("id,sender_id,recipient_id,body,created_at")
         .single();
       if (messageError || !savedMessage) throw messageError ?? new Error("The private message was not saved.");
