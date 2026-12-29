@@ -50,6 +50,15 @@ export function AsnoLivingWorld({ userId, record, onCare, onCustomize, onClose, 
       const stageIndex = Math.max(0, STAGES.indexOf(record.form_stage));
       const available = ENVIRONMENTS.slice(0, stageIndex + 1).map(item => item.id);
       const unlocked = Array.from(new Set([...next.unlocked_environments, ...available]));
+      const stageMilestoneId = "evolution-" + record.form_stage;
+      if (!next.milestones.some(item => item.id === stageMilestoneId)) {
+        next = { ...next, milestones: [...next.milestones, {
+          id: stageMilestoneId,
+          title: record.form_stage[0].toUpperCase() + record.form_stage.slice(1) + " stage",
+          detail: "ASNO reached a new evolution milestone.",
+          achieved_at: new Date().toISOString()
+        }] };
+      }
       next = { ...next, unlocked_environments: unlocked, active_environment: unlocked.includes(next.active_environment) ? next.active_environment : "garden" };
       if (next.rest_completes_at && new Date(next.rest_completes_at).getTime() <= Date.now()) next = { ...next, energy: 100, last_rest_started_at: null, rest_completes_at: null };
       if (!data || JSON.stringify(next) !== JSON.stringify({ ...defaults(userId), ...data })) {
@@ -61,6 +70,16 @@ export function AsnoLivingWorld({ userId, record, onCare, onCustomize, onClose, 
     void load();
     return () => { active = false; };
   }, [userId, record.form_stage]);
+
+  useEffect(() => {
+    let active = true;
+    void supabase.from("asno_world_state").select("*").eq("user_id", userId).maybeSingle()
+      .then(({ data, error }) => {
+        if (!active || error || !data) return;
+        setWorld({ ...defaults(userId), ...data } as WorldState);
+      });
+    return () => { active = false; };
+  }, [record.hibernating, userId]);
 
   useEffect(() => {
     if (!world.rest_completes_at || record.hibernating) return;
