@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties, type FormEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { PhotoQuickEditor } from "./PhotoQuickEditor";
+import { AsnoMeetUp } from "./AsnoMeetUp";
 import { supabase } from "./lib/supabase";
 import AgoraRTC, { type IAgoraRTCClient, type IMicrophoneAudioTrack, type IRemoteAudioTrack } from "agora-rtc-sdk-ng";
 import type { RealtimeChannel } from "@supabase/supabase-js";
@@ -2199,6 +2200,8 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
           <button type="button" className="private-icon-button" onClick={() => { setMenuOpen(true); setMenuSection(""); }} aria-label="Chat options"><MoreHorizontal size={21}/></button>
         </div>
       </header>
+
+      {currentUserId && messagePeerId && <AsnoMeetUp userId={currentUserId} peerId={messagePeerId}/>}
 
       {menuOpen && (
         <div className="private-menu-backdrop" onClick={() => { setMenuOpen(false); setMenuSection(""); }}>
