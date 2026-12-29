@@ -1,12 +1,50 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { Camera, Heart, Send, X } from "lucide-react";
+import { Camera, Heart, Send, X, RefreshCw, Sparkles, Eye, Clock, ImagePlus } from "lucide-react";
 import { supabase } from "./lib/supabase";
 import "./snaps.css";
 
-type SnapRow = { id: string; owner_id: string; media_path: string; created_at: string; expires_at: string; mediaUrl: string };
+type SnapRow = { id: string; owner_id: string; media_path: string; created_at: string; expires_at: string; theme_id: string; background_colors: string[]; mediaUrl: string };
 type SnapProfile = { id: string; username: string | null; full_name: string | null; avatar_url: string | null };
 type SnapReply = { id: string; sender_id: string; content: string; created_at: string };
 type SnapGroup = { owner: SnapProfile; snaps: SnapRow[] };
+
+const SNAP_THEMES = [
+  { id: "adaptive", label: "Adaptive", detail: "Natural colour blend" },
+  { id: "dreamscape", label: "Dreamscape", detail: "Soft luminous finish" },
+  { id: "golden-hour", label: "Golden Hour", detail: "Warm golden light" },
+  { id: "neon-flow", label: "Neon Flow", detail: "Electric colour" },
+  { id: "petal-bloom", label: "Petal Bloom", detail: "Gentle pastel finish" },
+  { id: "cinematic", label: "Cinematic", detail: "Deep contrast" },
+  { id: "warm", label: "Warm", detail: "Soft warmth" },
+  { id: "cool", label: "Cool", detail: "Cool clarity" },
+  { id: "monochrome", label: "Black & white", detail: "Classic monochrome" }
+] as const;
+
+function timeRemaining(value: string) {
+  const ms = Math.max(0, new Date(value).getTime() - Date.now());
+  const hours = Math.floor(ms / 3600000), minutes = Math.floor((ms % 3600000) / 60000);
+  return hours > 0 ? hours + "h " + minutes + "m remaining" : minutes + "m remaining";
+}
+
+async function extractBackgroundColors(file: File): Promise<string[]> {
+  const url = URL.createObjectURL(file);
+  try {
+    const image = new Image(); image.src = url;
+    await new Promise<void>((resolve, reject) => { image.onload = () => resolve(); image.onerror = () => reject(new Error("Photo preview failed.")); });
+    const canvas = document.createElement("canvas"); canvas.width = 24; canvas.height = 24;
+    const context = canvas.getContext("2d", { willReadFrequently: true });
+    if (!context) throw new Error("Canvas unavailable.");
+    context.drawImage(image, 0, 0, 24, 24);
+    const pixels = context.getImageData(0, 0, 24, 24).data;
+    let r=0,g=0,b=0,n=0;
+    for(let i=0;i<pixels.length;i+=16){if(pixels[i+3]<32)continue;r+=pixels[i];g+=pixels[i+1];b+=pixels[i+2];n++;}
+    if(!n) throw new Error("No photo colours found.");
+    r=Math.round(r/n);g=Math.round(g/n);b=Math.round(b/n);
+    const hex=(values:number[])=>"#"+values.map(v=>Math.max(0,Math.min(255,Math.round(v))).toString(16).padStart(2,"0")).join("");
+    return [hex([r+24,g+24,b+24]),hex([r*.72,g*.72,b*.72]),hex([r+58,g+58,b+58])];
+  } catch { return ["#59428b","#263b72","#17152f"]; }
+  finally { URL.revokeObjectURL(url); }
+}
 
 function relativeTime(value: string) {
   const elapsed = Math.max(0, Date.now() - new Date(value).getTime());
@@ -29,6 +67,17 @@ export function SnapsScreen({ userId, username, fullName, avatarUrl }: {
   const [error, setError] = useState("");
   const [creating, setCreating] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [creationStep, setCreationStep] = useState<"camera" | "theme">("camera");
+  const [cameraActive, setCameraActive] = useState(false);
+  const [cameraFacing, setCameraFacing] = useState<"environment" | "user">("environment");
+  const [capturedFile, setCapturedFile] = useState<File | null>(null);
+  const [capturedPreview, setCapturedPreview] = useState("");
+  const [selectedTheme, setSelectedTheme] = useState("adaptive");
+  const [backgroundColors, setBackgroundColors] = useState(["#59428b","#263b72","#17152f"]);
+  const [viewerCounts, setViewerCounts] = useState<Record<string,number>>({});
+  const [floatingReaction, setFloatingReaction] = useState<string | null>(null);
+  const cameraStreamRef = useRef<MediaStream | null>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
   const [activeOwnerId, setActiveOwnerId] = useState<string | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
   const [likedIds, setLikedIds] = useState<string[]>([]);
