@@ -26,7 +26,8 @@
     "@vitejs/plugin-react": "^4.3.4",
     "typescript": "~5.7.2",
     "vite": "^6.0.7",
-    "vite-plugin-pwa": "^0.21.1"
+    "vite-plugin-pwa": "^0.21.1",
+    "@types/three": "^0.180.0"
   },
   "overrides": {
     "rollup": "4.34.8",
