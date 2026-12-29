@@ -2205,6 +2205,14 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileHandle, ownPr
     { label: "Rooms", icon: DoorOpen },
     { label: "Education", icon: GraduationCap }
   ];
+  const inboxMessageText = (body: string) => {
+    const prefix = "[[PASSOGRAM_THOUGHT_REPLY]]";
+    if (!body.startsWith(prefix)) return body;
+    try {
+      const payload = JSON.parse(body.slice(prefix.length)) as { reply?: unknown };
+      return typeof payload.reply === "string" ? payload.reply : body;
+    } catch { return body; }
+  };
   // A conversation enters the inbox only after the first message is sent.
   type InboxConversation = ChatPerson & { pinned: boolean; message: string; time: string; unread: number };
   const [inboxOwnerId, setInboxOwnerId] = useState<string | null>(null);
@@ -2324,7 +2332,7 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileHandle, ownPr
           online: Boolean(activityById.get(peerId)?.is_online),
           lastActiveAt: activityById.get(peerId)?.last_active_at ?? null,
           pinned: false,
-          message: row.sender_id === userId ? "You: " + row.body : row.body,
+          message: row.sender_id === userId ? "You: " + inboxMessageText(row.body) : inboxMessageText(row.body),
           time: new Date(row.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
           unread: unreadByPeer.get(peerId) ?? 0
         }];
