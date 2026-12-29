@@ -307,9 +307,17 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
   const [momentCoverPreviewUrl, setMomentCoverPreviewUrl] = useState("");
   const [media, setMedia] = useState<Blob | null>(null);
   const [additionalPostMedia, setAdditionalPostMedia] = useState<Array<{ file: Blob; name: string }>>([]);
+  const [activePostPhotoIndex, setActivePostPhotoIndex] = useState(0);
+  const [additionalPostPreviewUrls, setAdditionalPostPreviewUrls] = useState<string[]>([]);
+  const activePostPhotoUrl = activePostPhotoIndex === 0 ? mediaUrl : (additionalPostPreviewUrls[activePostPhotoIndex - 1] || mediaUrl);
   const [mediaName, setMediaName] = useState("");
   const [mediaUrl, setMediaUrl] = useState("");
   const [mediaKind, setMediaKind] = useState<"image" | "video" | null>(null);
+  useEffect(() => {
+    const urls = additionalPostMedia.map(item => URL.createObjectURL(item.file));
+    setAdditionalPostPreviewUrls(urls);
+    return () => urls.forEach(url => URL.revokeObjectURL(url));
+  }, [additionalPostMedia]);
   const [tool, setTool] = useState<string | null>(null);
   const [workspace, setWorkspace] = useState<string | null>(null);
   const [timelineOpen, setTimelineOpen] = useState(false);
@@ -699,6 +707,7 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
     if (mediaUrl) URL.revokeObjectURL(mediaUrl);
     const url = URL.createObjectURL(selectedMedia);
     setMedia(selectedMedia);
+    setActivePostPhotoIndex(0);
     setMediaName(sourceName);
     if (isVideo && destination === "Spotlight") {
       window.dispatchEvent(new CustomEvent("passogram:spotlight-media-selected", {
@@ -1662,10 +1671,10 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
     <div className="studio-preview-area" ref={previewRef} onClick={event => { const target = event.target as HTMLElement; if (target.closest(".studio-text-layer") || target.closest(".studio-direct-text-input, .studio-text-edit-dock, .text-advanced-drawer") || target.closest(".studio-tool-rail") || target.closest(".studio-tool-panel") || target.closest(".studio-cosmic-music-button, .studio-timeline-toggle, .studio-compact-timeline, .studio-audio-toggle")) return; setActiveTextId(null); setTool(null); }}>
       <div className={`studio-media-frame ratio-${cropRatio.replace("/", "-").toLowerCase()} ${mediaIsLandscape && cropRatio === "Original" ? "is-landscape-video" : ""}`}>
         {mediaKind === "video" ? <video ref={editorVideoRef} key={`editor-${mediaUrl}`} src={mediaUrl} className="studio-media studio-main-video" style={imageTransform} onLoadedMetadata={event => { const video = event.currentTarget; setMediaIsLandscape(video.videoWidth > video.videoHeight * 1.08); }} controls={false} muted={videoMuted} playsInline autoPlay preload="auto" onVolumeChange={event => setVideoMuted(event.currentTarget.muted)} onClick={event => { const video = event.currentTarget; if (video.paused) startVideoPreview(video); else video.pause(); }} onTimeUpdate={event => { const video = event.currentTarget; setPreviewTime(video.currentTime); if (Number.isFinite(trimEnd) && trimEnd > trimStart && video.currentTime >= trimEnd - 0.08) { video.currentTime = Math.min(trimStart, Math.max(0, video.duration - 0.1)); void video.play().catch(() => setVideoError("Video playback was blocked. Tap the video to play it.")); } }}/> :
-          <img src={mediaUrl} className="studio-media" style={imageTransform} alt="Selected creation preview"/>}
+          <img src={activePostPhotoUrl} className="studio-media" style={imageTransform} alt={"Selected post photo " + (activePostPhotoIndex + 1)}/>}
         {mediaKind === "video" && <button type="button" className="studio-audio-toggle" aria-label={videoMuted ? "Unmute video" : "Mute video"} aria-pressed={videoMuted} onClick={() => { const nextMuted = !videoMuted; setVideoMuted(nextMuted); if (editorVideoRef.current) editorVideoRef.current.muted = nextMuted; }}>{videoMuted ? <VolumeX size={19}/> : <Volume2 size={19}/>}</button>}
         {filter !== "none" && filterStrength < 100 && mediaKind === "image" &&
-          <img src={mediaUrl} className="studio-media studio-media-original" style={originalOverlayStyle} alt=""/>}
+          <img src={activePostPhotoUrl} className="studio-media studio-media-original" style={originalOverlayStyle} alt=""/>}
         <div className="studio-text-layer-area">
           {tool === "Text" && <textarea
             ref={textInputRef}
@@ -1714,6 +1723,17 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
         <canvas ref={drawCanvasRef} data-history-version={historyVersion} className={tool === "Drawing" ? "studio-drawing-canvas is-active" : "studio-drawing-canvas"} width={900} height={1400}
           onPointerDown={drawStart} onPointerMove={drawMove} onPointerUp={drawEnd} onPointerCancel={drawEnd}/>
       </div>
+      {destination === "Post" && additionalPostMedia.length > 0 && <div className="studio-post-album-strip" aria-label="Selected post photos">
+        <div className="studio-post-album-heading"><strong>{additionalPostMedia.length + 1} photos selected</strong><span>Tap a photo to preview</span></div>
+        <div className="studio-post-album-thumbnails">
+          <button type="button" className={"studio-post-album-thumb " + (activePostPhotoIndex === 0 ? "active" : "")} aria-label="Preview photo 1" aria-pressed={activePostPhotoIndex === 0} onClick={() => setActivePostPhotoIndex(0)}>
+            <img src={mediaUrl} alt="Photo 1"/><span>1</span>
+          </button>
+          {additionalPostMedia.map((item,index) => <button type="button" key={item.name + "-" + index} className={"studio-post-album-thumb " + (activePostPhotoIndex === index + 1 ? "active" : "")} aria-label={"Preview photo " + (index + 2)} aria-pressed={activePostPhotoIndex === index + 1} onClick={() => setActivePostPhotoIndex(index + 1)}>
+            <img src={additionalPostPreviewUrls[index] || ""} alt={"Photo " + (index + 2)}/><span>{index + 2}</span>
+          </button>)}
+        </div>
+      </div>}
       <button type="button" className={selectedTrack ? "studio-cosmic-music-button has-track" : "studio-cosmic-music-button"} onClick={() => { if (tool === "Text" && textDraft.trim()) addTextLayer(); setTool("Music"); setWorkspace("Music"); }} aria-label="Open Cosmic Music">
         <Disc3 size={25}/><span>Music</span>
       </button>
