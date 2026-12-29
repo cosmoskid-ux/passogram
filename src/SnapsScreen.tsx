@@ -234,7 +234,13 @@ export function SnapsScreen({ userId, username, fullName, avatarUrl }: {
   }
 
   function addSnapSticker(sticker: {id:string;name:string;url:string}) {
-    setStickerOverlays(current => [...current, { ...sticker, x:50, y:50, scale:1, rotation:0 }]);
+    setStickerOverlays(current => {
+      if (current.length >= 30) {
+        setNotice("A Snap can contain up to 30 stickers.");
+        return current;
+      }
+      return [...current, { ...sticker, x:50, y:50, scale:1, rotation:0 }];
+    });
     setStickerDrawerOpen(false);
   }
 
@@ -268,7 +274,7 @@ export function SnapsScreen({ userId, username, fullName, avatarUrl }: {
   function closeCreation() {
     stopCamera();setPickerOpen(false);
     if(capturedPreview)URL.revokeObjectURL(capturedPreview);
-    setCapturedPreview("");setCapturedFile(null);setStickerOverlays([]);setStickerDragId(null);
+    setCapturedPreview("");setCapturedFile(null);setStickerOverlays([]);setStickerDragId(null);setStickerDrawerOpen(false);
   }
 
   async function recordSnapView(snap: SnapRow) {
@@ -278,6 +284,10 @@ export function SnapsScreen({ userId, username, fullName, avatarUrl }: {
   }
 
   function closeViewer() {
+    if (viewerTapTimer.current) {
+      window.clearTimeout(viewerTapTimer.current);
+      viewerTapTimer.current = null;
+    }
     if (window.history.state?.passogramSnapViewer) window.history.back();
     else setActiveOwnerId(null);
   }
