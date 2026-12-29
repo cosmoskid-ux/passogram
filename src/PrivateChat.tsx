@@ -68,7 +68,7 @@ function decodeChatMessageBody(body: string): { text: string; imageUrl?: string;
         const safeColor = (value?: string) => value && /^#[0-9a-f]{3,8}$/i.test(value) ? value : undefined;
         const safeSize = (value?: string) => value && /^(?:\d+(?:\.\d+)?)(?:px|rem|em|%)$/.test(value) ? value : undefined;
         const safeAlign = thought.textAlign === "left" || thought.textAlign === "right" ? thought.textAlign : "center";
-        const safeFont = ["elegant-serif", "modern-sans", "handwritten", "classic", "minimal"].includes(thought.fontStyle || "") ? (thought.fontStyle || "classic") : "classic";
+        const safeFont: string = ["elegant-serif", "modern-sans", "handwritten", "classic", "minimal"].includes(thought.fontStyle || "") ? (thought.fontStyle || "classic") : "classic";
         return {
           text: reply,
           thoughtCard: {
@@ -462,7 +462,9 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     async function loadDirectConversation() {
       try {
         setMessagePeerId(null);
-        setMessages([]);
+        // Keep the inbox preview visible until the saved conversation has
+        // loaded successfully. A transient network/auth failure must not make
+        // an existing conversation look as though its messages were erased.
         const username = person.handle.replace(/^@/, "").trim();
         let peerId = person.userId || null;
         if (!peerId) {
@@ -474,20 +476,47 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
         if (!peerId || peerId === currentUserId) {
           if (active) {
             setMessagePeerId(null);
-            setMessages([]);
-            setShowFirstContactIntro(true);
+            showToast("We couldn't identify this conversation member. Please reopen the chat.");
           }
           return;
         }
         if (!active) return;
         setMessagePeerId(peerId);
-        const { data: rows, error: messagesError } = await supabase.from("direct_messages")
-          .select("id,sender_id,recipient_id,body,created_at,read_at,reply_to_id")
-          .or(`and(sender_id.eq.${currentUserId},recipient_id.eq.${peerId}),and(sender_id.eq.${peerId},recipient_id.eq.${currentUserId})`)
-          .order("created_at", { ascending: true }).limit(500);
-        if (messagesError) throw messagesError;
+
+        // Fetch each direction independently. This avoids an ambiguous OR
+        // filter and pages through long conversations instead of silently
+        // truncating history at a fixed 500-message limit.
+        const pageSize = 500;
+        const fetchMessageDirection = async (senderId: string, recipientId: string) => {
+          const directionRows: Array<{
+            id: string;
+            sender_id: string;
+            recipient_id: string;
+            body: string;
+            created_at: string;
+            read_at: string | null;
+            reply_to_id: string | null;
+          }> = [];
+          for (let offset = 0; ; offset += pageSize) {
+            const { data: page, error } = await supabase.from("direct_messages")
+              .select("id,sender_id,recipient_id,body,created_at,read_at,reply_to_id")
+              .eq("sender_id", senderId)
+              .eq("recipient_id", recipientId)
+              .order("created_at", { ascending: true })
+              .range(offset, offset + pageSize - 1);
+            if (error) throw error;
+            directionRows.push(...(page ?? []));
+            if (!page || page.length < pageSize) break;
+          }
+          return directionRows;
+        };
+        const [sentRows, receivedRows] = await Promise.all([
+          fetchMessageDirection(currentUserId, peerId),
+          fetchMessageDirection(peerId, currentUserId)
+        ]);
         if (!active) return;
-        const loadedRows = rows ?? [];
+        const loadedRows = [...sentRows, ...receivedRows]
+          .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
         const loadedIds = new Set(loadedRows.map(row => row.id));
         const missingReplyIds = Array.from(new Set(loadedRows
           .map(row => row.reply_to_id)
