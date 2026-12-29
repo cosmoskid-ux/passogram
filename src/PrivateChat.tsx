@@ -2277,30 +2277,28 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
                       <div className="private-message-bubble private-message-voice-bubble" onPointerDown={() => startMessageLongPress(message.id)} onPointerUp={cancelMessageLongPress} onPointerLeave={cancelMessageLongPress} onPointerCancel={cancelMessageLongPress} onContextMenu={event => { event.preventDefault(); openMessageMenu(message.id); }}>
                         <VoiceMessageBubble src={message.audioUrl} duration={message.duration || 0} initials={message.fromMe ? (ownProfileName.trim().charAt(0).toUpperCase() || "Y") : person.initials} tone={message.fromMe ? "violet" : person.tone} fromMe={message.fromMe} avatarUrl={message.fromMe ? ownProfileAvatarUrl : person.avatarUrl} senderName={message.fromMe ? ownProfileName : person.name}/>
                       </div>
-                    ) : (
-                      {message.thoughtCard ? (
-                        <div className="private-thought-reply-message">
-                          <div className="private-thought-reply-card" style={{
-                            background: message.thoughtCard.background || "#242044",
-                            color: message.thoughtCard.textColor || "#f7fbfd",
-                            fontSize: message.thoughtCard.textSize || "1.1rem",
-                            textAlign: message.thoughtCard.textAlign || "center",
-                            fontFamily: ({
-                              "elegant-serif": '"Iowan Old Style", "Palatino Linotype", Georgia, serif',
-                              "modern-sans": 'Inter, "Helvetica Neue", Arial, sans-serif',
-                              handwritten: '"Brush Script MT", "Segoe Script", cursive',
-                              classic: 'Georgia, "Times New Roman", serif',
-                              minimal: '"Avenir Next", "Helvetica Neue", Arial, sans-serif'
-                            } as Record<string, string>)[message.thoughtCard.fontStyle || "classic"] || 'Georgia, "Times New Roman", serif'
-                          }}>
-                            <span className="private-thought-reply-avatar"><TinyAvatar initials={person.initials} tone={person.tone} avatarUrl={person.avatarUrl}/></span>
-                            <span className="private-thought-reply-content">{message.thoughtCard.content}</span>
-                          </div>
-                          <button type="button" className="private-message-bubble private-thought-reply-text" onPointerDown={() => startMessageLongPress(message.id)} onPointerUp={cancelMessageLongPress} onPointerLeave={cancelMessageLongPress} onPointerCancel={cancelMessageLongPress} onContextMenu={event => { event.preventDefault(); openMessageMenu(message.id); }} onClick={() => { if (suppressMessageClickRef.current) suppressMessageClickRef.current = false; }}>{message.text}</button>
+                     ) : message.thoughtCard ? (
+                      <div className="private-thought-reply-message">
+                        <div className="private-thought-reply-card" style={{
+                          background: message.thoughtCard.background || "#242044",
+                          color: message.thoughtCard.textColor || "#f7fbfd",
+                          fontSize: message.thoughtCard.textSize || "1.1rem",
+                          textAlign: message.thoughtCard.textAlign || "center",
+                          fontFamily: ({
+                            "elegant-serif": '"Iowan Old Style", "Palatino Linotype", Georgia, serif',
+                            "modern-sans": 'Inter, "Helvetica Neue", Arial, sans-serif',
+                            handwritten: '"Brush Script MT", "Segoe Script", cursive',
+                            classic: 'Georgia, "Times New Roman", serif',
+                            minimal: '"Avenir Next", "Helvetica Neue", Arial, sans-serif'
+                          } as Record<string, string>)[message.thoughtCard.fontStyle || "classic"] || 'Georgia, "Times New Roman", serif'
+                        }}>
+                          <span className="private-thought-reply-avatar"><TinyAvatar initials={person.initials} tone={person.tone} avatarUrl={person.avatarUrl}/></span>
+                          <span className="private-thought-reply-content">{message.thoughtCard.content}</span>
                         </div>
-                      ) : (
-                        <button type="button" className={`private-message-bubble ${(message.imageUrl || message.videoUrl) ? "private-message-image-bubble" : ""} ${message.kind === "sticker" ? "private-message-sticker" : ""}`} onPointerDown={() => startMessageLongPress(message.id)} onPointerUp={cancelMessageLongPress} onPointerLeave={cancelMessageLongPress} onPointerCancel={cancelMessageLongPress} onContextMenu={event => { event.preventDefault(); openMessageMenu(message.id); }} onClick={() => { if (suppressMessageClickRef.current) suppressMessageClickRef.current = false; }}>{message.imageUrl ? <img className="private-message-drawing" src={message.imageUrl} alt={message.text === "GIF" ? "GIF message" : message.kind === "drawing" ? "Drawing attachment" : "Photo attachment"} loading="lazy" decoding="async"/> : message.videoUrl ? <video className="private-message-drawing" src={message.videoUrl} controls playsInline preload="metadata"/> : message.text}</button>
-                      )}
+                        <button type="button" className="private-message-bubble private-thought-reply-text" onPointerDown={() => startMessageLongPress(message.id)} onPointerUp={cancelMessageLongPress} onPointerLeave={cancelMessageLongPress} onPointerCancel={cancelMessageLongPress} onContextMenu={event => { event.preventDefault(); openMessageMenu(message.id); }} onClick={() => { if (suppressMessageClickRef.current) suppressMessageClickRef.current = false; }}>{message.text}</button>
+                      </div>
+                    ) : (
+                      <button type="button" className={`private-message-bubble ${(message.imageUrl || message.videoUrl) ? "private-message-image-bubble" : ""} ${message.kind === "sticker" ? "private-message-sticker" : ""}`} onPointerDown={() => startMessageLongPress(message.id)} onPointerUp={cancelMessageLongPress} onPointerLeave={cancelMessageLongPress} onPointerCancel={cancelMessageLongPress} onContextMenu={event => { event.preventDefault(); openMessageMenu(message.id); }} onClick={() => { if (suppressMessageClickRef.current) suppressMessageClickRef.current = false; }}>{message.imageUrl ? <img className="private-message-drawing" src={message.imageUrl} alt={message.text === "GIF" ? "GIF message" : message.kind === "drawing" ? "Drawing attachment" : "Photo attachment"} loading="lazy" decoding="async"/> : message.videoUrl ? <video className="private-message-drawing" src={message.videoUrl} controls playsInline preload="metadata"/> : message.text}</button>
                     )}
                     {messageReactions[message.id] && <span className="private-message-reaction" aria-label="Message reaction">{messageReactions[message.id].startsWith("https://") ? <img src={messageReactions[message.id]} alt="Sticker reaction" style={{width:42,height:42,objectFit:"contain",display:"block"}}/> : messageReactions[message.id]}</span>}
                     {message.fromMe && message.persisted && message.id === latestMessageId && <span className="private-viewed-label">{message.readAt ? "Viewed" : "Sent"}</span>}
