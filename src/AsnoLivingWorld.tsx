@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Bath, BedDouble, Compass, Footprints, Heart, Map, Moon, Sparkles, Star, Utensils, Droplets, Trophy, WandSparkles } from "lucide-react";
 import { supabase } from "./lib/supabase";
-import { AsnoCreature3D } from "./AsnoCreature3D";
+import { AsnoCreature2D } from "./AsnoCreature2D";
 import type { CSSProperties } from "react";
 
 type Companion = { user_id: string; color: string; outfit: string; display_name: string | null; hibernating: boolean; food_level: number; water_level: number; care_points: number; form_stage: string; };
@@ -104,7 +104,7 @@ export function AsnoLivingWorld({ userId, record, carePointPopup, onCare, onCust
   }, [world.rest_completes_at, remaining, world.energy, world, persist, record.hibernating]);
   const restLabel = Math.floor(remaining / 3600000) + "h " + Math.floor((remaining % 3600000) / 60000) + "m";
   const place = ENVIRONMENTS.find(item => item.id === world.active_environment) || ENVIRONMENTS[0];
-  const creature = <AsnoCreature3D colour={record.color} outfit={record.outfit} stage={record.form_stage} sleepy={record.hibernating || resting} eyeColour={EYES[world.eye_color] || EYES.violet} accessory={world.accessory} action={animation}/>;
+  const creature = <AsnoCreature2D colour={record.color} outfit={record.outfit} stage={record.form_stage} sleepy={record.hibernating || resting} eyeColour={EYES[world.eye_color] || EYES.violet} accessory={world.accessory} action={animation}/>;
   const change = (patch: Partial<WorldState>) => void persist({ ...world, ...patch });
 
   const wakeAsno = async () => {
