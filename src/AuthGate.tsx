@@ -799,7 +799,14 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
     finally { setBusy(false); }
   }
 
-  if (checking) return <div className="auth-loading"><span className="auth-orbit" />Opening Passogram…</div>;
+  if (checking) return <main className="app-opening-screen" role="status" aria-label="Opening Passogram">
+    <div className="app-opening-glow" aria-hidden="true" />
+    <div className="app-opening-mark">P</div>
+    <strong>Passogram</strong>
+    <span>Preparing your account…</span>
+    <div className="app-opening-track"><i /></div>
+    <div className="app-opening-skeleton" aria-hidden="true"><i /><i /><i /></div>
+  </main>;
   if (hasAppSession && !forceAuthPreview) return <PushPermissionPrompt>{children}</PushPermissionPrompt>;
 
   const go = (next: Screen) => { setError(""); setNotice(""); setScreen(next); };
