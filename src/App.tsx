@@ -4242,6 +4242,8 @@ export default function App() {
       const accent = appearance.accent || activeAppearanceTheme.accent;
       root.dataset.passogramMode = light ? "light" : "dark";
       root.style.colorScheme = light ? "light" : "dark";
+      root.style.color = light ? "#28263A" : "#F7FBFD";
+      root.style.backgroundColor = light ? "#F7F6FB" : "#080D20";
       root.style.setProperty("--passogram-bg", bg);
       root.style.setProperty("--passogram-surface", surface);
       root.style.setProperty("--passogram-accent", accent);
