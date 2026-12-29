@@ -102,6 +102,7 @@ export function AsnoLivingWorld({ userId, record, onCare, onCustomize, onClose, 
   };
   const discover = (environment: string) => {
     if (record.hibernating || saving) return;
+    setAnimation("discover");
     const name = DISCOVERIES[(world.discoveries.length * 3 + clock) % DISCOVERIES.length];
     const item = { id: String(clock), name, environment, found_at: new Date().toISOString() };
     const hasMilestone = world.milestones.some(item => item.id === "first-discovery");
@@ -111,6 +112,7 @@ export function AsnoLivingWorld({ userId, record, onCare, onCustomize, onClose, 
   };
   const explore = () => {
     if (record.hibernating || saving) return;
+    setAnimation("walk");
     const unlocked = ENVIRONMENTS.filter(item => world.unlocked_environments.includes(item.id));
     const target = unlocked[Math.floor(Math.random() * unlocked.length)] || ENVIRONMENTS[0];
     const name = DISCOVERIES[(world.discoveries.length * 3 + clock) % DISCOVERIES.length];
