@@ -168,9 +168,19 @@ export function AsnoLivingWorld({ userId, record, onCare, onCustomize, onClose, 
       <div className="asno-world-meters">
         {([["Fullness", record.food_level], ["Hydration", record.water_level], ["Cleanliness", world.cleanliness], ["Energy", resting ? Math.min(100, world.energy + (1 - remaining / (6 * 3600000)) * (100 - world.energy)) : world.energy], ["Happiness", world.happiness]] as Array<[string, number]>).map(([label, value]) => <div key={label}><span>{label}</span><strong>{Math.round(value)}%</strong><i><b style={{ width: Math.max(0, Math.min(100, value)) + "%" }}/></i></div>)}
       </div>
+      <section className="asno-world-options"><h3>Choose food</h3><div className="asno-world-chips">
+        {FOODS.map(food => <button key={food} className={selectedFood === food ? "selected" : ""} onClick={() => setSelectedFood(food)}>{food}</button>)}
+        {stageIndex >= 1 && <button className={selectedFood === "Honey berries" ? "selected" : ""} onClick={() => setSelectedFood("Honey berries")}>Honey berries · treat</button>}
+        {stageIndex >= 2 && <button className={selectedFood === "Moonberry tart" ? "selected" : ""} onClick={() => setSelectedFood("Moonberry tart")}>Moonberry tart · treat</button>}
+      </div></section>
+      <section className="asno-world-options"><h3>Choose a drink</h3><div className="asno-world-chips">
+        <button className={selectedDrink === "Fresh water" ? "selected" : ""} onClick={() => setSelectedDrink("Fresh water")}>Fresh water</button>
+        {world.discoveries.length >= 1 && <button className={selectedDrink === "Berry juice" ? "selected" : ""} onClick={() => setSelectedDrink("Berry juice")}>Berry juice</button>}
+        {stageIndex >= 2 && <button className={selectedDrink === "Fruit juice" ? "selected" : ""} onClick={() => setSelectedDrink("Fruit juice")}>Fruit juice</button>}
+      </div></section>
       <div className="asno-world-care-actions">
-        <button disabled={record.hibernating || saving} onClick={() => { setAnimation("eat"); onCare("food"); }}><Utensils/>Feed ASNO<small>{FOODS[world.discoveries.length % FOODS.length]}</small></button>
-        <button disabled={record.hibernating || saving} onClick={() => { setAnimation("drink"); onCare("water"); }}><Droplets/>Give a drink<small>Fresh water</small></button>
+        <button disabled={record.hibernating || saving} onClick={() => { setAnimation("eat"); onCare("food"); setMessage("ASNO is enjoying " + selectedFood + "."); }}><Utensils/>Feed ASNO<small>{selectedFood}</small></button>
+        <button disabled={record.hibernating || saving} onClick={() => { setAnimation("drink"); onCare("water"); setMessage("ASNO is having " + selectedDrink + "."); }}><Droplets/>Give a drink<small>{selectedDrink}</small></button>
         <button disabled={record.hibernating || saving} onClick={bathe}><Bath/>Bath time<small>Gentle warm water</small></button>
         <button disabled={record.hibernating || saving || resting} onClick={sleep}><BedDouble/>Sleep<small>{resting ? "Resting · " + restLabel : "A peaceful six-hour rest"}</small></button>
         <button disabled={saving} onClick={() => onCare("hibernate")}><Moon/>{record.hibernating ? "Wake from hibernation" : "Hibernate"}<small>Preserve ASNO's current state</small></button>
