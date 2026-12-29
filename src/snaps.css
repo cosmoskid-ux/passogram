@@ -69,3 +69,16 @@
 .snap-viewer-meta,.snap-reaction-row,.snap-reply-form,.snap-replies-list{flex:0 0 auto}
 .snap-replies-list{max-height:12dvh;padding-bottom:max(10px,env(safe-area-inset-bottom))}
 @media(max-width:380px){.snap-tile-caption,.snap-create-camera strong{font-size:.62rem}}
+
+/* Quick Snaps precision tiles and viewing finish. */
+.snap-tile{border:1px solid rgba(224,211,255,.34);border-radius:19px;clip-path:inset(0 round 19px);box-shadow:0 10px 26px rgba(0,0,0,.25),inset 0 0 0 1px rgba(255,255,255,.06)}
+.snap-collection-tile{transform:rotate(-.7deg);box-shadow:0 13px 28px rgba(0,0,0,.28)}
+.snap-people-tile{transform:rotate(.65deg);box-shadow:0 13px 28px rgba(0,0,0,.28)}
+.snap-viewer-photo{width:calc(100% - 34px);align-self:center;border:1px solid rgba(255,255,255,.66);border-radius:24px;transform:rotate(-.45deg);box-shadow:0 18px 42px rgba(0,0,0,.42),0 0 0 4px rgba(255,255,255,.035);clip-path:inset(0 round 24px)}
+.snap-viewer-photo img{border-radius:22px}
+.snap-viewer-rim{position:absolute;inset:0;border:1px solid rgba(255,255,255,.34);border-radius:23px;pointer-events:none}
+.snap-ambient-reaction{position:absolute;z-index:5;right:22px;bottom:27%;font-size:3rem;filter:drop-shadow(0 8px 18px rgba(0,0,0,.35));pointer-events:none;animation:snap-ambient-pop .9s ease both}
+@keyframes snap-ambient-pop{0%{opacity:0;transform:translateY(18px) scale(.35)}25%{opacity:1;transform:translateY(0) scale(1.18)}100%{opacity:0;transform:translateY(-35px) scale(.88)}}
+.snap-timeline,.snap-view-count{display:inline-flex;align-items:center;gap:5px}.snap-timeline{color:#c7bedc}.snap-timeline time{font-size:.63rem}
+.snap-evolving-background{position:absolute;z-index:0;inset:58px 0 0;opacity:.52;pointer-events:none;animation:snap-bg-evolve .72s ease both}@keyframes snap-bg-evolve{from{opacity:.04;filter:blur(16px)}to{opacity:.52;filter:blur(0)}}
+@media(prefers-reduced-motion:reduce){.snap-ambient-reaction,.snap-evolving-background{animation:none!important}}
