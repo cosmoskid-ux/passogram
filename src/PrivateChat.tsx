@@ -391,9 +391,6 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
   useEffect(() => {
     let userChannel: RealtimeChannel | null = null;
     let disposed = false;
-    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
-      setCurrentUserId(session?.user.id ?? null);
-    });
     void supabase.auth.getSession().then(async ({ data, error }) => {
       if (error || disposed) return;
       const userId = data.session?.user.id;
@@ -424,7 +421,6 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     });
     return () => {
       disposed = true;
-      authListener.subscription.unsubscribe();
       if (userChannel) void supabase.removeChannel(userChannel);
     };
   }, []);
