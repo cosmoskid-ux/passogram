@@ -448,7 +448,8 @@ export function AsnoCreature3D({
       rig.tail.rotation.x = Math.sin(t * 2.1) * 0.12;
       rig.tail.rotation.y = Math.sin(t * 2.7) * 0.2;
       rig.tail.rotation.z = Math.sin(t * 3.5) * (excited ? 0.5 : 0.24);
-      rig.core.scale.setScalar(1 + (excited ? 0.12 : 0.035) * (0.5 + Math.sin(t * 3.2) * 0.5));
+      const corePulse = 1 + (excited ? 0.12 : 0.035) * (0.5 + Math.sin(t * 3.2) * 0.5);
+      rig.core.scale.set(0.19 * corePulse, 0.19 * corePulse, 0.075 * corePulse);
       rig.coreLight.intensity = excited ? 1.1 : resting ? 0.16 : 0.48;
       rig.coreLight.distance = excited ? 2.2 : 1.6;
       rig.mouth.scale.set(1, surprised ? 1.75 : resting ? 0.72 : 1, 1);
