@@ -163,7 +163,7 @@ export function SnapsScreen({ userId, username, fullName, avatarUrl }: {
     const atEnd = activeIndex >= activeGroup.snaps.length - 1;
     const feedPosition = feedOwnerIds?.indexOf(activeGroup.owner.id) ?? -1;
     const nextOwner = atEnd && feedOwnerIds && feedPosition >= 0 ? groups.find(group => group.owner.id === feedOwnerIds[feedPosition + 1]) : null;
-    if (atEnd && !nextOwner) { if (feedOwnerIds) closeViewer(); else setActiveOwnerId(null); return; }
+    if (atEnd && !nextOwner) { closeViewer(); return; }
     const nextSnap = atEnd ? nextOwner?.snaps[0] : activeGroup.snaps[activeIndex + 1];
     setSlideAway(true);
     window.setTimeout(async () => {
