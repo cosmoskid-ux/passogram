@@ -107,7 +107,7 @@ export function AsnoCreature2D({
       <g className="asno-2d-antennae">
         <path d="M143 137 C127 93 86 57 39 29" fill="none" stroke="#83B9A7" strokeWidth="13" strokeLinecap="round" opacity=".25"/>
         <path d="M197 137 C213 93 254 57 301 29" fill="none" stroke="#83B9A7" strokeWidth="13" strokeLinecap="round" opacity=".25"/>
-        <path d="M143 137 C127 93 86 57 39 29" fill="none" stroke="url(#" + id + "-fur)" strokeWidth="8" strokeLinecap="round"/>
+        <path d="M143 137 C127 93 86 57 39 29" fill="none" stroke={"url(#" + id + "-fur)"} strokeWidth="8" strokeLinecap="round"/>
         <path d="M197 137 C213 93 254 57 301 29" fill="none" stroke="url(#" + id + "-fur)" strokeWidth="8" strokeLinecap="round"/>
         <path d="M143 137 C127 93 86 57 39 29 M197 137 C213 93 254 57 301 29" fill="none" stroke="#F2FFF8" strokeWidth="2" strokeLinecap="round" opacity=".72"/>
         <g className="asno-2d-antenna-tip" filter={"url(#" + id + "-glow)"}>
