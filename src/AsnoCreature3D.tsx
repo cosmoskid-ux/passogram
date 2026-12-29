@@ -244,9 +244,38 @@ function createRig(colour: string, eyeColour: string) {
   return { root, body, head, ears, arms, armTethers, legs, feet, eyes, eyeLids, tail, core, coreLight, hoverPads, mouth, accessory } satisfies CreatureRig;
 }
 
-function addAccessory(rig: CreatureRig, kind: string) {
+function addAccessory(rig: CreatureRig, kind: string, outfit: string) {
   rig.accessory.clear();
   const gold = material("#E9D18E", 0.24, 0.18);
+  const pearl = material("#E7F4EF", 0.28, 0.08);
+
+  // Preserve the existing saved outfit choices without covering ASNO's organic silhouette.
+  if (outfit === "royal") {
+    const crown = new THREE.Group();
+    const band = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.035, 8, 36), gold);
+    band.position.y = 1.42;
+    crown.add(band);
+    for (let i = -1; i <= 1; i++) {
+      const point = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.22, 8), gold);
+      point.position.set(i * 0.2, 1.56 - Math.abs(i) * 0.035, 0.03);
+      crown.add(point);
+    }
+    rig.accessory.add(crown);
+  } else if (outfit === "space-explorer") {
+    const badge = new THREE.Mesh(new THREE.OctahedronGeometry(0.12, 1), material("#8EDCF0", 0.2, 0.12));
+    badge.position.set(0.55, -0.42, 0.57);
+    rig.accessory.add(badge);
+  } else if (outfit === "casual") {
+    const band = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.025, 7, 40, Math.PI), material("#E9A8C7"));
+    band.position.set(0, 1.22, 0.06);
+    band.rotation.x = 0.08;
+    rig.accessory.add(band);
+  } else if (outfit === "futuristic") {
+    const detail = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.018, 6, 32), pearl);
+    detail.position.set(0, -0.2, 0.69);
+    rig.accessory.add(detail);
+  }
+
   if (kind === "halo") {
     const halo = new THREE.Mesh(new THREE.TorusGeometry(0.38, 0.025, 8, 40), gold);
     halo.position.set(0, 1.66, 0.02);
@@ -311,6 +340,9 @@ export function AsnoCreature3D({
     renderer.toneMappingExposure = 1.12;
     renderer.setClearColor(0x000000, 0);
     renderer.domElement.className = "asno-creature-canvas";
+    renderer.domElement.style.display = "block";
+    renderer.domElement.style.width = "100%";
+    renderer.domElement.style.height = "100%";
     renderer.domElement.setAttribute("aria-hidden", "true");
     host.appendChild(renderer.domElement);
 
@@ -328,7 +360,7 @@ export function AsnoCreature3D({
     const rig = createRig(safeColour(propsRef.current.colour), safeColour(propsRef.current.eyeColour, "#B9A4FF"));
     rig.root.position.y = -0.02;
     scene.add(rig.root);
-    addAccessory(rig, propsRef.current.accessory);
+    addAccessory(rig, propsRef.current.accessory, propsRef.current.outfit);
 
     const floorGlow = new THREE.Mesh(
       new THREE.CircleGeometry(1.12, 40),
@@ -372,13 +404,14 @@ export function AsnoCreature3D({
       rig.root.position.y = bob + (flying ? 0.17 : 0);
       rig.root.rotation.y = p.action === "spin" ? Math.sin(t * 2.2) * 0.6 : Math.sin(t * 0.42) * 0.045;
       rig.root.rotation.z = p.action === "nod" ? Math.sin(t * 7) * 0.08 : flying ? Math.sin(t * 2.1) * 0.045 : 0;
-      rig.head.rotation.z = p.action === "curious" ? Math.sin(t * 1.8) * 0.12 : Math.sin(t * 0.8) * 0.018;
+      rig.head.rotation.z = p.action === "curious" ? Math.sin(t * 1.8) * 0.12 : p.action === "thinking" ? -0.09 : p.action === "playful" ? Math.sin(t * 3) * 0.08 : Math.sin(t * 0.8) * 0.018;
       rig.ears.forEach((ear, index) => {
         const side = index === 0 ? -1 : 1;
         ear.rotation.z = side * (-0.28 + Math.sin(t * 1.65 + index) * 0.045 + (excited ? Math.sin(t * 7.5) * 0.09 : 0));
         ear.rotation.x = Math.sin(t * 1.25 + index) * 0.045;
       });
-      const blink = resting ? 0.06 : (Math.sin(t * 1.7) > 0.985 || (t % 4.1) < 0.12 ? 0.08 : 1);
+      const surprised = p.action === "surprised";
+      const blink = resting ? 0.06 : (Math.sin(t * 1.7) > 0.985 || (t % 4.1) < 0.12 ? 0.08 : surprised ? 1.16 : 1);
       rig.eyes.forEach((eye, index) => {
         eye.scale.y = blink;
         rig.eyeLids[index].position.y = blink < 0.2 ? 0.79 : 1.03;
@@ -408,6 +441,7 @@ export function AsnoCreature3D({
       rig.core.scale.setScalar(1 + (excited ? 0.12 : 0.035) * (0.5 + Math.sin(t * 3.2) * 0.5));
       rig.coreLight.intensity = excited ? 1.1 : resting ? 0.16 : 0.48;
       rig.coreLight.distance = excited ? 2.2 : 1.6;
+      rig.mouth.scale.set(1, surprised ? 1.75 : resting ? 0.72 : 1, 1);
       rig.accessory.rotation.y = Math.sin(t * 1.2) * 0.06;
 
       const desiredBody = safeColour(p.colour);
@@ -427,9 +461,10 @@ export function AsnoCreature3D({
         const iris = eye.children[1] as THREE.Mesh;
         (iris.material as THREE.MeshPhysicalMaterial).color.set(desiredEye);
       });
-      if (p.accessory !== (host.dataset.accessory || "")) {
-        addAccessory(rig, p.accessory);
-        host.dataset.accessory = p.accessory;
+      const appearanceKey = p.accessory + "|" + p.outfit;
+      if (appearanceKey !== (host.dataset.appearance || "")) {
+        addAccessory(rig, p.accessory, p.outfit);
+        host.dataset.appearance = appearanceKey;
       }
       renderer.render(scene, camera);
     };
