@@ -212,22 +212,9 @@ export function SnapsScreen({ userId, username, fullName, avatarUrl }: {
     <header className="snaps-heading"><span>SNAPS</span><button type="button" onClick={() => void loadSnaps()} aria-label="Refresh Snaps">↻</button></header>
     {error && <p className="snaps-status is-error" role="alert">{error}</p>}
     {loading ? <p className="snaps-status">Loading Snaps…</p> : <div className="snaps-grid">
-      <div className="snap-tile snap-create-tile">
-        <span className="snap-tile-owner">{avatarUrl ? <img src={avatarUrl} alt=""/> : <i>{initials(ownProfile)}</i>}<strong>{ownProfile.username ? "@" + ownProfile.username : ownProfile.full_name || "You"}</strong></span>
-        {groups.find(group => group.owner.id === userId)?.snaps.length ? <button type="button" className="snap-count" aria-label="View your Snaps" onClick={() => { const mine = groups.find(group => group.owner.id === userId); if (mine) void openGroup(mine); }}>{groups.find(group => group.owner.id === userId)?.snaps.length}</button> : null}
-        <button type="button" className="snap-create-camera" onClick={() => setPickerOpen(true)} disabled={creating} aria-label="Create a Snap"><Camera size={30}/></button>
-        <span className="snap-create-label">Create Snap</span>
-      </div>
-      {groups.filter(group => group.owner.id !== userId).map(group => {
-        const latest = group.snaps[group.snaps.length - 1];
-        const name = group.owner.username ? "@" + group.owner.username : group.owner.full_name || "Passogram member";
-        return <button type="button" className="snap-tile snap-person-tile" key={group.owner.id} onClick={() => void openGroup(group)} style={{ backgroundImage: "linear-gradient(180deg,rgba(5,7,20,.08),rgba(5,7,20,.72)),url(" + JSON.stringify(latest.mediaUrl) + ")" }}>
-          <span className="snap-tile-owner">{group.owner.avatar_url ? <img src={group.owner.avatar_url} alt=""/> : <i>{initials(group.owner)}</i>}<strong>{name}</strong></span>
-          <span className="snap-count">{group.snaps.length}</span>
-          <time>{relativeTime(latest.created_at)}</time>
-        </button>;
-      })}
-      {!groups.some(group => group.owner.id !== userId) && <div className="snaps-empty">People's photo Snaps will appear here.</div>}
+      <div className="snap-tile snap-create-tile"><button type="button" className="snap-create-camera" onClick={() => setPickerOpen(true)} disabled={creating} aria-label="Add Snap"><Camera size={30}/><strong>Add Snap</strong></button></div>
+      {(() => { const mine = groups.find(group => group.owner.id === userId); const latest = mine?.snaps[mine.snaps.length - 1]; return <button type="button" className="snap-tile snap-collection-tile" onClick={() => mine && void openGroup(mine)} disabled={!mine} style={latest ? { backgroundImage: "linear-gradient(180deg,rgba(5,7,20,.08),rgba(5,7,20,.72)),url(" + JSON.stringify(latest.mediaUrl) + ")" } : undefined}><span className="snap-tile-owner">{avatarUrl ? <img src={avatarUrl} alt=""/> : <i>{initials(ownProfile)}</i>}<strong>{ownProfile.username ? "@" + ownProfile.username : ownProfile.full_name || "You"}</strong></span>{mine && <span className="snap-count">{mine.snaps.length}</span>}<span className="snap-tile-caption">Your Snaps</span>{!mine && <small>No Snaps yet</small>}</button>; })()}
+      {(() => { const people = groups.filter(group => group.owner.id !== userId); const first = people[0]; const cover = first?.snaps[first.snaps.length - 1]; return <button type="button" className="snap-tile snap-people-tile" onClick={() => first && void openGroup(first, people.map(group => group.owner.id))} disabled={!first} style={cover ? { backgroundImage: "linear-gradient(180deg,rgba(5,7,20,.08),rgba(5,7,20,.72)),url(" + JSON.stringify(cover.mediaUrl) + ")" } : undefined}><span className="snap-tile-owner">{first?.owner.avatar_url ? <img src={first.owner.avatar_url} alt=""/> : <i>{first ? initials(first.owner) : "P"}</i>}<strong>{first?.owner.username ? "@" + first.owner.username : first?.owner.full_name || "Passogram"}</strong></span>{people.length > 0 && <span className="snap-count">{people.reduce((sum, group) => sum + group.snaps.length, 0)}</span>}<span className="snap-tile-caption">People's Snaps</span>{!first && <small>Friends' Snaps appear here</small>}</button>; })()}
     </div>}
     {notice && <p className="snaps-status" role="status">{notice}</p>}
     {pickerOpen && <div className="snaps-picker-backdrop" onClick={() => setPickerOpen(false)}><section className="snaps-picker" onClick={event => event.stopPropagation()}><button type="button" className="snaps-picker-close" onClick={() => setPickerOpen(false)} aria-label="Close"><X size={19}/></button><strong>Create a Snap</strong><button type="button" disabled={creating} onClick={() => cameraInputRef.current?.click()}><Camera size={20}/> Take a quick Snap</button><button type="button" disabled={creating} onClick={() => galleryInputRef.current?.click()}><span>▧</span> Choose from Gallery</button>{creating && <small>Uploading photo…</small>}</section></div>}
