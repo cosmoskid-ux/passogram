@@ -76,6 +76,10 @@ export function AsnoLivingWorld({ userId, record, onCare, onCustomize, onClose }
   }, [record.care_points, stageIndex]);
   const remaining = world.rest_completes_at ? Math.max(0, new Date(world.rest_completes_at).getTime() - clock) : 0;
   const resting = remaining > 0;
+  useEffect(() => {
+    if (!world.rest_completes_at || remaining > 0 || world.energy === 100) return;
+    void persist({ ...world, energy: 100, last_rest_started_at: null, rest_completes_at: null });
+  }, [world.rest_completes_at, remaining, world.energy, world, persist]);
   const restLabel = Math.floor(remaining / 3600000) + "h " + Math.floor((remaining % 3600000) / 60000) + "m";
   const place = ENVIRONMENTS.find(item => item.id === world.active_environment) || ENVIRONMENTS[0];
   const creature = <AsnoCreature3D colour={record.color} outfit={record.outfit} stage={record.form_stage} sleepy={record.hibernating || resting}/>;
@@ -103,10 +107,15 @@ export function AsnoLivingWorld({ userId, record, onCare, onCustomize, onClose }
     setMessage("ASNO discovered " + name + "!");
   };
   const explore = () => {
+    if (record.hibernating || saving) return;
     const unlocked = ENVIRONMENTS.filter(item => world.unlocked_environments.includes(item.id));
     const target = unlocked[Math.floor(Math.random() * unlocked.length)] || ENVIRONMENTS[0];
-    void persist({ ...world, active_environment: target.id });
-    discover(target.id);
+    const name = DISCOVERIES[(world.discoveries.length * 3 + clock) % DISCOVERIES.length];
+    const item = { id: String(clock), name, environment: target.id, found_at: new Date().toISOString() };
+    const hasMilestone = world.milestones.some(item => item.id === "first-discovery");
+    const milestones = hasMilestone ? world.milestones : [...world.milestones, { id: "first-discovery", title: "First discovery", detail: "ASNO found something special while exploring.", achieved_at: new Date().toISOString() }];
+    void persist({ ...world, active_environment: target.id, discoveries: [item, ...world.discoveries], happiness: Math.min(100, world.happiness + 4), milestones });
+    setMessage("ASNO explored " + target.name + " and discovered " + name + "!");
   };
 
   if (loading) return <div className="asno-world-loading">Preparing ASNO's world…</div>;
