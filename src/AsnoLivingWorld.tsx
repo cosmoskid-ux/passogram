@@ -7,7 +7,7 @@ import type { CSSProperties } from "react";
 type Companion = { user_id: string; color: string; outfit: string; display_name: string | null; hibernating: boolean; food_level: number; water_level: number; care_points: number; form_stage: string; };
 type Discovery = { id: string; name: string; environment: string; found_at: string; };
 type Milestone = { id: string; title: string; detail: string; achieved_at: string; };
-type WorldState = { user_id: string; cleanliness: number; energy: number; happiness: number; eye_color: string; accessory: string; personality: string; active_environment: string; unlocked_environments: string[]; discoveries: Discovery[]; milestones: Milestone[]; exploration_mode: "direct" | "autonomous"; last_rest_started_at: string | null; rest_completes_at: string | null; };
+type WorldState = { user_id: string; cleanliness: number; energy: number; happiness: number; eye_color: string; accessory: string; personality: string; active_environment: string; unlocked_environments: string[]; discoveries: Discovery[]; milestones: Milestone[]; exploration_mode: "direct" | "autonomous"; last_rest_started_at: string | null; rest_completes_at: string | null; hibernation_started_at: string | null; };
 type Props = { userId: string; record: Companion; onCare: (kind: "food" | "water" | "hibernate") => void; onCustomize: () => void; onClose: () => void; onAppearanceChange: (eyeColour: string, accessory: string) => void; };
 
 const ENVIRONMENTS = [
@@ -21,7 +21,7 @@ const STAGES = ["baby", "young", "advanced", "rare", "legendary"];
 const FOODS = ["Apple slices", "Blueberries", "Warm porridge", "Sweet pear"];
 const DISCOVERIES = ["A moonlit feather", "A tiny glowing seed", "A smooth river stone", "A curious little beetle", "A fallen star charm", "A hidden flower"];
 const EYES: Record<string, string> = { violet: "#B9A4FF", blue: "#78C8FF", green: "#8FE0B6", amber: "#F5C66F", rose: "#F3A9C8", silver: "#D8E4F0" };
-const defaults = (userId: string): WorldState => ({ user_id: userId, cleanliness: 100, energy: 100, happiness: 100, eye_color: "violet", accessory: "none", personality: "curious", active_environment: "garden", unlocked_environments: ["garden"], discoveries: [], milestones: [], exploration_mode: "direct", last_rest_started_at: null, rest_completes_at: null });
+const defaults = (userId: string): WorldState => ({ user_id: userId, cleanliness: 100, energy: 100, happiness: 100, eye_color: "violet", accessory: "none", personality: "curious", active_environment: "garden", unlocked_environments: ["garden"], discoveries: [], milestones: [], exploration_mode: "direct", last_rest_started_at: null, rest_completes_at: null, hibernation_started_at: null });
 
 export function AsnoLivingWorld({ userId, record, onCare, onCustomize, onClose, onAppearanceChange }: Props) {
   const [world, setWorld] = useState<WorldState>(() => defaults(userId));
@@ -29,6 +29,7 @@ export function AsnoLivingWorld({ userId, record, onCare, onCustomize, onClose, 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
+  const [animation, setAnimation] = useState("idle");
   const [clock, setClock] = useState(Date.now());
 
   const persist = useCallback(async (next: WorldState) => {
@@ -62,10 +63,10 @@ export function AsnoLivingWorld({ userId, record, onCare, onCustomize, onClose, 
   }, [userId, record.form_stage]);
 
   useEffect(() => {
-    if (!world.rest_completes_at) return;
+    if (!world.rest_completes_at || record.hibernating) return;
     const timer = window.setInterval(() => setClock(Date.now()), 1000);
     return () => window.clearInterval(timer);
-  }, [world.rest_completes_at]);
+  }, [world.rest_completes_at, record.hibernating]);
 
   const stageIndex = Math.max(0, STAGES.indexOf(record.form_stage));
   const evolution = useMemo(() => {
@@ -77,21 +78,23 @@ export function AsnoLivingWorld({ userId, record, onCare, onCustomize, onClose, 
   const remaining = world.rest_completes_at ? Math.max(0, new Date(world.rest_completes_at).getTime() - clock) : 0;
   const resting = remaining > 0;
   useEffect(() => {
-    if (!world.rest_completes_at || remaining > 0 || world.energy === 100) return;
+    if (!world.rest_completes_at || record.hibernating || remaining > 0 || world.energy === 100) return;
     void persist({ ...world, energy: 100, last_rest_started_at: null, rest_completes_at: null });
-  }, [world.rest_completes_at, remaining, world.energy, world, persist]);
+  }, [world.rest_completes_at, remaining, world.energy, world, persist, record.hibernating]);
   const restLabel = Math.floor(remaining / 3600000) + "h " + Math.floor((remaining % 3600000) / 60000) + "m";
   const place = ENVIRONMENTS.find(item => item.id === world.active_environment) || ENVIRONMENTS[0];
-  const creature = <AsnoCreature3D colour={record.color} outfit={record.outfit} stage={record.form_stage} sleepy={record.hibernating || resting} eyeColour={EYES[world.eye_color] || EYES.violet} accessory={world.accessory}/>;
+  const creature = <AsnoCreature3D colour={record.color} outfit={record.outfit} stage={record.form_stage} sleepy={record.hibernating || resting} eyeColour={EYES[world.eye_color] || EYES.violet} accessory={world.accessory} action={animation}/>;
   const change = (patch: Partial<WorldState>) => void persist({ ...world, ...patch });
 
   const bathe = () => {
     if (record.hibernating || saving) return;
+    setAnimation("bath");
     void persist({ ...world, cleanliness: 100, happiness: Math.min(100, world.happiness + 8) });
     setMessage("Bath time! ASNO is fresh and happy.");
   };
   const sleep = () => {
     if (record.hibernating || saving || resting) return;
+    setAnimation("sleep");
     const started = new Date().toISOString();
     const completes = new Date(Date.now() + 6 * 60 * 60 * 1000).toISOString();
     void persist({ ...world, energy: Math.max(world.energy, 5), last_rest_started_at: started, rest_completes_at: completes });
@@ -143,8 +146,8 @@ export function AsnoLivingWorld({ userId, record, onCare, onCustomize, onClose, 
         {([["Fullness", record.food_level], ["Hydration", record.water_level], ["Cleanliness", world.cleanliness], ["Energy", resting ? Math.min(100, world.energy + (1 - remaining / (6 * 3600000)) * (100 - world.energy)) : world.energy], ["Happiness", world.happiness]] as Array<[string, number]>).map(([label, value]) => <div key={label}><span>{label}</span><strong>{Math.round(value)}%</strong><i><b style={{ width: Math.max(0, Math.min(100, value)) + "%" }}/></i></div>)}
       </div>
       <div className="asno-world-care-actions">
-        <button disabled={record.hibernating || saving} onClick={() => onCare("food")}><Utensils/>Feed ASNO<small>{FOODS[world.discoveries.length % FOODS.length]}</small></button>
-        <button disabled={record.hibernating || saving} onClick={() => onCare("water")}><Droplets/>Give a drink<small>Fresh water</small></button>
+        <button disabled={record.hibernating || saving} onClick={() => { setAnimation("eat"); onCare("food"); }}><Utensils/>Feed ASNO<small>{FOODS[world.discoveries.length % FOODS.length]}</small></button>
+        <button disabled={record.hibernating || saving} onClick={() => { setAnimation("drink"); onCare("water"); }}><Droplets/>Give a drink<small>Fresh water</small></button>
         <button disabled={record.hibernating || saving} onClick={bathe}><Bath/>Bath time<small>Gentle warm water</small></button>
         <button disabled={record.hibernating || saving || resting} onClick={sleep}><BedDouble/>Sleep<small>{resting ? "Resting · " + restLabel : "A peaceful six-hour rest"}</small></button>
         <button disabled={saving} onClick={() => onCare("hibernate")}><Moon/>{record.hibernating ? "Wake from hibernation" : "Hibernate"}<small>Preserve ASNO's current state</small></button>
