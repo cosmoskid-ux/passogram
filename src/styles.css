@@ -7099,3 +7099,91 @@ html[data-passogram-mode="light"] input:not([type="checkbox"]):not([type="color"
 html[data-passogram-mode="light"] textarea { color:#28263A; }
 @media (min-width:700px) { .ps-settings { width:min(100% - 48px,720px); padding-top:26px; } .ps-category-row { min-height:73px; padding:13px 16px; } }
 @media (prefers-reduced-motion:reduce) { .ps-category-row { transition:none; } }
+
+
+/* Passogram Inbox — pitch-black and deep-blue visual treatment.
+   Scoped to the Messages screen; conversation behavior and other screens stay unchanged. */
+.messages-screen {
+  color: #f4f7ff;
+  background: #030508;
+  --inbox-blue: #176bff;
+  --inbox-midnight: #0b1730;
+  --inbox-muted: #9aa9c2;
+}
+.messages-screen .messages-header,
+.messages-screen .thoughts-header {
+  color: #f4f7ff;
+}
+.messages-screen .thoughts-heading { color: #f4f7ff; }
+.messages-screen .thoughts-subtitle { color: #8294b4; }
+.messages-screen .thoughts-strip { border-color: rgba(70,119,205,.16); }
+.messages-screen .thought-name { color: #dce6fb; }
+.messages-screen .thought-avatar-wrap {
+  border-color: rgba(226,237,255,.94);
+  box-shadow: 0 0 0 1px rgba(42,91,171,.22);
+}
+.messages-screen .thought-add {
+  border-color: #030508;
+  color: #fff;
+  background: #176bff;
+}
+.messages-screen .thought-online-dot { border-color: #030508; }
+.messages-screen .messages-title-row h1 {
+  color: #f5f8ff;
+  letter-spacing: -.045em;
+}
+.messages-screen .messages-count { color: #8fa4c8; }
+.messages-screen .new-message-button {
+  border-color: rgba(74,132,237,.42);
+  color: #dce9ff;
+  background: linear-gradient(145deg,rgba(20,48,91,.82),rgba(7,18,38,.96));
+}
+.messages-screen .inbox-search {
+  border-color: rgba(75,117,190,.25);
+  color: #a9bbdc;
+  background: #0a1428;
+}
+.messages-screen .inbox-search:focus-within {
+  border-color: rgba(47,117,255,.78);
+  box-shadow: 0 0 0 2px rgba(23,107,255,.12);
+}
+.messages-screen .inbox-search input { color: #f2f6ff; }
+.messages-screen .inbox-search input::placeholder { color: #8193b3; }
+.messages-screen .messages-shortcut { color: #b9c8e2; }
+.messages-screen .messages-shortcut-icon {
+  border-color: rgba(74,127,216,.28);
+  color: #a9c8ff;
+  background: linear-gradient(145deg,rgba(18,43,83,.9),rgba(7,15,30,.96));
+}
+.messages-screen .conversation-row {
+  border-bottom-color: rgba(100,133,190,.14);
+  transition: background-color .16s ease;
+}
+.messages-screen .conversation-row:active,
+.messages-screen .conversation-row:focus-visible {
+  background: rgba(18,48,94,.28);
+  outline-color: rgba(52,126,255,.7);
+}
+.messages-screen .conversation-avatar-wrap {
+  border-color: rgba(62,119,218,.78);
+  background: #081326;
+}
+.messages-screen .conversation-online-dot { border-color: #030508; }
+.messages-screen .conversation-name-line,
+.messages-screen .conversation-name-button { color: #f1f5ff; }
+.messages-screen .conversation-preview { color: #9eacc4; }
+.messages-screen .conversation-activity { color: #8294b0; }
+.messages-screen .conversation-activity.is-online { color: #62d99b; }
+.messages-screen .conversation-meta { color: #8292ad; }
+.messages-screen .conversation-unread {
+  min-width: 19px;
+  height: 19px;
+  padding: 0 5px;
+  border: 1px solid rgba(117,169,255,.38);
+  border-radius: 999px;
+  color: #fff;
+  background: #176bff;
+  box-shadow: 0 0 12px rgba(23,107,255,.28);
+  font-size: .61rem;
+}
+.messages-screen .messages-empty { color: #9eacc4; }
