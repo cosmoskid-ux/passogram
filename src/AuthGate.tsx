@@ -202,7 +202,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener("passogram:secure-account", openUpgrade);
   }, []);
 
-  async function routeAuthenticatedAccount(user: { id: string; is_anonymous?: boolean; user_metadata?: Record<string, unknown> }, showReturningConfirmation = false) {
+  async function routeAuthenticatedAccount(user: { id: string; is_anonymous?: boolean; user_metadata?: Record<string, unknown>; app_metadata?: Record<string, unknown> }, showReturningConfirmation = false) {
     if (oauthGateInProgressRef.current) return;
     oauthGateInProgressRef.current = true;
     profileDraftUserIdRef.current = user.id;
@@ -238,6 +238,14 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
           setHasAppSession(true);
         }
       } else {
+        // Only Google registrations enter the one-hour cleanup queue. Email
+        // and anonymous account setup continue through their existing paths.
+        const appMetadata = user.app_metadata ?? {};
+        const googleProviders = Array.isArray(appMetadata.providers) ? appMetadata.providers : [];
+        if (appMetadata.provider === "google" && googleProviders.includes("google")) {
+          const { error: registrationTrackingError } = await supabase.rpc("mark_incomplete_google_registration");
+          if (registrationTrackingError) throw registrationTrackingError;
+        }
         setProfileName(String(existingProfile?.full_name ?? metadata.full_name ?? metadata.name ?? ""));
         setProfileUsername(String(existingProfile?.username ?? metadata.username ?? "").replace(/^@/, "").toLowerCase());
         setProfilePhoto(null);
@@ -254,7 +262,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
     }
   }
 
-  async function routeGoogleAccount(user: { id: string; is_anonymous?: boolean; user_metadata?: Record<string, unknown> }) {
+  async function routeGoogleAccount(user: { id: string; is_anonymous?: boolean; user_metadata?: Record<string, unknown>; app_metadata?: Record<string, unknown> }) {
     await routeAuthenticatedAccount(user, true);
   }
 
