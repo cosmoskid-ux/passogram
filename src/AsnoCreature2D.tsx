@@ -147,6 +147,7 @@ export function AsnoCreature2D({
         <g clipPath={"url(#" + id + "-body-clip)"}>
           <ellipse cx="137" cy="142" rx="66" ry="35" fill="#FFFFFF" opacity=".12"/>
           {furLines.map((d, index) => <path key={index} d={d} fill="none" stroke="#F1FFF8" strokeWidth="2.2" strokeLinecap="round" opacity={index < 2 ? ".54" : ".38"}/>)}
+          <g className="asno-2d-belly"><ellipse cx="170" cy="237" rx="55" ry="39" fill="#FFFFFF" opacity=".15"/><path d="M126 224Q139 211 151 222 M118 238Q133 226 145 239 M127 253Q140 242 151 253 M157 267Q170 254 183 267 M189 253Q201 242 213 253 M195 239Q207 226 222 238 M189 222Q201 211 214 224" fill="none" stroke="#FFFFFF" strokeWidth="2.5" strokeLinecap="round" opacity=".48"/><path d="M145 231q8-7 15 0 M179 231q8-7 15 0 M151 249q8-7 15 0 M174 249q8-7 15 0" fill="none" stroke="#F7FFF9" strokeWidth="2" strokeLinecap="round" opacity=".36"/></g>
           <path d="M84 163Q95 104 155 117" fill="none" stroke="#FFFFFF" strokeWidth="4" opacity=".17" strokeLinecap="round"/>
           <path d="M253 230Q235 280 184 292" fill="none" stroke="#416F63" strokeWidth="5" opacity=".10" strokeLinecap="round"/>
         </g>
@@ -168,7 +169,7 @@ export function AsnoCreature2D({
           <ellipse cx="213" cy="213" rx="3.2" ry="4.2" fill="#E6DCFF"/>
           <path d="M183 185Q194 167 213 175" fill="none" stroke="#FFFFFF" strokeWidth="2" opacity=".32" strokeLinecap="round"/>
         </g>
-        <path className="asno-2d-mouth" d="M160 244Q170 251 180 244" fill="none" stroke="#668D80" strokeWidth="3" strokeLinecap="round"/>
+        <g className="asno-2d-expression"><path className="asno-2d-cheek asno-2d-cheek-left" d="M105 232q8-5 16 0" fill="none" stroke="#E99DBA" strokeWidth="4" strokeLinecap="round" opacity=".38"/><path className="asno-2d-cheek asno-2d-cheek-right" d="M219 232q8-5 16 0" fill="none" stroke="#E99DBA" strokeWidth="4" strokeLinecap="round" opacity=".38"/><path className="asno-2d-mouth" d="M157 243 C163 252 177 252 183 243" fill="none" stroke="#668D80" strokeWidth="3.2" strokeLinecap="round"/></g>
       </g>
 
       {/* Optional existing accessory choices remain available without changing the body. */}
