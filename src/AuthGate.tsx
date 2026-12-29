@@ -297,7 +297,10 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
       }
       if (event === "PASSWORD_RECOVERY") {
         setRecoveryMode(true); setScreen("setPassword"); setHasAppSession(false); setChecking(false);
-      } else if (session?.user.user_metadata?.passogram_registration_pending) {
+      } else if (event === "SIGNED_IN" && session?.user.user_metadata?.passogram_registration_pending) {
+        // Only a fresh sign-in should enforce the pending-registration gate.
+        // USER_UPDATED and TOKEN_REFRESHED can fire during onboarding (including
+        // profile-photo upload) and must never send the user back to Welcome.
         setScreen("welcome"); setHasAppSession(false); setChecking(false);
       } else if (event === "SIGNED_IN" && session?.user.is_anonymous && !registrationFlowRef.current) {
         void routeAuthenticatedAccount(session.user);
