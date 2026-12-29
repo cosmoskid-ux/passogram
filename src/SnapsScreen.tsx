@@ -108,17 +108,20 @@ export function SnapsScreen({ userId, username, fullName, avatarUrl }: {
           await supabase.from("snaps").delete().in("id", expiredRows.map(row => row.id)).eq("owner_id", userId);
         }
       }
-      const { data, error: snapError } = await supabase.from("snaps").select("id,owner_id,media_path,created_at,expires_at")
+      const { data, error: snapError } = await supabase.from("snaps").select("id,owner_id,media_path,created_at,expires_at,theme_id,background_colors")
         .gt("expires_at", now).order("created_at", { ascending: false }).limit(150);
       if (snapError) throw snapError;
       const rows = data ?? [];
       const ownerIds = [...new Set(rows.map(row => row.owner_id))];
-      const [profileResult, likeResult] = await Promise.all([
+      const ownSnapIds = rows.filter(row => row.owner_id === userId).map(row => row.id);
+      const [profileResult, likeResult, viewResult] = await Promise.all([
         ownerIds.length ? supabase.from("profiles").select("id,username,full_name,avatar_url").in("id", ownerIds) : Promise.resolve({ data: [], error: null }),
-        rows.length ? supabase.from("snap_likes").select("snap_id,user_id").in("snap_id", rows.map(row => row.id)) : Promise.resolve({ data: [], error: null })
+        rows.length ? supabase.from("snap_likes").select("snap_id,user_id").in("snap_id", rows.map(row => row.id)) : Promise.resolve({ data: [], error: null }),
+        ownSnapIds.length ? supabase.from("snap_views").select("snap_id").in("snap_id", ownSnapIds) : Promise.resolve({ data: [], error: null })
       ]);
       if (profileResult.error) throw profileResult.error;
       if (likeResult.error) throw likeResult.error;
+      if (viewResult.error) throw viewResult.error;
       const profileMap = new Map((profileResult.data ?? []).map(profile => [profile.id, profile as SnapProfile]));
       const hydrated = await Promise.all(rows.map(async row => {
         const { data: signed, error: signedError } = await supabase.storage.from("passogram-media").createSignedUrl(row.media_path, 60 * 60);
@@ -139,6 +142,9 @@ export function SnapsScreen({ userId, username, fullName, avatarUrl }: {
       (likeResult.data ?? []).forEach(row => { counts[row.snap_id] = (counts[row.snap_id] ?? 0) + 1; });
       setLikeCounts(counts);
       setLikedIds((likeResult.data ?? []).filter(row => row.user_id === userId).map(row => row.snap_id));
+      const views: Record<string,number> = {};
+      (viewResult.data ?? []).forEach(row => { views[row.snap_id] = (views[row.snap_id] ?? 0) + 1; });
+      setViewerCounts(views);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Snaps couldn't be loaded.");
     } finally {
@@ -162,31 +168,81 @@ export function SnapsScreen({ userId, username, fullName, avatarUrl }: {
     id: userId, username: username.replace(/^@/, ""), full_name: fullName, avatar_url: avatarUrl
   }), [userId, username, fullName, avatarUrl]);
 
-  async function uploadSnap(file?: File | null) {
+  function stopCamera() {
+    cameraStreamRef.current?.getTracks().forEach(track => track.stop());
+    cameraStreamRef.current = null; setCameraActive(false);
+  }
+
+  async function openCamera(facing: "environment" | "user" = cameraFacing) {
+    setCameraFacing(facing); setCreationStep("camera"); setPickerOpen(true);
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setNotice("Live camera isn't available here. Choose a photo from your gallery instead.");
+      window.setTimeout(() => cameraInputRef.current?.click(), 100); return;
+    }
+    try {
+      stopCamera();
+      const stream = await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:facing},width:{ideal:1920},height:{ideal:1080}}});
+      cameraStreamRef.current = stream; setCameraActive(true); setNotice("");
+    } catch { setNotice("Camera permission wasn't available. You can still choose a photo from your gallery."); }
+  }
+
+  useEffect(() => {
+    if (!cameraActive || !videoRef.current || !cameraStreamRef.current) return;
+    videoRef.current.srcObject = cameraStreamRef.current;
+    void videoRef.current.play().catch(() => undefined);
+  }, [cameraActive]);
+
+  async function selectSnapPhoto(file?: File | null) {
     if (!file || !userId) return;
     if (!file.type.startsWith("image/")) { setNotice("Snaps only support photos."); return; }
+    stopCamera();
+    if (capturedPreview) URL.revokeObjectURL(capturedPreview);
+    setCapturedFile(file); setCapturedPreview(URL.createObjectURL(file));
+    setSelectedTheme("adaptive"); setBackgroundColors(await extractBackgroundColors(file));
+    setCreationStep("theme"); setPickerOpen(true); setNotice("");
+  }
+
+  async function capturePhoto() {
+    const video=videoRef.current;
+    if(!video || !video.videoWidth || !video.videoHeight) return;
+    const canvas=document.createElement("canvas"); canvas.width=video.videoWidth; canvas.height=video.videoHeight;
+    const context=canvas.getContext("2d"); if(!context) return;
+    if(cameraFacing==="user"){context.translate(canvas.width,0);context.scale(-1,1);}
+    context.drawImage(video,0,0,canvas.width,canvas.height);
+    canvas.toBlob(blob=>{
+      if(!blob){setNotice("The photo couldn't be captured. Please try again.");return;}
+      void selectSnapPhoto(new File([blob],"passogram-snap-"+Date.now()+".jpg",{type:"image/jpeg",lastModified:Date.now()}));
+    },"image/jpeg",.94);
+  }
+
+  async function submitSnap() {
+    if(!capturedFile || !userId) return;
     setCreating(true); setNotice("");
     try {
-      const extension = file.name.split(".").pop()?.toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
-      const id = crypto.randomUUID();
-      const path = userId + "/snaps/" + id + "." + extension;
-      const { error: uploadError } = await supabase.storage.from("passogram-media").upload(path, file, { contentType: file.type, upsert: false });
-      if (uploadError) throw uploadError;
-      const { error: insertError } = await supabase.from("snaps").insert({ id, owner_id: userId, media_path: path });
-      if (insertError) {
-        await supabase.storage.from("passogram-media").remove([path]);
-        throw insertError;
-      }
-      setPickerOpen(false);
-      await loadSnaps();
-      setNotice("Snap added. It will disappear after 24 hours.");
-    } catch (cause) {
-      setNotice(cause instanceof Error ? cause.message : "Your Snap couldn't be uploaded.");
-    } finally {
-      setCreating(false);
-      if (cameraInputRef.current) cameraInputRef.current.value = "";
-      if (galleryInputRef.current) galleryInputRef.current.value = "";
-    }
+      const extension=capturedFile.type==="image/png"?"png":capturedFile.type==="image/webp"?"webp":"jpg";
+      const id=crypto.randomUUID(), path=userId+"/snaps/"+id+"."+extension;
+      const {error:uploadError}=await supabase.storage.from("passogram-media").upload(path,capturedFile,{contentType:capturedFile.type,upsert:false});
+      if(uploadError) throw uploadError;
+      const {error:insertError}=await supabase.from("snaps").insert({id,owner_id:userId,media_path:path,theme_id:selectedTheme,background_colors:backgroundColors});
+      if(insertError){await supabase.storage.from("passogram-media").remove([path]);throw insertError;}
+      setPickerOpen(false);stopCamera();
+      if(capturedPreview)URL.revokeObjectURL(capturedPreview);
+      setCapturedPreview("");setCapturedFile(null);
+      await loadSnaps();setNotice("Snap submitted to your collection. It expires 24 hours from now.");
+    } catch(cause){setNotice(cause instanceof Error?cause.message:"Your Snap couldn't be submitted.");}
+    finally{setCreating(false);if(cameraInputRef.current)cameraInputRef.current.value="";if(galleryInputRef.current)galleryInputRef.current.value="";}
+  }
+
+  function closeCreation() {
+    stopCamera();setPickerOpen(false);
+    if(capturedPreview)URL.revokeObjectURL(capturedPreview);
+    setCapturedPreview("");setCapturedFile(null);
+  }
+
+  async function recordSnapView(snap: SnapRow) {
+    if(snap.owner_id===userId)return;
+    const {error:viewError}=await supabase.from("snap_views").insert({snap_id:snap.id,viewer_id:userId});
+    if(viewError && !/duplicate key|unique constraint/i.test(viewError.message))console.warn("Snap view could not be recorded:",viewError.message);
   }
 
   function closeViewer() {
