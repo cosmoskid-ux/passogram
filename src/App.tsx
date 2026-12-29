@@ -8,6 +8,7 @@ import type { ChatPerson } from "./PrivateChat";
 import type { StudioEntry, MomentEditData, MomentEditChanges } from "./CreationStudio";
 import type { SpotlightContent } from "./SpotlightViewer";
 import { MomentEngagement } from "./MomentEngagement";
+import { SnapsScreen } from "./SnapsScreen";
 import { PushNotificationSettings } from "./PushNotificationSettings";
 import { WellnessReminders } from "./WellnessReminders";
 import { AsnoCompanion } from "./AsnoCompanion";
@@ -29,6 +30,20 @@ const GroupChatsScreen = lazy(() => import("./GroupChats"));
 const CreationStudio = lazy(() => import("./CreationStudio").then(module => ({ default: module.CreationStudio })));
 const SpotlightViewer = lazy(() => import("./SpotlightViewer").then(module => ({ default: module.SpotlightViewer })));
 const ScreenLoading = () => <div className="screen-loading" role="status">Loading Passogram…</div>;
+
+function PostPhotoCarousel({ photos }: { photos: Array<{ id: string; image: string; alt: string }> }) {
+  const [activeIndex, setActiveIndex] = useState(0);
+  return <div className="post-photo-carousel">
+    <div className="post-photo-track" onScroll={event => {
+      const element = event.currentTarget;
+      const next = Math.round(element.scrollLeft / Math.max(1, element.clientWidth));
+      setActiveIndex(Math.max(0, Math.min(photos.length - 1, next)));
+    }}>
+      {photos.map(photo => <div className="post-photo-slide" key={photo.id}><img src={photo.image} alt={photo.alt} loading="lazy" decoding="async"/></div>)}
+    </div>
+    <span className="post-photo-position" aria-label={`Photo ${activeIndex + 1} of ${photos.length}`}>{activeIndex + 1}/{photos.length}</span>
+  </div>;
+}
 
 function MomentVideoPlayer({ src, muted, mediaItemId, trimStart = 0, trimEnd, onEnded, paused = false, onProgress }: { src: string; muted: boolean; mediaItemId?: string; trimStart?: number | null; trimEnd?: number | null; onEnded?: () => void; paused?: boolean; onProgress?: (progress: number) => void }) {
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -438,7 +453,7 @@ async function uploadSharedMedia(detail: {
   location?: string; taggedPeople?: string; audience?: string; selectedTrack?: string | null;
   trimStart?: number; trimEnd?: number; videoMuted?: boolean; filterStyle?: string;
   transformStyle?: string; textLayers?: NonNullable<SpotlightContent["textLayers"]>;
-  stickers?: string[]; drawingDataUrl?: string; momentCollectionId?: string | null; onProgress?: (message: string) => void;
+  stickers?: string[]; drawingDataUrl?: string; momentCollectionId?: string | null; postAlbumId?: string | null; postAlbumPosition?: number; onProgress?: (message: string) => void;
 }): Promise<SharedMediaItem> {
   const ownerId = await getOrCreatePassogramUserId();
   const mediaToUpload = detail.media.type.startsWith("image/") ? await compressPhotoForUpload(detail.media) : detail.media;
@@ -496,7 +511,9 @@ async function uploadSharedMedia(detail: {
     text_layers: detail.textLayers ?? [],
     stickers: detail.stickers ?? [],
     drawing_data_url: detail.drawingDataUrl || null,
-    moment_collection_id: detail.momentCollectionId || null
+    moment_collection_id: detail.momentCollectionId || null,
+    post_album_id: detail.postAlbumId || null,
+    post_album_position: detail.postAlbumPosition ?? 0
   }).select("*").single();
   if (insertError || !row) {
     await supabase.storage.from("passogram-media").remove([mediaPath]);
@@ -550,7 +567,7 @@ type ProfileMoment = { id: string; owner: string; image: string; caption: string
 // A Moment collection groups multiple media items behind one profile cover.
 export type MomentCollection = { id: string; owner_id: string; title: string; cover_media_item_id: string | null; privacy: "Everyone" | "Followers" | "Only me"; sort_order: number; created_at: string; };
 type SharedMediaItem = {
-  id: string; owner_id: string; content_type: "Moments" | "Post" | "Reel"; media_path: string;
+  id: string; owner_id: string; content_type: "Moments" | "Post" | "Reel"; media_path: string; post_album_id?: string | null; post_album_position?: number;
   media_mime_type: string; media_name: string; caption: string; location: string | null;
   tagged_people: string | null; audience: "Everyone" | "Followers" | "Only me";
   selected_track: string | null; trim_start: number | null; trim_end: number | null;
@@ -624,6 +641,7 @@ type FeedPost = {
   ownerId?: string;
   processingStatus?: "processing" | "ready" | "failed";
   mediaItem?: SharedMediaItem;
+  albumItems?: Array<{ id: string; image: string; alt: string }>;
 };
 
 const posts: FeedPost[] = []; // Amara and Kai sample feed posts removed by request.
@@ -2783,6 +2801,7 @@ export default function App() {
   const [postRepostBusyIds, setPostRepostBusyIds] = useState<string[]>([]);
   const [postActionNotice, setPostActionNotice] = useState("");
   const [activeTab, setActiveTab] = useState("Home");
+  const [homeDiscoverTab, setHomeDiscoverTab] = useState<"For You" | "Popular" | "Snaps">("For You");
   const [dockExpanded, setDockExpanded] = useState(false);
   const [dockLastInteraction, setDockLastInteraction] = useState(0);
   useEffect(() => {
@@ -3258,7 +3277,7 @@ export default function App() {
 
   useEffect(() => {
     const handleCreationPublished = (event: Event) => {
-      const detail = (event as CustomEvent<{ type: "Spotlight" | "Moments" | "Post" | "Reel"; media: Blob; mediaName: string; caption: string; location?: string; taggedPeople?: string; audience?: string; selectedTrack?: string | null; trimStart?: number; trimEnd?: number; videoMuted?: boolean; filterStyle?: string; transformStyle?: string; textLayers?: NonNullable<SpotlightContent["textLayers"]>; stickers?: string[]; drawingDataUrl?: string; momentCollectionId?: string; collectionTitle?: string; setAsCover?: boolean; coverMedia?: Blob; coverMediaName?: string; onProgress?: (message: string) => void; onComplete?: (error?: Error) => void }>).detail;
+      const detail = (event as CustomEvent<{ type: "Spotlight" | "Moments" | "Post" | "Reel"; media: Blob; mediaName: string; additionalMedia?: Blob[]; additionalMediaNames?: string[]; caption: string; location?: string; taggedPeople?: string; audience?: string; selectedTrack?: string | null; trimStart?: number; trimEnd?: number; videoMuted?: boolean; filterStyle?: string; transformStyle?: string; textLayers?: NonNullable<SpotlightContent["textLayers"]>; stickers?: string[]; drawingDataUrl?: string; momentCollectionId?: string; collectionTitle?: string; setAsCover?: boolean; coverMedia?: Blob; coverMediaName?: string; onProgress?: (message: string) => void; onComplete?: (error?: Error) => void }>).detail;
       if (!detail?.media) return;
       if (detail.type === "Spotlight") {
         void (async () => {
@@ -3373,6 +3392,7 @@ export default function App() {
         void (async () => {
           let createdCollectionId: string | null = null;
           let createdCoverItem: SharedMediaItem | null = null;
+          const uploadedPostAlbum: SharedMediaItem[] = [];
           try {
             let collectionId = detail.momentCollectionId || null;
             if (detail.type === "Moments" && detail.collectionTitle) {
@@ -3391,8 +3411,25 @@ export default function App() {
               }
             }
             if (detail.type === "Moments" && !collectionId) throw new Error("Choose a Moment collection before saving.");
+            const postAlbumId = detail.type === "Post" && detail.additionalMedia?.length ? crypto.randomUUID() : null;
             const mediaDetail = { ...detail, momentCollectionId: collectionId, type: detail.type as "Moments" | "Post" | "Reel", onProgress: detail.onProgress };
-            const shared = await uploadSharedMedia(mediaDetail);
+            let shared: SharedMediaItem;
+            if (detail.type === "Post") {
+              shared = await uploadSharedMedia({ ...mediaDetail, postAlbumId, postAlbumPosition: 0 });
+              uploadedPostAlbum.push(shared);
+              const extraMedia = Array.isArray(detail.additionalMedia) ? detail.additionalMedia as Blob[] : [];
+              const extraNames = Array.isArray(detail.additionalMediaNames) ? detail.additionalMediaNames as string[] : [];
+              for (let index = 0; index < extraMedia.length; index++) {
+                const extra = await uploadSharedMedia({
+                  ...mediaDetail, media: extraMedia[index],
+                  mediaName: extraNames[index] || "post-photo-" + (index + 2),
+                  postAlbumId, postAlbumPosition: index + 1
+                });
+                uploadedPostAlbum.push(extra);
+              }
+            } else {
+              shared = await uploadSharedMedia(mediaDetail);
+            }
             const chosenCoverId = createdCoverItem?.id ?? (detail.setAsCover ? shared.id : null);
             if (detail.type === "Moments" && collectionId) {
               const currentCollection = myMomentCollections.find(item => item.id === collectionId);
@@ -3410,7 +3447,7 @@ export default function App() {
                 return existing ? current.map(item => item.id === collectionId ? fresh : item) : [fresh, ...current];
               });
             }
-            setRemoteMedia(current => [shared, ...(createdCoverItem ? [createdCoverItem] : []), ...current.filter(item => item.id !== shared.id && item.id !== createdCoverItem?.id)]);
+            setRemoteMedia(current => [...(uploadedPostAlbum.length ? uploadedPostAlbum : [shared]), ...(createdCoverItem ? [createdCoverItem] : []), ...current.filter(item => !uploadedPostAlbum.some(uploaded => uploaded.id === item.id) && item.id !== shared.id && item.id !== createdCoverItem?.id)]);
             if (detail.type === "Moments") {
               setMyMoments(current => [{ id: shared.id, owner: "@you", image: shared.mediaUrl, caption: shared.caption, createdAt: "Just now", mediaType: shared.media_mime_type, videoMuted: shared.video_muted, trimStart: shared.trim_start, trimEnd: shared.trim_end, collectionId }, ...(createdCoverItem ? [{ id: createdCoverItem.id, owner: "@you", image: createdCoverItem.mediaUrl, caption: "", createdAt: "Just now", mediaType: createdCoverItem.media_mime_type, collectionId: null }] : []), ...current.filter(item => item.id !== createdCoverItem?.id)]);
             } else {
@@ -3419,6 +3456,10 @@ export default function App() {
             detail.onComplete?.();
           } catch (error) {
             if (createdCollectionId) await supabase.from("moment_collections").delete().eq("id", createdCollectionId);
+            for (const uploaded of uploadedPostAlbum) {
+              await supabase.from("media_items").delete().eq("id", uploaded.id).eq("owner_id", uploaded.owner_id);
+              if (!uploaded.media_path.startsWith("mux://")) await supabase.storage.from("passogram-media").remove([uploaded.media_path]);
+            }
             if (createdCoverItem) {
               await supabase.from("media_items").delete().eq("id", createdCoverItem.id).eq("owner_id", createdCoverItem.owner_id);
               if (!createdCoverItem.media_path.startsWith("mux://")) await supabase.storage.from("passogram-media").remove([createdCoverItem.media_path]);
@@ -5660,9 +5701,27 @@ export default function App() {
             </div>
           </section>
 
-          <section className="feed-section" aria-label="Your feed">
+          <div className="home-discover-bar">
+            <div className="home-discover-heading">Discover</div>
+            <div className="home-discover-tabs" role="tablist" aria-label="Discover">
+              {(["For You", "Popular", "Snaps"] as const).map(tab => (
+                <button key={tab} type="button" role="tab" aria-selected={homeDiscoverTab === tab}
+                  className={homeDiscoverTab === tab ? "is-active" : ""}
+                  onClick={() => setHomeDiscoverTab(tab)}>{tab}</button>
+              ))}
+            </div>
+          </div>
+          {homeDiscoverTab === "Snaps" ? (
+            <SnapsScreen userId={currentUserIdForFeed} username={myProfileHandle} fullName={myProfileName} avatarUrl={myProfileAvatarUrl}/>
+          ) : <section className="feed-section" aria-label="Your feed">
             <div className="posts-list">
-              {[...remoteMedia.filter(item => item.content_type === "Post").map(item => {
+              {[...Array.from(remoteMedia.filter(item => item.content_type === "Post").reduce((groups, item) => {
+                const key = item.post_album_id || item.id;
+                groups.set(key, [...(groups.get(key) ?? []), item]);
+                return groups;
+              }, new Map<string, SharedMediaItem[]>()).values()).map(items => {
+                const orderedItems = [...items].sort((a, b) => (a.post_album_position ?? 0) - (b.post_album_position ?? 0));
+                const item = orderedItems[0];
                 const creator = reelCreatorProfiles[item.owner_id];
                 const isMine = item.owner_id === currentUserIdForFeed;
                 const creatorName = isMine ? myProfileName : creator?.full_name || creator?.username || "Passogram Member";
@@ -5673,9 +5732,15 @@ export default function App() {
                   avatarUrl: isMine ? myProfileAvatarUrl : creator?.avatar_url ?? null,
                   location: item.location || "", image: item.mediaUrl, alt: item.caption || "Passogram post",
                   caption: item.caption, track: item.selected_track || "", mediaType: item.media_mime_type, videoMuted: item.video_muted,
-                  trimStart: item.trim_start, trimEnd: item.trim_end, processingStatus: item.processing_status, mediaItem: item
+                  trimStart: item.trim_start, trimEnd: item.trim_end, processingStatus: item.processing_status, mediaItem: item,
+                  albumItems: orderedItems.map(photo => ({ id: photo.id, image: photo.mediaUrl, alt: photo.caption || "Post photo" }))
                 };
-              }), ...posts].map(post => (
+              }), ...posts].filter(post => !post.mediaType?.startsWith("video/")).sort((a, b) => {
+                if (homeDiscoverTab !== "Popular") return 0;
+                const scoreA = (postEngagementCounts[a.id]?.likes ?? 0) + (postEngagementCounts[a.id]?.comments ?? 0) + (postEngagementCounts[a.id]?.reposts ?? 0);
+                const scoreB = (postEngagementCounts[b.id]?.likes ?? 0) + (postEngagementCounts[b.id]?.comments ?? 0) + (postEngagementCounts[b.id]?.reposts ?? 0);
+                return scoreB - scoreA;
+              }).map(post => (
                 <article className="post-card" id={post.id} key={post.id}>
                   <div className="post-author-row">
                     <button className="post-author post-author-button" type="button" onClick={() => openProfile(post.ownerId ? {
@@ -5688,9 +5753,9 @@ export default function App() {
                     <button className="post-more-trigger" type="button" aria-label="Post options" aria-haspopup="menu" onClick={() => { setPostMenu(post); setPostMenuMessage(""); }}><MoreHorizontal size={21} /></button>
                   </div>
                   <div className="post-media">
-                    {post.mediaType?.startsWith("video/") ? ((post.processingStatus === "processing" || post.processingStatus === "failed") && !("mediaItem" in post && post.mediaItem?.media_path && !post.mediaItem.media_path.startsWith("mux://")) ? <div className="post-video-preparing"><Video size={30}/><strong>{post.processingStatus === "failed" ? "Video needs attention" : "Preparing video…"}</strong><span>{post.processingStatus === "failed" ? "Your post is saved, but video processing failed." : "Your post is published. Playback will appear here when ready."}</span></div> : <PostVideo src={post.image} mediaItem={"mediaItem" in post ? post.mediaItem : undefined} muted={post.videoMuted} label={post.alt} trimStart={post.trimStart} trimEnd={post.trimEnd} />) : <img src={post.image} alt={post.alt} loading="lazy" />}
+                    {(post.albumItems?.length ?? 0) > 1 ? <PostPhotoCarousel photos={post.albumItems ?? []}/> : post.mediaType?.startsWith("video/") ? ((post.processingStatus === "processing" || post.processingStatus === "failed") && !("mediaItem" in post && post.mediaItem?.media_path && !post.mediaItem.media_path.startsWith("mux://")) ? <div className="post-video-preparing"><Video size={30}/><strong>{post.processingStatus === "failed" ? "Video needs attention" : "Preparing video…"}</strong><span>{post.processingStatus === "failed" ? "Your post is saved, but video processing failed." : "Your post is published. Playback will appear here when ready."}</span></div> : <PostVideo src={post.image} mediaItem={"mediaItem" in post ? post.mediaItem : undefined} muted={post.videoMuted} label={post.alt} trimStart={post.trimStart} trimEnd={post.trimEnd} />) : <img src={post.image} alt={post.alt} loading="lazy" />}
                     {post.image && <button className="sound-control" type="button" aria-label="Sound is off"><Volume2 size={17} /></button>}
-                    <div className="media-caption"><CaptionPreview caption={post.caption} className="media-caption-copy" /><span>♫ {post.track}</span></div>
+                    <div className="media-caption"><CaptionPreview caption={post.caption} className="media-caption-copy" /><span>♫ {post.track}</span>{post.ownerId !== currentUserIdForFeed && <button type="button" className="post-follow-inline" onClick={() => openProfile({ id: post.ownerId, name: post.name, handle: post.handle, initials: post.initials ?? "P", tone: post.tone ?? "violet", bio: "", avatarUrl: post.avatarUrl ?? null })}>Follow</button>}</div>
                     <RepostersDisplay kind="post" itemId={post.id} count={postEngagementCounts[post.id]?.reposts ?? 0} className="post-reposters-float" />
                   </div>
                   <div className="post-actions">
@@ -5710,6 +5775,7 @@ export default function App() {
               ))}
             </div>
           </section>
+          }
         </>
       )}
 
