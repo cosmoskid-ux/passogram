@@ -72,7 +72,7 @@ function decodeChatMessageBody(body: string): { text: string; imageUrl?: string;
         return {
           text: reply,
           thoughtCard: {
-            content: thought.content,
+            content: payload.thought.content,
             background: safeColor(thought.background),
             textColor: safeColor(thought.textColor),
             textSize: safeSize(thought.textSize),
