@@ -369,3 +369,80 @@
 .asno-world-footer{display:flex;justify-content:space-between;gap:10px;padding:10px 2px 2px;border-top:1px solid rgba(220,230,242,.1);color:#AEBFD0;font-size:10px}
 @media(max-height:700px){.asno-world-scene{min-height:35vh}.asno-world-home{padding-top:5px}.asno-world-nav button{min-height:62px}.asno-world-preview{min-height:170px}.asno-world-preview canvas{width:120px;height:120px}}
 @media(prefers-reduced-motion:reduce){.asno-world-living-world *{scroll-behavior:auto!important;transition:none!important}}
+
+
+/* Sleeping ASNO settles in the top-right corner and gently floats until tapped awake. */
+.asno-floating-trigger.asno-floating-sleeping {
+  position:fixed!important;
+  z-index:1102!important;
+  width:64px;
+  height:64px;
+  display:grid;
+  place-items:center;
+  animation:asno-sleep-hover 3.8s ease-in-out infinite!important;
+  touch-action:manipulation;
+}
+.asno-floating-trigger.asno-floating-sleeping .asno-creature-3d {
+  width:60px;
+  height:60px;
+  animation:none!important;
+}
+@keyframes asno-sleep-hover {
+  0%,100% { translate:0 0; }
+  50% { translate:0 -7px; }
+}
+.asno-care-point-pop {
+  position:absolute;
+  top:-5px;
+  right:2px;
+  color:#43E18B;
+  font-size:19px;
+  line-height:1;
+  font-weight:900;
+  text-shadow:0 2px 8px rgba(0,0,0,.72),0 0 12px rgba(67,225,139,.5);
+  pointer-events:none;
+  animation:asno-care-point-rise 1.35s ease-out both;
+}
+@keyframes asno-care-point-rise {
+  0% { opacity:0; transform:translateY(9px) scale(.7); }
+  18% { opacity:1; transform:translateY(0) scale(1.08); }
+  75% { opacity:1; transform:translateY(-15px) scale(1); }
+  100% { opacity:0; transform:translateY(-25px) scale(.96); }
+}
+@media(prefers-reduced-motion:reduce) {
+  .asno-floating-trigger.asno-floating-sleeping,
+  .asno-care-point-pop { animation:none!important; }
+}
+
+
+/* The immersive ASNO world sits above the app-level floating companion, so expose its sleep control inside the world layer too. */
+.asno-world-sleep-wake {
+  position:fixed;
+  z-index:1502;
+  top:calc(env(safe-area-inset-top,0px) + 76px);
+  right:12px;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  gap:0;
+  padding:0;
+  border:0;
+  color:#E8E7F4;
+  background:transparent;
+  font-size:9px;
+  font-weight:700;
+}
+.asno-world-sleep-wake .asno-creature-3d {
+  width:58px;
+  height:58px;
+  animation:asno-sleep-hover 3.8s ease-in-out infinite;
+}
+.asno-world-care-point-pop {
+  position:fixed;
+  z-index:1503;
+  top:calc(env(safe-area-inset-top,0px) + 82px);
+  right:82px;
+}
+@media(prefers-reduced-motion:reduce) {
+  .asno-world-sleep-wake .asno-creature-3d { animation:none!important; }
+}
