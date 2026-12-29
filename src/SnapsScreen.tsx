@@ -257,6 +257,7 @@ export function SnapsScreen({ userId, username, fullName, avatarUrl }: {
     setSlideAway(false);
     setReplyDraft("");
     const first = group.snaps[0];
+    if (first) void recordSnapView(first);
     if (first) {
       const { data } = await supabase.from("snap_replies").select("id,sender_id,content,created_at").eq("snap_id", first.id).order("created_at", { ascending: true }).limit(30);
       setReplies((data ?? []) as SnapReply[]);
@@ -276,6 +277,7 @@ export function SnapsScreen({ userId, username, fullName, avatarUrl }: {
       else setActiveIndex(index => index + 1);
       setSlideAway(false); setReplyDraft("");
       if (nextSnap) {
+        void recordSnapView(nextSnap);
         const { data } = await supabase.from("snap_replies").select("id,sender_id,content,created_at").eq("snap_id", nextSnap.id).order("created_at", { ascending: true }).limit(30);
         setReplies((data ?? []) as SnapReply[]);
       }
@@ -307,6 +309,8 @@ export function SnapsScreen({ userId, username, fullName, avatarUrl }: {
 
   async function react(emoji: string) {
     if (!activeSnap || !activeGroup) return;
+    setFloatingReaction(emoji);
+    window.setTimeout(() => setFloatingReaction(current => current === emoji ? null : current), 900);
     const { error: reactionError } = await supabase.from("snap_replies").insert({
       snap_id: activeSnap.id, sender_id: userId, owner_id: activeGroup.owner.id, content: emoji
     });
@@ -328,8 +332,10 @@ export function SnapsScreen({ userId, username, fullName, avatarUrl }: {
     {activeSnap && activeGroup && <div className="snap-viewer-backdrop">
       <section className="snap-viewer" onClick={() => void advanceSnap()} aria-label={activeGroup.owner.username ? "Snap by @" + activeGroup.owner.username : "Snap"}>
         <header><button type="button" className="snap-viewer-back" onClick={event => { event.stopPropagation(); closeViewer(); }} aria-label="Back from Snaps"><X size={22}/><span>Back</span></button><span>{activeGroup.owner.avatar_url ? <img src={activeGroup.owner.avatar_url} alt=""/> : initials(activeGroup.owner)}<strong>{activeGroup.owner.username ? "@" + activeGroup.owner.username : activeGroup.owner.full_name || "Passogram member"}</strong></span><small>{activeIndex + 1}/{activeGroup.snaps.length}</small></header>
-        <button type="button" className={slideAway ? "snap-viewer-photo is-sliding" : "snap-viewer-photo"} aria-label="Tap to advance Snap"><img src={activeSnap.mediaUrl} alt="Photo Snap"/></button>
-        <div className="snap-viewer-meta" onClick={event => event.stopPropagation()}><time>{relativeTime(activeSnap.created_at)}</time><button type="button" className={likedIds.includes(activeSnap.id) ? "is-liked" : ""} onClick={() => void toggleLike()}><Heart size={19} fill={likedIds.includes(activeSnap.id) ? "currentColor" : "none"}/><span>{likeCounts[activeSnap.id] ?? 0}</span></button></div>
+        <div key={activeSnap.id} className="snap-evolving-background" style={{background:"radial-gradient(ellipse at 18% 20%,"+(activeSnap.background_colors?.[0]||"#59428b")+" 0%,transparent 58%),radial-gradient(ellipse at 82% 75%,"+(activeSnap.background_colors?.[1]||"#263b72")+" 0%,transparent 60%),linear-gradient(145deg,"+(activeSnap.background_colors?.[2]||"#17152f")+",#080a18)"}}/>
+        <button type="button" className={"snap-viewer-photo theme-"+(activeSnap.theme_id||"adaptive")+(slideAway?" is-sliding":"")} aria-label="Tap to advance Snap"><img src={activeSnap.mediaUrl} alt="Photo Snap"/><span className="snap-viewer-rim"/></button>
+        {floatingReaction && <div className="snap-ambient-reaction" aria-hidden="true">{floatingReaction}</div>}
+        <div className="snap-viewer-meta" onClick={event => event.stopPropagation()}><span className="snap-timeline"><Clock size={14}/><time>{relativeTime(activeSnap.created_at)} · {timeRemaining(activeSnap.expires_at)}</time></span><button type="button" className={likedIds.includes(activeSnap.id) ? "is-liked" : ""} onClick={() => void toggleLike()}><Heart size={19} fill={likedIds.includes(activeSnap.id) ? "currentColor" : "none"}/><span>{likeCounts[activeSnap.id] ?? 0}</span></button>{activeGroup.owner.id === userId && <span className="snap-view-count"><Eye size={15}/>{viewerCounts[activeSnap.id] ?? 0}</span>}</div>
         <div className="snap-reaction-row" onClick={event => event.stopPropagation()}><span>React</span>{["❤️","😂","🔥","😍","👏"].map(emoji => <button type="button" key={emoji} onClick={() => void react(emoji)}>{emoji}</button>)}</div>
         <form className="snap-reply-form" onClick={event => event.stopPropagation()} onSubmit={sendReply}><input value={replyDraft} onChange={event => setReplyDraft(event.target.value)} maxLength={1000} placeholder="Reply to this Snap…" aria-label="Reply to Snap"/><button type="submit" disabled={!replyDraft.trim() || replyBusy} aria-label="Send reply"><Send size={18}/></button></form>
         {replies.length > 0 && <div className="snap-replies-list" onClick={event => event.stopPropagation()} aria-label="Snap replies">{replies.map(reply => <p key={reply.id}><strong>{reply.sender_id === userId ? "You" : "Reply"}</strong><span>{reply.content}</span></p>)}</div>}
