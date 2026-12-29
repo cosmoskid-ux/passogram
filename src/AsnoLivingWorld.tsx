@@ -8,7 +8,7 @@ type Companion = { user_id: string; color: string; outfit: string; display_name:
 type Discovery = { id: string; name: string; environment: string; found_at: string; };
 type Milestone = { id: string; title: string; detail: string; achieved_at: string; };
 type WorldState = { user_id: string; cleanliness: number; energy: number; happiness: number; eye_color: string; accessory: string; personality: string; active_environment: string; unlocked_environments: string[]; discoveries: Discovery[]; milestones: Milestone[]; exploration_mode: "direct" | "autonomous"; last_rest_started_at: string | null; rest_completes_at: string | null; hibernation_started_at: string | null; };
-type Props = { userId: string; record: Companion; onCare: (kind: "food" | "water" | "hibernate" | "wake") => void; onCustomize: () => void; onClose: () => void; onAppearanceChange: (eyeColour: string, accessory: string) => void; };
+type Props = { userId: string; record: Companion; onCare: (kind: "food" | "water" | "hibernate" | "wake") => Promise<void>; onCustomize: () => void; onClose: () => void; onAppearanceChange: (eyeColour: string, accessory: string) => void; };
 
 const ENVIRONMENTS = [
   { id: "garden", name: "Whispering Garden", stage: "baby", detail: "ASNO's peaceful first home", icon: "🌿" },
@@ -107,6 +107,12 @@ export function AsnoLivingWorld({ userId, record, onCare, onCustomize, onClose, 
   const creature = <AsnoCreature3D colour={record.color} outfit={record.outfit} stage={record.form_stage} sleepy={record.hibernating || resting} eyeColour={EYES[world.eye_color] || EYES.violet} accessory={world.accessory} action={animation}/>;
   const change = (patch: Partial<WorldState>) => void persist({ ...world, ...patch });
 
+  const wakeAsno = async () => {
+    await onCare("wake");
+    const { data, error } = await supabase.from("asno_world_state").select("*").eq("user_id", userId).maybeSingle();
+    if (!error && data) setWorld({ ...defaults(userId), ...data } as WorldState);
+  };
+
   const bathe = () => {
     if (record.hibernating || saving) return;
     setAnimation("bath");
@@ -184,7 +190,7 @@ export function AsnoLivingWorld({ userId, record, onCare, onCustomize, onClose, 
         <button disabled={record.hibernating || saving} onClick={() => { setAnimation("drink"); onCare("water"); setMessage("ASNO is having " + selectedDrink + "."); }}><Droplets/>Give a drink<small>{selectedDrink}</small></button>
         <button disabled={record.hibernating || saving} onClick={bathe}><Bath/>Bath time<small>Gentle warm water</small></button>
         {resting
-          ? <button disabled={saving || record.hibernating} onClick={() => onCare("wake")}><BedDouble/>Wake ASNO<small>End the rest and wake ASNO</small></button>
+          ? <button disabled={saving || record.hibernating} onClick={() => void wakeAsno()}><BedDouble/>Wake ASNO<small>End the rest and wake ASNO</small></button>
           : <button disabled={record.hibernating || saving} onClick={sleep}><BedDouble/>Sleep<small>A peaceful six-hour rest</small></button>}
         <button disabled={saving} onClick={() => onCare("hibernate")}><Moon/>{record.hibernating ? "Wake from hibernation" : "Hibernate"}<small>Preserve ASNO's current state</small></button>
       </div>
