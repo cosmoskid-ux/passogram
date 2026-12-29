@@ -512,8 +512,8 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
           return directionRows;
         };
         const [sentRows, receivedRows] = await Promise.all([
-          fetchMessageDirection(currentUserId, peerId),
-          fetchMessageDirection(peerId, currentUserId)
+          fetchMessageDirection(currentUserId!, peerId),
+          fetchMessageDirection(peerId, currentUserId!)
         ]);
         if (!active) return;
         const loadedRows = [...sentRows, ...receivedRows]
@@ -521,7 +521,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
         const loadedIds = new Set(loadedRows.map(row => row.id));
         const missingReplyIds = Array.from(new Set(loadedRows
           .map(row => row.reply_to_id)
-          .filter((id): id is string => Boolean(id) && !loadedIds.has(id))));
+          .filter((id): id is string => typeof id === "string" && !loadedIds.has(id))));
         let referencedRows: typeof loadedRows = [];
         if (missingReplyIds.length) {
           const { data: originals, error: originalsError } = await supabase.from("direct_messages")
