@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import type { Dispatch, SetStateAction, ChangeEvent, ReactNode } from "react";
 import {
   ArrowLeft, Search, ChevronRight, ShieldCheck, LockKeyhole, Bell, Palette,
   MessageCircle, UserRound, Database, Accessibility, CircleHelp, Info,
@@ -28,12 +29,12 @@ type Props = {
   activityPrivacyError: string;
   updateActivityPrivacy: (online: boolean, lastActive: boolean) => void;
   appearance: SettingsAppearance;
-  setAppearance: React.Dispatch<React.SetStateAction<SettingsAppearance>>;
+  setAppearance: Dispatch<SetStateAction<SettingsAppearance>>;
   themes: ThemeOption[];
-  updateUniversalBackground: (event: React.ChangeEvent<HTMLInputElement>) => void;
+  updateUniversalBackground: (event: ChangeEvent<HTMLInputElement>) => void;
   onLogout: () => void;
-  followRequestsContent?: React.ReactNode;
-  adminEntry?: React.ReactNode;
+  followRequestsContent?: ReactNode;
+  adminEntry?: ReactNode;
 };
 
 const categories = [
