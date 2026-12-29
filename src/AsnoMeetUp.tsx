@@ -55,7 +55,7 @@ export function AsnoMeetUp({ userId, peerId }: { userId: string; peerId: string 
       }
       const next = Array.isArray(data) && data.length === 2 ? data as MeetUpAsno[] : [];
       setCompanions(current => {
-        if (current.length === 0 && next.length === 2) setPattern(Math.floor(Math.random() * 4));
+        if (current.length === next.length && current.every((item, index) => item.user_id === next[index]?.user_id)) return current;
         return next;
       });
     };
@@ -69,6 +69,10 @@ export function AsnoMeetUp({ userId, peerId }: { userId: string; peerId: string 
       document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [userId, peerId]);
+
+  useEffect(() => {
+    if (companions.length === 2) setPattern(Math.floor(Math.random() * 4));
+  }, [companions.length]);
 
   if (companions.length !== 2) return null;
   const own = companions.find(item => item.user_id === userId);
