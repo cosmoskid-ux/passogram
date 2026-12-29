@@ -62,6 +62,7 @@ export function AsnoCompanion({ userId }: { userId: string }) {
   const [selectedColour, setSelectedColour] = useState<string>("mint-green");
   const [selectedOutfit, setSelectedOutfit] = useState<string>("none");
   const [worldAppearance, setWorldAppearance] = useState({ eyeColour: "#B9A4FF", accessory: "none" });
+  const handleWorldAppearanceChange = useCallback((eyeColour: string, accessory: string) => setWorldAppearance({ eyeColour, accessory }), []);
   const [displayName, setDisplayName] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
@@ -462,7 +463,7 @@ export function AsnoCompanion({ userId }: { userId: string }) {
         {answer && <p className="asno-answer" aria-live="polite">{answer}</p>}
         {notice && <p className="asno-success" role="status">{notice}</p>}
         {error && <p className="asno-error" role="alert">{error}</p>}
-        <button type="button" className="asno-expand-button" onClick={() => setFullOpen(true)}>Open full ASNO screen <ChevronRigh    {adopted && fullOpen && <AsnoLivingWorld userId={userId} record={record!} onCare={updateCare} onCustomize={() => { setSelectedColour(record?.color || "mint-green"); setSelectedOutfit(record?.outfit || "none"); setDisplayName(record?.display_name || ""); setSetupOpen(true); }} onClose={() => setFullOpen(false)} onAppearanceChange={(eyeColour, accessory) => setWorldAppearance({ eyeColour, accessory })} />}me="asno-error" role="alert">{error}</p>}
+        <button type="button" className="asno-expand-button" onClick={() => setFullOpen(true)}>Open full ASNO screen <ChevronRigh    {adopted && fullOpen && <AsnoLivingWorld userId={userId} record={record!} onCare={updateCare} onCustomize={() => { setSelectedColour(record?.color || "mint-green"); setSelectedOutfit(record?.outfit || "none"); setDisplayName(record?.display_name || ""); setSetupOpen(true); }} onClose={() => setFullOpen(false)} onAppearanceChange={handleWorldAppearanceChange} />}me="asno-error" role="alert">{error}</p>}
     </div>}
   </>;
 }
