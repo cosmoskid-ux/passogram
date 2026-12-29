@@ -17,7 +17,8 @@
     "hls.js": "^1.6.15",
     "tus-js-client": "4.3.1",
     "firebase": "^12.0.0",
-    "agora-rtc-sdk-ng": "4.25.0"
+    "agora-rtc-sdk-ng": "4.25.0",
+    "three": "^0.180.0"
   },
   "devDependencies": {
     "@types/react": "^18.3.18",
