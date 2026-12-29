@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CSSProperties, FormEvent, PointerEvent as ReactPointerEvent } from "react";
-import { ChevronRight, Droplets, Gamepad2, Heart, Moon, Palette, Sparkles, Utensils, X } from "lucide-react";
+import { ChevronRight, Droplets, Moon, Sparkles, Utensils, X } from "lucide-react";
 import { supabase } from "./lib/supabase";
 import "./asno-visuals.css";
 import { AsnoCreature3D } from "./AsnoCreature3D";
