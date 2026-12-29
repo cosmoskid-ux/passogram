@@ -63,13 +63,14 @@ function decodeChatMessageBody(body: string): { text: string; imageUrl?: string;
         thought?: { content?: string; background?: string; textColor?: string; textSize?: string; textAlign?: string; fontStyle?: string };
       };
       if (typeof payload.reply === "string" && payload.thought && typeof payload.thought.content === "string") {
+        const reply = payload.reply;
         const thought = payload.thought;
         const safeColor = (value?: string) => value && /^#[0-9a-f]{3,8}$/i.test(value) ? value : undefined;
         const safeSize = (value?: string) => value && /^(?:\d+(?:\.\d+)?)(?:px|rem|em|%)$/.test(value) ? value : undefined;
         const safeAlign = thought.textAlign === "left" || thought.textAlign === "right" ? thought.textAlign : "center";
         const safeFont = ["elegant-serif", "modern-sans", "handwritten", "classic", "minimal"].includes(thought.fontStyle || "") ? (thought.fontStyle || "classic") : "classic";
         return {
-          text: payload.reply,
+          text: reply,
           thoughtCard: {
             content: thought.content,
             background: safeColor(thought.background),
