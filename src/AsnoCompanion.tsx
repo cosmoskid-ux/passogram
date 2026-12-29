@@ -70,6 +70,10 @@ export function AsnoCompanion({ userId }: { userId: string }) {
   const [askText, setAskText] = useState("");
   const [answer, setAnswer] = useState("");
   const [animation, setAnimation] = useState("idle");
+  const [restState, setRestState] = useState<{ last_rest_started_at: string | null; rest_completes_at: string | null; energy: number } | null>(null);
+  const [restClock, setRestClock] = useState(Date.now());
+  const [carePointPopup, setCarePointPopup] = useState(false);
+  const sleeping = Boolean(!record?.hibernating && restState?.rest_completes_at && Date.parse(restState.rest_completes_at) > restClock);
   const [carePrompt, setCarePrompt] = useState<"food" | "water" | null>(null);
   const [position, setPosition] = useState(() => {
     try { const saved = JSON.parse(localStorage.getItem("passogram:asno-position:v1") || "{}"); return { x: Number(saved.x) || 0, y: Number(saved.y) || 0 }; }
@@ -85,7 +89,7 @@ export function AsnoCompanion({ userId }: { userId: string }) {
   // Screen-aware movement: ASNO stays in a narrow top flight lane on feed surfaces,
   // and gets a larger but still contained play area on utility screens such as Messages.
   useEffect(() => {
-    if (record?.adoption_status !== "adopted" || record.hibernating || panelOpen || setupOpen) {
+    if (record?.adoption_status !== "adopted" || record.hibernating || sleeping || panelOpen || setupOpen) {
       setWorldPoint(null); worldTargetRef.current = null; return;
     }
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -185,7 +189,7 @@ export function AsnoCompanion({ userId }: { userId: string }) {
     const routeTimer=window.setInterval(()=>{ if(getScreenMode()!==lastMode){lastMode=getScreenMode();worldTargetRef.current=null;clearTimeout(timer);choose();}},500);
     let lastMode=getScreenMode();
     return ()=>{active=false;clearTimeout(timer);clearInterval(routeTimer);cancelAnimationFrame(raf);observer.disconnect();window.removeEventListener("scroll",onScroll,true);window.removeEventListener("resize",onScroll);window.removeEventListener("popstate",onScroll);};
-  },[record?.adoption_status,record?.hibernating,panelOpen,setupOpen]);
+  },[record?.adoption_status,record?.hibernating,sleeping,panelOpen,setupOpen]);
 
   const loadRecord = useCallback(async () => {
     setLoading(true);
@@ -215,6 +219,31 @@ export function AsnoCompanion({ userId }: { userId: string }) {
   }, [userId]);
 
   useEffect(() => { void loadRecord(); }, [loadRecord]);
+
+  // Read the account-owned rest timer so sleep and wake state stays consistent across devices.
+  useEffect(() => {
+    if (record?.adoption_status !== "adopted") return;
+    let active = true;
+    const refresh = async () => {
+      const { data, error: restError } = await supabase.from("asno_world_state")
+        .select("last_rest_started_at, rest_completes_at, energy").eq("user_id", userId).maybeSingle();
+      if (!active || restError) return;
+      setRestState(data ? {
+        last_rest_started_at: data.last_rest_started_at,
+        rest_completes_at: data.rest_completes_at,
+        energy: Number(data.energy ?? 100)
+      } : null);
+    };
+    void refresh();
+    const interval = window.setInterval(() => void refresh(), 8000);
+    return () => { active = false; window.clearInterval(interval); };
+  }, [record?.adoption_status, userId]);
+
+  useEffect(() => {
+    if (!sleeping) return;
+    const timer = window.setInterval(() => setRestClock(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [sleeping]);
   useEffect(() => {
     if (record?.adoption_status !== "adopted") return;
     let active = true;
@@ -228,7 +257,8 @@ export function AsnoCompanion({ userId }: { userId: string }) {
   }, [record?.adoption_status, userId]);
   // ASNO follows a calm, repeating autonomous behaviour cycle. Blinking is handled independently by its GLSL renderer.
   useEffect(() => {
-    if (record?.adoption_status !== "adopted" || record.hibernating) return;
+    if (record?.adoption_status !== "adopted") return;
+    if (record.hibernating || sleeping) { setAnimation("sleep"); return; }
     const sequence = ["sit", "wave", "stand", "walk", "jump", "glide", "juggle", "bounce", "plane", "web", "dock", "nod"];
     let index = 0;
     let timer = 0;
@@ -239,7 +269,7 @@ export function AsnoCompanion({ userId }: { userId: string }) {
     };
     advance();
     return () => window.clearTimeout(timer);
-  }, [record?.adoption_status, record?.hibernating]);
+  }, [record?.adoption_status, record?.hibernating, sleeping]);
   // Two-hour alternating care prompts are local UI reminders; care values remain stored by the existing Supabase care actions.
   useEffect(() => {
     if (record?.adoption_status !== "adopted" || record.hibernating) return;
@@ -334,11 +364,29 @@ export function AsnoCompanion({ userId }: { userId: string }) {
     setBusy(false);
   }
 
-  async function updateCare(kind: "food" | "water" | "hibernate") {
+  async function updateCare(kind: "food" | "water" | "hibernate" | "wake") {
     if (!record) return;
     setBusy(true);
     setError("");
     setNotice("");
+    if (kind === "wake") {
+      const startedAt = restState?.last_rest_started_at ? Date.parse(restState.last_rest_started_at) : Date.now();
+      const completesAt = restState?.rest_completes_at ? Date.parse(restState.rest_completes_at) : Date.now();
+      const elapsed = Math.max(0, Math.min(6 * 60 * 60 * 1000, Date.now() - startedAt));
+      const energy = Math.min(100, Math.max(5, Math.round(5 + (elapsed / (6 * 60 * 60 * 1000)) * 95)));
+      const { error: wakeError } = await supabase.from("asno_world_state").upsert({
+        user_id: userId, energy, last_rest_started_at: null, rest_completes_at: null
+      }, { onConflict: "user_id" });
+      if (wakeError) setError("ASNO couldn't wake just yet. Please try again.");
+      else {
+        setRestState(null);
+        setRestClock(Date.now());
+        setAnimation("wave");
+        setNotice("ASNO is awake and happy to see you!");
+      }
+      setBusy(false);
+      return;
+    }
     if (kind === "hibernate") {
       const enteringHibernation = !record.hibernating;
       const { data, error: updateError } = await supabase.from("asno_companions").update({
@@ -385,6 +433,8 @@ export function AsnoCompanion({ userId }: { userId: string }) {
         setNotice(nextStage.id !== getEvolution(record.care_points).id
           ? "A wonderful milestone! ASNO evolved into " + nextStage.name + "!"
           : "ASNO loved that care. You earned 1 care point!");
+        setCarePointPopup(true);
+        window.setTimeout(() => setCarePointPopup(false), 1400);
       } else {
         setNotice("ASNO has already received this kind of care recently. Try again in a few hours.");
       }
@@ -452,9 +502,10 @@ export function AsnoCompanion({ userId }: { userId: string }) {
       </section>
     </div>}
 
-    {adopted && <button type="button" className={`asno-floating-trigger ${worldPoint ? "asno-world-roaming asno-world-" + worldMode : ""} ${["fly","glide","plane","web"].includes(animation) ? "asno-floating-fly" : ""} ${animation === "dock" ? "asno-floating-dock" : ""}`} aria-label="Open ASNO companion" style={worldPoint ? { left: worldPoint.x, top: worldPoint.y, right: "auto", bottom: "auto", transform: "translate(-50%, -100%)" } : { transform: `translate3d(${position.x}px, ${position.y}px, 0)` }} onPointerDown={(event: ReactPointerEvent<HTMLButtonElement>) => { dragRef.current = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, originX: position.x, originY: position.y }; draggedRef.current = false; event.currentTarget.setPointerCapture(event.pointerId); }} onPointerMove={(event: ReactPointerEvent<HTMLButtonElement>) => { const drag = dragRef.current; if (!drag || drag.pointerId !== event.pointerId) return; const dx = event.clientX - drag.startX, dy = event.clientY - drag.startY; if (Math.abs(dx) + Math.abs(dy) > 5) draggedRef.current = true; if (!draggedRef.current) return; const x = Math.max(-window.innerWidth + 58, Math.min(0, drag.originX + dx)); const y = Math.max(0, Math.min(window.innerHeight - 62, drag.originY + dy)); setPosition({ x, y }); }} onPointerUp={(event: ReactPointerEvent<HTMLButtonElement>) => { if (dragRef.current?.pointerId === event.pointerId) { dragRef.current = null; try { localStorage.setItem("passogram:asno-position:v1", JSON.stringify(position)); } catch { /* Position remains available for this session. */ } }}} onClick={() => { if (draggedRef.current) { draggedRef.current = false; try { localStorage.setItem("passogram:asno-position:v1", JSON.stringify(position)); } catch { /* Optional position persistence. */ } return; } setFullOpen(true); }}>
-      <AsnoCreature3D colour={colour.value} outfit={outfit} sleepy={Boolean(record?.hibernating)} small stage={evolution.id} action={animation} need={carePrompt} eyeColour={worldAppearance.eyeColour} accessory={worldAppearance.accessory}/>
+    {adopted && <button type="button" className={`asno-floating-trigger ${sleeping ? "asno-floating-sleeping" : ""} ${worldPoint ? "asno-world-roaming asno-world-" + worldMode : ""} ${["fly","glide","plane","web"].includes(animation) && !sleeping ? "asno-floating-fly" : ""} ${animation === "dock" ? "asno-floating-dock" : ""}`} aria-label={sleeping ? "Wake ASNO" : "Open ASNO companion"} style={sleeping ? { right: 12, top: "calc(env(safe-area-inset-top, 0px) + 82px)", left: "auto", bottom: "auto", transform: "none" } : worldPoint ? { left: worldPoint.x, top: worldPoint.y, right: "auto", bottom: "auto", transform: "translate(-50%, -100%)" } : { transform: `translate3d(${position.x}px, ${position.y}px, 0)` }} onPointerDown={(event: ReactPointerEvent<HTMLButtonElement>) => { if (sleeping) return; dragRef.current = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, originX: position.x, originY: position.y }; draggedRef.current = false; event.currentTarget.setPointerCapture(event.pointerId); }} onPointerMove={(event: ReactPointerEvent<HTMLButtonElement>) => { const drag = dragRef.current; if (!drag || drag.pointerId !== event.pointerId) return; const dx = event.clientX - drag.startX, dy = event.clientY - drag.startY; if (Math.abs(dx) + Math.abs(dy) > 5) draggedRef.current = true; if (!draggedRef.current) return; const x = Math.max(-window.innerWidth + 58, Math.min(0, drag.originX + dx)); const y = Math.max(0, Math.min(window.innerHeight - 62, drag.originY + dy)); setPosition({ x, y }); }} onPointerUp={(event: ReactPointerEvent<HTMLButtonElement>) => { if (dragRef.current?.pointerId === event.pointerId) { dragRef.current = null; try { localStorage.setItem("passogram:asno-position:v1", JSON.stringify(position)); } catch { /* Position remains available for this session. */ } }}} onClick={() => { if (sleeping) { void updateCare("wake"); return; } if (draggedRef.current) { draggedRef.current = false; try { localStorage.setItem("passogram:asno-position:v1", JSON.stringify(position)); } catch { /* Optional position persistence. */ } return; } setFullOpen(true); }}>
+      <AsnoCreature3D colour={colour.value} outfit={outfit} sleepy={sleeping || Boolean(record?.hibernating)} small stage={evolution.id} action={sleeping || record?.hibernating ? "sleep" : animation} need={carePrompt} eyeColour={worldAppearance.eyeColour} accessory={worldAppearance.accessory}/>
       {record?.hibernating && <span className="asno-sleep-indicator">zZ</span>}
+      {carePointPopup && <span className="asno-care-point-pop" aria-hidden="true">+1</span>}
     </button>}
     {adopted && carePrompt && <div className="asno-care-toast" role="status" aria-live="polite">
       <span className="asno-care-toast-label">ASNO</span>
