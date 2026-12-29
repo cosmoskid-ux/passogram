@@ -532,21 +532,33 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
         }
         const historyRows = [...loadedRows, ...referencedRows]
           .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
-        const history = await Promise.all(historyRows.map(async row => {
-          const message = {
-            id: row.id,
-            ...decodeChatMessageBody(row.body),
-            fromMe: row.sender_id === currentUserId,
-            time: new Date(row.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-            readAt: row.read_at,
-            replyToId: row.reply_to_id ?? undefined,
-            persisted: true
-          } satisfies ChatMessage;
-          try { return await resolveDirectChatMedia(message); }
-          catch (error) { console.warn("A saved chat attachment could not be opened:", error); return { ...message, text: message.mediaIsVideo ? "Video unavailable" : "Photo unavailable", mediaPath: undefined }; }
-        }));
+        // Paint message text immediately. Signed attachment URLs are resolved
+        // independently so one slow photo or voice note cannot hold the chat open.
+        const history = historyRows.map(row => ({
+          id: row.id,
+          ...decodeChatMessageBody(row.body),
+          fromMe: row.sender_id === currentUserId,
+          time: new Date(row.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+          readAt: row.read_at,
+          replyToId: row.reply_to_id ?? undefined,
+          persisted: true
+        } satisfies ChatMessage));
         setMessages(history);
         setShowFirstContactIntro(history.length === 0);
+        const mediaMessages = history.filter(message => Boolean(message.mediaPath));
+        if (mediaMessages.length) {
+          void Promise.all(mediaMessages.map(async message => {
+            try {
+              return await resolveDirectChatMedia(message);
+            } catch (error) {
+              console.warn("A saved chat attachment could not be opened:", error);
+              return { ...message, text: message.mediaIsVideo ? "Video unavailable" : "Photo unavailable", mediaPath: undefined };
+            }
+          })).then(resolved => {
+            if (!active) return;
+            setMessages(current => current.map(message => resolved.find(item => item.id === message.id) ?? message));
+          });
+        }
         const markIncomingMessagesRead = async (messageId?: string) => {
           let update = supabase.from("direct_messages").update({ read_at: new Date().toISOString() })
             .eq("recipient_id", currentUserId).is("read_at", null);
