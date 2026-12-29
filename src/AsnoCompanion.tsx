@@ -4,6 +4,7 @@ import { ChevronRight, Droplets, Gamepad2, Heart, Moon, Palette, Sparkles, Utens
 import { supabase } from "./lib/supabase";
 import "./asno-visuals.css";
 import { AsnoCreature3D } from "./AsnoCreature3D";
+import { AsnoLivingWorld } from "./AsnoLivingWorld";
 
 type AsnoRecord = {
   user_id: string;
@@ -449,27 +450,7 @@ export function AsnoCompanion({ userId }: { userId: string }) {
         {answer && <p className="asno-answer" aria-live="polite">{answer}</p>}
         {notice && <p className="asno-success" role="status">{notice}</p>}
         {error && <p className="asno-error" role="alert">{error}</p>}
-        <button type="button" className="asno-expand-button" onClick={() => setFullOpen(true)}>Open full ASNO screen <ChevronRight size={17}/></button>
-      </section>
-    </div>}
-
-    {adopted && fullOpen && <div className="asno-fullscreen asno-home-screen" role="dialog" aria-modal="true" aria-label="ASNO companion home">
-      <header className="asno-home-header"><button type="button" onClick={() => setFullOpen(false)} aria-label="Close ASNO screen"><X size={20}/></button><span>PASSOGRAM</span><span className="asno-home-stage">{evolution.name} form</span></header>
-      <main className="asno-home-content">
-        <div className="asno-home-orbit" aria-hidden="true"><i/><i/><i/></div>
-        <div className="asno-home-creature"><AsnoCreature3D colour={colour.value} outfit={outfit} sleepy={Boolean(record?.hibernating)} stage={evolution.id} action={animation}/></div>
-        <h1>{record?.display_name || "ASNO"}</h1>
-        <p className="asno-home-greeting">{record?.hibernating ? "Having a little rest." : "Your little Passogram companion."}</p>
-        <div className="asno-home-mood"><span className="asno-mood-dot"/>{record?.hibernating ? "Resting" : "Happy · Curious"}</div>
-        <div className="asno-home-tiles">
-          <button type="button" className="asno-home-tile asno-care-tile" onClick={() => { setFullOpen(false); setPanelOpen(true); }}><Heart/><strong>Care</strong></button>
-          <button type="button" className="asno-home-tile asno-customize-tile" onClick={() => { setFullOpen(false); setSelectedColour(record?.color || "mint-green"); setSelectedOutfit(record?.outfit || "none"); setDisplayName(record?.display_name || ""); setSetupOpen(true); }}><Palette/><strong>Customize</strong></button>
-          <button type="button" className="asno-home-tile asno-evolution-tile" onClick={() => { setFullOpen(false); setPanelOpen(true); }}><Sparkles/><strong>Evolution</strong></button>
-          <button type="button" className="asno-home-tile asno-activities-tile" onClick={() => { const actions = ["wave","sit","walk","jump","juggle","bounce"]; setAnimation(actions[Math.floor(Math.random()*actions.length)]); }}><Gamepad2/><strong>Activities</strong></button>
-        </div>
-        <div className="asno-home-progress"><span>{record?.care_points ?? 0} care points</span><span>{evolution.id === "legendary" ? "Evolution complete" : pointsToNext + " to next evolution"}</span><i><b style={{width:evolutionProgress+"%"}}/></i></div>
-      </main>
-      {error && <p className="asno-error" role="alert">{error}</p>}
+        <button type="button" className="asno-expand-button" onClick={() => setFullOpen(true)}>Open full ASNO screen <ChevronRigh    {adopted && fullOpen && <AsnoLivingWorld userId={userId} record={record!} onCare={updateCare} onCustomize={() => { setSelectedColour(record?.color || "mint-green"); setSelectedOutfit(record?.outfit || "none"); setDisplayName(record?.display_name || ""); setSetupOpen(true); }} onClose={() => setFullOpen(false)} />}me="asno-error" role="alert">{error}</p>}
     </div>}
   </>;
 }
