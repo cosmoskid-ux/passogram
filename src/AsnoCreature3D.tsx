@@ -9,6 +9,8 @@ type CreatureProps = {
   stage?: string;
   action?: string;
   need?: "food" | "water" | null;
+  eyeColour?: string;
+  accessory?: string;
 };
 
 function colourParts(value: string) {
@@ -24,11 +26,13 @@ export function AsnoCreature3D({
   small = false,
   stage = "baby",
   action = "idle",
-  need = null
+  need = null,
+  eyeColour,
+  accessory = "none"
 }: CreatureProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const propsRef = useRef({ colour, outfit, sleepy, stage, action, need });
-  propsRef.current = { colour, outfit, sleepy, stage, action, need };
+  const propsRef = useRef({ colour, outfit, sleepy, stage, action, need, eyeColour, accessory });
+  propsRef.current = { colour, outfit, sleepy, stage, action, need, eyeColour, accessory };
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -165,7 +169,7 @@ export function AsnoCreature3D({
       }
 
       // Big, glossy eyes with gentle colour-coded care signals.
-      const eyeGlow = props.need === "food" ? "#FFC46A" : props.need === "water" ? "#72DFFF" : "#C7B5FF";
+      const eyeGlow = props.eyeColour || (props.need === "food" ? "#FFC46A" : props.need === "water" ? "#72DFFF" : "#C7B5FF");
       const eyeY = -13;
       for (const eyeX of [-53, 53]) {
         ellipse(eyeX, eyeY, 29, blinking ? 3 : 34, "rgba(42, 28, 67, .28)");
@@ -223,6 +227,29 @@ export function AsnoCreature3D({
           ellipse(0, -161, 9, 10, accessory);
           ellipse(-3, -164, 3, 3, "rgba(255,255,255,.9)");
         }
+      }
+
+      // User-selected accessories sit around the existing silhouette without hiding the face.
+      if (props.accessory && props.accessory !== "none") {
+        ctx.save();
+        if (props.accessory === "star") {
+          ctx.fillStyle = "#F3D47C";
+          ctx.beginPath(); ctx.moveTo(0,-181); ctx.lineTo(7,-166); ctx.lineTo(23,-164); ctx.lineTo(11,-153); ctx.lineTo(14,-137); ctx.lineTo(0,-145); ctx.lineTo(-14,-137); ctx.lineTo(-11,-153); ctx.lineTo(-23,-164); ctx.lineTo(-7,-166); ctx.closePath(); ctx.fill();
+        } else if (props.accessory === "bow") {
+          ctx.fillStyle = "#E9A8C7";
+          ctx.beginPath(); ctx.moveTo(-8,-148); ctx.quadraticCurveTo(-43,-176,-39,-143); ctx.quadraticCurveTo(-24,-128,-8,-148); ctx.moveTo(8,-148); ctx.quadraticCurveTo(43,-176,39,-143); ctx.quadraticCurveTo(24,-128,8,-148); ctx.fill();
+          ellipse(0,-148,8,8,"#F5C2D8");
+        } else if (props.accessory === "leaf") {
+          ctx.fillStyle = "#86C99E";
+          ctx.beginPath(); ctx.ellipse(0,-158,10,23,-.55,0,Math.PI*2); ctx.fill();
+          ctx.strokeStyle = "#D4F0D9"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-8,-143); ctx.lineTo(8,-172); ctx.stroke();
+        } else if (props.accessory === "halo") {
+          ctx.strokeStyle = "#F1D78C"; ctx.lineWidth = 5; ctx.beginPath(); ctx.ellipse(0,-176,35,9,0,0,Math.PI*2); ctx.stroke();
+        } else if (props.accessory === "scarf") {
+          ctx.fillStyle = "#B8A5E9"; ctx.beginPath(); ctx.roundRect(-47,91,94,15,8); ctx.fill();
+          ctx.beginPath(); ctx.moveTo(28,99); ctx.lineTo(43,128); ctx.lineTo(20,116); ctx.closePath(); ctx.fill();
+        }
+        ctx.restore();
       }
 
       // Later forms gain a few delicate sparkles, while retaining the same cute shape.
