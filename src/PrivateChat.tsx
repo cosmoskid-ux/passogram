@@ -391,6 +391,9 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
   useEffect(() => {
     let userChannel: RealtimeChannel | null = null;
     let disposed = false;
+    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
+      setCurrentUserId(session?.user.id ?? null);
+    });
     void supabase.auth.getSession().then(async ({ data, error }) => {
       if (error || disposed) return;
       const userId = data.session?.user.id;
@@ -421,6 +424,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     });
     return () => {
       disposed = true;
+      authListener.subscription.unsubscribe();
       if (userChannel) void supabase.removeChannel(userChannel);
     };
   }, []);
@@ -432,11 +436,17 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     let markUnreadAsViewed: (() => void) | null = null;
     async function loadDirectConversation() {
       try {
+        setMessagePeerId(null);
+        setMessages([]);
         const username = person.handle.replace(/^@/, "").trim();
-        const { data: peer, error: peerError } = await supabase.from("profiles")
-          .select("id").eq("username", username).maybeSingle();
-        if (peerError) throw peerError;
-        if (!peer?.id || peer.id === currentUserId) {
+        let peerId = person.userId || null;
+        if (!peerId) {
+          const { data: peer, error: peerError } = await supabase.from("profiles")
+            .select("id").eq("username", username).maybeSingle();
+          if (peerError) throw peerError;
+          peerId = peer?.id ?? null;
+        }
+        if (!peerId || peerId === currentUserId) {
           if (active) {
             setMessagePeerId(null);
             setMessages([]);
@@ -445,10 +455,10 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
           return;
         }
         if (!active) return;
-        setMessagePeerId(peer.id);
+        setMessagePeerId(peerId);
         const { data: rows, error: messagesError } = await supabase.from("direct_messages")
           .select("id,sender_id,recipient_id,body,created_at,read_at,reply_to_id")
-          .or(`and(sender_id.eq.${currentUserId},recipient_id.eq.${peer.id}),and(sender_id.eq.${peer.id},recipient_id.eq.${currentUserId})`)
+          .or(`and(sender_id.eq.${currentUserId},recipient_id.eq.${peerId}),and(sender_id.eq.${peerId},recipient_id.eq.${currentUserId})`)
           .order("created_at", { ascending: true }).limit(500);
         if (messagesError) throw messagesError;
         if (!active) return;
@@ -487,7 +497,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
             .eq("recipient_id", currentUserId).is("read_at", null);
           update = messageId
             ? update.eq("id", messageId)
-            : update.eq("sender_id", peer.id);
+            : update.eq("sender_id", peerId);
           const { data: updatedRows, error } = await update.select("id");
           if (error) throw error;
           if (!messageId && history.some(message => !message.fromMe && !message.readAt) && !updatedRows?.length) {
@@ -506,13 +516,13 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
         markUnreadAsViewed();
         document.addEventListener("visibilitychange", markUnreadAsViewed);
         if (!active) return;
-        channel = supabase.channel(`direct-messages:${currentUserId}:${peer.id}`)
+        channel = supabase.channel(`direct-messages:${currentUserId}:${peerId}`)
           .on("postgres_changes", {
             event: "INSERT", schema: "public", table: "direct_messages",
             filter: `recipient_id=eq.${currentUserId}`
           }, payload => {
             const row = payload.new as { id: string; sender_id: string; recipient_id: string; body: string; created_at: string; reply_to_id?: string | null };
-            if (row.sender_id !== peer.id || row.recipient_id !== currentUserId) return;
+            if (row.sender_id !== peerId || row.recipient_id !== currentUserId) return;
             void (async () => {
               const raw: ChatMessage = {
                 id: row.id, ...decodeChatMessageBody(row.body), fromMe: false,
@@ -536,7 +546,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
             filter: `sender_id=eq.${currentUserId}`
           }, payload => {
             const row = payload.new as { id: string; sender_id: string; recipient_id: string; body: string; created_at: string; reply_to_id?: string | null };
-            if (row.recipient_id !== peer.id || row.sender_id !== currentUserId) return;
+            if (row.recipient_id !== peerId || row.sender_id !== currentUserId) return;
             void (async () => {
               const raw: ChatMessage = {
                 id: row.id, ...decodeChatMessageBody(row.body), fromMe: true,
@@ -554,7 +564,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
             filter: `sender_id=eq.${currentUserId}`
           }, payload => {
             const row = payload.new as { id: string; recipient_id: string; read_at: string | null };
-            if (row.recipient_id !== peer.id) return;
+            if (row.recipient_id !== peerId) return;
             setMessages(current => current.map(item => item.id === row.id ? { ...item, readAt: row.read_at } : item));
           })
           .on("postgres_changes", {
@@ -583,7 +593,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
       if (markUnreadAsViewed) document.removeEventListener("visibilitychange", markUnreadAsViewed);
       if (channel) void supabase.removeChannel(channel);
     };
-  }, [currentUserId, person.handle]);
+  }, [currentUserId, person.userId, person.handle]);
 
   useEffect(() => {
     if (localVideoRef.current && localStreamRef.current) localVideoRef.current.srcObject = localStreamRef.current;
