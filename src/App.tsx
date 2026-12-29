@@ -41,7 +41,46 @@ function PostPhotoCarousel({ photos }: { photos: Array<{ id: string; image: stri
     }}>
       {photos.map(photo => <div className="post-photo-slide" key={photo.id}><img src={photo.image} alt={photo.alt} loading="lazy" decoding="async"/></div>)}
     </div>
-    <span className="post-photo-position" aria-label={`Photo ${activeIndex + 1} of ${photos.length}`}>{activeIndex + 1}/{photos.length}</span>
+    <div
+      className="post-photo-indicators"
+      role="group"
+      aria-label={`Photo ${activeIndex + 1} of ${photos.length}`}
+      style={{
+        position: "absolute",
+        zIndex: 2,
+        left: "50%",
+        bottom: 12,
+        transform: "translateX(-50%)",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 7,
+        padding: "7px 10px",
+        borderRadius: 999,
+        background: "rgba(7,8,18,.48)",
+        backdropFilter: "blur(8px)",
+        pointerEvents: "none"
+      }}
+    >
+      {photos.map((photo, index) => (
+        <span
+          key={photo.id}
+          aria-hidden="true"
+          className={index === activeIndex ? "post-photo-dot active" : "post-photo-dot"}
+          style={{
+            display: "block",
+            width: 7,
+            height: 7,
+            flex: "0 0 7px",
+            borderRadius: 999,
+            background: index === activeIndex ? "#3b82f6" : "rgba(255,255,255,.72)",
+            transform: index === activeIndex ? "scale(1.2)" : "scale(1)",
+            boxShadow: index === activeIndex ? "0 0 7px rgba(59,130,246,.65)" : "none",
+            transition: "background-color 180ms ease, transform 180ms ease, box-shadow 180ms ease"
+          }}
+        />
+      ))}
+    </div>
   </div>;
 }
 
