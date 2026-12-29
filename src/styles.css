@@ -6947,3 +6947,12 @@ body:has(.group-chat-screen) .dock {
 .post-photo-slide{flex:0 0 100%;width:100%;height:100%;scroll-snap-align:start;scroll-snap-stop:always}
 .post-photo-slide img{display:block;width:100%;height:100%;object-fit:contain;background:#090d1c}
 .post-photo-position{position:absolute;z-index:2;top:12px;right:12px;padding:5px 9px;border:1px solid rgba(255,255,255,.18);border-radius:14px;color:#fff;background:rgba(7,8,18,.58);font-size:.67rem;font-variant-numeric:tabular-nums;pointer-events:none}
+
+.private-thought-reply-message { display:flex; flex-direction:column; align-items:stretch; gap:5px; width:100%; }
+.private-thought-reply-card { position:relative; box-sizing:border-box; width:min(100%,320px); min-height:104px; margin:19px auto 0; padding:29px 16px 16px; border:1px solid rgba(255,255,255,.24); border-radius:20px; display:flex; align-items:center; justify-content:center; overflow-wrap:anywhere; white-space:pre-wrap; line-height:1.4; box-shadow:0 5px 18px rgba(0,0,0,.16); }
+.private-thought-reply-avatar { position:absolute; top:-19px; left:50%; transform:translateX(-50%); width:40px; height:40px; display:grid; place-items:center; border:3px solid var(--private-chat-bg,#080d20); border-radius:50%; background:var(--private-chat-bg,#080d20); }
+.private-thought-reply-avatar .private-tiny-avatar { width:36px; height:36px; }
+.private-thought-reply-content { display:block; width:100%; text-align:inherit; }
+.private-message-row.is-outgoing .private-thought-reply-card { align-self:flex-end; }
+.private-message-row.is-incoming .private-thought-reply-card { align-self:flex-start; }
+.private-message-bubble.private-thought-reply-text { align-self:inherit; max-width:100%; width:fit-content; }
