@@ -16,12 +16,12 @@ export type WordStyleRange = { start:number; end:number; color?:string; gradient
 type StickerTransform = { x:number; y:number; scale:number };
 export type TextLayer = { id: string; wordStyles?: WordStyleRange[]; outlineStyle?:"solid"|"dashed"|"dotted"; shadowDirection?:number; backgroundGradient?:string|null; outlineGradient?:string|null; text: string; color: string; font: string; size: number; align: "left" | "center" | "right"; background: boolean; x: number; y: number; animation?: "none" | "fade" | "rise" | "pop" | "pulse"; weight?: "normal" | "bold"; italic?: boolean; underline?: boolean; locked?: boolean; backgroundColor?: string; backgroundOpacity?: number; backgroundRadius?: number; gradient?: string | null; outlineColor?: string; outlineWidth?: number; shadowColor?: string; shadowBlur?: number; shadowDistance?: number; rotation?: number; scale?: number; start?: number; end?: number };
 type SavedDraft = {
-  id: string; type: "Post" | "Reel"; media: Blob; mediaName: string; mediaType: string;
+  id: string; type: "Post" | "Reel"; media: Blob; mediaName: string; mediaType: string; additionalMedia?: Blob[]; additionalMediaNames?: string[];
   caption: string; textLayers: TextLayer[]; stickers: string[]; stickerTransforms?: Record<number,StickerTransform>; filter: string; filterStrength: number;
   brightness: number; contrast: number; saturation: number; warmth: number; highlights: number; shadows: number; sharpness: number;
   trimStart: number; trimEnd: number; videoMuted?: boolean; cropZoom?: number; cropX?: number; cropY?: number; location?: string; taggedPeople?: string; audience?: string; selectedTrack?: string | null; musicStart?: number; musicEnd?: number; cropRatio?: string; rotation?: number; flipX?: boolean; flipY?: boolean; updatedAt: number;
 };
-type PublishedItem = { id: string; type: CreationType; media: Blob; mediaName: string; caption: string; location?: string; taggedPeople?: string; audience?: string; selectedTrack?: string | null; trimStart?: number; trimEnd?: number; videoMuted?: boolean; filterStyle?: string; transformStyle?: string; textLayers?: TextLayer[]; stickers?: string[]; stickerTransforms?: Record<number,StickerTransform>; drawingDataUrl?: string; createdAt: number };
+type PublishedItem = { id: string; type: CreationType; media: Blob; mediaName: string; additionalMedia?: Blob[]; additionalMediaNames?: string[]; caption: string; location?: string; taggedPeople?: string; audience?: string; selectedTrack?: string | null; trimStart?: number; trimEnd?: number; videoMuted?: boolean; filterStyle?: string; transformStyle?: string; textLayers?: TextLayer[]; stickers?: string[]; stickerTransforms?: Record<number,StickerTransform>; drawingDataUrl?: string; createdAt: number };
 
 export type MomentEditData = {
   id: string; mediaUrl: string; mediaType: string; caption: string;
@@ -306,6 +306,7 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
   const [momentCoverMediaName, setMomentCoverMediaName] = useState("");
   const [momentCoverPreviewUrl, setMomentCoverPreviewUrl] = useState("");
   const [media, setMedia] = useState<Blob | null>(null);
+  const [additionalPostMedia, setAdditionalPostMedia] = useState<Array<{ file: Blob; name: string }>>([]);
   const [mediaName, setMediaName] = useState("");
   const [mediaUrl, setMediaUrl] = useState("");
   const [mediaKind, setMediaKind] = useState<"image" | "video" | null>(null);
@@ -633,6 +634,7 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
     setDestination(draft.type);
     setMedia(draft.media);
     setMediaName(draft.mediaName);
+    setAdditionalPostMedia((draft.additionalMedia ?? []).map((file, index) => ({ file, name: draft.additionalMediaNames?.[index] || "post-photo-" + (index + 2) })));
     const url = URL.createObjectURL(draft.media);
     setMediaUrl(url);
     setMediaKind(draft.mediaType.startsWith("video/") ? "video" : "image");
@@ -677,6 +679,10 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
       return;
     }
     const isVideo = file.type.startsWith("video/");
+    if (isVideo && destination === "Post") {
+      showToast("Videos aren't allowed in Posts. Posts are for photos and written content. Share videos through Reels instead.");
+      return;
+    }
     let selectedMedia: Blob = file;
     // Some Android file providers stream selected videos in chunks. Materialize
     // modest-sized clips into a local Blob before previewing to avoid provider
@@ -932,7 +938,7 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
     try {
       const id = draftId ?? `draft-${Date.now()}`;
       const record: SavedDraft = {
-        id, type: destination, media, mediaName, mediaType: media.type, caption, textLayers, stickers, stickerTransforms,
+        id, type: destination, media, mediaName, mediaType: media.type, additionalMedia: additionalPostMedia.map(item => item.file), additionalMediaNames: additionalPostMedia.map(item => item.name), caption, textLayers, stickers, stickerTransforms,
         filter, filterStrength, brightness, contrast, saturation, warmth, highlights, shadows, sharpness,
         trimStart, trimEnd, videoMuted, cropZoom, cropX, cropY, location, taggedPeople, audience, selectedTrack, musicStart, musicEnd, cropRatio, rotation, flipX, flipY, updatedAt: Date.now()
       };
@@ -949,7 +955,7 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
     if (stage !== "editor" || !media || (destination !== "Post" && destination !== "Reel")) return;
     const timer = window.setTimeout(() => { void saveDraft(); }, 700);
     return () => window.clearTimeout(timer);
-  }, [stage, media, destination, caption, textLayers, stickers, filter, filterStrength, brightness, contrast, saturation, warmth, highlights, shadows, sharpness, trimStart, trimEnd, videoMuted]);
+  }, [stage, media, destination, caption, textLayers, stickers, filter, filterStrength, brightness, contrast, saturation, warmth, highlights, shadows, sharpness, trimStart, trimEnd, videoMuted, additionalPostMedia]);
 
   async function finishMomentEdit() {
     if (!editMoment || !onSaveMoment || busy) return;
@@ -1051,11 +1057,11 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
         stickerTransforms: {...stickerTransforms}, drawingDataUrl: drawingDataUrl && drawingDataUrl !== "data:," ? drawingDataUrl : undefined
       };
       await storeRecord(STORE_PUBLISHED, {
-        id: destination.toLowerCase() + "-" + Date.now(), type: destination, media: publishMedia, mediaName: publishMediaName, caption,
+        id: destination.toLowerCase() + "-" + Date.now(), type: destination, media: publishMedia, mediaName: publishMediaName, additionalMedia: additionalPostMedia.map(item => item.file), additionalMediaNames: additionalPostMedia.map(item => item.name), caption,
         ...publishEdits, createdAt: Date.now()
       } satisfies PublishedItem);
       window.dispatchEvent(new CustomEvent("passogram:creation-published", {
-        detail: { type: destination, media: publishMedia, mediaName: publishMediaName, caption, location, taggedPeople, audience, selectedTrack, ...publishEdits }
+        detail: { type: destination, media: publishMedia, mediaName: publishMediaName, additionalMedia: additionalPostMedia.map(item => item.file), additionalMediaNames: additionalPostMedia.map(item => item.name), caption, location, taggedPeople, audience, selectedTrack, ...publishEdits }
       }));
       showToast("Spotlight added to your profile."); window.setTimeout(onClose, 650);
     } catch (error) {
@@ -1569,9 +1575,24 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
       <div className="studio-select-content">
         <div className="studio-select-symbol"><ImagePlus size={42}/></div>
         <h1>Add to {destination}</h1>
-        <p>Choose a photo or video from your device.</p>
+        <p>{destination === "Post" ? "Choose one or more photos for your post." : "Choose a photo or video from your device."}</p>
         <button type="button" className="studio-primary-button" onClick={() => fileInputRef.current?.click()}>Choose media</button>
-        <input ref={fileInputRef} type="file" accept="image/*,video/*" hidden onChange={event => void chooseFile(event.target.files?.[0])}/>
+        <input ref={fileInputRef} type="file" accept={destination === "Post" ? "image/*" : "image/*,video/*"} multiple={destination === "Post"} hidden onChange={event => {
+          const selected = Array.from(event.target.files ?? []);
+          if (destination === "Post") {
+            if (selected.some(file => file.type.startsWith("video/"))) {
+              setAdditionalPostMedia([]);
+              showToast("Videos aren't allowed in Posts. Share videos through Reels instead.");
+            } else if (selected.length) {
+              setAdditionalPostMedia(selected.slice(1).map(file => ({ file, name: file.name })));
+              void chooseFile(selected[0]);
+            }
+          } else if (selected[0]) {
+            setAdditionalPostMedia([]);
+            void chooseFile(selected[0]);
+          }
+          event.target.value = "";
+        }}/>
       </div>
     </main>;
   }

@@ -1,0 +1,227 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { Camera, Heart, Send, X } from "lucide-react";
+import { supabase } from "./lib/supabase";
+import "./snaps.css";
+
+type SnapRow = { id: string; owner_id: string; media_path: string; created_at: string; expires_at: string; mediaUrl: string };
+type SnapProfile = { id: string; username: string | null; full_name: string | null; avatar_url: string | null };
+type SnapReply = { id: string; sender_id: string; content: string; created_at: string };
+type SnapGroup = { owner: SnapProfile; snaps: SnapRow[] };
+
+function relativeTime(value: string) {
+  const elapsed = Math.max(0, Date.now() - new Date(value).getTime());
+  const minutes = Math.floor(elapsed / 60000);
+  if (minutes < 1) return "Just now";
+  if (minutes < 60) return minutes + " minutes ago";
+  const hours = Math.floor(minutes / 60);
+  return hours < 24 ? hours + (hours === 1 ? " hour ago" : " hours ago") : "Expired";
+}
+
+function initials(profile: SnapProfile) {
+  return (profile.full_name || profile.username || "P").trim().slice(0, 1).toUpperCase();
+}
+
+export function SnapsScreen({ userId, username, fullName, avatarUrl }: {
+  userId: string; username: string; fullName: string; avatarUrl: string | null;
+}) {
+  const [groups, setGroups] = useState<SnapGroup[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [creating, setCreating] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [activeOwnerId, setActiveOwnerId] = useState<string | null>(null);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [likedIds, setLikedIds] = useState<string[]>([]);
+  const [likeCounts, setLikeCounts] = useState<Record<string, number>>({});
+  const [replyDraft, setReplyDraft] = useState("");
+  const [replies, setReplies] = useState<SnapReply[]>([]);
+  const [replyBusy, setReplyBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  const cameraInputRef = useRef<HTMLInputElement>(null);
+  const galleryInputRef = useRef<HTMLInputElement>(null);
+  const [slideAway, setSlideAway] = useState(false);
+  const activeGroup = groups.find(group => group.owner.id === activeOwnerId) ?? null;
+  const activeSnap = activeGroup?.snaps[activeIndex] ?? null;
+
+  const loadSnaps = useCallback(async () => {
+    if (!userId) return;
+    setLoading(true);
+    setError("");
+    try {
+      const now = new Date().toISOString();
+      const { data: expiredRows, error: expiredError } = await supabase.from("snaps").select("id,media_path")
+        .eq("owner_id", userId).lte("expires_at", now);
+      if (!expiredError && expiredRows?.length) {
+        const { error: storageCleanupError } = await supabase.storage.from("passogram-media").remove(expiredRows.map(row => row.media_path));
+        if (!storageCleanupError) {
+          await supabase.from("snaps").delete().in("id", expiredRows.map(row => row.id)).eq("owner_id", userId);
+        }
+      }
+      const { data, error: snapError } = await supabase.from("snaps").select("id,owner_id,media_path,created_at,expires_at")
+        .gt("expires_at", now).order("created_at", { ascending: false }).limit(150);
+      if (snapError) throw snapError;
+      const rows = data ?? [];
+      const ownerIds = [...new Set(rows.map(row => row.owner_id))];
+      const [profileResult, likeResult] = await Promise.all([
+        ownerIds.length ? supabase.from("profiles").select("id,username,full_name,avatar_url").in("id", ownerIds) : Promise.resolve({ data: [], error: null }),
+        rows.length ? supabase.from("snap_likes").select("snap_id,user_id").in("snap_id", rows.map(row => row.id)) : Promise.resolve({ data: [], error: null })
+      ]);
+      if (profileResult.error) throw profileResult.error;
+      if (likeResult.error) throw likeResult.error;
+      const profileMap = new Map((profileResult.data ?? []).map(profile => [profile.id, profile as SnapProfile]));
+      const hydrated = await Promise.all(rows.map(async row => {
+        const { data: signed, error: signedError } = await supabase.storage.from("passogram-media").createSignedUrl(row.media_path, 60 * 60);
+        if (signedError || !signed?.signedUrl) return null;
+        return { ...row, mediaUrl: signed.signedUrl } as SnapRow;
+      }));
+      const validRows = hydrated.filter((row): row is SnapRow => Boolean(row));
+      const grouped = new Map<string, SnapRow[]>();
+      validRows.forEach(row => grouped.set(row.owner_id, [...(grouped.get(row.owner_id) ?? []), row]));
+      const nextGroups: SnapGroup[] = [];
+      grouped.forEach((snaps, ownerId) => {
+        const owner = profileMap.get(ownerId);
+        if (owner) nextGroups.push({ owner, snaps: snaps.sort((a,b) => a.created_at.localeCompare(b.created_at)) });
+      });
+      nextGroups.sort((a,b) => a.owner.id === userId ? -1 : b.owner.id === userId ? 1 : b.snaps[b.snaps.length - 1].created_at.localeCompare(a.snaps[a.snaps.length - 1].created_at));
+      setGroups(nextGroups);
+      const counts: Record<string, number> = {};
+      (likeResult.data ?? []).forEach(row => { counts[row.snap_id] = (counts[row.snap_id] ?? 0) + 1; });
+      setLikeCounts(counts);
+      setLikedIds((likeResult.data ?? []).filter(row => row.user_id === userId).map(row => row.snap_id));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Snaps couldn't be loaded.");
+    } finally {
+      setLoading(false);
+    }
+  }, [userId]);
+
+  useEffect(() => { void loadSnaps(); }, [loadSnaps]);
+
+  const ownProfile: SnapProfile = useMemo(() => ({
+    id: userId, username: username.replace(/^@/, ""), full_name: fullName, avatar_url: avatarUrl
+  }), [userId, username, fullName, avatarUrl]);
+
+  async function uploadSnap(file?: File | null) {
+    if (!file || !userId) return;
+    if (!file.type.startsWith("image/")) { setNotice("Snaps only support photos."); return; }
+    setCreating(true); setNotice("");
+    try {
+      const extension = file.name.split(".").pop()?.toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
+      const id = crypto.randomUUID();
+      const path = userId + "/snaps/" + id + "." + extension;
+      const { error: uploadError } = await supabase.storage.from("passogram-media").upload(path, file, { contentType: file.type, upsert: false });
+      if (uploadError) throw uploadError;
+      const { error: insertError } = await supabase.from("snaps").insert({ id, owner_id: userId, media_path: path });
+      if (insertError) {
+        await supabase.storage.from("passogram-media").remove([path]);
+        throw insertError;
+      }
+      setPickerOpen(false);
+      await loadSnaps();
+      setNotice("Snap added. It will disappear after 24 hours.");
+    } catch (cause) {
+      setNotice(cause instanceof Error ? cause.message : "Your Snap couldn't be uploaded.");
+    } finally {
+      setCreating(false);
+      if (cameraInputRef.current) cameraInputRef.current.value = "";
+      if (galleryInputRef.current) galleryInputRef.current.value = "";
+    }
+  }
+
+  async function openGroup(group: SnapGroup) {
+    setActiveOwnerId(group.owner.id);
+    setActiveIndex(0);
+    setSlideAway(false);
+    setReplyDraft("");
+    const first = group.snaps[0];
+    if (first) {
+      const { data } = await supabase.from("snap_replies").select("id,sender_id,content,created_at").eq("snap_id", first.id).order("created_at", { ascending: true }).limit(30);
+      setReplies((data ?? []) as SnapReply[]);
+    }
+  }
+
+  async function advanceSnap() {
+    if (!activeGroup) return;
+    if (activeIndex >= activeGroup.snaps.length - 1) { setActiveOwnerId(null); return; }
+    const nextSnap = activeGroup.snaps[activeIndex + 1];
+    setSlideAway(true);
+    window.setTimeout(async () => {
+      setActiveIndex(index => index + 1);
+      setSlideAway(false);
+      setReplyDraft("");
+      if (nextSnap) {
+        const { data } = await supabase.from("snap_replies").select("id,sender_id,content,created_at")
+          .eq("snap_id", nextSnap.id).order("created_at", { ascending: true }).limit(30);
+        setReplies((data ?? []) as SnapReply[]);
+      }
+    }, 260);
+  }
+
+  async function toggleLike() {
+    if (!activeSnap) return;
+    const alreadyLiked = likedIds.includes(activeSnap.id);
+    setLikedIds(current => alreadyLiked ? current.filter(id => id !== activeSnap.id) : [...current, activeSnap.id]);
+    setLikeCounts(current => ({ ...current, [activeSnap.id]: Math.max(0, (current[activeSnap.id] ?? 0) + (alreadyLiked ? -1 : 1)) }));
+    const result = alreadyLiked
+      ? await supabase.from("snap_likes").delete().eq("snap_id", activeSnap.id).eq("user_id", userId)
+      : await supabase.from("snap_likes").insert({ snap_id: activeSnap.id, user_id: userId });
+    if (result.error) { setNotice("Your Like couldn't be saved. Refresh and try again."); await loadSnaps(); }
+  }
+
+  async function sendReply(event: FormEvent) {
+    event.preventDefault();
+    if (!activeSnap || !activeGroup || !replyDraft.trim()) return;
+    setReplyBusy(true);
+    const { data, error: replyError } = await supabase.from("snap_replies").insert({
+      snap_id: activeSnap.id, sender_id: userId, owner_id: activeGroup.owner.id, content: replyDraft.trim()
+    }).select("id,sender_id,content,created_at").single();
+    if (replyError) setNotice("Your reply couldn't be sent. Please try again.");
+    else { setReplies(current => [...current, data as SnapReply]); setReplyDraft(""); setNotice("Reply sent to @" + (activeGroup.owner.username || "member") + "."); }
+    setReplyBusy(false);
+  }
+
+  async function react(emoji: string) {
+    if (!activeSnap || !activeGroup) return;
+    const { error: reactionError } = await supabase.from("snap_replies").insert({
+      snap_id: activeSnap.id, sender_id: userId, owner_id: activeGroup.owner.id, content: emoji
+    });
+    setNotice(reactionError ? "Reaction couldn't be sent." : "Reaction sent.");
+  }
+
+  return <section className="snaps-screen" aria-label="Passogram Snaps">
+    <header className="snaps-heading"><span>SNAPS</span><button type="button" onClick={() => void loadSnaps()} aria-label="Refresh Snaps">↻</button></header>
+    {error && <p className="snaps-status is-error" role="alert">{error}</p>}
+    {loading ? <p className="snaps-status">Loading Snaps…</p> : <div className="snaps-grid">
+      <div className="snap-tile snap-create-tile">
+        <span className="snap-tile-owner">{avatarUrl ? <img src={avatarUrl} alt=""/> : <i>{initials(ownProfile)}</i>}<strong>{ownProfile.username ? "@" + ownProfile.username : ownProfile.full_name || "You"}</strong></span>
+        {groups.find(group => group.owner.id === userId)?.snaps.length ? <button type="button" className="snap-count" aria-label="View your Snaps" onClick={() => { const mine = groups.find(group => group.owner.id === userId); if (mine) void openGroup(mine); }}>{groups.find(group => group.owner.id === userId)?.snaps.length}</button> : null}
+        <button type="button" className="snap-create-camera" onClick={() => setPickerOpen(true)} disabled={creating} aria-label="Create a Snap"><Camera size={30}/></button>
+        <span className="snap-create-label">Create Snap</span>
+      </div>
+      {groups.filter(group => group.owner.id !== userId).map(group => {
+        const latest = group.snaps[group.snaps.length - 1];
+        const name = group.owner.username ? "@" + group.owner.username : group.owner.full_name || "Passogram member";
+        return <button type="button" className="snap-tile snap-person-tile" key={group.owner.id} onClick={() => void openGroup(group)} style={{ backgroundImage: "linear-gradient(180deg,rgba(5,7,20,.08),rgba(5,7,20,.72)),url(" + JSON.stringify(latest.mediaUrl) + ")" }}>
+          <span className="snap-tile-owner">{group.owner.avatar_url ? <img src={group.owner.avatar_url} alt=""/> : <i>{initials(group.owner)}</i>}<strong>{name}</strong></span>
+          <span className="snap-count">{group.snaps.length}</span>
+          <time>{relativeTime(latest.created_at)}</time>
+        </button>;
+      })}
+      {!groups.some(group => group.owner.id !== userId) && <div className="snaps-empty">People's photo Snaps will appear here.</div>}
+    </div>}
+    {notice && <p className="snaps-status" role="status">{notice}</p>}
+    {pickerOpen && <div className="snaps-picker-backdrop" onClick={() => setPickerOpen(false)}><section className="snaps-picker" onClick={event => event.stopPropagation()}><button type="button" className="snaps-picker-close" onClick={() => setPickerOpen(false)} aria-label="Close"><X size={19}/></button><strong>Create a Snap</strong><button type="button" disabled={creating} onClick={() => cameraInputRef.current?.click()}><Camera size={20}/> Take a quick Snap</button><button type="button" disabled={creating} onClick={() => galleryInputRef.current?.click()}><span>▧</span> Choose from Gallery</button>{creating && <small>Uploading photo…</small>}</section></div>}
+    <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" hidden onChange={event => void uploadSnap(event.target.files?.[0])}/>
+    <input ref={galleryInputRef} type="file" accept="image/*" hidden onChange={event => void uploadSnap(event.target.files?.[0])}/>
+    {activeSnap && activeGroup && <div className="snap-viewer-backdrop" onClick={() => setActiveOwnerId(null)}>
+      <section className="snap-viewer" onClick={event => event.stopPropagation()} aria-label={activeGroup.owner.username ? "Snap by @" + activeGroup.owner.username : "Snap"}>
+        <header><span>{activeGroup.owner.avatar_url ? <img src={activeGroup.owner.avatar_url} alt=""/> : initials(activeGroup.owner)}<strong>{activeGroup.owner.username ? "@" + activeGroup.owner.username : activeGroup.owner.full_name || "Passogram member"}</strong></span><small>{activeIndex + 1}/{activeGroup.snaps.length}</small><button type="button" onClick={() => setActiveOwnerId(null)} aria-label="Close Snaps"><X size={22}/></button></header>
+        <button type="button" className={slideAway ? "snap-viewer-photo is-sliding" : "snap-viewer-photo"} onClick={() => void advanceSnap()} aria-label="Reveal next Snap"><img src={activeSnap.mediaUrl} alt="Photo Snap"/></button>
+        <div className="snap-viewer-meta"><time>{relativeTime(activeSnap.created_at)}</time><button type="button" className={likedIds.includes(activeSnap.id) ? "is-liked" : ""} onClick={() => void toggleLike()}><Heart size={19} fill={likedIds.includes(activeSnap.id) ? "currentColor" : "none"}/><span>{likeCounts[activeSnap.id] ?? 0}</span></button></div>
+        <div className="snap-reaction-row"><span>React</span>{["❤️","😂","🔥","😍","👏"].map(emoji => <button type="button" key={emoji} onClick={() => void react(emoji)}>{emoji}</button>)}</div>
+        <form className="snap-reply-form" onSubmit={sendReply}><input value={replyDraft} onChange={event => setReplyDraft(event.target.value)} maxLength={1000} placeholder="Reply to this Snap…" aria-label="Reply to Snap"/><button type="submit" disabled={!replyDraft.trim() || replyBusy} aria-label="Send reply"><Send size={18}/></button></form>
+        {replies.length > 0 && <div className="snap-replies-list" aria-label="Snap replies">{replies.map(reply => <p key={reply.id}><strong>{reply.sender_id === userId ? "You" : "Reply"}</strong><span>{reply.content}</span></p>)}</div>}
+      </section>
+    </div>}
+  </section>;
+}
