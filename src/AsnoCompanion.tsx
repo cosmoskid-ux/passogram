@@ -61,6 +61,7 @@ export function AsnoCompanion({ userId }: { userId: string }) {
   const [fullOpen, setFullOpen] = useState(false);
   const [selectedColour, setSelectedColour] = useState<string>("mint-green");
   const [selectedOutfit, setSelectedOutfit] = useState<string>("none");
+  const [worldAppearance, setWorldAppearance] = useState({ eyeColour: "#B9A4FF", accessory: "none" });
   const [displayName, setDisplayName] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
@@ -213,6 +214,17 @@ export function AsnoCompanion({ userId }: { userId: string }) {
   }, [userId]);
 
   useEffect(() => { void loadRecord(); }, [loadRecord]);
+  useEffect(() => {
+    if (record?.adoption_status !== "adopted") return;
+    let active = true;
+    void supabase.from("asno_world_state").select("eye_color, accessory").eq("user_id", userId).maybeSingle()
+      .then(({ data }) => {
+        if (!active || !data) return;
+        const eyes: Record<string, string> = { violet: "#B9A4FF", blue: "#78C8FF", green: "#8FE0B6", amber: "#F5C66F", rose: "#F3A9C8", silver: "#D8E4F0" };
+        setWorldAppearance({ eyeColour: eyes[data.eye_color] || eyes.violet, accessory: data.accessory || "none" });
+      });
+    return () => { active = false; };
+  }, [record?.adoption_status, userId]);
   // ASNO follows a calm, repeating autonomous behaviour cycle. Blinking is handled independently by its GLSL renderer.
   useEffect(() => {
     if (record?.adoption_status !== "adopted" || record.hibernating) return;
@@ -416,7 +428,7 @@ export function AsnoCompanion({ userId }: { userId: string }) {
     </div>}
 
     {adopted && <button type="button" className={`asno-floating-trigger ${worldPoint ? "asno-world-roaming asno-world-" + worldMode : ""} ${["fly","glide","plane","web"].includes(animation) ? "asno-floating-fly" : ""} ${animation === "dock" ? "asno-floating-dock" : ""}`} aria-label="Open ASNO companion" style={worldPoint ? { left: worldPoint.x, top: worldPoint.y, right: "auto", bottom: "auto", transform: "translate(-50%, -100%)" } : { transform: `translate3d(${position.x}px, ${position.y}px, 0)` }} onPointerDown={(event: ReactPointerEvent<HTMLButtonElement>) => { dragRef.current = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, originX: position.x, originY: position.y }; draggedRef.current = false; event.currentTarget.setPointerCapture(event.pointerId); }} onPointerMove={(event: ReactPointerEvent<HTMLButtonElement>) => { const drag = dragRef.current; if (!drag || drag.pointerId !== event.pointerId) return; const dx = event.clientX - drag.startX, dy = event.clientY - drag.startY; if (Math.abs(dx) + Math.abs(dy) > 5) draggedRef.current = true; if (!draggedRef.current) return; const x = Math.max(-window.innerWidth + 58, Math.min(0, drag.originX + dx)); const y = Math.max(0, Math.min(window.innerHeight - 62, drag.originY + dy)); setPosition({ x, y }); }} onPointerUp={(event: ReactPointerEvent<HTMLButtonElement>) => { if (dragRef.current?.pointerId === event.pointerId) { dragRef.current = null; try { localStorage.setItem("passogram:asno-position:v1", JSON.stringify(position)); } catch { /* Position remains available for this session. */ } }}} onClick={() => { if (draggedRef.current) { draggedRef.current = false; try { localStorage.setItem("passogram:asno-position:v1", JSON.stringify(position)); } catch { /* Optional position persistence. */ } return; } setFullOpen(true); }}>
-      <AsnoCreature3D colour={colour.value} outfit={outfit} sleepy={Boolean(record?.hibernating)} small stage={evolution.id} action={animation} need={carePrompt}/>
+      <AsnoCreature3D colour={colour.value} outfit={outfit} sleepy={Boolean(record?.hibernating)} small stage={evolution.id} action={animation} need={carePrompt} eyeColour={worldAppearance.eyeColour} accessory={worldAppearance.accessory}/>
       {record?.hibernating && <span className="asno-sleep-indicator">zZ</span>}
     </button>}
     {adopted && carePrompt && <div className="asno-care-toast" role="status" aria-live="polite">
@@ -429,7 +441,7 @@ export function AsnoCompanion({ userId }: { userId: string }) {
     {adopted && panelOpen && <div className="asno-panel-backdrop" onClick={() => setPanelOpen(false)}>
       <section className="asno-panel" ref={panelRef} role="dialog" aria-modal="true" aria-label="ASNO companion" onClick={event => event.stopPropagation()}>
         <header><div><span className="asno-kicker">YOUR COMPANION</span><h2>{record?.display_name || "ASNO"}</h2></div><button type="button" onClick={() => setPanelOpen(false)} aria-label="Close ASNO"><X size={19}/></button></header>
-        <div className="asno-panel-creature"><AsnoCreature3D colour={colour.value} outfit={outfit} sleepy={Boolean(record?.hibernating)} stage={evolution.id} action={animation}/><strong>{record?.hibernating ? "Hibernating" : "Happy to see you"}</strong><small>{evolution.name} form</small></div>
+        <div className="asno-panel-creature"><AsnoCreature3D colour={colour.value} outfit={outfit} sleepy={Boolean(record?.hibernating)} stage={evolution.id} action={animation} eyeColour={worldAppearance.eyeColour} accessory={worldAppearance.accessory}/><strong>{record?.hibernating ? "Hibernating" : "Happy to see you"}</strong><small>{evolution.name} form</small></div>
         <div className="asno-status-bars">
           <div><span>Food</span><strong>{record?.food_level ?? 100}%</strong><i><b style={{ width: (record?.food_level ?? 100) + "%" }}/></i></div>
           <div><span>Water</span><strong>{record?.water_level ?? 100}%</strong><i><b className="water" style={{ width: (record?.water_level ?? 100) + "%" }}/></i></div>
@@ -450,7 +462,7 @@ export function AsnoCompanion({ userId }: { userId: string }) {
         {answer && <p className="asno-answer" aria-live="polite">{answer}</p>}
         {notice && <p className="asno-success" role="status">{notice}</p>}
         {error && <p className="asno-error" role="alert">{error}</p>}
-        <button type="button" className="asno-expand-button" onClick={() => setFullOpen(true)}>Open full ASNO screen <ChevronRigh    {adopted && fullOpen && <AsnoLivingWorld userId={userId} record={record!} onCare={updateCare} onCustomize={() => { setSelectedColour(record?.color || "mint-green"); setSelectedOutfit(record?.outfit || "none"); setDisplayName(record?.display_name || ""); setSetupOpen(true); }} onClose={() => setFullOpen(false)} />}me="asno-error" role="alert">{error}</p>}
+        <button type="button" className="asno-expand-button" onClick={() => setFullOpen(true)}>Open full ASNO screen <ChevronRigh    {adopted && fullOpen && <AsnoLivingWorld userId={userId} record={record!} onCare={updateCare} onCustomize={() => { setSelectedColour(record?.color || "mint-green"); setSelectedOutfit(record?.outfit || "none"); setDisplayName(record?.display_name || ""); setSetupOpen(true); }} onClose={() => setFullOpen(false)} onAppearanceChange={(eyeColour, accessory) => setWorldAppearance({ eyeColour, accessory })} />}me="asno-error" role="alert">{error}</p>}
     </div>}
   </>;
 }
