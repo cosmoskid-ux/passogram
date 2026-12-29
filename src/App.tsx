@@ -9,7 +9,6 @@ import type { StudioEntry, MomentEditData, MomentEditChanges } from "./CreationS
 import type { SpotlightContent } from "./SpotlightViewer";
 import { MomentEngagement } from "./MomentEngagement";
 import { SnapsScreen } from "./SnapsScreen";
-import { PushNotificationSettings } from "./PushNotificationSettings";
 import { SettingsScreen } from "./SettingsScreen";
 import type { SettingsAppearance } from "./SettingsScreen";
 import { WellnessReminders } from "./WellnessReminders";
@@ -21,7 +20,7 @@ import {
   AlignLeft, AlignCenter, AlignRight,
   ImagePlus, Clapperboard, Sparkles, Camera, Users, Gamepad2, DoorOpen,
   GraduationCap, Pin, Paintbrush, Music2, Pencil, Eye, Check, BadgeCheck, Flame, SmilePlus,
-  Download, FolderPlus, Flag, Trash2, Edit3, MessageSquare, ChevronDown, Bell, Settings, LogOut
+  Download, FolderPlus, Flag, Trash2, Edit3, MessageSquare, ChevronDown, Bell, Settings
 } from "lucide-react";
 
 const ProfileEditor = lazy(() => import("./ProfileEditor").then(module => ({ default: module.ProfileEditor })));
