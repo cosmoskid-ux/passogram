@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import * as THREE from "three";
 
@@ -245,6 +245,13 @@ function createRig(colour: string, eyeColour: string) {
 }
 
 function addAccessory(rig: CreatureRig, kind: string, outfit: string) {
+  rig.accessory.traverse(object => {
+    if (object instanceof THREE.Mesh) {
+      object.geometry.dispose();
+      const materials = Array.isArray(object.material) ? object.material : [object.material];
+      materials.forEach(item => item.dispose());
+    }
+  });
   rig.accessory.clear();
   const gold = material("#E9D18E", 0.24, 0.18);
   const pearl = material("#E7F4EF", 0.28, 0.08);
@@ -315,6 +322,7 @@ export function AsnoCreature3D({
   accessory = "none"
 }: CreatureProps) {
   const hostRef = useRef<HTMLDivElement>(null);
+  const [webglUnavailable, setWebglUnavailable] = useState(false);
   const propsRef = useRef({ colour, outfit, sleepy, stage, action, need, eyeColour, accessory });
   propsRef.current = { colour, outfit, sleepy, stage, action, need, eyeColour, accessory };
 
@@ -326,6 +334,7 @@ export function AsnoCreature3D({
       renderer = new THREE.WebGLRenderer({ alpha: true, antialias: false, powerPreference: "low-power", stencil: false, depth: true });
     } catch {
       host.dataset.renderFallback = "true";
+      setWebglUnavailable(true);
       return;
     }
 
@@ -361,6 +370,7 @@ export function AsnoCreature3D({
     rig.root.position.y = -0.02;
     scene.add(rig.root);
     addAccessory(rig, propsRef.current.accessory, propsRef.current.outfit);
+    host.dataset.appearance = propsRef.current.accessory + "|" + propsRef.current.outfit;
 
     const floorGlow = new THREE.Mesh(
       new THREE.CircleGeometry(1.12, 40),
@@ -494,7 +504,8 @@ export function AsnoCreature3D({
     "asno-stage-" + stage,
     "asno-action-" + action,
     sleepy ? "is-sleepy" : "",
-    outfit !== "none" ? "has-outfit" : ""
+    outfit !== "none" ? "has-outfit" : "",
+    "outfit-" + outfit
   ].filter(Boolean).join(" ");
 
   return (
@@ -505,6 +516,28 @@ export function AsnoCreature3D({
       aria-label={`ASNO, a fully 3D organic creature with expressive violet eyes`}
       data-render-fallback="false"
       style={{ "--asno-render-colour": colour } as CSSProperties}
-    />
+    >
+      {webglUnavailable && (
+        <svg className="asno-creature-fallback" viewBox="0 0 240 240" role="presentation" style={{ width: "100%", height: "100%", display: "block" }}>
+          <defs>
+            <radialGradient id="asnoFallbackPearl" cx="35%" cy="25%"><stop offset="0%" stopColor="#F1FFF9" /><stop offset="58%" stopColor="var(--asno-render-colour)" /><stop offset="100%" stopColor="#6BAF9B" /></radialGradient>
+            <linearGradient id="asnoFallbackEar" x1="0" y1="1" x2="0" y2="0"><stop offset="0%" stopColor="#A7E7D0" /><stop offset="100%" stopColor="#9A7CEB" /></linearGradient>
+          </defs>
+          <ellipse cx="120" cy="218" rx="53" ry="8" fill="#080D20" opacity=".2" />
+          <path d="M75 77 C43 45 55 13 91 37 L112 78 Z" fill="var(--asno-render-colour)" />
+          <path d="M165 77 C197 45 185 13 149 37 L128 78 Z" fill="var(--asno-render-colour)" />
+          <path d="M77 68 C57 43 67 29 92 46 L108 76 Z M163 68 C183 43 173 29 148 46 L132 76 Z" fill="url(#asnoFallbackEar)" />
+          <path d="M56 121 C55 83 78 68 120 70 C162 68 185 83 184 121 C186 171 161 201 120 203 C79 201 54 171 56 121Z" fill="url(#asnoFallbackPearl)" />
+          <ellipse cx="91" cy="117" rx="14" ry="18" fill="#8D70E7" /><ellipse cx="149" cy="117" rx="14" ry="18" fill="#8D70E7" />
+          <circle cx="86" cy="110" r="5" fill="#FFF" /><circle cx="144" cy="110" r="5" fill="#FFF" />
+          <path d="M111 150 Q120 158 129 150" fill="none" stroke="#513A67" strokeWidth="3" strokeLinecap="round" />
+          <circle cx="120" cy="177" r="12" fill="#A98AF3" stroke="#D9CBFF" strokeWidth="3" />
+          <path d="M60 140 Q40 157 52 175 M180 140 Q200 157 188 175" fill="none" stroke="var(--asno-render-colour)" strokeWidth="13" strokeLinecap="round" />
+          <path d="M95 196 Q89 215 102 215 M145 196 Q151 215 138 215" fill="none" stroke="var(--asno-render-colour)" strokeWidth="14" strokeLinecap="round" />
+          <path d="M171 177 Q202 184 196 204" fill="none" stroke="var(--asno-render-colour)" strokeWidth="8" strokeLinecap="round" />
+          <circle cx="196" cy="204" r="5" fill="#A98AF3" />
+        </svg>
+      )}
+    </div>
   );
 }
