@@ -40,6 +40,8 @@ export function SnapsScreen({ userId, username, fullName, avatarUrl }: {
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const galleryInputRef = useRef<HTMLInputElement>(null);
   const [slideAway, setSlideAway] = useState(false);
+  const [feedOwnerIds, setFeedOwnerIds] = useState<string[] | null>(null);
+  const viewerOpen = activeOwnerId !== null;
   const activeGroup = groups.find(group => group.owner.id === activeOwnerId) ?? null;
   const activeSnap = activeGroup?.snaps[activeIndex] ?? null;
 
@@ -97,6 +99,16 @@ export function SnapsScreen({ userId, username, fullName, avatarUrl }: {
 
   useEffect(() => { void loadSnaps(); }, [loadSnaps]);
 
+  useEffect(() => {
+    if (!viewerOpen) return;
+    window.history.pushState({ passogramSnapViewer: true }, "", window.location.pathname + window.location.search + "#snaps");
+    const handleBack = () => setActiveOwnerId(null);
+    const handleKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") closeViewer(); };
+    window.addEventListener("popstate", handleBack);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => { window.removeEventListener("popstate", handleBack); window.removeEventListener("keydown", handleKeyDown); };
+  }, [viewerOpen]);
+
   const ownProfile: SnapProfile = useMemo(() => ({
     id: userId, username: username.replace(/^@/, ""), full_name: fullName, avatar_url: avatarUrl
   }), [userId, username, fullName, avatarUrl]);
@@ -128,7 +140,13 @@ export function SnapsScreen({ userId, username, fullName, avatarUrl }: {
     }
   }
 
-  async function openGroup(group: SnapGroup) {
+  function closeViewer() {
+    if (window.history.state?.passogramSnapViewer) window.history.back();
+    else setActiveOwnerId(null);
+  }
+
+  async function openGroup(group: SnapGroup, feedIds: string[] | null = null) {
+    setFeedOwnerIds(feedIds);
     setActiveOwnerId(group.owner.id);
     setActiveIndex(0);
     setSlideAway(false);
