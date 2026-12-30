@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import type { FormEvent } from "react";
 import {
   UserRound, Palette, Database, Download, HardDrive, Send, Info,
   Mail, CalendarDays, ChevronRight, LoaderCircle, CheckCircle2, AlertCircle,
@@ -116,18 +117,25 @@ export function SettingsFeaturePanel({ section, onEditProfile, onOpenAppearance 
       const { data, error: authError } = await supabase.auth.getUser();
       if (authError) throw authError;
       if (!data.user) throw new Error("Sign in to view your media.");
-      const { data: entries, error: listError } = await supabase.storage.from("passogram-media")
-        .list(data.user.id, { limit: 200, sortBy: { column: "updated_at", order: "desc" } });
-      if (listError) throw listError;
+      const files: StorageFile[] = [];
+      const walkFolder = async (prefix: string, depth: number): Promise<void> => {
+        if (depth > 4) return;
+        const { data: entries, error: listError } = await supabase.storage.from("passogram-media")
+          .list(prefix, { limit: 200, sortBy: { column: "updated_at", order: "desc" } });
+        if (listError) throw listError;
+        for (const item of entries ?? []) {
+          if (!item.name || item.name === ".emptyFolderPlaceholder") continue;
+          const path = prefix + "/" + item.name;
+          if (item.id) {
+            files.push({ name: item.name, size: Number(item.metadata?.size || 0), updatedAt: item.updated_at || null, path });
+          } else {
+            await walkFolder(path, depth + 1);
+          }
+        }
+      };
+      await walkFolder(data.user.id, 0);
       if (!active) return;
-      const files = (entries ?? []).filter(item => item.id && item.name && item.name !== ".emptyFolderPlaceholder")
-        .map(item => ({
-          name: item.name,
-          size: Number(item.metadata?.size || 0),
-          updatedAt: item.updated_at || null,
-          path: data.user.id + "/" + item.name
-        }));
-      setStorageFiles(files);
+      setStorageFiles(files.sort((a, b) => (b.updatedAt || "").localeCompare(a.updatedAt || "")));
     })().catch(value => { if (active) setError(value instanceof Error ? value.message : "Media storage couldn't be loaded."); })
       .finally(() => { if (active) setStorageLoading(false); });
     return () => { active = false; };
@@ -189,7 +197,7 @@ export function SettingsFeaturePanel({ section, onEditProfile, onOpenAppearance 
     finally { setDownloadBusy(""); }
   }
 
-  async function submitReport(event: React.FormEvent<HTMLFormElement>) {
+  async function submitReport(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (reportDetails.trim().length < 10) { setReportError("Please describe the issue in at least 10 characters."); return; }
     setReportBusy(true); setReportError(""); setReportStatus("");
