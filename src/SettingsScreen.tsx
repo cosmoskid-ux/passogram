@@ -9,7 +9,6 @@ import {
 import { PushNotificationSettings } from "./PushNotificationSettings";
 import { SettingsFeaturePanel, type SettingsFeatureSection } from "./SettingsFeaturePanels";
 import { supabase } from "./lib/supabase";
-import { MFASettingsPanel } from "./MFASettingsPanel";
 
 export type SettingsAppearance = {
   themeId: string;
@@ -157,7 +156,7 @@ export function SettingsScreen(props: Props) {
         {row(KeyRound, "Password", "Change your account password.")}
       </section>
       <section className="ps-detail-group"><h2>ADDITIONAL PROTECTION</h2>
-        <MFASettingsPanel/>
+        {row(ShieldCheck, "Two-factor authentication", "Add another verification step.")}
         {row(Smartphone, "Trusted devices", "Review devices associated with your account.")}
         <ActiveSessionsPanel/>
         {row(ShieldAlert, "Security alerts", "Learn about unusual account activity.")}
