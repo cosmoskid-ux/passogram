@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import type { FormEvent } from "react";
 import { Copy, KeyRound, LoaderCircle, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import { supabase } from "./lib/supabase";
 import "./mfa-security.css";
@@ -55,7 +56,7 @@ export function MFASettingsPanel() {
     } finally { setBusy(false); }
   }
 
-  async function verifyEnrollment(event: React.FormEvent<HTMLFormElement>) {
+  async function verifyEnrollment(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!pendingFactor || !/^\\d{6}$/.test(code)) return;
     setBusy(true); setError(""); setNotice("");
@@ -148,7 +149,7 @@ export function MFASettingsPanel() {
         <label htmlFor="ps-mfa-enroll-code">Enter the six-digit code from your app</label>
         <input id="ps-mfa-enroll-code" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={code} onChange={event => setCode(event.target.value.replace(/\\D/g, "").slice(0, 6))} placeholder="000000" required/>
         <button className="ps-primary-action" type="submit" disabled={busy || code.length !== 6}>{busy ? "Verifying…" : "Verify and enable 2FA"}</button>
-        <button className="ps-mfa-cancel" type="button" disabled={busy} onClick={() => { setPendingFactor(null); setCode(""); setError(""); }}>Cancel setup</button>
+        <button className="ps-mfa-cancel" type="button" disabled={busy} onClick={() => { const factorId = pendingFactor?.id; setPendingFactor(null); setCode(""); setError(""); if (factorId) void supabase.auth.mfa.unenroll({ factorId }).then(() => refreshFactors()).catch(() => setError("The unfinished authenticator could not be removed. Refresh this screen and try again.")); }}>Cancel setup</button>
       </form>
     </div>}
     <p className="ps-mfa-backup-note">Backup tip: you can add a second authenticator on another device. Supabase doesn't currently issue one-time recovery codes for TOTP, so keep access to at least one verified authenticator.</p>
