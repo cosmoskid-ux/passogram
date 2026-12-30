@@ -45,10 +45,11 @@ begin
 
   if v_existing_conversation then return new; end if;
 
-  select coalesce(s.message_request_policy, 'everyone')
-    into v_policy
-  from public.passogram_member_settings s
-  where s.user_id = new.recipient_id;
+  select coalesce((
+    select s.message_request_policy
+    from public.passogram_member_settings s
+    where s.user_id = new.recipient_id
+  ), 'everyone') into v_policy;
 
   if v_policy = 'nobody' then
     raise exception 'This member is not accepting new message requests.' using errcode = '42501';
