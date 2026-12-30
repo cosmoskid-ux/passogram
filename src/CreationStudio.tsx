@@ -1503,7 +1503,7 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
   }
 
   const imageTransform = previewStyle as CSSProperties;
-  const uploadProgressMatch = publishing ? publishStatus.match(/(\\d{1,3})%/) : null;
+  const uploadProgressMatch = publishing ? publishStatus.match(/(\d{1,3})%/) : null;
 
   if (stage === "drafts") {
     return <main className="creation-studio drafts-stage">
