@@ -140,7 +140,7 @@ export function MFASettingsPanel() {
       <span className="ps-status">{factors.length}/10</span>
     </button> : <div className="ps-mfa-enrollment">
       <strong>Scan this QR code</strong>
-      <p>Open your authenticator app, add a new account, then scan this code.</p>
+      <p>Open your authenticator app, add a new account, then scan this code. Verifying setup will sign out your other Passogram sessions; those devices will need to sign in again.</p>
       <img className="ps-mfa-qr" src={pendingFactor.qr} alt="Authenticator setup QR code"/>
       <button type="button" className="ps-mfa-secret-toggle" onClick={() => setShowSecret(value => !value)}>{showSecret ? "Hide setup key" : "Can't scan? Show setup key"}</button>
       {showSecret && <code className="ps-mfa-secret">{pendingFactor.secret}</code>}
