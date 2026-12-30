@@ -13,7 +13,7 @@ create table if not exists public.passogram_member_settings (
 );
 
 alter table public.passogram_member_settings enable row level security;
-revoke all on public.passogram_member_settings from anon;
+revoke all on table public.passogram_member_settings from public, anon, authenticated;
 grant select, insert, update on public.passogram_member_settings to authenticated;
 drop policy if exists "Members manage their own Passogram settings" on public.passogram_member_settings;
 create policy "Members manage their own Passogram settings"
@@ -83,7 +83,7 @@ create table if not exists public.support_reports (
   created_at timestamptz not null default now()
 );
 alter table public.support_reports enable row level security;
-revoke all on public.support_reports from anon;
+revoke all on table public.support_reports from public, anon, authenticated;
 grant insert, select on public.support_reports to authenticated;
 drop policy if exists "Members submit their own support reports" on public.support_reports;
 create policy "Members submit their own support reports"
@@ -104,7 +104,7 @@ create table if not exists public.account_deactivation_requests (
 create unique index if not exists account_deactivation_one_pending_per_user
   on public.account_deactivation_requests(user_id) where status = 'pending';
 alter table public.account_deactivation_requests enable row level security;
-revoke all on public.account_deactivation_requests from anon;
+revoke all on table public.account_deactivation_requests from public, anon, authenticated;
 grant insert, select on public.account_deactivation_requests to authenticated;
 drop policy if exists "Members request their own account deactivation" on public.account_deactivation_requests;
 create policy "Members request their own account deactivation"
