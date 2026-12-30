@@ -184,7 +184,7 @@ export function SettingsFeaturePanel({ section, onEditProfile, onOpenAppearance 
       if (authError) throw authError;
       if (!data.user || !file.path.startsWith(data.user.id + "/")) throw new Error("This file doesn't belong to your account.");
       const { data: signed, error: signedError } = await supabase.storage.from("passogram-media")
-        .createSignedUrl(file.path, 60);
+        .createSignedUrl(file.path, 60, { download: true });
       if (signedError || !signed?.signedUrl) throw signedError ?? new Error("A download link couldn't be created.");
       const anchor = document.createElement("a");
       anchor.href = signed.signedUrl;
