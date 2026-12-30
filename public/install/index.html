@@ -51,12 +51,8 @@
         (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
       const isStandalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
 
-      if ("serviceWorker" in navigator && location.protocol === "https:") {
-        window.addEventListener("load", () => {
-          navigator.serviceWorker.register("../sw.js", { scope: "../" }).catch(() => {});
-        });
-      }
-
+      // This is a standalone landing page. Do not register the main app's
+      // service worker here; it can intercept this URL and return the app shell.
       window.addEventListener("beforeinstallprompt", event => {
         event.preventDefault();
         installPrompt = event;
