@@ -11,20 +11,28 @@ export default defineConfig(({ mode }) => ({
       : [
           VitePWA({
             registerType: "autoUpdate",
-            includeAssets: [],
+            includeAssets: ["passogram-logo.jpg"],
             workbox: {
-              navigateFallbackDenylist: [/^\/passogram\/preview\//]
+              navigateFallbackDenylist: [
+                /^\/passogram\/preview\//,
+                /^\/passogram\/install(?:\/|$)/
+              ]
             },
             manifest: {
               name: "Passogram",
               short_name: "Passogram",
               description: "Share. Connect. Express.",
-              theme_color: "#090d20",
-              background_color: "#090d20",
+              theme_color: "#071329",
+              background_color: "#071329",
               display: "standalone",
               start_url: "/passogram/",
               scope: "/passogram/",
-              icons: []
+              icons: [
+                {
+                  src: "/passogram/passogram-logo.jpg",
+                  type: "image/jpeg"
+                }
+              ]
             }
           })
         ])

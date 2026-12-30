@@ -2,9 +2,15 @@
   "name": "Passogram",
   "short_name": "Passogram",
   "description": "Share. Connect. Express.",
-  "start_url": "/",
-  "scope": "/",
+  "start_url": "/passogram/",
+  "scope": "/passogram/",
   "display": "standalone",
-  "background_color": "#090d20",
-  "theme_color": "#090d20"
+  "background_color": "#071329",
+  "theme_color": "#071329",
+  "icons": [
+    {
+      "src": "/passogram/passogram-logo.jpg",
+      "type": "image/jpeg"
+    }
+  ]
 }
