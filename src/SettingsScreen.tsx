@@ -4,7 +4,7 @@ import {
   ArrowLeft, Search, ChevronRight, ShieldCheck, LockKeyhole, Bell, Palette,
   MessageCircle, UserRound, Database, Accessibility, CircleHelp, Info,
   LogOut, Smartphone, KeyRound, Mail, Eye, Check, Sun, Moon, Monitor,
-  Settings2, Sparkles
+  ShieldAlert, Settings2, Sparkles
 } from "lucide-react";
 import { PushNotificationSettings } from "./PushNotificationSettings";
 import { SettingsFeaturePanel, type SettingsFeatureSection } from "./SettingsFeaturePanels";
