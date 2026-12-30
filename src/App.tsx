@@ -508,7 +508,7 @@ async function uploadPhotoWithProgress(media: Blob, mediaPath: string, onProgres
     xhr.setRequestHeader("apikey", supabasePublishableKey);
     xhr.setRequestHeader("Authorization", "Bearer " + token);
     xhr.setRequestHeader("Content-Type", media.type || "application/octet-stream");
-    xhr.setRequestHeader("Cache-Control", "31536000");
+    xhr.setRequestHeader("Cache-Control", "max-age=31536000");
     xhr.setRequestHeader("x-upsert", "false");
     xhr.timeout = 15 * 60 * 1000;
     xhr.upload.onprogress = event => {
