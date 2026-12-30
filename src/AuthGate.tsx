@@ -135,6 +135,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
   const [pendingEmail, setPendingEmail] = useState("");
   const [verificationCode, setVerificationCode] = useState("");
   const [mfaFactorId, setMfaFactorId] = useState("");
+  const [mfaShowReturningConfirmation, setMfaShowReturningConfirmation] = useState(false);
   const [mfaCode, setMfaCode] = useState("");
   const [verificationType, setVerificationType] = useState<"signup" | "email_change">("email_change");
   const [resendCooldown, setResendCooldown] = useState(0);
@@ -220,6 +221,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
         const verifiedFactor = availableFactors.totp.find(factor => factor.status === "verified");
         if (!verifiedFactor) throw new Error("Your account requires two-factor verification, but no verified authenticator is available. Contact Passogram support.");
         setMfaFactorId(verifiedFactor.id);
+        setMfaShowReturningConfirmation(showReturningConfirmation);
         setMfaCode("");
         setScreen("mfaChallenge");
         return;
@@ -455,7 +457,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
       const { data: currentUser, error: userError } = await supabase.auth.getUser();
       if (userError) throw userError;
       if (!currentUser.user) throw new Error("Your sign-in session expired. Please sign in again.");
-      await routeAuthenticatedAccount(currentUser.user);
+      await routeAuthenticatedAccount(currentUser.user, mfaShowReturningConfirmation);
     } catch (cause) {
       setError(messageFor(cause));
     } finally { setBusy(false); }
