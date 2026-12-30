@@ -6,7 +6,7 @@ import PushPermissionPrompt from "./components/PushPermissionPrompt";
 import { ArrowLeft, Camera, Eye, EyeOff, KeyRound, LockKeyhole, Mail, UserRound } from "lucide-react";
 import "./auth-otp.css";
 
-type Screen = "welcome" | "login" | "register" | "verify" | "forgot" | "setPassword" | "welcomeComplete" | "secureAccount" | "accountSecured" | "profileSetup" | "returning" | "discoverMembers";
+type Screen = "welcome" | "login" | "register" | "verify" | "forgot" | "setPassword" | "welcomeComplete" | "secureAccount" | "accountSecured" | "mfaChallenge" | "profileSetup" | "returning" | "discoverMembers";
 const OAUTH_ENTRY_KEY = "passogram:oauth-entry:v1";
 const LAST_LOGIN_KEY = "passogram:last-login-identifier:v1";
 
@@ -134,6 +134,10 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
   const [notice, setNotice] = useState("");
   const [pendingEmail, setPendingEmail] = useState("");
   const [verificationCode, setVerificationCode] = useState("");
+  const [mfaFactorId, setMfaFactorId] = useState("");
+  const [mfaFactorOptions, setMfaFactorOptions] = useState<Array<{ id: string; friendly_name: string | null }>>([]);
+  const [mfaShowReturningConfirmation, setMfaShowReturningConfirmation] = useState(false);
+  const [mfaCode, setMfaCode] = useState("");
   const [verificationType, setVerificationType] = useState<"signup" | "email_change">("email_change");
   const [resendCooldown, setResendCooldown] = useState(0);
   const [recoveryMode, setRecoveryMode] = useState(false);
@@ -210,6 +214,31 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
     setHasAppSession(false);
     setError("");
     try {
+      const { data: assurance, error: assuranceError } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+      if (assuranceError) throw assuranceError;
+      if (assurance.nextLevel === "aal2" && assurance.currentLevel !== "aal2") {
+        const { data: availableFactors, error: factorsError } = await supabase.auth.mfa.listFactors();
+        if (factorsError) throw factorsError;
+        const verifiedFactors = availableFactors.totp.filter(factor => factor.status === "verified");
+        if (!verifiedFactors.length) {
+          const allFactors = (availableFactors as unknown as { all?: Array<{ id: string; status: string }> }).all ?? [];
+          const pendingFactors = allFactors.filter(factor => factor.status === "unverified");
+          if (!pendingFactors.length) throw new Error("This account has a second sign-in factor that Passogram cannot verify here. Please contact Passogram support.");
+          // An interrupted TOTP setup cannot authenticate the user. Clean it up
+          // instead of leaving the account stuck behind an unusable factor.
+          for (const pendingFactor of pendingFactors) {
+            const { error: cleanupError } = await supabase.auth.mfa.unenroll({ factorId: pendingFactor.id });
+            if (cleanupError) throw cleanupError;
+          }
+        } else {
+          setMfaFactorOptions(verifiedFactors.map(factor => ({ id: factor.id, friendly_name: factor.friendly_name ?? null })));
+          setMfaFactorId(verifiedFactors[0].id);
+          setMfaShowReturningConfirmation(showReturningConfirmation);
+          setMfaCode("");
+          setScreen("mfaChallenge");
+          return;
+        }
+      }
       const { data: existingProfile, error: profileLookupError } = await supabase
         .from("profiles")
         .select("username,full_name,avatar_url")
@@ -427,6 +456,25 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
     void restoreDraft();
     return () => { cancelled = true; };
   }, [screen]);
+
+  async function submitMfaChallenge(event: FormEvent) {
+    event.preventDefault();
+    if (busy) return;
+    if (!/^[0-9]{6}$/.test(mfaCode)) { setError("Enter the six-digit code from your authenticator app."); return; }
+    setBusy(true); setError("");
+    try {
+      const { data: challenge, error: challengeError } = await supabase.auth.mfa.challenge({ factorId: mfaFactorId });
+      if (challengeError) throw challengeError;
+      const { error: verifyError } = await supabase.auth.mfa.verify({ factorId: mfaFactorId, challengeId: challenge.id, code: mfaCode });
+      if (verifyError) throw verifyError;
+      const { data: currentUser, error: userError } = await supabase.auth.getUser();
+      if (userError) throw userError;
+      if (!currentUser.user) throw new Error("Your sign-in session expired. Please sign in again.");
+      await routeAuthenticatedAccount(currentUser.user, mfaShowReturningConfirmation);
+    } catch (cause) {
+      setError(messageFor(cause));
+    } finally { setBusy(false); }
+  }
 
   async function submitReturningUsername(event: FormEvent) {
     event.preventDefault();
@@ -854,6 +902,16 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
         {screen === "accountSecured" && <>
           <div className="auth-intro"><span className="auth-eyebrow">ACCOUNT SECURITY</span><h1>Your account is already secured.</h1><p>This Passogram account already has permanent sign-in credentials.</p></div>
           <button className="auth-primary" onClick={() => void enterAfterWelcome()}>Return to Passogram</button>
+        </>}
+
+        {screen === "mfaChallenge" && <>
+          <div className="auth-intro"><span className="auth-eyebrow">EXTRA ACCOUNT PROTECTION</span><h1>Verify it’s you.</h1><p>Enter the six-digit code from your authenticator app to finish signing in to Passogram.</p></div>
+          <form className="auth-form" onSubmit={submitMfaChallenge}>
+            {mfaFactorOptions.length > 1 && <label>Choose authenticator<select value={mfaFactorId} onChange={event => setMfaFactorId(event.target.value)}>{mfaFactorOptions.map((factor, index) => <option key={factor.id} value={factor.id}>{factor.friendly_name || "Authenticator " + (index + 1)}</option>)}</select></label>}
+            <label>Authenticator code<input className="auth-otp-input" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={mfaCode} onChange={event => setMfaCode(event.target.value.replace(/[^0-9]/g, "").slice(0, 6))} placeholder="000000" required /></label>
+            <button className="auth-primary" disabled={busy || mfaCode.length !== 6}>{busy ? "Verifying…" : "Verify and continue"}</button>
+          </form>
+          <button className="auth-back-link" type="button" onClick={() => void supabase.auth.signOut()}>Sign out instead</button>
         </>}
 
         {screen === "profileSetup" && <>
