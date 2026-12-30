@@ -221,7 +221,8 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
         if (factorsError) throw factorsError;
         const verifiedFactors = availableFactors.totp.filter(factor => factor.status === "verified");
         if (!verifiedFactors.length) {
-          const pendingFactors = availableFactors.totp.filter(factor => factor.status === "unverified");
+          const allFactors = (availableFactors as unknown as { all?: Array<{ id: string; status: string }> }).all ?? [];
+          const pendingFactors = allFactors.filter(factor => factor.status === "unverified");
           if (!pendingFactors.length) throw new Error("This account has a second sign-in factor that Passogram cannot verify here. Please contact Passogram support.");
           // An interrupted TOTP setup cannot authenticate the user. Clean it up
           // instead of leaving the account stuck behind an unusable factor.
@@ -230,7 +231,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
             if (cleanupError) throw cleanupError;
           }
         } else {
-          setMfaFactorOptions(verifiedFactors.map(factor => ({ id: factor.id, friendly_name: factor.friendly_name })));
+          setMfaFactorOptions(verifiedFactors.map(factor => ({ id: factor.id, friendly_name: factor.friendly_name ?? null })));
           setMfaFactorId(verifiedFactors[0].id);
           setMfaShowReturningConfirmation(showReturningConfirmation);
           setMfaCode("");
