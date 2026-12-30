@@ -221,9 +221,11 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
         if (factorsError) throw factorsError;
         const verifiedFactors = availableFactors.totp.filter(factor => factor.status === "verified");
         if (!verifiedFactors.length) {
-          // An interrupted setup can leave an unverified factor behind. It cannot
-          // authenticate the user, so clean it up instead of locking the account.
-          for (const pendingFactor of availableFactors.totp.filter(factor => factor.status === "unverified")) {
+          const pendingFactors = availableFactors.totp.filter(factor => factor.status === "unverified");
+          if (!pendingFactors.length) throw new Error("This account has a second sign-in factor that Passogram cannot verify here. Please contact Passogram support.");
+          // An interrupted TOTP setup cannot authenticate the user. Clean it up
+          // instead of leaving the account stuck behind an unusable factor.
+          for (const pendingFactor of pendingFactors) {
             const { error: cleanupError } = await supabase.auth.mfa.unenroll({ factorId: pendingFactor.id });
             if (cleanupError) throw cleanupError;
           }
