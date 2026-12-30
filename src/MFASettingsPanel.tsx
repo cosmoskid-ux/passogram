@@ -58,7 +58,7 @@ export function MFASettingsPanel() {
 
   async function verifyEnrollment(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!pendingFactor || !/^\\d{6}$/.test(code)) return;
+    if (!pendingFactor || !/^[0-9]{6}$/.test(code)) return;
     setBusy(true); setError(""); setNotice("");
     try {
       const { data: challenge, error: challengeError } = await supabase.auth.mfa.challenge({ factorId: pendingFactor.id });
@@ -87,7 +87,7 @@ export function MFASettingsPanel() {
     try {
       if (factor.status === "verified") {
         const currentCode = window.prompt("Enter the current six-digit code from this authenticator to confirm removal.");
-        if (!currentCode || !/^\\d{6}$/.test(currentCode.trim())) throw new Error("A valid six-digit code is required to remove this authenticator.");
+        if (!currentCode || !/^[0-9]{6}$/.test(currentCode.trim())) throw new Error("A valid six-digit code is required to remove this authenticator.");
         const { error: proofError } = await supabase.auth.mfa.challengeAndVerify({
           factorId: factor.id,
           code: currentCode.trim()
@@ -147,7 +147,7 @@ export function MFASettingsPanel() {
       <button type="button" className="ps-mfa-copy" onClick={() => void copySecret()}><Copy size={15}/> Copy setup key</button>
       <form className="ps-mfa-verify" onSubmit={verifyEnrollment}>
         <label htmlFor="ps-mfa-enroll-code">Enter the six-digit code from your app</label>
-        <input id="ps-mfa-enroll-code" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={code} onChange={event => setCode(event.target.value.replace(/\\D/g, "").slice(0, 6))} placeholder="000000" required/>
+        <input id="ps-mfa-enroll-code" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={code} onChange={event => setCode(event.target.value.replace(/[^0-9]/g, "").slice(0, 6))} placeholder="000000" required/>
         <button className="ps-primary-action" type="submit" disabled={busy || code.length !== 6}>{busy ? "Verifying…" : "Verify and enable 2FA"}</button>
         <button className="ps-mfa-cancel" type="button" disabled={busy} onClick={() => { const factorId = pendingFactor?.id; setPendingFactor(null); setCode(""); setError(""); if (factorId) void supabase.auth.mfa.unenroll({ factorId }).then(() => refreshFactors()).catch(() => setError("The unfinished authenticator could not be removed. Refresh this screen and try again.")); }}>Cancel setup</button>
       </form>
