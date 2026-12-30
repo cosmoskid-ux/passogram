@@ -561,6 +561,10 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
           });
         }
         const markIncomingMessagesRead = async (messageId?: string) => {
+          const { data: receiptPreferences, error: receiptPreferencesError } = await supabase.from("passogram_member_settings")
+            .select("read_receipts").eq("user_id", currentUserId).maybeSingle();
+          if (receiptPreferencesError) throw receiptPreferencesError;
+          if (receiptPreferences?.read_receipts === false) return;
           let update = supabase.from("direct_messages").update({ read_at: new Date().toISOString() })
             .eq("recipient_id", currentUserId).is("read_at", null);
           update = messageId

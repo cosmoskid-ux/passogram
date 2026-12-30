@@ -4032,6 +4032,33 @@ export default function App() {
 
   useEffect(() => {
     let active = true;
+    const applyMemberAccessibility = async () => {
+      try {
+        const { data: authData, error: authError } = await supabase.auth.getUser();
+        if (authError || !authData.user) return;
+        const { data: preferences, error: preferencesError } = await supabase.from("passogram_member_settings")
+          .select("text_scale,reduced_motion,high_contrast")
+          .eq("user_id", authData.user.id).maybeSingle();
+        if (preferencesError) throw preferencesError;
+        if (!active) return;
+        const root = document.documentElement;
+        root.dataset.passogramTextScale = preferences?.text_scale || "normal";
+        root.classList.toggle("passogram-reduced-motion", Boolean(preferences?.reduced_motion));
+        root.classList.toggle("passogram-high-contrast", Boolean(preferences?.high_contrast));
+      } catch (error) {
+        console.warn("Passogram accessibility preferences could not be applied:", error);
+      }
+    };
+    const { data: authListener } = supabase.auth.onAuthStateChange(() => {
+      window.setTimeout(() => { if (active) void applyMemberAccessibility(); }, 0);
+    });
+    void applyMemberAccessibility();
+    return () => { active = false; authListener.subscription.unsubscribe(); };
+  }, []);
+
+
+  useEffect(() => {
+    let active = true;
     let userId: string | null = null;
     let heartbeat: number | null = null;
     const setActivity = async (isOnline: boolean) => {
@@ -5573,6 +5600,7 @@ export default function App() {
           themes={UNIVERSAL_THEMES}
           updateUniversalBackground={updateUniversalBackground}
           onLogout={() => void logOutOfPassogram()}
+          onEditProfile={() => { setSettingsOpen(false); setProfileEditOpen(true); }}
           adminEntry={currentUserIdForFeed === "02ed6195-94bc-4251-b87e-1fefa6639166" ? (
             <button type="button" className="official-users-entry official-users-settings-entry" onClick={() => setActiveTab("Users")}>
               <span className="official-users-entry-icon"><Users size={17}/></span>

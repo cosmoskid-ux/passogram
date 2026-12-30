@@ -64,6 +64,19 @@ Deno.serve(async (req: Request) => {
     return json(403, { error: "You are not a participant in this call." });
   }
   if (call.call_kind !== "voice") return json(400, { error: "Agora tokens are only issued for voice calls." });
+
+  // The recipient's account-level call preference is enforced server-side.
+  if (call.callee_id === userId) {
+    const { data: callPreferences, error: preferencesError } = await supabase
+      .from("passogram_member_settings")
+      .select("allow_voice_calls")
+      .eq("user_id", userId)
+      .maybeSingle();
+    if (preferencesError) return json(503, { error: "Your call preferences could not be checked. Please try again." });
+    if (callPreferences?.allow_voice_calls === false) {
+      return json(403, { error: "This member is not accepting voice calls right now." });
+    }
+  }
   if (call.ended_at || !["ringing", "accepted"].includes(call.status)) {
     return json(409, { error: "This call is no longer available." });
   }

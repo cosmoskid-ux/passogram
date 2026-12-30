@@ -3,10 +3,11 @@ import type { Dispatch, SetStateAction, ChangeEvent, ReactNode } from "react";
 import {
   ArrowLeft, Search, ChevronRight, ShieldCheck, LockKeyhole, Bell, Palette,
   MessageCircle, UserRound, Database, Accessibility, CircleHelp, Info,
-  LogOut, Smartphone, KeyRound, Mail, Eye, EyeOff, Check, Sun, Moon, Monitor,
-  ShieldAlert, Settings2, Sparkles, Download, Trash2, FileText
+  LogOut, Smartphone, KeyRound, Mail, Eye, Check, Sun, Moon, Monitor,
+  ShieldAlert, Settings2, Sparkles
 } from "lucide-react";
 import { PushNotificationSettings } from "./PushNotificationSettings";
+import { SettingsFeaturePanel, type SettingsFeatureSection } from "./SettingsFeaturePanels";
 
 export type SettingsAppearance = {
   themeId: string;
@@ -33,6 +34,7 @@ type Props = {
   themes: ThemeOption[];
   updateUniversalBackground: (event: ChangeEvent<HTMLInputElement>) => void;
   onLogout: () => void;
+  onEditProfile: () => void;
   followRequestsContent?: ReactNode;
   adminEntry?: ReactNode;
 };
@@ -50,45 +52,6 @@ const categories = [
   { id: "help", title: "Help & Support", description: "Guides, reports and support", icon: CircleHelp, group: "SUPPORT" },
   { id: "about", title: "About Passogram", description: "Version, policies and What's New", icon: Info, group: "SUPPORT" }
 ] as const;
-
-const planned: Record<string, { heading: string; intro: string; items: { icon: typeof Mail; title: string; detail: string }[] }> = {
-  messages: { heading: "Messages & Calls", intro: "Communication preferences will live here. Existing chat and call features remain unchanged.", items: [
-    { icon: Mail, title: "Message requests", detail: "Choose who can start a conversation." },
-    { icon: Eye, title: "Read receipts", detail: "Control read status visibility." },
-    { icon: Smartphone, title: "Call preferences", detail: "Manage voice and video call options." }
-  ]},
-  profile: { heading: "Profile & Identity", intro: "Manage how other members discover and recognise your profile.", items: [
-    { icon: UserRound, title: "Profile information", detail: "Your name, username and biography." },
-    { icon: Sparkles, title: "Profile presentation", detail: "Profile appearance and personal links." },
-    { icon: ShieldCheck, title: "Connected accounts", detail: "Review linked sign-in methods." }
-  ]},
-  storage: { heading: "Storage & Data", intro: "Data-management controls will be introduced here as their workflows become available.", items: [
-    { icon: Database, title: "Media storage", detail: "Review your media and storage usage." },
-    { icon: Download, title: "Downloads", detail: "Manage media saved to your device." },
-    { icon: FileText, title: "Export your data", detail: "Request a copy of your Passogram information." }
-  ]},
-  accessibility: { heading: "Accessibility", intro: "Accessibility controls are being organised here. Your device accessibility settings continue to work.", items: [
-    { icon: FileText, title: "Text display", detail: "Text size and readability options." },
-    { icon: Sparkles, title: "Reduced motion", detail: "Reduce non-essential interface movement." },
-    { icon: Eye, title: "Contrast", detail: "Improve visual distinction across the interface." }
-  ]},
-  management: { heading: "Account Management", intro: "Account-changing actions require clear explanations and confirmation. No account changes are available from this preview.", items: [
-    { icon: FileText, title: "Account information", detail: "Review information associated with your account." },
-    { icon: Download, title: "Download your data", detail: "A personal data export workflow is planned." },
-    { icon: EyeOff, title: "Deactivate account", detail: "Temporarily make your account unavailable." },
-    { icon: Trash2, title: "Delete account", detail: "Deletion will include a clearly explained 30-day recovery window." }
-  ]},
-  help: { heading: "Help & Support", intro: "Find assistance and share issues with the Passogram team.", items: [
-    { icon: CircleHelp, title: "Help centre", detail: "Guides for using Passogram." },
-    { icon: ShieldAlert, title: "Report a security issue", detail: "Share a concern about account safety." },
-    { icon: MessageCircle, title: "Report a problem", detail: "Tell us when something isn't working." }
-  ]},
-  about: { heading: "About Passogram", intro: "Stay informed about the app and its changes.", items: [
-    { icon: Info, title: "App version", detail: "Passogram preview." },
-    { icon: Sparkles, title: "What's New", detail: "Discover product announcements and improvements." },
-    { icon: FileText, title: "Policies & guidelines", detail: "Review the rules and policies of Passogram." }
-  ]}
-};
 
 export function SettingsScreen(props: Props) {
   const [section, setSection] = useState<string | null>(null);
@@ -176,13 +139,10 @@ export function SettingsScreen(props: Props) {
       <section className="ps-detail-group"><h2>COLOUR THEMES</h2><div className="universal-theme-grid">{props.themes.map(item => <button type="button" key={item.id} className={props.appearance.themeId === item.id ? "universal-theme-card is-selected" : "universal-theme-card"} onClick={() => props.setAppearance(current => ({ ...current, themeId: item.id, accent: item.accent }))}><span className="universal-theme-swatch" style={{ background: item.bg }}><i style={{ background: item.surface }}/><i style={{ background: props.appearance.themeId === item.id ? props.appearance.accent : item.accent }}/><b style={{ background: item.gold }}/></span><strong>{item.name}</strong>{props.appearance.themeId === item.id && <Check size={16}/>}</button>)}</div></section>
       <section className="ps-detail-group"><h2>PERSONALISE</h2><label className="appearance-colour-control"><span><strong>Accent colour</strong><small>Personalise buttons and highlights.</small></span><input type="color" value={props.appearance.accent} onChange={event => props.setAppearance(current => ({ ...current, accent: event.target.value }))}/></label><label className="appearance-background-picker"><Sparkles size={20}/><span><strong>Background image</strong><small>Choose an image from your device (up to 1.5 MB).</small></span><input type="file" accept="image/*" onChange={props.updateUniversalBackground}/></label>{props.appearance.backgroundImage && <button type="button" className="appearance-clear-background" onClick={() => props.setAppearance(current => ({ ...current, backgroundImage: "" }))}>Remove custom background</button>}</section>
       <div className="appearance-live-preview"><span className="section-kicker">LIVE PREVIEW</span><strong>Passogram, your way</strong><p>Your selected appearance is applied across the app.</p><span className="appearance-preview-action">Preview accent</span></div>
-    </> : section === "management" ? <>
-      <p className="ps-subtitle">Manage your account and personal information.</p>
-      <div className="ps-notice"><ShieldCheck size={18}/> Account-changing actions will require clear confirmation. No deletion or deactivation is triggered from this screen.</div>
-      <section className="ps-detail-group"><h2>YOUR ACCOUNT</h2>{planned.management.items.map(item => row(item.icon,item.title,item.detail))}</section>
-    </> : <>
-      <p className="ps-subtitle">{planned[section]?.intro}</p>
-      <section className="ps-detail-group"><h2>{active?.title.toUpperCase()}</h2>{(planned[section]?.items ?? []).map(item => row(item.icon,item.title,item.detail))}</section>
-    </>}
+    </> : <SettingsFeaturePanel
+      section={section as SettingsFeatureSection}
+      onEditProfile={props.onEditProfile}
+      onOpenAppearance={() => setSection("appearance")}
+    />}
   </main>;
 }
