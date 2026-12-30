@@ -7187,3 +7187,32 @@ html[data-passogram-mode="light"] textarea { color:#28263A; }
   font-size: .61rem;
 }
 .messages-screen .messages-empty { color: #9eacc4; }
+
+
+/* Passogram Settings: persistent dark-navy surface, independent of app display mode. */
+.ps-settings {
+  --pearl: #f2f5fc;
+  --passogram-muted: #a8b5ce;
+  --line: rgba(170, 190, 224, .15);
+  --passogram-surface: #0d1b35;
+  --passogram-gold: #e4c16c;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+  min-height: 100vh;
+  min-height: 100dvh;
+  margin: 0;
+  padding: 18px max(14px, calc((100% - 652px) / 2)) 42px;
+  color: var(--pearl);
+  background: #071329;
+}
+.ps-settings .ps-category-list,
+.ps-settings .ps-detail-group {
+  border-color: rgba(170, 190, 224, .15);
+  background: #0d1b35;
+}
+.ps-settings .ps-back,
+.ps-settings .ps-search {
+  border-color: rgba(170, 190, 224, .18);
+  background: #0d1b35;
+}
