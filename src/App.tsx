@@ -468,7 +468,7 @@ async function uploadLargeVideoResumable(media: Blob, mediaPath: string, onProgr
 // Reduce oversized photo uploads on-device before sending them to Storage.
 // Keep transparency by skipping PNG compression; animated formats are also left untouched.
 async function compressPhotoForUpload(media: Blob): Promise<Blob> {
-  if (!media.type.startsWith("image/") || media.type === "image/gif" || media.type === "image/png" || media.size < 1.5 * 1024 * 1024) return media;
+  if (!media.type.startsWith("image/") || media.type === "image/gif" || media.type === "image/png" || media.size < 3 * 1024 * 1024) return media;
   if (typeof createImageBitmap !== "function") return media;
   let bitmap: ImageBitmap | null = null;
   try {
@@ -495,15 +495,48 @@ async function compressPhotoForUpload(media: Blob): Promise<Blob> {
   }
 }
 
+
+async function uploadPhotoWithProgress(media: Blob, mediaPath: string, onProgress: (value: number) => void): Promise<void> {
+  const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+  if (sessionError) throw sessionError;
+  const token = sessionData.session?.access_token;
+  if (!token) throw new Error("Passogram session expired. Please try again.");
+  const encodedPath = mediaPath.split("/").map(encodeURIComponent).join("/");
+  await new Promise<void>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", supabaseUrl + "/storage/v1/object/passogram-media/" + encodedPath);
+    xhr.setRequestHeader("apikey", supabasePublishableKey);
+    xhr.setRequestHeader("Authorization", "Bearer " + token);
+    xhr.setRequestHeader("Content-Type", media.type || "application/octet-stream");
+    xhr.setRequestHeader("Cache-Control", "31536000");
+    xhr.setRequestHeader("x-upsert", "false");
+    xhr.timeout = 15 * 60 * 1000;
+    xhr.upload.onprogress = event => {
+      if (event.lengthComputable && event.total > 0) onProgress(event.loaded / event.total);
+    };
+    xhr.onload = () => xhr.status >= 200 && xhr.status < 300
+      ? resolve()
+      : reject(new Error("Photo upload failed with status " + xhr.status + "."));
+    xhr.onerror = () => reject(new Error("Photo upload connection was interrupted."));
+    xhr.ontimeout = () => reject(new Error("Photo upload timed out. Please check your connection and try again."));
+    xhr.onabort = () => reject(new Error("Photo upload was cancelled."));
+    xhr.send(media);
+  });
+  onProgress(1);
+}
+
 async function uploadSharedMedia(detail: {
   type: "Moments" | "Post" | "Reel"; media: Blob; mediaName: string; caption: string;
   location?: string; taggedPeople?: string; audience?: string; selectedTrack?: string | null;
   trimStart?: number; trimEnd?: number; videoMuted?: boolean; filterStyle?: string;
   transformStyle?: string; textLayers?: NonNullable<SpotlightContent["textLayers"]>;
-  stickers?: string[]; drawingDataUrl?: string; momentCollectionId?: string | null; postAlbumId?: string | null; postAlbumPosition?: number; onProgress?: (message: string) => void;
+  stickers?: string[]; drawingDataUrl?: string; momentCollectionId?: string | null; postAlbumId?: string | null; postAlbumPosition?: number; progressStart?: number; progressEnd?: number; onProgress?: (message: string) => void;
 }): Promise<SharedMediaItem> {
   const ownerId = await getOrCreatePassogramUserId();
+  if (detail.media.type.startsWith("image/")) detail.onProgress?.("Preparing photo…");
   const mediaToUpload = detail.media.type.startsWith("image/") ? await compressPhotoForUpload(detail.media) : detail.media;
+  const progressStart = Math.max(0, Math.min(100, detail.progressStart ?? 0));
+  const progressEnd = Math.max(progressStart, Math.min(100, detail.progressEnd ?? 100));
   const mediaMimeType = mediaToUpload.type || detail.media.type || "application/octet-stream";
   const uploadName = mediaToUpload !== detail.media && mediaMimeType === "image/jpeg"
     ? (detail.mediaName || "passogram-photo").replace(/\\.[^.]+$/, "") + ".jpg"
@@ -527,6 +560,11 @@ async function uploadSharedMedia(detail: {
   } else if (detail.media.type.startsWith("video/") && detail.media.size > 6 * 1024 * 1024) {
     detail.onProgress?.("Starting a resumable video upload…");
     await uploadLargeVideoResumable(mediaToUpload, mediaPath, detail.onProgress);
+  } else if (detail.media.type.startsWith("image/")) {
+    await uploadPhotoWithProgress(mediaToUpload, mediaPath, progress => {
+      const percentage = Math.round(progressStart + (progressEnd - progressStart) * progress * 0.88);
+      detail.onProgress?.("Uploading photo… " + percentage + "%");
+    });
   } else {
     detail.onProgress?.("Uploading your media…");
     const { error: uploadError } = await supabase.storage.from("passogram-media").upload(mediaPath, mediaToUpload, {
@@ -536,7 +574,9 @@ async function uploadSharedMedia(detail: {
     });
     if (uploadError) throw uploadError;
   }
-  detail.onProgress?.("Saving your post details…");
+  detail.onProgress?.(detail.media.type.startsWith("image/")
+    ? "Saving photo details… " + Math.round(progressStart + (progressEnd - progressStart) * 0.92) + "%"
+    : "Saving your post details…");
   const { data: row, error: insertError } = await supabase.from("media_items").insert({
     id: mediaId,
     owner_id: ownerId,
@@ -585,6 +625,7 @@ async function uploadSharedMedia(detail: {
     await supabase.storage.from("passogram-media").remove([mediaPath]);
     throw signedError ?? new Error("Passogram could not prepare this media for playback.");
   }
+  if (detail.media.type.startsWith("image/")) detail.onProgress?.("Photo ready… " + Math.round(progressEnd) + "%");
   return { ...row, mediaUrl: signed.signedUrl } as SharedMediaItem;
 }
 
@@ -3526,15 +3567,20 @@ export default function App() {
             const mediaDetail = { ...detail, momentCollectionId: collectionId, type: detail.type as "Moments" | "Post" | "Reel", onProgress: detail.onProgress };
             let shared: SharedMediaItem;
             if (detail.type === "Post") {
-              shared = await uploadSharedMedia({ ...mediaDetail, postAlbumId, postAlbumPosition: 0 });
-              uploadedPostAlbum.push(shared);
               const extraMedia = Array.isArray(detail.additionalMedia) ? detail.additionalMedia as Blob[] : [];
               const extraNames = Array.isArray(detail.additionalMediaNames) ? detail.additionalMediaNames as string[] : [];
+              const totalPhotos = 1 + extraMedia.length;
+              const progressForPhoto = (index: number) => ({
+                progressStart: index / totalPhotos * 100,
+                progressEnd: (index + 1) / totalPhotos * 100
+              });
+              shared = await uploadSharedMedia({ ...mediaDetail, postAlbumId, postAlbumPosition: 0, ...progressForPhoto(0) });
+              uploadedPostAlbum.push(shared);
               for (let index = 0; index < extraMedia.length; index++) {
                 const extra = await uploadSharedMedia({
                   ...mediaDetail, media: extraMedia[index],
                   mediaName: extraNames[index] || "post-photo-" + (index + 2),
-                  postAlbumId, postAlbumPosition: index + 1
+                  postAlbumId, postAlbumPosition: index + 1, ...progressForPhoto(index + 1)
                 });
                 uploadedPostAlbum.push(extra);
               }
