@@ -7,6 +7,7 @@ import {
   ShieldAlert, Settings2, Sparkles, Download, Trash2, FileText
 } from "lucide-react";
 import { PushNotificationSettings } from "./PushNotificationSettings";
+import { SettingsFeaturePanel, type SettingsFeatureSection } from "./SettingsFeaturePanels";
 
 export type SettingsAppearance = {
   themeId: string;
@@ -33,6 +34,7 @@ type Props = {
   themes: ThemeOption[];
   updateUniversalBackground: (event: ChangeEvent<HTMLInputElement>) => void;
   onLogout: () => void;
+  onEditProfile: () => void;
   followRequestsContent?: ReactNode;
   adminEntry?: ReactNode;
 };
@@ -176,13 +178,10 @@ export function SettingsScreen(props: Props) {
       <section className="ps-detail-group"><h2>COLOUR THEMES</h2><div className="universal-theme-grid">{props.themes.map(item => <button type="button" key={item.id} className={props.appearance.themeId === item.id ? "universal-theme-card is-selected" : "universal-theme-card"} onClick={() => props.setAppearance(current => ({ ...current, themeId: item.id, accent: item.accent }))}><span className="universal-theme-swatch" style={{ background: item.bg }}><i style={{ background: item.surface }}/><i style={{ background: props.appearance.themeId === item.id ? props.appearance.accent : item.accent }}/><b style={{ background: item.gold }}/></span><strong>{item.name}</strong>{props.appearance.themeId === item.id && <Check size={16}/>}</button>)}</div></section>
       <section className="ps-detail-group"><h2>PERSONALISE</h2><label className="appearance-colour-control"><span><strong>Accent colour</strong><small>Personalise buttons and highlights.</small></span><input type="color" value={props.appearance.accent} onChange={event => props.setAppearance(current => ({ ...current, accent: event.target.value }))}/></label><label className="appearance-background-picker"><Sparkles size={20}/><span><strong>Background image</strong><small>Choose an image from your device (up to 1.5 MB).</small></span><input type="file" accept="image/*" onChange={props.updateUniversalBackground}/></label>{props.appearance.backgroundImage && <button type="button" className="appearance-clear-background" onClick={() => props.setAppearance(current => ({ ...current, backgroundImage: "" }))}>Remove custom background</button>}</section>
       <div className="appearance-live-preview"><span className="section-kicker">LIVE PREVIEW</span><strong>Passogram, your way</strong><p>Your selected appearance is applied across the app.</p><span className="appearance-preview-action">Preview accent</span></div>
-    </> : section === "management" ? <>
-      <p className="ps-subtitle">Manage your account and personal information.</p>
-      <div className="ps-notice"><ShieldCheck size={18}/> Account-changing actions will require clear confirmation. No deletion or deactivation is triggered from this screen.</div>
-      <section className="ps-detail-group"><h2>YOUR ACCOUNT</h2>{planned.management.items.map(item => row(item.icon,item.title,item.detail))}</section>
-    </> : <>
-      <p className="ps-subtitle">{planned[section]?.intro}</p>
-      <section className="ps-detail-group"><h2>{active?.title.toUpperCase()}</h2>{(planned[section]?.items ?? []).map(item => row(item.icon,item.title,item.detail))}</section>
-    </>}
+    </> : <SettingsFeaturePanel
+      section={section as SettingsFeatureSection}
+      onEditProfile={props.onEditProfile}
+      onOpenAppearance={() => setSection("appearance")}
+    />}
   </main>;
 }
