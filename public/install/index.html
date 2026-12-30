@@ -19,11 +19,22 @@
     .logo { display: block; width: 112px; height: 112px; object-fit: contain; border-radius: 27px; filter: drop-shadow(0 12px 30px rgba(0,0,0,.22)); }
     h1 { margin: 0; font-size: clamp(32px, 9vw, 40px); line-height: 1.08; letter-spacing: -.045em; font-weight: 760; }
     .slogan { margin: -5px 0 0; color: #c2cde0; font-size: 15px; letter-spacing: .025em; font-weight: 520; }
-    .install { width: 100%; min-height: 58px; border: 0; border-radius: 16px; display: flex; align-items: center; justify-content: center; gap: 11px; background: #19b85b; color: #fff; font: inherit; font-size: 16px; font-weight: 800; letter-spacing: .035em; box-shadow: 0 9px 26px rgba(25,184,91,.2); cursor: pointer; -webkit-tap-highlight-color: transparent; transition: transform .16s ease, background .16s ease; }
+    .install { width: 100%; min-height: 58px; border: 0; border-radius: 16px; display: flex; align-items: center; justify-content: center; gap: 11px; background: #19b85b; color: #fff; font: inherit; font-size: 16px; font-weight: 800; letter-spacing: .035em; box-shadow: 0 9px 26px rgba(25,184,91,.2); cursor: pointer; -webkit-tap-highlight-color: transparent; transition: transform .16s ease, background .16s ease, opacity .16s ease; }
     .install:active { transform: scale(.985); background: #159e4d; }
     .install:focus-visible { outline: 3px solid #b9f6d0; outline-offset: 4px; }
+    .install:disabled { cursor: default; opacity: .8; }
     .install svg { width: 21px; height: 21px; }
-    .status { min-height: 24px; margin: 13px 4px 0; color: #c2cde0; text-align: center; font-size: 13px; line-height: 1.45; }
+    .status { min-height: 20px; margin: 12px 4px 0; color: #c2cde0; text-align: center; font-size: 13px; line-height: 1.45; }
+    .progress { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 42px; margin-top: 18px; color: #dce8f7; font-size: 13px; }
+    .progress[hidden] { display: none; }
+    .progress-ring { width: 28px; height: 28px; overflow: visible; transform: rotate(-90deg); }
+    .progress-track, .progress-value { fill: none; stroke-width: 3.5; }
+    .progress-track { stroke: rgba(255,255,255,.16); }
+    .progress-value { stroke: #25d366; stroke-linecap: round; stroke-dasharray: 100; stroke-dashoffset: 72; }
+    .progress.is-installing .progress-value { animation: install-spin 1.15s ease-in-out infinite; }
+    .progress.is-complete .progress-value { stroke-dashoffset: 0; transition: stroke-dashoffset .45s ease; }
+    .progress.is-complete .progress-ring { transform: rotate(-90deg); }
+    @keyframes install-spin { 0% { stroke-dashoffset: 82; } 50% { stroke-dashoffset: 18; } 100% { stroke-dashoffset: 82; } }
     footer { margin-top: auto; padding-top: 26px; color: #8799b7; font-size: 12px; letter-spacing: .025em; text-align: center; }
     @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; } }
   </style>
@@ -36,51 +47,92 @@
       <p class="slogan">Share. Connect. Express.</p>
     </section>
     <button class="install" id="install-button" type="button">
-      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v11m0 0 4-4m-4 4-4-4M5 17v3h14v-3" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      <span>INSTALL PASSOGRAM</span>
+      <svg id="install-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v11m0 0 4-4m-4 4-4-4M5 17v3h14v-3" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span id="install-label">INSTALL PASSOGRAM</span>
     </button>
+    <div class="progress" id="install-progress" role="status" aria-live="polite" hidden>
+      <svg class="progress-ring" viewBox="0 0 36 36" aria-hidden="true">
+        <circle class="progress-track" cx="18" cy="18" r="15.9" pathLength="100"/>
+        <circle class="progress-value" cx="18" cy="18" r="15.9" pathLength="100"/>
+      </svg>
+      <span id="progress-label">Installing Passogram…</span>
+    </div>
     <p class="status" id="install-status" role="status" aria-live="polite"></p>
     <footer>From Waynova Digital</footer>
   </main>
   <script>
     (() => {
       let installPrompt = null;
+      let installed = false;
       const button = document.getElementById("install-button");
+      const buttonLabel = document.getElementById("install-label");
+      const progress = document.getElementById("install-progress");
+      const progressLabel = document.getElementById("progress-label");
       const status = document.getElementById("install-status");
-      const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) ||
-        (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
       const isStandalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
 
-      // This is a standalone landing page. Do not register the main app's
-      // service worker here; it can intercept this URL and return the app shell.
+      // Keep the landing page independent from the main app's service worker.
       window.addEventListener("beforeinstallprompt", event => {
         event.preventDefault();
         installPrompt = event;
       });
-      window.addEventListener("appinstalled", () => {
+
+      const showInstalled = () => {
+        installed = true;
         installPrompt = null;
-        status.textContent = "Passogram has been installed.";
-      });
+        progress.hidden = false;
+        progress.classList.remove("is-installing");
+        progress.classList.add("is-complete");
+        progressLabel.textContent = "Passogram installed";
+        button.disabled = true;
+        buttonLabel.textContent = "INSTALLED";
+        status.textContent = "";
+      };
+
+      window.addEventListener("appinstalled", showInstalled);
+
+      if (isStandalone) showInstalled();
 
       button.addEventListener("click", async () => {
-        if (isStandalone) {
-          status.textContent = "Passogram is already installed. Open it from your home screen.";
+        if (installed || isStandalone) {
+          showInstalled();
           return;
         }
-        if (installPrompt) {
-          installPrompt.prompt();
-          const choice = await installPrompt.userChoice;
-          status.textContent = choice.outcome === "accepted"
-            ? "Passogram is being installed."
-            : "Installation was cancelled. You can try again whenever you're ready.";
-          installPrompt = null;
+
+        if (!installPrompt) {
+          status.textContent = "The install option is not available in this browser right now.";
           return;
         }
-        if (isIOS) {
-          status.textContent = "To install Passogram, tap Share in your browser, then choose Add to Home Screen.";
+
+        const promptEvent = installPrompt;
+        installPrompt = null;
+        status.textContent = "";
+        promptEvent.prompt();
+
+        let choice;
+        try {
+          choice = await promptEvent.userChoice;
+        } catch {
+          status.textContent = "The install request could not be completed. Please try again.";
           return;
         }
-        status.textContent = "Open your browser menu and choose Install app or Add to Home screen.";
+
+        if (choice.outcome === "accepted") {
+          if (!installed) {
+            progress.hidden = false;
+            progress.classList.remove("is-complete");
+            progress.classList.add("is-installing");
+            progressLabel.textContent = "Installing Passogram…";
+            button.disabled = true;
+            buttonLabel.textContent = "INSTALLING…";
+          }
+        } else {
+          progress.hidden = true;
+          progress.classList.remove("is-installing", "is-complete");
+          button.disabled = false;
+          buttonLabel.textContent = "INSTALL PASSOGRAM";
+          status.textContent = "Installation cancelled.";
+        }
       });
     })();
   </script>
