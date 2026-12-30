@@ -5573,6 +5573,7 @@ export default function App() {
           themes={UNIVERSAL_THEMES}
           updateUniversalBackground={updateUniversalBackground}
           onLogout={() => void logOutOfPassogram()}
+          onEditProfile={() => { setSettingsOpen(false); setProfileEditOpen(true); }}
           adminEntry={currentUserIdForFeed === "02ed6195-94bc-4251-b87e-1fefa6639166" ? (
             <button type="button" className="official-users-entry official-users-settings-entry" onClick={() => setActiveTab("Users")}>
               <span className="official-users-entry-icon"><Users size={17}/></span>
