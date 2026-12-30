@@ -1503,6 +1503,7 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
   }
 
   const imageTransform = previewStyle as CSSProperties;
+  const uploadProgressMatch = publishing ? publishStatus.match(/(\d{1,3})%/) : null;
 
   if (stage === "drafts") {
     return <main className="creation-studio drafts-stage">
@@ -1916,7 +1917,14 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
         <label className="studio-publish-row"><span>Audience</span><select value={audience} onChange={event => setAudience(event.target.value)}><option>Everyone</option><option>Followers</option><option>Only me</option></select></label>
         <p className="studio-muted">The destination is already set to {destination}. Your publishing choices are saved with this post or Reel.</p>
         <button type="button" className="studio-save-draft-button" onClick={() => { void saveDraft().then(() => { showToast("Draft saved."); setStage("drafts"); }); }}>Save as draft</button>
-        {publishing && <p className="studio-muted" role="status">{publishStatus || "Publishing your post…"} This can take longer for large videos or slower connections.</p>}
+        {publishing && <div className="studio-publish-progress" role="status" aria-live="polite">
+          <p>{publishStatus || "Publishing your post…"}</p>
+          {uploadProgressMatch && <div className="studio-publish-progress-row">
+            <progress max={100} value={Math.min(100, Number(uploadProgressMatch[1]))} aria-label="Upload progress"/>
+            <strong>{Math.min(100, Number(uploadProgressMatch[1]))}%</strong>
+          </div>}
+          {!uploadProgressMatch && <small>This can take longer on a slower connection.</small>}
+        </div>}
         {saveError && <p className="studio-error">{saveError}</p>}
       </section>
     </div>}
