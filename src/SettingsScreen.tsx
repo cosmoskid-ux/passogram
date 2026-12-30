@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { Dispatch, SetStateAction, ChangeEvent, ReactNode } from "react";
 import {
   ArrowLeft, Search, ChevronRight, ShieldCheck, LockKeyhole, Bell, Palette,
@@ -61,7 +61,7 @@ function ActiveSessionsPanel() {
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
 
-  useMemo(() => {
+  useEffect(() => {
     let active = true;
     void supabase.auth.getSession().then(({ data, error: readError }) => {
       if (!active) return;
