@@ -21,16 +21,20 @@ create policy "Members manage their own Passogram settings"
   using ((select auth.uid()) = user_id and coalesce(auth.jwt() ->> 'is_anonymous', 'false') <> 'true')
   with check ((select auth.uid()) = user_id and coalesce(auth.jwt() ->> 'is_anonymous', 'false') <> 'true');
 
-create or replace function public.guard_first_direct_message_by_recipient_preferences()
+create or replace function private.guard_first_direct_message_by_recipient_preferences()
 returns trigger
 language plpgsql
 security definer
 set search_path = ''
-as $$
+as $
 declare
   v_policy text := 'everyone';
   v_existing_conversation boolean := false;
 begin
+  if auth.uid() is null or new.sender_id is distinct from auth.uid() then
+    raise exception 'A registered sender session is required.' using errcode = '42501';
+  end if;
+
   if new.sender_id = new.recipient_id then
     raise exception 'You cannot send a message to yourself.' using errcode = '23514';
   end if;
@@ -64,11 +68,11 @@ begin
 end;
 $$;
 
-revoke all on function public.guard_first_direct_message_by_recipient_preferences() from public, anon, authenticated;
+revoke all on function private.guard_first_direct_message_by_recipient_preferences() from public, anon, authenticated;
 drop trigger if exists guard_first_direct_message_by_recipient_preferences on public.direct_messages;
 create trigger guard_first_direct_message_by_recipient_preferences
 before insert on public.direct_messages
-for each row execute function public.guard_first_direct_message_by_recipient_preferences();
+for each row execute function private.guard_first_direct_message_by_recipient_preferences();
 
 create table if not exists public.support_reports (
   id uuid primary key default gen_random_uuid(),
