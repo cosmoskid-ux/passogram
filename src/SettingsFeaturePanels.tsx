@@ -145,13 +145,21 @@ export function SettingsFeaturePanel({ section, onEditProfile, onOpenAppearance 
     if (section !== "about") return;
     let active = true;
     setAnnouncementsLoading(true);
-    void supabase.from("announcements").select("id,title,body,published_at")
-      .not("published_at", "is", null).order("published_at", { ascending: false }).limit(30)
-      .then(({ data, error: queryError }) => {
+    void (async () => {
+      try {
+        const { data, error: queryError } = await supabase.from("announcements")
+          .select("id,title,body,published_at")
+          .not("published_at", "is", null)
+          .order("published_at", { ascending: false })
+          .limit(30);
         if (queryError) throw queryError;
         if (active) setAnnouncements(data ?? []);
-      }).catch(value => { if (active) setError(value instanceof Error ? value.message : "What's New couldn't be loaded."); })
-      .finally(() => { if (active) setAnnouncementsLoading(false); });
+      } catch (value) {
+        if (active) setError(value instanceof Error ? value.message : "What's New couldn't be loaded.");
+      } finally {
+        if (active) setAnnouncementsLoading(false);
+      }
+    })();
     return () => { active = false; };
   }, [section]);
 
@@ -231,10 +239,7 @@ export function SettingsFeaturePanel({ section, onEditProfile, onOpenAppearance 
   }
 
   const totalBytes = useMemo(() => storageFiles.reduce((sum, file) => sum + file.size, 0), [storageFiles]);
-  const heading = {
-    messages: "Messages & Calls", profile: "Profile & Identity", accessibility: "Accessibility",
-    storage: "Storage & Data", management: "Account Management", help: "Help & Support", about: "About Passogram"
-  }[section];
+
 
   return <div className="ps-feature-panel">
     {section === "messages" && <>
