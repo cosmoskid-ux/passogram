@@ -85,10 +85,7 @@ export function SettingsFeaturePanel({ section, onEditProfile, onOpenAppearance 
     root.dataset.passogramTextScale = settings.text_scale;
     root.classList.toggle("passogram-reduced-motion", settings.reduced_motion);
     root.classList.toggle("passogram-high-contrast", settings.high_contrast);
-    return () => {
-      delete root.dataset.passogramTextScale;
-      root.classList.remove("passogram-reduced-motion", "passogram-high-contrast");
-    };
+    return undefined;
   }, [settings.text_scale, settings.reduced_motion, settings.high_contrast]);
 
   useEffect(() => {
