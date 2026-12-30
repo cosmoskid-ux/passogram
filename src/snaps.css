@@ -183,3 +183,22 @@
   .snap-theme-preview{max-height:46dvh}
   .snap-viewer-photo{max-height:52dvh;height:auto}
 }
+
+
+/* Passogram 3D Snap gallery: three photos occupy a shared perspective carousel. */
+.snap-carousel-stage{position:relative;z-index:1;display:flex;width:100%;height:min(61dvh,680px);min-height:280px;flex:1 1 auto;align-items:center;justify-content:center;perspective:1100px;perspective-origin:50% 48%;transform-style:preserve-3d;isolation:isolate;touch-action:pan-y}
+.snap-carousel-card{position:absolute;top:50%;left:50%;display:block;width:min(58vw,320px);height:min(47dvh,520px);min-height:210px;overflow:hidden;padding:7px;border:1px solid rgba(255,255,255,.42);border-radius:25px;background:#17152f;box-shadow:0 18px 42px rgba(0,0,0,.46);transform-style:preserve-3d;transition:transform .48s cubic-bezier(.2,.75,.2,1),opacity .4s ease,filter .4s ease;cursor:pointer}
+.snap-carousel-card img{display:block;width:100%;height:100%;object-fit:cover;border-radius:18px;opacity:.82}
+.snap-carousel-card>span{position:absolute;inset:7px;border:1px solid rgba(255,255,255,.24);border-radius:18px;pointer-events:none}
+.snap-carousel-previous{z-index:1;transform:translate(-50%,-50%) translateX(-67%) rotateY(48deg) scale(.78);opacity:.72;filter:saturate(.78) brightness(.78)}
+.snap-carousel-next{z-index:1;transform:translate(-50%,-50%) translateX(67%) rotateY(-48deg) scale(.78);opacity:.72;filter:saturate(.78) brightness(.78)}
+.snap-carousel-current{z-index:3;left:50%;width:min(72vw,410px);height:min(56dvh,620px);max-height:56dvh;min-height:0;flex:0 0 auto;transform:translate(-50%,-50%) translateZ(72px);cursor:grab;touch-action:pan-y}
+.snap-carousel-current:active{cursor:grabbing}
+.snap-carousel-current>img:first-child{width:100%;height:100%;max-height:none;object-fit:contain;border-radius:17px}
+.snap-carousel-stage.is-rotating{animation:snap-carousel-turn .26s cubic-bezier(.45,0,.8,.4) both}
+@keyframes snap-carousel-turn{to{transform:translateX(-22px) rotateY(-13deg);opacity:.3;filter:blur(2px)}}
+.snap-viewer-photo.snap-carousel-current{align-self:auto;margin:0}
+.snap-viewer>header,.snap-viewer-meta,.snap-reaction-row,.snap-reply-form,.snap-replies-list{z-index:4}
+@media(max-width:420px){.snap-carousel-stage{height:min(57dvh,560px);min-height:250px;perspective:900px}.snap-carousel-card{width:57vw;height:min(43dvh,430px);min-height:190px;border-radius:21px;padding:6px}.snap-carousel-previous{transform:translate(-50%,-50%) translateX(-67%) rotateY(50deg) scale(.75)}.snap-carousel-next{transform:translate(-50%,-50%) translateX(67%) rotateY(-50deg) scale(.75)}.snap-carousel-current{width:73vw;height:min(52dvh,520px);max-height:52dvh;padding:8px;border-radius:24px}}
+@media(max-height:650px){.snap-carousel-stage{height:50dvh;min-height:210px}.snap-carousel-card{height:42dvh;min-height:175px}.snap-carousel-current{height:48dvh;max-height:48dvh}}
+@media(prefers-reduced-motion:reduce){.snap-carousel-card{transition:none}.snap-carousel-stage.is-rotating{animation:none;opacity:0}}
