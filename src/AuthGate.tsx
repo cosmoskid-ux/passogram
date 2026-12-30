@@ -219,14 +219,22 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
       if (assurance.nextLevel === "aal2" && assurance.currentLevel !== "aal2") {
         const { data: availableFactors, error: factorsError } = await supabase.auth.mfa.listFactors();
         if (factorsError) throw factorsError;
-        const verifiedFactor = availableFactors.totp.find(factor => factor.status === "verified");
-        if (!verifiedFactor) throw new Error("Your account requires two-factor verification, but no verified authenticator is available. Contact Passogram support.");
-        setMfaFactorOptions(verifiedFactors.map(factor => ({ id: factor.id, friendly_name: factor.friendly_name })));
+        const verifiedFactors = availableFactors.totp.filter(factor => factor.status === "verified");
+        if (!verifiedFactors.length) {
+          // An interrupted setup can leave an unverified factor behind. It cannot
+          // authenticate the user, so clean it up instead of locking the account.
+          for (const pendingFactor of availableFactors.totp.filter(factor => factor.status === "unverified")) {
+            const { error: cleanupError } = await supabase.auth.mfa.unenroll({ factorId: pendingFactor.id });
+            if (cleanupError) throw cleanupError;
+          }
+        } else {
+          setMfaFactorOptions(verifiedFactors.map(factor => ({ id: factor.id, friendly_name: factor.friendly_name })));
         setMfaFactorId(verifiedFactor.id);
         setMfaShowReturningConfirmation(showReturningConfirmation);
-        setMfaCode("");
-        setScreen("mfaChallenge");
-        return;
+          setMfaCode("");
+          setScreen("mfaChallenge");
+          return;
+        }
       }
       const { data: existingProfile, error: profileLookupError } = await supabase
         .from("profiles")
