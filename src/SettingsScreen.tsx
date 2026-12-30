@@ -1,13 +1,14 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { Dispatch, SetStateAction, ChangeEvent, ReactNode } from "react";
 import {
   ArrowLeft, Search, ChevronRight, ShieldCheck, LockKeyhole, Bell, Palette,
   MessageCircle, UserRound, Database, Accessibility, CircleHelp, Info,
-  LogOut, Smartphone, KeyRound, Mail, Eye, Check, Sun, Moon, Monitor,
+  LogOut, Smartphone, KeyRound, Mail, Check, Sun, Moon, Monitor,
   ShieldAlert, Settings2, Sparkles
 } from "lucide-react";
 import { PushNotificationSettings } from "./PushNotificationSettings";
 import { SettingsFeaturePanel, type SettingsFeatureSection } from "./SettingsFeaturePanels";
+import { supabase } from "./lib/supabase";
 
 export type SettingsAppearance = {
   themeId: string;
@@ -52,6 +53,54 @@ const categories = [
   { id: "help", title: "Help & Support", description: "Guides, reports and support", icon: CircleHelp, group: "SUPPORT" },
   { id: "about", title: "About Passogram", description: "Version, policies and What's New", icon: Info, group: "SUPPORT" }
 ] as const;
+
+function ActiveSessionsPanel() {
+  const [session, setSession] = useState<Awaited<ReturnType<typeof supabase.auth.getSession>>["data"]["session"]>(null);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [status, setStatus] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    void supabase.auth.getSession().then(({ data, error: readError }) => {
+      if (!active) return;
+      if (readError) setError(readError.message);
+      else setSession(data.session);
+    }).finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, []);
+
+  const expiry = session?.expires_at ? new Date(session.expires_at * 1000).toLocaleString() : "Managed automatically";
+  const device = /Android/i.test(navigator.userAgent) ? "Android device" : /iPhone|iPad/i.test(navigator.userAgent) ? "Apple mobile device" : /Windows/i.test(navigator.userAgent) ? "Windows computer" : /Macintosh/i.test(navigator.userAgent) ? "Mac computer" : "Current device";
+
+  async function signOutEverywhere() {
+    if (!window.confirm("Sign out of Passogram on every device, including this one? You will need to sign in again.")) return;
+    setBusy(true); setError(""); setStatus("");
+    try {
+      const { error: signOutError } = await supabase.auth.signOut({ scope: "global" });
+      if (signOutError) throw signOutError;
+      setStatus("All Passogram sessions have been signed out.");
+    } catch (value) {
+      setError(value instanceof Error ? value.message : "Sessions couldn't be signed out.");
+    } finally { setBusy(false); }
+  }
+
+  return <section className="ps-detail-group">
+    <h2>ACTIVE SESSION</h2>
+    {loading ? <p className="ps-feedback">Checking your current sign-in…</p> : session ? <div className="ps-security-overview">
+      <span className="ps-security-orb"><Smartphone size={23}/></span>
+      <div><strong>{device} · This device</strong><small>{session.user.email || "Passogram account"} · Session expires {expiry}</small></div>
+      <span className="ps-status">Current</span>
+    </div> : <p className="ps-feedback">No active sign-in was found. Sign in again to manage sessions.</p>}
+    <p className="ps-feature-intro">Passogram can end all signed-in sessions at once. This also signs out the device you are using; individual device sign-out is not available yet.</p>
+    <button className="ps-action-card" type="button" onClick={() => void signOutEverywhere()} disabled={busy || loading || !session}>
+      <LogOut size={19}/><span><strong>{busy ? "Signing out…" : "Sign out all devices"}</strong><small>End all active Passogram sign-ins, including this device.</small></span><ChevronRight size={18}/>
+    </button>
+    {error && <p className="ps-error" role="alert">{error}</p>}
+    {status && <p className="ps-feedback" role="status">{status}</p>}
+  </section>;
+}
 
 export function SettingsScreen(props: Props) {
   const [section, setSection] = useState<string | null>(null);
@@ -109,7 +158,7 @@ export function SettingsScreen(props: Props) {
       <section className="ps-detail-group"><h2>ADDITIONAL PROTECTION</h2>
         {row(ShieldCheck, "Two-factor authentication", "Add another verification step.")}
         {row(Smartphone, "Trusted devices", "Review devices associated with your account.")}
-        {row(Eye, "Active sessions", "Review and sign out of other sessions.")}
+        <ActiveSessionsPanel/>
         {row(ShieldAlert, "Security alerts", "Learn about unusual account activity.")}
       </section>
     </> : section === "privacy" ? <>
