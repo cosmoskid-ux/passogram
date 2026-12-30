@@ -2475,12 +2475,46 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileHandle, ownPr
   }, [inboxOwnerId]);
   const existingHandles = conversations.map(chat => chat.handle);
   useEffect(() => {
-    if (!startMessageUserId || !chatContacts.length) return;
-    const person = chatContacts.find(contact => contact.userId === startMessageUserId);
-    if (!person) { onStartMessageHandled(); return; }
-    const existing = conversations.find(chat => chat.handle === person.handle);
-    setActiveChat({ person, preview: existing?.message, hasHistory: Boolean(existing) });
-    onStartMessageHandled();
+    if (!startMessageUserId) return;
+    let active = true;
+    void (async () => {
+      try {
+        let person = chatContacts.find(contact => contact.userId === startMessageUserId);
+        // The inbox contact list is bounded. Resolve a notification target directly
+        // so a sender outside that list can still be opened from their notification.
+        if (!person) {
+          const { data, error } = await supabase.from("profiles")
+            .select("id,username,full_name,avatar_url,bio")
+            .eq("id", startMessageUserId).maybeSingle();
+          if (error) throw error;
+          if (data) {
+            const name = data.full_name?.trim() || data.username || "Passogram member";
+            person = {
+              userId: data.id,
+              name,
+              handle: "@" + (data.username || "member"),
+              initials: name.split(/\s+/).slice(0, 2).map((part: string) => part[0]).join("").toUpperCase() || "P",
+              tone: "violet",
+              avatarUrl: data.avatar_url ?? null,
+              bio: data.bio ?? "",
+              displayName: name,
+              gender: "Not specified",
+              verified: false
+            };
+          }
+        }
+        if (!active) return;
+        if (person) {
+          const existing = conversations.find(chat => chat.handle === person!.handle);
+          setActiveChat({ person, preview: existing?.message, hasHistory: Boolean(existing) });
+        }
+        onStartMessageHandled();
+      } catch (error) {
+        console.error("Passogram could not open the notification chat:", error);
+        if (active) onStartMessageHandled();
+      }
+    })();
+    return () => { active = false; };
   }, [startMessageUserId, chatContacts, conversations, onStartMessageHandled]);
 
   if (groupsOpen) return <Suspense fallback={<ScreenLoading />}><GroupChatsScreen initialGroupId={initialGroupId} onBack={() => { setGroupsOpen(false); setInitialGroupId(null); }} onOpenProfile={profile => onOpenProfile({ userId: profile.id, name: profile.full_name || profile.username || "Passogram member", handle: "@" + (profile.username || "member"), initials: (profile.full_name || profile.username || "P").slice(0,1).toUpperCase(), tone: "violet", avatarUrl: profile.avatar_url })} /></Suspense>;
@@ -5126,7 +5160,7 @@ export default function App() {
     setNotifications(current => current.map(item => item.read_at ? item : { ...item, read_at: readAt }));
   }
 
-  function openNotification(item: ActivityNotification) {
+  async function openNotification(item: ActivityNotification) {
     void markNotificationRead(item.id);
     if (item.type === "announcement" && item.announcement) {
       setActiveAnnouncement(item.announcement);
@@ -5139,10 +5173,70 @@ export default function App() {
       setActiveTab("My Page");
       return;
     }
+
     setSelectedProfile(null);
-    if (item.entity_type === "Reel") setActiveTab("Reels");
-    else if (item.entity_type === "Post" && item.entity_id) openHomePostById(item.entity_id);
-    else setActiveTab("Home");
+    setActiveAnnouncement(null);
+    if (!item.entity_id) {
+      setActiveTab("Home");
+      return;
+    }
+
+    if (item.entity_type === "Post") {
+      openHomePostById(item.entity_id);
+      return;
+    }
+    if (item.entity_type === "Reel") {
+      const reel = remoteMedia.find(media => media.id === item.entity_id && media.content_type === "Reel");
+      if (reel) setActiveCollectionReel(reel);
+      setActiveTab("Reels");
+      return;
+    }
+    if (item.entity_type === "Moment") {
+      try {
+        const { data, error } = await supabase.from("media_items")
+          .select("id,owner_id,media_path,media_mime_type,caption,created_at,trim_start,trim_end,video_muted,moment_collection_id")
+          .eq("id", item.entity_id).eq("content_type", "Moments").maybeSingle();
+        if (error) throw error;
+        if (!data) throw new Error("This Moment is no longer available.");
+        const [{ data: owner }, mediaUrl] = await Promise.all([
+          supabase.from("profiles").select("username").eq("id", data.owner_id).maybeSingle(),
+          createSharedMediaUrl(data.media_path)
+        ]);
+        setActiveProfileMoment({
+          id: data.id,
+          owner: data.owner_id === currentUserIdForFeed ? myProfileHandle : "@" + (owner?.username || "member"),
+          image: mediaUrl,
+          caption: data.caption || "",
+          createdAt: notificationTime(data.created_at),
+          mediaType: data.media_mime_type,
+          videoMuted: data.video_muted ?? false,
+          trimStart: data.trim_start,
+          trimEnd: data.trim_end,
+          collectionId: data.moment_collection_id
+        });
+      } catch (error) {
+        setNotificationsError(error instanceof Error ? error.message : "This Moment could not be opened.");
+        setActiveTab("Home");
+      }
+      return;
+    }
+    if (item.entity_type === "Spotlight") {
+      try {
+        const queue = await loadActiveSpotlightQueue();
+        const index = queue.findIndex(spotlight => spotlight.id === item.entity_id);
+        if (index < 0) throw new Error("This Spotlight has expired or is no longer available.");
+        setSpotlightQueue(queue);
+        setSpotlightQueueIndex(index);
+        setActiveSpotlightKey(queue[index].handle);
+        setActiveSpotlight(queue[index]);
+      } catch (error) {
+        setNotificationsError(error instanceof Error ? error.message : "This Spotlight could not be opened.");
+        setActiveTab("Home");
+      }
+      return;
+    }
+
+    setActiveTab("Home");
   }
 
   async function toggleSelectedProfileFollow() {
