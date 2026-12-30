@@ -449,7 +449,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
   async function submitMfaChallenge(event: FormEvent) {
     event.preventDefault();
     if (busy) return;
-    if (!/^\\d{6}$/.test(mfaCode)) { setError("Enter the six-digit code from your authenticator app."); return; }
+    if (!/^[0-9]{6}$/.test(mfaCode)) { setError("Enter the six-digit code from your authenticator app."); return; }
     setBusy(true); setError("");
     try {
       const { data: challenge, error: challengeError } = await supabase.auth.mfa.challenge({ factorId: mfaFactorId });
@@ -897,7 +897,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
           <div className="auth-intro"><span className="auth-eyebrow">EXTRA ACCOUNT PROTECTION</span><h1>Verify it’s you.</h1><p>Enter the six-digit code from your authenticator app to finish signing in to Passogram.</p></div>
           <form className="auth-form" onSubmit={submitMfaChallenge}>
             {mfaFactorOptions.length > 1 && <label>Choose authenticator<select value={mfaFactorId} onChange={event => setMfaFactorId(event.target.value)}>{mfaFactorOptions.map((factor, index) => <option key={factor.id} value={factor.id}>{factor.friendly_name || "Authenticator " + (index + 1)}</option>)}</select></label>}
-            <label>Authenticator code<input className="auth-otp-input" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={mfaCode} onChange={event => setMfaCode(event.target.value.replace(/\\D/g, "").slice(0, 6))} placeholder="000000" required /></label>
+            <label>Authenticator code<input className="auth-otp-input" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={mfaCode} onChange={event => setMfaCode(event.target.value.replace(/[^0-9]/g, "").slice(0, 6))} placeholder="000000" required /></label>
             <button className="auth-primary" disabled={busy || mfaCode.length !== 6}>{busy ? "Verifying…" : "Verify and continue"}</button>
           </form>
           <button className="auth-back-link" type="button" onClick={() => void supabase.auth.signOut()}>Sign out instead</button>
