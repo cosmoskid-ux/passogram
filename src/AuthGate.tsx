@@ -229,8 +229,8 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
           }
         } else {
           setMfaFactorOptions(verifiedFactors.map(factor => ({ id: factor.id, friendly_name: factor.friendly_name })));
-        setMfaFactorId(verifiedFactor.id);
-        setMfaShowReturningConfirmation(showReturningConfirmation);
+          setMfaFactorId(verifiedFactors[0].id);
+          setMfaShowReturningConfirmation(showReturningConfirmation);
           setMfaCode("");
           setScreen("mfaChallenge");
           return;
