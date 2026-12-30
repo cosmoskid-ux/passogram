@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Copy, KeyRound, LoaderCircle, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import { supabase } from "./lib/supabase";
+import "./mfa-security.css";
 
 type TotpFactor = {
   id: string;
