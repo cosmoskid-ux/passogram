@@ -3,7 +3,7 @@ import type { Dispatch, SetStateAction, ChangeEvent, ReactNode } from "react";
 import {
   ArrowLeft, Search, ChevronRight, ShieldCheck, LockKeyhole, Bell, Palette,
   MessageCircle, UserRound, Database, Accessibility, CircleHelp, Info,
-  LogOut, Smartphone, KeyRound, Mail, Eye, Check, Sun, Moon, Monitor,
+  LogOut, Smartphone, KeyRound, Mail, Check, Sun, Moon, Monitor,
   ShieldAlert, Settings2, Sparkles
 } from "lucide-react";
 import { PushNotificationSettings } from "./PushNotificationSettings";
