@@ -38,14 +38,37 @@ self.addEventListener("notificationclick", event => {
   const target = event.notification.data && event.notification.data.url
     ? event.notification.data.url
     : "/passogram/";
-  const destination = new URL(target, self.location.origin).href;
+  let destination;
+  try {
+    const parsed = new URL(target, self.location.origin);
+    if (parsed.origin !== self.location.origin || !parsed.pathname.startsWith("/passogram/")) {
+      destination = new URL("/passogram/", self.location.origin).href;
+    } else {
+      destination = parsed.href;
+    }
+  } catch {
+    destination = new URL("/passogram/", self.location.origin).href;
+  }
+
   event.waitUntil((async () => {
     const windows = await clients.matchAll({ type: "window", includeUncontrolled: true });
-    for (const client of windows) {
-      if ("focus" in client) {
-        await client.focus();
-        if ("navigate" in client) await client.navigate(destination);
+    const appWindows = windows.filter(client => {
+      try {
+        const url = new URL(client.url);
+        return url.origin === self.location.origin && url.pathname.startsWith("/passogram/");
+      } catch {
+        return false;
+      }
+    });
+
+    for (const client of appWindows) {
+      try {
+        const navigated = "navigate" in client ? await client.navigate(destination) : null;
+        const targetClient = navigated || client;
+        if ("focus" in targetClient) await targetClient.focus();
         return;
+      } catch {
+        // A restored PWA window may reject navigation; try another or open a new one.
       }
     }
     if (clients.openWindow) await clients.openWindow(destination);
