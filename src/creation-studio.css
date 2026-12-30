@@ -418,3 +418,15 @@
 .studio-post-album-thumb.active{border-color:#c4a0ff;opacity:1;box-shadow:0 0 0 2px rgba(164,126,224,.18)}
 .studio-post-album-thumb img{display:block;width:100%;height:100%;object-fit:cover}
 .studio-post-album-thumb span{position:absolute;right:4px;bottom:4px;min-width:17px;height:17px;padding:0 3px;display:grid;place-items:center;border-radius:99px;color:#fff;background:rgba(15,13,29,.78);font-size:.62rem;font-weight:700}
+
+
+/* Visible upload progress for photo Posts and resumable video uploads. */
+.studio-publish-progress{display:grid;gap:8px;padding:11px 12px;border:1px solid rgba(166,139,255,.24);border-radius:12px;background:rgba(18,20,39,.78);color:#eae5f5}
+.studio-publish-progress p{margin:0;font-size:.78rem;line-height:1.4}
+.studio-publish-progress small{color:#aaa5bb;font-size:.68rem}
+.studio-publish-progress-row{display:flex;align-items:center;gap:10px}
+.studio-publish-progress-row progress{display:block;width:100%;height:8px;flex:1;overflow:hidden;border:0;border-radius:99px;background:#29243c;accent-color:#b99aef}
+.studio-publish-progress-row progress::-webkit-progress-bar{border-radius:99px;background:#29243c}
+.studio-publish-progress-row progress::-webkit-progress-value{border-radius:99px;background:linear-gradient(90deg,#8c6bd2,#d5b8ff)}
+.studio-publish-progress-row progress::-moz-progress-bar{border-radius:99px;background:#b99aef}
+.studio-publish-progress-row strong{min-width:38px;color:#d9c7ff;font-size:.76rem;text-align:right;font-variant-numeric:tabular-nums}
