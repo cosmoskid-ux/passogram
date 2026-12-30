@@ -26,7 +26,7 @@ returns trigger
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $func$
 declare
   v_policy text := 'everyone';
   v_existing_conversation boolean := false;
@@ -66,7 +66,7 @@ begin
 
   return new;
 end;
-$$;
+$func$;
 
 revoke all on function private.guard_first_direct_message_by_recipient_preferences() from public, anon, authenticated;
 drop trigger if exists guard_first_direct_message_by_recipient_preferences on public.direct_messages;
