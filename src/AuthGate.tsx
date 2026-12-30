@@ -135,6 +135,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
   const [pendingEmail, setPendingEmail] = useState("");
   const [verificationCode, setVerificationCode] = useState("");
   const [mfaFactorId, setMfaFactorId] = useState("");
+  const [mfaFactorOptions, setMfaFactorOptions] = useState<Array<{ id: string; friendly_name: string | null }>>([]);
   const [mfaShowReturningConfirmation, setMfaShowReturningConfirmation] = useState(false);
   const [mfaCode, setMfaCode] = useState("");
   const [verificationType, setVerificationType] = useState<"signup" | "email_change">("email_change");
@@ -220,6 +221,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
         if (factorsError) throw factorsError;
         const verifiedFactor = availableFactors.totp.find(factor => factor.status === "verified");
         if (!verifiedFactor) throw new Error("Your account requires two-factor verification, but no verified authenticator is available. Contact Passogram support.");
+        setMfaFactorOptions(verifiedFactors.map(factor => ({ id: factor.id, friendly_name: factor.friendly_name })));
         setMfaFactorId(verifiedFactor.id);
         setMfaShowReturningConfirmation(showReturningConfirmation);
         setMfaCode("");
@@ -894,6 +896,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
         {screen === "mfaChallenge" && <>
           <div className="auth-intro"><span className="auth-eyebrow">EXTRA ACCOUNT PROTECTION</span><h1>Verify it’s you.</h1><p>Enter the six-digit code from your authenticator app to finish signing in to Passogram.</p></div>
           <form className="auth-form" onSubmit={submitMfaChallenge}>
+            {mfaFactorOptions.length > 1 && <label>Choose authenticator<select value={mfaFactorId} onChange={event => setMfaFactorId(event.target.value)}>{mfaFactorOptions.map((factor, index) => <option key={factor.id} value={factor.id}>{factor.friendly_name || "Authenticator " + (index + 1)}</option>)}</select></label>}
             <label>Authenticator code<input className="auth-otp-input" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={mfaCode} onChange={event => setMfaCode(event.target.value.replace(/\\D/g, "").slice(0, 6))} placeholder="000000" required /></label>
             <button className="auth-primary" disabled={busy || mfaCode.length !== 6}>{busy ? "Verifying…" : "Verify and continue"}</button>
           </form>
