@@ -1,13 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import {
-  UserRound, Palette, MessageCircle, Eye, Phone, Type, Sparkles, Contrast,
-  Database, Download, HardDrive, CircleHelp, Send, Info, FileText, ShieldCheck,
+  UserRound, Palette, Database, Download, HardDrive, Send, Info,
   Mail, CalendarDays, ChevronRight, LoaderCircle, CheckCircle2, AlertCircle,
-  Trash2, ExternalLink
+  Trash2
 } from "lucide-react";
 import { supabase } from "./lib/supabase";
 
-type Section = "messages" | "profile" | "accessibility" | "storage" | "management" | "help" | "about";
+export type SettingsFeatureSection = "messages" | "profile" | "accessibility" | "storage" | "management" | "help" | "about";
 type MemberSettings = {
   message_request_policy: "everyone" | "following" | "nobody";
   read_receipts: boolean;
@@ -35,7 +34,7 @@ function Toggle({ checked, onChange, disabled = false }: { checked: boolean; onC
 }
 
 export function SettingsFeaturePanel({ section, onEditProfile, onOpenAppearance }: {
-  section: Section;
+  section: SettingsFeatureSection;
   onEditProfile: () => void;
   onOpenAppearance: () => void;
 }) {
