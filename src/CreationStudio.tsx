@@ -8,6 +8,7 @@ import {
 import "./creation-studio.css";
 import { StickerLibrary } from "./StickerLibrary";
 import { MusicPicker } from "./music/MusicPicker";
+import { getApprovedMusicTrackById } from "./music/musicCatalog";
 import type { MomentCollection } from "./App";
 // Moment collections are selected after editing, before any Moment upload begins.
 
@@ -646,8 +647,20 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
     setTaggedPeople(draft.taggedPeople ?? "");
     setAudience(draft.audience ?? "Everyone");
     setSelectedTrack(draft.selectedTrack ?? null);
+    setSelectedTrackDuration(0);
     setMusicStart(draft.musicStart ?? 0);
     setMusicEnd(draft.musicEnd ?? 30);
+    if (draft.selectedTrack) {
+      const surface = draft.type === "Post" ? "posts" : "reels";
+      void getApprovedMusicTrackById(draft.selectedTrack, surface).then(track => {
+        setSelectedTrackDuration(track.duration_seconds);
+        setMusicStart(current => Math.min(current, Math.max(0, track.duration_seconds - 1)));
+        setMusicEnd(current => Math.min(Math.max(1, current), track.duration_seconds));
+      }).catch(() => {
+        setSelectedTrack(null);
+        showToast("The saved soundtrack is no longer available. Choose another track.");
+      });
+    }
     setCropRatio(draft.cropRatio ?? "Original");
     setRotation(draft.rotation ?? 0);
     setFlipX(draft.flipX ?? false);
