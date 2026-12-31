@@ -152,7 +152,21 @@ export async function isPassogramMusicAdmin() {
   return data === true;
 }
 
-export async function getPendingMusicReviews() {
+export type PendingMusicReview = {
+  id: string;
+  title: string;
+  artist_name: string;
+  duration_seconds: number;
+  audio_url: string;
+  artwork_url: string | null;
+  license_name: string;
+  license_url: string;
+  permitted_territories: string[];
+  attribution_text: string;
+  created_at: string;
+};
+
+export async function getPendingMusicReviews(): Promise<PendingMusicReview[]> {
   if (!(await isPassogramMusicAdmin())) {
     throw new Error("You are not authorized to review music submissions.");
   }
@@ -163,7 +177,7 @@ export async function getPendingMusicReviews() {
     .order("created_at", { ascending: true })
     .limit(100);
   if (error) throw error;
-  const tracks = data ?? [];
+  const tracks = (data ?? []) as PendingMusicReview[];
   return Promise.all(tracks.map(async track => {
     const audioPath = getSubmissionObjectPath(track.audio_url, "passogram-music-submissions");
     const { data: signed, error: signedError } = await supabase.storage
