@@ -7275,3 +7275,7 @@ html.passogram-reduced-motion *, html.passogram-reduced-motion *::before, html.p
 html.passogram-high-contrast { --line:rgba(255,255,255,.36); --muted:#e2e8f4; --passogram-muted:#d7e0f0; }
 html.passogram-high-contrast button, html.passogram-high-contrast a, html.passogram-high-contrast input, html.passogram-high-contrast select, html.passogram-high-contrast textarea { outline-offset:2px; }
 html.passogram-high-contrast :focus-visible { outline:2px solid #ffe29a !important; }
+
+
+/* Incremental private-chat history control */
+.private-chat-load-older{display:flex;justify-content:center;padding:10px 12px 14px}.private-chat-load-older button{border:1px solid rgba(153,139,213,.28);border-radius:999px;padding:8px 14px;background:rgba(28,34,62,.78);color:#d9d4f6;font-size:12px;font-weight:650}.private-chat-load-older button:disabled{opacity:.6}
