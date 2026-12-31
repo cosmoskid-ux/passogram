@@ -37,7 +37,7 @@ const CreationStudio = lazy(() => import("./CreationStudio").then(module => ({ d
 const SpotlightViewer = lazy(() => import("./SpotlightViewer").then(module => ({ default: module.SpotlightViewer })));
 const ScreenLoading = () => <main className="app-opening-screen" role="status" aria-label="Opening Passogram">
   <div className="app-opening-glow" aria-hidden="true" />
-  <div className="app-opening-mark">P</div>
+  <img className="app-opening-mark" src={import.meta.env.BASE_URL + "passogram-logo.jpg"} alt="Passogram" />
   <strong>Passogram</strong>
   <span>Getting your space ready…</span>
   <div className="app-opening-track"><i /></div>
