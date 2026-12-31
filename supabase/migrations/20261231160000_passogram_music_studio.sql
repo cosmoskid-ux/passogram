@@ -35,6 +35,7 @@ create index if not exists music_tracks_artist_idx on public.music_tracks (artis
 alter table public.music_tracks enable row level security;
 
 drop policy if exists "Anyone can read approved Passogram music" on public.music_tracks;
+drop policy if exists "Members can read approved Passogram music and their own submissions" on public.music_tracks;
 create policy "Members can read approved Passogram music and their own submissions"
   on public.music_tracks for select to authenticated
   using (status = 'approved' or artist_id = auth.uid() or public.is_sticker_moderator());
@@ -72,6 +73,7 @@ create index if not exists music_attachments_user_idx
 alter table public.music_attachments enable row level security;
 
 drop policy if exists "Users can read their own music attachments" on public.music_attachments;
+drop policy if exists "Members can read music on visible content" on public.music_attachments;
 create policy "Members can read music on visible content"
   on public.music_attachments for select to authenticated
   using (
