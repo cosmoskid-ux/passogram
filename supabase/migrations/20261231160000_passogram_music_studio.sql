@@ -56,7 +56,7 @@ create table if not exists public.music_attachments (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
   track_id uuid not null references public.music_tracks(id) on delete restrict,
-  content_type text not null check (content_type in ('thoughts','reels','posts','spotlight','moments','editor')),
+  content_type text not null check (content_type in ('thoughts','reels','posts','spotlight','moments')),
   content_id uuid not null,
   start_seconds integer not null default 0 check (start_seconds >= 0),
   end_seconds integer not null check (end_seconds > start_seconds),
@@ -88,8 +88,14 @@ create policy "Members can read music on visible content"
         or (content_type = 'spotlight' and exists (
           select 1 from public.spotlights s where s.id = content_id
         ))
-        or (content_type in ('posts','reels','moments','editor') and exists (
-          select 1 from public.media_items m where m.id = content_id
+        or (content_type = 'posts' and exists (
+          select 1 from public.media_items m where m.id = content_id and m.content_type = 'Post'
+        ))
+        or (content_type = 'reels' and exists (
+          select 1 from public.media_items m where m.id = content_id and m.content_type = 'Reel'
+        ))
+        or (content_type = 'moments' and exists (
+          select 1 from public.media_items m where m.id = content_id and m.content_type = 'Moments'
         ))
       )
     )
@@ -115,8 +121,14 @@ create policy "Users can attach approved tracks to their content"
       or (content_type = 'spotlight' and exists (
         select 1 from public.spotlights s where s.id = content_id and s.owner_id = auth.uid()
       ))
-      or (content_type in ('posts','reels','moments','editor') and exists (
-        select 1 from public.media_items m where m.id = content_id and m.owner_id = auth.uid()
+      or (content_type = 'posts' and exists (
+        select 1 from public.media_items m where m.id = content_id and m.owner_id = auth.uid() and m.content_type = 'Post'
+      ))
+      or (content_type = 'reels' and exists (
+        select 1 from public.media_items m where m.id = content_id and m.owner_id = auth.uid() and m.content_type = 'Reel'
+      ))
+      or (content_type = 'moments' and exists (
+        select 1 from public.media_items m where m.id = content_id and m.owner_id = auth.uid() and m.content_type = 'Moments'
       ))
     )
   );
