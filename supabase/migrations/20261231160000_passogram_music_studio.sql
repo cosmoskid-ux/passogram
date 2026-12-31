@@ -174,3 +174,8 @@ drop policy if exists "Passogram moderators can publish approved music assets" o
 create policy "Passogram moderators can publish approved music assets"
   on storage.objects for insert to authenticated
   with check (bucket_id='passogram-music-library' and public.is_sticker_moderator());
+
+drop policy if exists "Passogram moderators can remove unpublished music assets" on storage.objects;
+create policy "Passogram moderators can remove unpublished music assets"
+  on storage.objects for delete to authenticated
+  using (bucket_id='passogram-music-library' and public.is_sticker_moderator());
