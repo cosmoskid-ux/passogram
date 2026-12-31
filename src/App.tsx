@@ -13,6 +13,7 @@ import { SettingsScreen } from "./SettingsScreen";
 import { saveMusicAttachment } from "./music/musicCatalog";
 import { ArtistMusicSubmission } from "./music/ArtistMusicSubmission";
 import { AdminMusicReview } from "./music/AdminMusicReview";
+import { MusicPicker } from "./music/MusicPicker";
 import type { SettingsAppearance } from "./SettingsScreen";
 import { WellnessReminders } from "./WellnessReminders";
 import { AsnoCompanion } from "./AsnoCompanion";
@@ -854,13 +855,6 @@ function NotificationsScreen({ items, loading, error, onBack, onMarkAllRead, onO
     </section>
   );
 }
-
-const MUSIC_TRACKS: MusicTrack[] = [
-  { id: "open-skies", title: "Open Skies", artist: "Passogram Sessions", duration: 184, category: "Popular", keywords: "horizon morning journey bright freedom sky", artwork: "sky" },
-  { id: "soft-horizons", title: "Soft Horizons", artist: "Passogram Library", duration: 212, category: "Popular", keywords: "calm sunset golden peaceful ambient", artwork: "sunset" },
-  { id: "golden-hour-demo", title: "Golden Hour", artist: "Passogram Demo", duration: 196, category: "Suggested", keywords: "warm light evening mellow", artwork: "gold" },
-  { id: "midnight-walk-demo", title: "Midnight Walk", artist: "Passogram Demo", duration: 228, category: "Suggested", keywords: "night city soft electronic", artwork: "night" }
-];
 
 type UniversalAppearance = SettingsAppearance;
 const UNIVERSAL_THEMES = [
@@ -1896,11 +1890,8 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileHandle, ownPr
   const [songStart, setSongStart] = useState(0);
   const [songEnd, setSongEnd] = useState(30);
   const [musicScreenOpen, setMusicScreenOpen] = useState(false);
-  const [musicSearch, setMusicSearch] = useState("");
-  const [musicCategory, setMusicCategory] = useState<"Popular" | "Saved" | "Favourite Music" | "Suggested">("Popular");
-  const [musicPreviewTrack, setMusicPreviewTrack] = useState<MusicTrack | null>(null);
-  const [savedMusic, setSavedMusic] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem("passogram-saved-music") || "[]"); } catch { return []; } });
-  const [favouriteMusic, setFavouriteMusic] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem("passogram-favourite-music") || "[]"); } catch { return []; } });
+  const [thoughtSelectedTrackId, setThoughtSelectedTrackId] = useState<string | null>(null);
+  const [thoughtSelectedTrackDuration, setThoughtSelectedTrackDuration] = useState(0);
   const [thoughtBusy, setThoughtBusy] = useState(false);
   const [thoughtError, setThoughtError] = useState("");
   const [thoughtStatus, setThoughtStatus] = useState("");
@@ -2024,6 +2015,18 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileHandle, ownPr
       }).select("id,user_id,content,song_title,song_artist,lyrics,song_start_seconds,song_end_seconds,created_at,expires_at,text_color,text_size,text_align,thought_background,font_style").single();
       if (error) throw error;
       setOwnThought(data);
+      if (thoughtSelectedTrackId) {
+        try {
+          await saveMusicAttachment("thoughts", data.id, {
+            trackId: thoughtSelectedTrackId, startSeconds: songStart,
+            endSeconds: Math.max(songStart + 1, Math.min(songEnd, thoughtSelectedTrackDuration)),
+            musicVolume: 0.8
+          });
+        } catch (musicError) {
+          console.error("Thought was shared, but its selected music could not be attached:", musicError);
+          setThoughtError("Your Thought was shared, but its music couldn't be attached. Please try again.");
+        }
+      }
       setThoughtOpen(false); setThoughtEditOpen(false);
       setThoughtStatus("Your Thought has been shared.");
     } catch (error) {
@@ -2077,9 +2080,8 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileHandle, ownPr
     setLyrics("");
     setSongStart(0);
     setSongEnd(30);
-    setMusicPreviewTrack(null);
-    setMusicSearch("");
-    setMusicCategory("Popular");
+    setThoughtSelectedTrackId(null);
+    setThoughtSelectedTrackDuration(0);
     setTextColor("#f7fbfd");
     setTextSize("1.35rem");
     setTextAlign("center");
@@ -2093,33 +2095,7 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileHandle, ownPr
     setThoughtOpen(true);
   }
 
-  function persistMusicLists(nextSaved: string[], nextFavourites: string[]) {
-    setSavedMusic(nextSaved); setFavouriteMusic(nextFavourites);
-    localStorage.setItem("passogram-saved-music", JSON.stringify(nextSaved));
-    localStorage.setItem("passogram-favourite-music", JSON.stringify(nextFavourites));
-  }
-  function toggleMusicList(trackId: string, list: "saved" | "favourite") {
-    if (list === "saved") {
-      persistMusicLists(savedMusic.includes(trackId) ? savedMusic.filter(id => id !== trackId) : [...savedMusic, trackId], favouriteMusic);
-    } else {
-      persistMusicLists(savedMusic, favouriteMusic.includes(trackId) ? favouriteMusic.filter(id => id !== trackId) : [...favouriteMusic, trackId]);
-    }
-  }
-  const visibleMusicTracks = MUSIC_TRACKS.filter(track => {
-    const inCategory = musicCategory === "Popular" ? track.category === "Popular" : musicCategory === "Suggested" ? track.category === "Suggested" : musicCategory === "Saved" ? savedMusic.includes(track.id) : favouriteMusic.includes(track.id);
-    return inCategory && (!musicSearch.trim() || `${track.title} ${track.artist} ${track.keywords}`.toLowerCase().includes(musicSearch.trim().toLowerCase()));
-  });
-  function openMusicScreen() { setMusicSearch(""); setMusicCategory("Popular"); setMusicPreviewTrack(null); setMusicScreenOpen(true); }
-  function chooseMusicTrack(track: MusicTrack) { setMusicPreviewTrack(track); setSongStart(0); setSongEnd(Math.min(30, track.duration)); }
-  function attachMusicTrack() {
-    if (!musicPreviewTrack) return;
-    setSongTitle(musicPreviewTrack.title); setSongArtist(musicPreviewTrack.artist); setLyrics("");
-    setMusicPreviewTrack(null); setMusicScreenOpen(false);
-  }
-  function formatMusicTime(seconds: number) {
-    const safe = Math.max(0, Math.floor(seconds));
-    return `${Math.floor(safe / 60)}:${String(safe % 60).padStart(2, "0")}`;
-  }
+  function openMusicScreen() { setMusicScreenOpen(true); }
 
   async function deleteOwnThought() {
     if (!ownThought) return;
@@ -2865,41 +2841,21 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileHandle, ownPr
 
       {musicScreenOpen && (
         <div className="music-screen-backdrop">
-          <section className="music-screen" role="dialog" aria-modal="true" aria-label="Passogram Music">
-            <header className="music-screen-header">
-              <button type="button" onClick={() => { setMusicScreenOpen(false); setMusicPreviewTrack(null); }} aria-label="Close music screen"><ArrowLeft size={21}/></button>
-              <div><span className="music-kicker">PASSOGRAM</span><h2>Music</h2></div><span className="music-header-note">♫</span>
-            </header>
-            <label className="music-search"><Search size={18}/><input value={musicSearch} onChange={event => setMusicSearch(event.target.value)} placeholder="Search songs, artists or lyrics" aria-label="Search songs, artists or lyrics"/></label>
-            <nav className="music-categories" aria-label="Music categories">
-              {(["Popular","Saved","Favourite Music","Suggested"] as const).map(category => <button type="button" key={category} className={musicCategory === category ? "is-active" : ""} onClick={() => setMusicCategory(category)}>{category}</button>)}
-            </nav>
-            <div className="music-library-label"><span>{musicCategory}</span><small>Sample catalogue</small></div>
-            <div className="music-results">
-              {visibleMusicTracks.length ? visibleMusicTracks.map(track => (
-                <article className="music-track-row" key={track.id}>
-                  <button type="button" className={`music-art music-art-${track.artwork}`} onClick={() => chooseMusicTrack(track)} aria-label={`Preview ${track.title}`}><Music2 size={24}/></button>
-                  <button type="button" className="music-track-copy" onClick={() => chooseMusicTrack(track)}><strong>{track.title}</strong><span>{track.artist}</span></button>
-                  <button type="button" className={savedMusic.includes(track.id) ? "music-list-action is-active" : "music-list-action"} onClick={() => toggleMusicList(track.id,"saved")} aria-label={savedMusic.includes(track.id) ? "Remove from Saved" : "Save song"}><Bookmark size={18} fill={savedMusic.includes(track.id) ? "currentColor" : "none"}/></button>
-                  <button type="button" className={favouriteMusic.includes(track.id) ? "music-list-action is-favourite" : "music-list-action"} onClick={() => toggleMusicList(track.id,"favourite")} aria-label={favouriteMusic.includes(track.id) ? "Remove from Favourite Music" : "Add to Favourite Music"}><Heart size={18} fill={favouriteMusic.includes(track.id) ? "currentColor" : "none"}/></button>
-                </article>
-              )) : <div className="music-empty"><Music2 size={27}/><strong>{musicSearch ? "No matching songs" : "Nothing here yet"}</strong><span>{musicSearch ? "Try another song, artist or lyric keyword." : "Songs you add to this collection will appear here."}</span></div>}
-            </div>
-            <p className="music-catalogue-note">Sample library only. Live music search and audio playback need a licensed music catalogue connection.</p>
-            {musicPreviewTrack && (
-              <div className="music-preview-panel">
-                <header><div><span>SONG PREVIEW</span><strong>{musicPreviewTrack.title}</strong><small>{musicPreviewTrack.artist}</small></div><button type="button" onClick={() => setMusicPreviewTrack(null)} aria-label="Close song preview">×</button></header>
-                <div className="music-trim-heading"><strong>Trim your song</strong><span>{formatMusicTime(songEnd-songStart)} selected</span></div>
-                <div className="music-waveform" aria-label="Audio trimming timeline">{Array.from({length:44},(_,i)=><i key={i} style={{height:`${12+((i*17+7)%25)}px`}}/>)}<div className="music-trim-window" style={{left:`${songStart/musicPreviewTrack.duration*100}%`,width:`${(songEnd-songStart)/musicPreviewTrack.duration*100}%`}}/></div>
-                <div className="music-range-controls">
-                  <label>Start <input type="range" min="0" max={Math.max(1,musicPreviewTrack.duration-5)} step="1" value={songStart} onChange={event => setSongStart(Math.min(Number(event.target.value),songEnd-5))}/><b>{formatMusicTime(songStart)}</b></label>
-                  <label>End <input type="range" min={songStart+5} max={musicPreviewTrack.duration} step="1" value={Math.max(songStart+5,songEnd)} onChange={event => setSongEnd(Number(event.target.value))}/><b>{formatMusicTime(songEnd)}</b></label>
-                </div>
-                <p className="music-preview-unavailable">Audio preview will be available when the music catalogue is connected.</p>
-                <button type="button" className="music-attach-button" onClick={attachMusicTrack}>Add to Thought</button>
-              </div>
-            )}
-          </section>
+          <MusicPicker
+            surface="thoughts"
+            selectedTrackId={thoughtSelectedTrackId}
+            onClose={() => setMusicScreenOpen(false)}
+            onSelect={track => {
+              setThoughtSelectedTrackId(track?.id ?? null);
+              setThoughtSelectedTrackDuration(track?.duration_seconds ?? 0);
+              setSongTitle(track?.title ?? "");
+              setSongArtist(track?.artist_name ?? "");
+              setLyrics("");
+              setSongStart(0);
+              setSongEnd(track ? Math.min(30, track.duration_seconds) : 30);
+              setMusicScreenOpen(false);
+            }}
+          />
         </div>
       )}
 
