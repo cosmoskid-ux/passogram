@@ -14,6 +14,7 @@ import { saveMusicAttachment } from "./music/musicCatalog";
 import { ArtistMusicSubmission } from "./music/ArtistMusicSubmission";
 import { AdminMusicReview } from "./music/AdminMusicReview";
 import { MusicPicker } from "./music/MusicPicker";
+import { MusicAttachmentPlayer } from "./music/MusicAttachmentPlayer";
 import type { SettingsAppearance } from "./SettingsScreen";
 import { WellnessReminders } from "./WellnessReminders";
 import { AsnoCompanion } from "./AsnoCompanion";
