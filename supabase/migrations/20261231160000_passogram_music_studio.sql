@@ -107,8 +107,11 @@ create policy "Users can delete their own music attachments"
 create or replace function private.is_passogram_music_admin()
 returns boolean language sql stable security definer set search_path = ''
 as $$
-  select coalesce((select auth.jwt()->'app_metadata'->>'role'), '') in ('admin','super_admin')
-    or coalesce((select (auth.jwt()->'app_metadata'->>'is_admin')::boolean), false);
+  select auth.uid() is not null
+    and exists (
+      select 1 from private.sticker_moderators m
+      where m.user_id = auth.uid()
+    );
 $$;
 revoke all on function private.is_passogram_music_admin() from public;
 grant execute on function private.is_passogram_music_admin() to authenticated;
