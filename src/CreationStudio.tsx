@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ChangeEvent, type ReactNode } from "react";
 import {
   ArrowLeft, Check, ChevronDown, ChevronUp, Crop, Disc3, Eraser, Pipette,
-  Film, ImagePlus, Music2, Palette, Paintbrush, RotateCcw, RotateCw,
+  Film, ImagePlus, Palette, Paintbrush, RotateCcw, RotateCw,
   SlidersHorizontal, Smile, Sparkles, Sticker, Type, Undo2, Redo2, X, Plus,
   Search, Play, Trash2, FlipHorizontal2, FlipVertical2, Save, Image as ImageIcon, Volume2, VolumeX
 } from "lucide-react";
@@ -22,7 +22,7 @@ type SavedDraft = {
   brightness: number; contrast: number; saturation: number; warmth: number; highlights: number; shadows: number; sharpness: number;
   trimStart: number; trimEnd: number; videoMuted?: boolean; cropZoom?: number; cropX?: number; cropY?: number; location?: string; taggedPeople?: string; audience?: string; selectedTrack?: string | null; musicStart?: number; musicEnd?: number; cropRatio?: string; rotation?: number; flipX?: boolean; flipY?: boolean; updatedAt: number;
 };
-type PublishedItem = { id: string; type: CreationType; media: Blob; mediaName: string; additionalMedia?: Blob[]; additionalMediaNames?: string[]; caption: string; location?: string; taggedPeople?: string; audience?: string; selectedTrack?: string | null; trimStart?: number; trimEnd?: number; videoMuted?: boolean; filterStyle?: string; transformStyle?: string; textLayers?: TextLayer[]; stickers?: string[]; stickerTransforms?: Record<number,StickerTransform>; drawingDataUrl?: string; createdAt: number };
+type PublishedItem = { id: string; type: CreationType; media: Blob; mediaName: string; additionalMedia?: Blob[]; additionalMediaNames?: string[]; caption: string; location?: string; taggedPeople?: string; audience?: string; selectedTrack?: string | null; musicStart?: number; musicEnd?: number; trimStart?: number; trimEnd?: number; videoMuted?: boolean; filterStyle?: string; transformStyle?: string; textLayers?: TextLayer[]; stickers?: string[]; stickerTransforms?: Record<number,StickerTransform>; drawingDataUrl?: string; createdAt: number };
 
 export type MomentEditData = {
   id: string; mediaUrl: string; mediaType: string; caption: string;
