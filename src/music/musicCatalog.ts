@@ -47,7 +47,7 @@ export async function searchApprovedMusic(query = "", surface?: PassogramMusicSu
 
 export async function saveMusicAttachment(
   surface: PassogramMusicSurface,
-  contentId: string | null,
+  contentId: string,
   draft: MusicAttachmentDraft
 ) {
   const { data: userData, error: userError } = await supabase.auth.getUser();
