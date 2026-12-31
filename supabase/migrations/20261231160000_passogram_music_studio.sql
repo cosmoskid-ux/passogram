@@ -35,9 +35,9 @@ create index if not exists music_tracks_artist_idx on public.music_tracks (artis
 alter table public.music_tracks enable row level security;
 
 drop policy if exists "Anyone can read approved Passogram music" on public.music_tracks;
-create policy "Anyone can read approved Passogram music"
-  on public.music_tracks for select
-  using (status = 'approved' or artist_id = auth.uid());
+create policy "Members can read approved Passogram music and their own submissions"
+  on public.music_tracks for select to authenticated
+  using (status = 'approved' or artist_id = auth.uid() or public.is_sticker_moderator());
 
 drop policy if exists "Artists can submit their own music" on public.music_tracks;
 create policy "Artists can submit their own music"
