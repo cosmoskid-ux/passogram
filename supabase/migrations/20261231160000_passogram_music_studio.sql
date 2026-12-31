@@ -63,7 +63,7 @@ create table if not exists public.music_attachments (
   created_at timestamptz not null default now()
 );
 
-create index if not exists music_attachments_content_idx
+create unique index if not exists music_attachments_content_unique_idx
   on public.music_attachments (content_type, content_id);
 create index if not exists music_attachments_user_idx
   on public.music_attachments (user_id, created_at desc);
@@ -71,9 +71,28 @@ create index if not exists music_attachments_user_idx
 alter table public.music_attachments enable row level security;
 
 drop policy if exists "Users can read their own music attachments" on public.music_attachments;
-create policy "Users can read their own music attachments"
+create policy "Members can read music on visible content"
   on public.music_attachments for select to authenticated
-  using (user_id = auth.uid());
+  using (
+    user_id = auth.uid()
+    or (
+      exists (
+        select 1 from public.music_tracks t
+        where t.id = track_id and t.status = 'approved'
+      )
+      and (
+        (content_type = 'thoughts' and exists (
+          select 1 from public.thoughts t where t.id = content_id
+        ))
+        or (content_type = 'spotlight' and exists (
+          select 1 from public.spotlights s where s.id = content_id
+        ))
+        or (content_type in ('posts','reels','moments','editor') and exists (
+          select 1 from public.media_items m where m.id = content_id
+        ))
+      )
+    )
+  );
 
 drop policy if exists "Users can attach approved tracks to their content" on public.music_attachments;
 create policy "Users can attach approved tracks to their content"
