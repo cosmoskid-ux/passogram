@@ -2700,6 +2700,7 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileHandle, ownPr
                 <p>{ownThought.lyrics}</p>
               </div>
             )}
+            <MusicAttachmentPlayer surface="thoughts" contentId={ownThought.id}/>
             <div className="thought-viewer-actions">
               <p className="thought-reply-private-note">Replies to your Thought are delivered to your private messages.</p>
               <button type="button" className={thoughtLiked ? "thought-viewer-like is-liked" : "thought-viewer-like"} onClick={() => void toggleThoughtLike()} disabled={thoughtLikeBusy} aria-label={thoughtLiked ? "Unlike Thought" : "Like Thought"} aria-pressed={thoughtLiked}><Heart size={21} fill={thoughtLiked ? "currentColor" : "none"}/></button>
@@ -2767,6 +2768,7 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileHandle, ownPr
             {selectedSharedThought.thought.lyrics?.trim() && (
               <div className="thought-lyrics"><p>{selectedSharedThought.thought.lyrics}</p></div>
             )}
+            <MusicAttachmentPlayer surface="thoughts" contentId={selectedSharedThought.thought.id}/>
             <div className="shared-thought-engagement">
               <div className="shared-thought-action-row">
                 <button type="button" className={sharedThoughtLiked ? "shared-thought-like is-liked" : "shared-thought-like"} onClick={() => void toggleSharedThoughtLike()} disabled={sharedThoughtLikeBusy} aria-label={sharedThoughtLiked ? "Unlike Thought" : "Like Thought"} aria-pressed={sharedThoughtLiked}>
