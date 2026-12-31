@@ -1151,7 +1151,7 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
       await storeRecord(STORE_PUBLISHED, {
         id: destination.toLowerCase() + "-" + Date.now(), type: destination, media: uploadMedia, mediaName: uploadMediaName,
         ...(destination === "Post" ? { additionalMedia, additionalMediaNames } : {}),
-        caption, location, taggedPeople, audience, selectedTrack, ...publishEdits, createdAt: Date.now()
+        caption, location, taggedPeople, audience, selectedTrack, musicStart, musicEnd, ...publishEdits, createdAt: Date.now()
       } satisfies PublishedItem);
       await new Promise<void>((resolve, reject) => {
         const timeout = window.setTimeout(() => reject(new Error("The upload is taking too long. Your editor is still open; please try again.")), 120000);
@@ -1159,7 +1159,7 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
           detail: {
             type: destination, media: uploadMedia, mediaName: uploadMediaName,
             ...(destination === "Post" ? { additionalMedia, additionalMediaNames } : {}),
-            caption, location, taggedPeople, audience, selectedTrack, ...publishEdits,
+            caption, location, taggedPeople, audience, selectedTrack, musicStart, musicEnd, ...publishEdits,
             onProgress: (message: string) => setPublishStatus(message),
             onComplete: (error?: Error) => { window.clearTimeout(timeout); if (error) reject(error); else resolve(); }
           }
