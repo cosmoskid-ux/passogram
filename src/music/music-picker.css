@@ -60,3 +60,14 @@
 .spotlight-viewer>.passogram-attached-music{position:absolute;z-index:5;right:76px;bottom:calc(145px + env(safe-area-inset-bottom));left:12px;pointer-events:auto}
 .profile-moment-viewer-meta .passogram-attached-music{position:relative;z-index:7;max-width:100%;margin-top:7px;pointer-events:auto;text-shadow:none}
 .reel-details .passogram-attached-music{max-width:100%;margin-top:9px;pointer-events:auto}
+
+.passogram-artist-submissions{display:flex;flex-direction:column;gap:9px;padding-top:12px;border-top:1px solid #ffffff1c}
+.passogram-artist-submissions>header{display:flex;align-items:center;justify-content:space-between;color:#f3f0ff;font-size:13px}
+.passogram-artist-submissions>header span{display:grid;min-width:24px;height:24px;place-items:center;border-radius:999px;background:#8b5cf622;color:#d8c9ff;font-size:11px}
+.passogram-artist-submissions>article{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px;border:1px solid #ffffff18;border-radius:12px;background:#ffffff07}
+.passogram-artist-submissions>article>div{display:flex;min-width:0;flex-direction:column;gap:3px}
+.passogram-artist-submissions>article strong{font-size:12px;color:#fff}
+.passogram-artist-submissions>article small{font-size:10px;color:#aeb4c8}
+.passogram-submission-status{flex:0 0 auto;padding:5px 8px;border-radius:999px;background:#64748b33;color:#cbd5e1;font-size:10px;font-weight:800;text-transform:capitalize}
+.passogram-submission-status.is-approved{background:#16653455;color:#bbf7d0}
+.passogram-submission-status.is-rejected,.passogram-submission-status.is-withdrawn{background:#7f1d1d55;color:#fecaca}
