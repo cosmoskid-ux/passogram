@@ -349,6 +349,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
   const [hasOlderMessages, setHasOlderMessages] = useState(false);
   const [loadingOlderMessages, setLoadingOlderMessages] = useState(false);
   const loadOlderMessagesRef = useRef<(() => void) | null>(null);
+  const historyPagingRef = useRef({ hasMore: false, loading: false });
   const [draft, setDraft] = useState("");
   const messageInputRef = useRef<HTMLTextAreaElement>(null);
   const historyRef = useRef<HTMLDivElement>(null);
@@ -377,6 +378,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
   useEffect(() => {
     setHasOlderMessages(false);
     setLoadingOlderMessages(false);
+    historyPagingRef.current = { hasMore: false, loading: false };
     loadOlderMessagesRef.current = null;
   }, [person.handle]);
 
@@ -535,7 +537,9 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
         if (!active) return;
         let sentOffset = sentRows.length;
         let receivedOffset = receivedRows.length;
-        setHasOlderMessages(sentRows.length === pageSize || receivedRows.length === pageSize);
+        const hasMoreInitialHistory = sentRows.length === pageSize || receivedRows.length === pageSize;
+        historyPagingRef.current = { hasMore: hasMoreInitialHistory, loading: false };
+        setHasOlderMessages(hasMoreInitialHistory);
         const loadedRows = [...sentRows, ...receivedRows]
           .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
         const loadedIds = new Set(loadedRows.map(row => row.id));
@@ -572,7 +576,8 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
         }).catch(error => console.warn("Saved chat attachments could not be resolved:", error));
 
         loadOlderMessagesRef.current = async () => {
-          if (!active || !hasOlderMessages || loadingOlderMessages) return;
+          if (!active || !historyPagingRef.current.hasMore || historyPagingRef.current.loading) return;
+          historyPagingRef.current.loading = true;
           setLoadingOlderMessages(true);
           const historyElement = historyRef.current;
           const previousHeight = historyElement?.scrollHeight ?? 0;
@@ -585,7 +590,9 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
             if (!active) return;
             sentOffset += olderSent.length;
             receivedOffset += olderReceived.length;
-            setHasOlderMessages(olderSent.length === pageSize || olderReceived.length === pageSize);
+            const hasMoreHistory = olderSent.length === pageSize || olderReceived.length === pageSize;
+            historyPagingRef.current.hasMore = hasMoreHistory;
+            setHasOlderMessages(hasMoreHistory);
             const olderRows = [...olderSent, ...olderReceived]
               .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
             const knownIds = new Set([...historyRows, ...olderRows].map(row => row.id));
@@ -600,17 +607,13 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
               if (originalsError) throw originalsError;
               olderReferences = originals ?? [];
             }
-            const olderMessages = mapHistoryRows([...olderRows, ...olderReferences]);
+            const olderMessages = mapHistoryRows([...olderRows, ...olderReferences]
+              .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()));
             const resolvedOlder = await resolveDirectChatMediaBatch(olderMessages);
             if (!active) return;
             setMessages(current => {
               const existing = new Set(current.map(message => message.id));
-              return [...resolvedOlder.filter(message => !existing.has(message.id)), ...current]
-                .sort((a, b) => {
-                  const left = new Date(a.time).getTime();
-                  const right = new Date(b.time).getTime();
-                  return left - right;
-                });
+              return [...resolvedOlder.filter(message => !existing.has(message.id)), ...current];
             });
             requestAnimationFrame(() => {
               if (historyElement) historyElement.scrollTop = previousTop + (historyElement.scrollHeight - previousHeight);
@@ -619,6 +622,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
             console.error("Older Passogram messages could not be loaded:", error);
             if (active) showToast("Older messages couldn't load. Please try again.");
           } finally {
+            historyPagingRef.current.loading = false;
             if (active) setLoadingOlderMessages(false);
           }
         };
