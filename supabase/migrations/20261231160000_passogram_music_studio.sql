@@ -23,7 +23,8 @@ create table if not exists public.music_tracks (
   constraint music_tracks_all_formats_check check (
     status <> 'approved' or
     (cardinality(permitted_uses) = 6
-      and permitted_uses @> array['thoughts','reels','posts','spotlight','moments','editor'])
+      and permitted_uses @> array['thoughts','reels','posts','spotlight','moments','editor']
+      and 'worldwide' = any(permitted_territories))
   )
 );
 
