@@ -103,27 +103,15 @@ create policy "Users can delete their own music attachments"
   using (user_id = auth.uid());
 
 
--- Moderation is restricted to trusted server-managed app_metadata roles.
-create or replace function private.is_passogram_music_admin()
-returns boolean language sql stable security definer set search_path = ''
-as $$
-  select auth.uid() is not null
-    and exists (
-      select 1 from private.sticker_moderators m
-      where m.user_id = auth.uid()
-    );
-$$;
-revoke all on function private.is_passogram_music_admin() from public;
-grant execute on function private.is_passogram_music_admin() to authenticated;
-
+-- Reuse the existing Passogram sticker-moderator registry for trusted review actions.
 grant select, insert, update on public.music_tracks to authenticated;
 grant select, insert, update, delete on public.music_attachments to authenticated;
 
 drop policy if exists "Passogram admins can moderate music submissions" on public.music_tracks;
 create policy "Passogram admins can moderate music submissions"
   on public.music_tracks for update to authenticated
-  using (private.is_passogram_music_admin())
-  with check (private.is_passogram_music_admin());
+  using (public.is_sticker_moderator())
+  with check (public.is_sticker_moderator());
 
 -- Artist uploads stay private while pending. Approved assets are copied by an
 -- authorised moderator into the public playback bucket.
@@ -146,7 +134,7 @@ drop policy if exists "Artists can read their own music submissions" on storage.
 create policy "Artists can read their own music submissions"
   on storage.objects for select to authenticated
   using (bucket_id='passogram-music-submissions' and (
-    split_part(name,'/',1)=(select auth.uid())::text or private.is_passogram_music_admin()
+    split_part(name,'/',1)=(select auth.uid())::text or public.is_sticker_moderator()
   ));
 
 drop policy if exists "Artists can delete their own music files" on storage.objects;
@@ -157,4 +145,4 @@ create policy "Artists can delete their own music files"
 drop policy if exists "Passogram moderators can publish approved music assets" on storage.objects;
 create policy "Passogram moderators can publish approved music assets"
   on storage.objects for insert to authenticated
-  with check (bucket_id='passogram-music-library' and private.is_passogram_music_admin());
+  with check (bucket_id='passogram-music-library' and public.is_sticker_moderator());
