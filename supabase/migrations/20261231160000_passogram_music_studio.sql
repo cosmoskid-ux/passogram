@@ -56,7 +56,7 @@ create table if not exists public.music_attachments (
   user_id uuid not null references auth.users(id) on delete cascade,
   track_id uuid not null references public.music_tracks(id) on delete restrict,
   content_type text not null check (content_type in ('thoughts','reels','posts','spotlight','moments','editor')),
-  content_id uuid,
+  content_id uuid not null,
   start_seconds integer not null default 0 check (start_seconds >= 0),
   end_seconds integer not null check (end_seconds > start_seconds),
   music_volume numeric(4,3) not null default 0.8 check (music_volume between 0 and 1),
@@ -83,19 +83,25 @@ create policy "Users can attach approved tracks to their content"
     and exists (
       select 1 from public.music_tracks t
       where t.id = track_id and t.status = 'approved'
-        and cardinality(t.permitted_uses) = 6
-        and t.permitted_uses @> array['thoughts','reels','posts','spotlight','moments','editor']
+        and t.permitted_uses @> array[content_type]
     )
     and end_seconds <= (
       select t.duration_seconds from public.music_tracks t where t.id = track_id
     )
+    and (
+      (content_type = 'thoughts' and exists (
+        select 1 from public.thoughts t where t.id = content_id and t.user_id = auth.uid()
+      ))
+      or (content_type = 'spotlight' and exists (
+        select 1 from public.spotlights s where s.id = content_id and s.owner_id = auth.uid()
+      ))
+      or (content_type in ('posts','reels','moments','editor') and exists (
+        select 1 from public.media_items m where m.id = content_id and m.owner_id = auth.uid()
+      ))
+    )
   );
 
 drop policy if exists "Users can update their own music attachments" on public.music_attachments;
-create policy "Users can update their own music attachments"
-  on public.music_attachments for update to authenticated
-  using (user_id = auth.uid())
-  with check (user_id = auth.uid());
 
 drop policy if exists "Users can delete their own music attachments" on public.music_attachments;
 create policy "Users can delete their own music attachments"
@@ -105,7 +111,7 @@ create policy "Users can delete their own music attachments"
 
 -- Reuse the existing Passogram sticker-moderator registry for trusted review actions.
 grant select, insert, update on public.music_tracks to authenticated;
-grant select, insert, update, delete on public.music_attachments to authenticated;
+grant select, insert, delete on public.music_attachments to authenticated;
 
 drop policy if exists "Passogram admins can moderate music submissions" on public.music_tracks;
 create policy "Passogram admins can moderate music submissions"
