@@ -137,3 +137,37 @@ export async function submitArtistTrack(submission: MusicSubmission) {
     throw error;
   }
 }
+
+
+export async function getPendingMusicReviews() {
+  const { data: auth } = await supabase.auth.getUser();
+  const role = auth.user?.app_metadata?.role;
+  const isAdmin = role === "admin" || role === "super_admin" || auth.user?.app_metadata?.is_admin === true;
+  if (!isAdmin) throw new Error("You are not authorized to review music submissions.");
+  const { data, error } = await supabase
+    .from("music_tracks")
+    .select("id,title,artist_name,duration_seconds,audio_url,license_name,license_url,permitted_territories,attribution_text,created_at")
+    .eq("status", "pending")
+    .order("created_at", { ascending: true })
+    .limit(100);
+  if (error) throw error;
+  return data ?? [];
+}
+
+export async function reviewMusicSubmission(trackId: string, decision: "approved" | "rejected", note = "") {
+  const { data: auth, error: authError } = await supabase.auth.getUser();
+  if (authError) throw authError;
+  const user = auth.user;
+  const role = user?.app_metadata?.role;
+  if (!user || !(role === "admin" || role === "super_admin" || user.app_metadata?.is_admin === true)) {
+    throw new Error("You are not authorized to review music submissions.");
+  }
+  const { error } = await supabase.from("music_tracks").update({
+    status: decision,
+    moderation_note: note.trim() || null,
+    reviewed_by: user.id,
+    reviewed_at: new Date().toISOString(),
+    updated_at: new Date().toISOString()
+  }).eq("id", trackId).eq("status", "pending");
+  if (error) throw error;
+}
