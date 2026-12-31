@@ -1,0 +1,34 @@
+.passogram-update-prompt {
+  position: fixed;
+  z-index: 10000;
+  right: max(12px, env(safe-area-inset-right));
+  bottom: calc(max(12px, env(safe-area-inset-bottom)) + 76px);
+  left: max(12px, env(safe-area-inset-left));
+  width: min(560px, calc(100% - 24px));
+  margin: 0 auto;
+  padding: 14px;
+  border: 1px solid rgba(163, 143, 238, .3);
+  border-radius: 18px;
+  color: #f7f8ff;
+  background: rgba(10, 16, 38, .97);
+  box-shadow: 0 18px 54px rgba(0, 0, 0, .48), inset 0 1px 0 rgba(255, 255, 255, .06);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+.passogram-update-copy { display: flex; align-items: center; gap: 11px; }
+.passogram-update-icon { display: grid; width: 38px; height: 38px; flex: 0 0 38px; place-items: center; border-radius: 12px; color: #d8c9ff; background: rgba(128, 96, 213, .2); }
+.passogram-update-copy > span:last-child { display: grid; gap: 4px; min-width: 0; }
+.passogram-update-copy strong { font-size: .88rem; font-weight: 750; }
+.passogram-update-copy small { color: #b9c1d8; font-size: .72rem; line-height: 1.4; }
+.passogram-update-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.passogram-update-actions button { min-height: 38px; padding: 0 13px; border: 0; border-radius: 11px; font-size: .76rem; font-weight: 700; }
+.passogram-update-later { color: #c7cce0; background: rgba(255,255,255,.07); }
+.passogram-update-apply { color: #fff; background: linear-gradient(135deg, #7657d4, #4f72d9); box-shadow: 0 5px 18px rgba(91, 93, 210, .28); }
+.passogram-update-dismiss { display: grid; width: 34px; min-width: 34px; place-items: center; padding: 0 !important; color: #aeb7cf; background: transparent; }
+.passogram-update-actions button:disabled { opacity: .65; }
+@media (min-width: 700px) {
+  .passogram-update-prompt { right: 20px; bottom: 20px; left: auto; margin: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .passogram-update-prompt { scroll-behavior: auto; }
+}
