@@ -1,0 +1,21 @@
+.passogram-music-picker{display:flex;flex-direction:column;gap:14px;width:100%;max-height:min(78dvh,680px);padding:18px;border:1px solid #ffffff18;border-radius:22px;background:linear-gradient(160deg,#10172b,#090d19 72%);color:#f8f8ff;box-shadow:0 20px 70px #0008}
+.passogram-music-header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.passogram-music-header span{font-size:10px;letter-spacing:.18em;color:#b9a5ff;font-weight:800}
+.passogram-music-header h2{margin:5px 0 0;font-size:21px}
+.passogram-music-header button,.passogram-track button{display:grid;place-items:center;min-width:38px;min-height:38px;border:1px solid #ffffff20;border-radius:12px;background:#ffffff0b;color:#fff}
+.passogram-music-search{display:flex;align-items:center;gap:10px;padding:0 13px;border:1px solid #ffffff20;border-radius:14px;background:#ffffff0a}
+.passogram-music-search input{width:100%;height:44px;border:0;outline:0;background:transparent;color:#fff;font:inherit}
+.passogram-music-results{display:flex;flex-direction:column;gap:8px;overflow:auto;min-height:110px}
+.passogram-music-message,.passogram-music-empty{padding:22px 12px;text-align:center;color:#c5c9d8}
+.passogram-music-empty{display:grid;justify-items:center;gap:8px}
+.passogram-music-empty strong{color:#fff}
+.passogram-music-empty p{max-width:270px;margin:0;font-size:13px;line-height:1.5}
+.passogram-track{display:flex;align-items:center;gap:10px;padding:9px;border:1px solid #ffffff12;border-radius:15px;background:#ffffff08}
+.passogram-track.is-selected{border-color:#a78bfa88;background:#8b5cf61c}
+.passogram-track>img,.passogram-track-art{width:44px;height:44px;flex:0 0 44px;border-radius:11px;object-fit:cover;background:#292344;display:grid;place-items:center;color:#c4b5fd}
+.passogram-track-info{display:flex;flex:1;min-width:0;flex-direction:column;gap:2px}
+.passogram-track-info strong,.passogram-track-info span,.passogram-track-info small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.passogram-track-info span{font-size:12px;color:#c3c7d6}
+.passogram-track-info small{font-size:10px;color:#a9adc0}
+.passogram-track .passogram-track-select{min-width:46px;padding:0 10px;background:#7c3aed;border-color:#9c75f5;font-weight:700}
+.passogram-music-selected{margin:0;font-size:12px;color:#d9ccff}
