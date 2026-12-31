@@ -10,6 +10,7 @@ import type { SpotlightContent } from "./SpotlightViewer";
 import { MomentEngagement } from "./MomentEngagement";
 import { SnapsScreen } from "./SnapsScreen";
 import { SettingsScreen } from "./SettingsScreen";
+import { saveMusicAttachment } from "./music/musicCatalog";
 import { ArtistMusicSubmission } from "./music/ArtistMusicSubmission";
 import { AdminMusicReview } from "./music/AdminMusicReview";
 import type { SettingsAppearance } from "./SettingsScreen";
@@ -3515,7 +3516,7 @@ export default function App() {
 
   useEffect(() => {
     const handleCreationPublished = (event: Event) => {
-      const detail = (event as CustomEvent<{ type: "Spotlight" | "Moments" | "Post" | "Reel"; media: Blob; mediaName: string; additionalMedia?: Blob[]; additionalMediaNames?: string[]; caption: string; location?: string; taggedPeople?: string; audience?: string; selectedTrack?: string | null; trimStart?: number; trimEnd?: number; videoMuted?: boolean; filterStyle?: string; transformStyle?: string; textLayers?: NonNullable<SpotlightContent["textLayers"]>; stickers?: string[]; drawingDataUrl?: string; momentCollectionId?: string; collectionTitle?: string; setAsCover?: boolean; coverMedia?: Blob; coverMediaName?: string; onProgress?: (message: string) => void; onComplete?: (error?: Error) => void }>).detail;
+      const detail = (event as CustomEvent<{ type: "Spotlight" | "Moments" | "Post" | "Reel"; media: Blob; mediaName: string; additionalMedia?: Blob[]; additionalMediaNames?: string[]; caption: string; location?: string; taggedPeople?: string; audience?: string; selectedTrack?: string | null; musicStart?: number; musicEnd?: number; trimStart?: number; trimEnd?: number; videoMuted?: boolean; filterStyle?: string; transformStyle?: string; textLayers?: NonNullable<SpotlightContent["textLayers"]>; stickers?: string[]; drawingDataUrl?: string; momentCollectionId?: string; collectionTitle?: string; setAsCover?: boolean; coverMedia?: Blob; coverMediaName?: string; onProgress?: (message: string) => void; onComplete?: (error?: Error) => void }>).detail;
       if (!detail?.media) return;
       if (detail.type === "Spotlight") {
         void (async () => {
@@ -3581,6 +3582,17 @@ export default function App() {
               if (uploadId) await supabase.functions.invoke("mux-cancel-upload", { body: { uploadId } }).catch(() => undefined);
               else await supabase.storage.from("spotlight-media").remove([mediaPath]);
               throw insertError ?? new Error("Passogram could not save your Spotlight.");
+            }
+            if (detail.selectedTrack) {
+              try {
+                await saveMusicAttachment("spotlight", inserted.id, {
+                  trackId: detail.selectedTrack, startSeconds: detail.musicStart ?? 0,
+                  endSeconds: Math.max((detail.musicStart ?? 0) + 1, detail.musicEnd ?? 30), musicVolume: 0.8
+                });
+              } catch (musicError) {
+                console.error("Spotlight published, but its selected music could not be attached:", musicError);
+                window.alert("Your Spotlight was saved, but its selected music couldn't be attached. Please edit it and try again.");
+              }
             }
             if (uploadId) {
               const { data: linkData, error: linkError } = await supabase.functions.invoke("mux-link-spotlight", {
@@ -3672,6 +3684,18 @@ export default function App() {
               }
             } else {
               shared = await uploadSharedMedia(mediaDetail);
+            }
+            if (detail.selectedTrack) {
+              const musicSurface = detail.type === "Post" ? "posts" : detail.type === "Reel" ? "reels" : "moments";
+              try {
+                await saveMusicAttachment(musicSurface, shared.id, {
+                  trackId: detail.selectedTrack, startSeconds: detail.musicStart ?? 0,
+                  endSeconds: Math.max((detail.musicStart ?? 0) + 1, detail.musicEnd ?? 30), musicVolume: 0.8
+                });
+              } catch (musicError) {
+                console.error("Content published, but its selected music could not be attached:", musicError);
+                window.alert("Your content was saved, but its selected music couldn't be attached. Please edit it and try again.");
+              }
             }
             const chosenCoverId = createdCoverItem?.id ?? (detail.setAsCover ? shared.id : null);
             if (detail.type === "Moments" && collectionId) {
