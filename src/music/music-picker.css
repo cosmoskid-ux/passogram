@@ -41,3 +41,6 @@
 .passogram-admin-actions button:first-child{background:#166534;border-color:#22c55e66}
 .passogram-admin-actions button:last-child{background:#7f1d1d;border-color:#ef444466}
 .passogram-admin-actions button:disabled{opacity:.5}
+
+.music-screen .passogram-music-picker{max-height:100%;min-height:0}
+.passogram-music-settings-content{display:flex;flex-direction:column;gap:18px;min-width:0}
