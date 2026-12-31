@@ -165,7 +165,9 @@ create policy "Artists can read their own music submissions"
 drop policy if exists "Artists can delete their own music files" on storage.objects;
 create policy "Artists can delete their own music files"
   on storage.objects for delete to authenticated
-  using (bucket_id='passogram-music-submissions' and split_part(name,'/',1)=(select auth.uid())::text);
+  using (bucket_id='passogram-music-submissions' and (
+    split_part(name,'/',1)=(select auth.uid())::text or public.is_sticker_moderator()
+  ));
 
 drop policy if exists "Passogram moderators can publish approved music assets" on storage.objects;
 create policy "Passogram moderators can publish approved music assets"
