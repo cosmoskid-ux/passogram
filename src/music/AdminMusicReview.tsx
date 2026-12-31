@@ -1,19 +1,25 @@
 import { useCallback, useEffect, useState } from "react";
 import { Check, RefreshCw, ShieldCheck, X } from "lucide-react";
-import { getPendingMusicReviews, reviewMusicSubmission } from "./musicCatalog";
+import { getPendingMusicReviews, isPassogramMusicAdmin, reviewMusicSubmission } from "./musicCatalog";
 import "./music-picker.css";
 
 type PendingTrack = Awaited<ReturnType<typeof getPendingMusicReviews>>[number];
 
 export function AdminMusicReview() {
   const [tracks, setTracks] = useState<PendingTrack[]>([]);
+  const [authorized, setAuthorized] = useState<boolean | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     setLoading(true); setError("");
-    try { setTracks(await getPendingMusicReviews()); }
+    try {
+      const isAdmin = await isPassogramMusicAdmin();
+      setAuthorized(isAdmin);
+      if (!isAdmin) { setTracks([]); return; }
+      setTracks(await getPendingMusicReviews());
+    }
     catch (e) { setError(e instanceof Error ? e.message : "Could not load submissions."); }
     finally { setLoading(false); }
   }, []);
@@ -34,6 +40,8 @@ export function AdminMusicReview() {
     } catch (e) { setError(e instanceof Error ? e.message : "Review action failed."); }
     finally { setBusyId(null); }
   };
+
+  if (authorized === false) return null;
 
   return (
     <section className="passogram-music-picker passogram-admin-review">
