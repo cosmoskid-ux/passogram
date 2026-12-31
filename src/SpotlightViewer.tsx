@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { X, Heart, MessageCircle, Sparkles, Send, Volume2, VolumeX, MoreVertical, Download, Share2, Play } from "lucide-react";
 import { supabase } from "./lib/supabase";
 import Hls from "hls.js";
+import { MusicAttachmentPlayer } from "./music/MusicAttachmentPlayer";
 
 export type SpotlightContent = {
   id: string;
@@ -576,6 +577,7 @@ export function SpotlightViewer({ spotlight, onClose, onNext, onPrevious, onDele
         </div>}
       </div>
       <div className="spotlight-caption">{spotlight.caption}</div>
+      <MusicAttachmentPlayer surface="spotlight" contentId={spotlight.id}/>
 
       <div className="spotlight-floating-comments" aria-live="polite">
         {floatingComments.map(comment => (
