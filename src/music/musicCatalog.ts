@@ -192,6 +192,10 @@ export async function reviewMusicSubmission(trackId: string, decision: "approved
       reviewed_by: user.id, reviewed_at: new Date().toISOString(), updated_at: new Date().toISOString()
     }).eq("id", trackId).eq("status", "pending");
     if (error) throw error;
+    const rejectedPaths = [getSubmissionObjectPath(track.audio_url, "passogram-music-submissions")];
+    if (track.artwork_url) rejectedPaths.push(getSubmissionObjectPath(track.artwork_url, "passogram-music-submissions"));
+    const { error: cleanupError } = await supabase.storage.from("passogram-music-submissions").remove(rejectedPaths);
+    if (cleanupError) console.warn("Rejected music was recorded, but private upload cleanup needs retry:", cleanupError);
     return;
   }
 
