@@ -556,3 +556,19 @@
 @media(prefers-reduced-motion:reduce) {
   .asno-creature-2d,.asno-creature-2d * { animation:none!important;transition:none!important; }
 }
+
+/* Natural motion: each ear and antenna swings from its own root. */
+.asno-creature-2d .asno-2d-ears,
+.asno-creature-2d .asno-2d-antennae { animation:none; }
+.asno-2d-ear,.asno-2d-antenna { transform-box:view-box; }
+.asno-2d-ear-left { transform-origin:146px 150px;animation:asno-2d-ear-left 5.6s ease-in-out infinite; }
+.asno-2d-ear-right { transform-origin:194px 150px;animation:asno-2d-ear-right 6.3s ease-in-out -1.7s infinite; }
+.asno-2d-antenna-left { transform-origin:143px 137px;animation:asno-2d-antenna-left 4.6s ease-in-out infinite; }
+.asno-2d-antenna-right { transform-origin:197px 137px;animation:asno-2d-antenna-right 5.3s ease-in-out -2.1s infinite; }
+.asno-creature-2d.is-sleepy .asno-2d-ear,
+.asno-creature-2d.is-sleepy .asno-2d-antenna { animation-duration:9s; }
+@keyframes asno-2d-ear-left { 0%,100%{rotate:0deg;scale:1 1}30%{rotate:-3deg;scale:1 1.015}55%{rotate:.8deg;scale:1 .99}78%{rotate:-1.4deg;scale:1 1} }
+@keyframes asno-2d-ear-right { 0%,100%{rotate:0deg;scale:1 1}34%{rotate:2.8deg;scale:1 1.015}60%{rotate:-.8deg;scale:1 .99}82%{rotate:1.2deg;scale:1 1} }
+@keyframes asno-2d-antenna-left { 0%,100%{rotate:0deg}27%{rotate:-3.5deg}52%{rotate:1.5deg}76%{rotate:-1.8deg} }
+@keyframes asno-2d-antenna-right { 0%,100%{rotate:0deg}31%{rotate:3.2deg}57%{rotate:-1.4deg}80%{rotate:1.6deg} }
+@media(prefers-reduced-motion:reduce) { .asno-creature-2d * { animation:none!important; } }
