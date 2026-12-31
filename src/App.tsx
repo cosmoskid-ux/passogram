@@ -6215,8 +6215,8 @@ export default function App() {
               <span>{activeProfileMoment.owner === "@you" ? myProfileName : profiles.find(profile => profile.handle === activeProfileMoment.owner)?.name ?? "Passogram user"}</span>
               <small>{activeProfileMoment.createdAt}</small>
               <p>{activeProfileMoment.caption}</p>
+              { /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(activeProfileMoment.id) && <MusicAttachmentPlayer surface="moments" contentId={activeProfileMoment.id}/> }
             </div>
-            { /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(activeProfileMoment.id) && <MusicAttachmentPlayer surface="moments" contentId={activeProfileMoment.id}/> }
             { /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(activeProfileMoment.id) && (
               <MomentEngagement
                 mediaItemId={activeProfileMoment.id}
