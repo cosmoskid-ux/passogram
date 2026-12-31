@@ -53,3 +53,6 @@
 .passogram-attached-music audio{grid-column:1/-1;width:100%;height:34px}
 .passogram-attached-music-credit{grid-column:1/-1;line-height:1.35}
 .passogram-attached-music-error{font-size:11px;color:#c5c9d8}
+
+.passogram-admin-rights-check{display:flex;align-items:flex-start;gap:9px;padding:10px;border:1px solid #a78bfa44;border-radius:11px;background:#8b5cf612;color:#e5ddfa;font-size:11px;line-height:1.45}
+.passogram-admin-rights-check input{margin-top:2px;accent-color:#8b5cf6}
