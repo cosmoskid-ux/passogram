@@ -695,8 +695,6 @@ type SharedMediaItem = {
   text_layers: NonNullable<SpotlightContent["textLayers"]>; stickers: string[];
   drawing_data_url: string | null; created_at: string; mediaUrl: string; moment_collection_id?: string | null; processing_status?: "processing" | "ready" | "failed"; processing_error?: string | null; mux_asset_id?: string | null; playback_variants?: { hls_path?: string; low?: string; medium?: string; high?: string } | null;
 };
-type MusicTrack = { id: string; title: string; artist: string; duration: number; category: "Popular" | "Suggested"; keywords: string; artwork: string; };
-
 function formatActivityLabel(timestamp: string) {
   const elapsed = Math.max(0, Date.now() - new Date(timestamp).getTime());
   const minutes = Math.floor(elapsed / 60000);
@@ -2003,6 +2001,11 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileHandle, ownPr
     setThoughtBusy(true); setThoughtError(""); setThoughtStatus("");
     try {
       const userId = await getOrCreatePassogramUserId();
+      if (ownThought?.id) {
+        const { error: oldMusicError } = await supabase.from("music_attachments")
+          .delete().eq("user_id", userId).eq("content_type", "thoughts").eq("content_id", ownThought.id);
+        if (oldMusicError) throw oldMusicError;
+      }
       const { error: expireError } = await supabase.from("thoughts")
         .delete().eq("user_id", userId);
       if (expireError) throw expireError;
