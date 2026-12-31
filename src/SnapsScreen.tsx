@@ -80,6 +80,7 @@ export function SnapsScreen({ userId, username, fullName, avatarUrl }: {
   const [stickerDrawerOpen, setStickerDrawerOpen] = useState(false);
   const [stickerDragId, setStickerDragId] = useState<string | null>(null);
   const viewerTapTimer = useRef<number | null>(null);
+  const viewerPointerStart = useRef<number | null>(null);
   const previewStageRef = useRef<HTMLDivElement>(null);
   const [viewerCounts, setViewerCounts] = useState<Record<string,number>>({});
   const [floatingReaction, setFloatingReaction] = useState<string | null>(null);
@@ -101,6 +102,7 @@ export function SnapsScreen({ userId, username, fullName, avatarUrl }: {
   const activeGroup = groups.find(group => group.owner.id === activeOwnerId) ?? null;
   const activeSnap = activeGroup?.snaps[activeIndex] ?? null;
   const nextSnapInStack = activeGroup?.snaps[activeIndex + 1] ?? null;
+  const previousSnapInStack = activeGroup?.snaps[activeIndex - 1] ?? null;
 
   const loadSnaps = useCallback(async () => {
     if (!userId) return;
@@ -326,6 +328,22 @@ export function SnapsScreen({ userId, username, fullName, avatarUrl }: {
     }, 260);
   }
 
+  async function retreatSnap() {
+    if (!activeGroup || activeIndex <= 0 || slideAway) return;
+    const previousSnap = activeGroup.snaps[activeIndex - 1];
+    setSlideAway(true);
+    window.setTimeout(async () => {
+      setActiveIndex(index => Math.max(0, index - 1));
+      setSlideAway(false);
+      setReplyDraft("");
+      if (previousSnap) {
+        void recordSnapView(previousSnap);
+        const { data } = await supabase.from("snap_replies").select("id,sender_id,content,created_at").eq("snap_id", previousSnap.id).order("created_at", { ascending: true }).limit(30);
+        setReplies((data ?? []) as SnapReply[]);
+      }
+    }, 260);
+  }
+
   async function toggleLike() {
     if (!activeSnap) return;
     const alreadyLiked = likedIds.includes(activeSnap.id);
@@ -373,11 +391,14 @@ export function SnapsScreen({ userId, username, fullName, avatarUrl }: {
     <input ref={galleryInputRef} type="file" accept="image/*" hidden onChange={event=>void selectSnapPhoto(event.target.files?.[0])}/>
     {stickerDrawerOpen && <div className="snap-sticker-drawer-backdrop"><section className="snap-sticker-drawer"><header><strong>Add stickers</strong><button type="button" onClick={()=>setStickerDrawerOpen(false)} aria-label="Close stickers"><X/></button></header><StickerLibrary mode="editor" onSelect={addSnapSticker} onClose={()=>setStickerDrawerOpen(false)}/></section></div>}
     {activeSnap && activeGroup && <div className="snap-viewer-backdrop">
-      <section className="snap-viewer" onClick={() => void advanceSnap()} aria-label={activeGroup.owner.username ? "Snap by @" + activeGroup.owner.username : "Snap"}>
+      <section className="snap-viewer" aria-label={activeGroup.owner.username ? "Snap by @" + activeGroup.owner.username : "Snap"}>
         <header><button type="button" className="snap-viewer-back" onClick={event => { event.stopPropagation(); closeViewer(); }} aria-label="Back from Snaps"><X size={22}/><span>Back</span></button><span>{activeGroup.owner.avatar_url ? <img src={activeGroup.owner.avatar_url} alt=""/> : initials(activeGroup.owner)}<strong>{activeGroup.owner.username ? "@" + activeGroup.owner.username : activeGroup.owner.full_name || "Passogram member"}</strong></span><small>{activeIndex + 1}/{activeGroup.snaps.length}</small></header>
         <div key={activeSnap.id} className="snap-evolving-background" style={{background:"radial-gradient(ellipse at 18% 20%,"+(activeSnap.background_colors?.[0]||"#59428b")+" 0%,transparent 58%),radial-gradient(ellipse at 82% 75%,"+(activeSnap.background_colors?.[1]||"#263b72")+" 0%,transparent 60%),linear-gradient(145deg,"+(activeSnap.background_colors?.[2]||"#17152f")+",#080a18)"}}/>
-        {nextSnapInStack && <div className={"snap-viewer-underlay theme-"+(nextSnapInStack.theme_id||"adaptive")} style={{background:"linear-gradient(135deg,"+(nextSnapInStack.background_colors?.[0]||"#59428b")+","+(nextSnapInStack.background_colors?.[1]||"#263b72")+")"}} aria-hidden="true"><img src={nextSnapInStack.mediaUrl} alt=""/><span/></div>}
-        <button type="button" className={"snap-viewer-photo theme-"+(activeSnap.theme_id||"adaptive")+(slideAway?" is-sliding":"")} style={{background:"linear-gradient(135deg,"+(activeSnap.background_colors?.[0]||"#59428b")+","+(activeSnap.background_colors?.[1]||"#263b72")+","+(activeSnap.background_colors?.[2]||"#17152f")+")"}} aria-label="Double tap to like, tap to reveal next Snap" onClick={event=>{event.stopPropagation();if(viewerTapTimer.current)window.clearTimeout(viewerTapTimer.current);viewerTapTimer.current=window.setTimeout(()=>{void advanceSnap();viewerTapTimer.current=null;},280);}} onDoubleClick={event=>{event.stopPropagation();if(viewerTapTimer.current)window.clearTimeout(viewerTapTimer.current);viewerTapTimer.current=null;setFloatingReaction("❤️");window.setTimeout(()=>setFloatingReaction(current=>current==="❤️"?null:current),900);void toggleLike();}}><img src={activeSnap.mediaUrl} alt="Photo Snap"/>{(activeSnap.sticker_overlays??[]).map(sticker=><img key={sticker.id} className="snap-viewer-sticker" src={sticker.url} alt={sticker.name} style={{left:sticker.x+"%",top:sticker.y+"%",transform:"translate(-50%,-50%) scale("+sticker.scale+") rotate("+sticker.rotation+"deg)"}}/>)}<span className="snap-viewer-rim" style={{boxShadow:"0 0 18px "+(activeSnap.background_colors?.[0]||"#9b7bf0")+"66, inset 0 0 18px "+(activeSnap.background_colors?.[1]||"#263b72")+"44"}}/></button>
+        <div className={"snap-carousel-stage"+(slideAway?" is-rotating":"")} onClick={event=>event.stopPropagation()} aria-label="Three-dimensional Snap gallery">
+          {previousSnapInStack && <button type="button" className={"snap-carousel-card snap-carousel-previous theme-"+(previousSnapInStack.theme_id||"adaptive")} style={{background:"linear-gradient(135deg,"+(previousSnapInStack.background_colors?.[0]||"#59428b")+","+(previousSnapInStack.background_colors?.[1]||"#263b72")+")"}} onClick={()=>void retreatSnap()} aria-label="Previous Snap"><img src={previousSnapInStack.mediaUrl} alt="Previous Snap"/><span/></button>}
+          {nextSnapInStack && <button type="button" className={"snap-carousel-card snap-carousel-next theme-"+(nextSnapInStack.theme_id||"adaptive")} style={{background:"linear-gradient(135deg,"+(nextSnapInStack.background_colors?.[0]||"#59428b")+","+(nextSnapInStack.background_colors?.[1]||"#263b72")+")"}} onClick={()=>void advanceSnap()} aria-label="Next Snap"><img src={nextSnapInStack.mediaUrl} alt="Next Snap"/><span/></button>}
+          <button type="button" key={activeSnap.id} className={"snap-viewer-photo snap-carousel-current theme-"+(activeSnap.theme_id||"adaptive")} style={{background:"linear-gradient(135deg,"+(activeSnap.background_colors?.[0]||"#59428b")+","+(activeSnap.background_colors?.[1]||"#263b72")+","+(activeSnap.background_colors?.[2]||"#17152f")+")"}} aria-label="Swipe left or right to rotate the Snap gallery" onPointerDown={event=>{event.stopPropagation();viewerPointerStart.current=event.clientX;}} onPointerUp={event=>{event.stopPropagation();const startX=viewerPointerStart.current;viewerPointerStart.current=null;if(startX!==null&&Math.abs(event.clientX-startX)>42){if(viewerTapTimer.current)window.clearTimeout(viewerTapTimer.current);viewerTapTimer.current=null;if(event.clientX<startX)void advanceSnap();else void retreatSnap();return;}if(viewerTapTimer.current)window.clearTimeout(viewerTapTimer.current);viewerTapTimer.current=window.setTimeout(()=>{void advanceSnap();viewerTapTimer.current=null;},280);}} onPointerCancel={()=>{viewerPointerStart.current=null;}} onDoubleClick={event=>{event.stopPropagation();if(viewerTapTimer.current)window.clearTimeout(viewerTapTimer.current);viewerTapTimer.current=null;setFloatingReaction("❤️");window.setTimeout(()=>setFloatingReaction(current=>current==="❤️"?null:current),900);void toggleLike();}}><img src={activeSnap.mediaUrl} alt="Photo Snap"/>{(activeSnap.sticker_overlays??[]).map(sticker=><img key={sticker.id} className="snap-viewer-sticker" src={sticker.url} alt={sticker.name} style={{left:sticker.x+"%",top:sticker.y+"%",transform:"translate(-50%,-50%) scale("+sticker.scale+") rotate("+sticker.rotation+"deg)"}}/>)}<span className="snap-viewer-rim" style={{boxShadow:"0 0 18px "+(activeSnap.background_colors?.[0]||"#9b7bf0")+"66, inset 0 0 18px "+(activeSnap.background_colors?.[1]||"#263b72")+"44"}}/></button>
+        </div>
         {floatingReaction && <div className="snap-ambient-reaction" aria-hidden="true">{floatingReaction}</div>}
         <div className="snap-viewer-meta" onClick={event => event.stopPropagation()}><span className="snap-timeline"><Clock size={14}/><time>{relativeTime(activeSnap.created_at)} · {timeRemaining(activeSnap.expires_at)}</time></span><button type="button" className={likedIds.includes(activeSnap.id) ? "is-liked" : ""} onClick={() => void toggleLike()}><Heart size={19} fill={likedIds.includes(activeSnap.id) ? "currentColor" : "none"}/><span>{likeCounts[activeSnap.id] ?? 0}</span></button><button type="button" className="snap-share-button" onClick={()=>void shareActiveSnap()} aria-label="Share Snap"><Share2 size={18}/><span>Share</span></button>{activeGroup.owner.id === userId && <span className="snap-view-count"><Eye size={15}/>{viewerCounts[activeSnap.id] ?? 0}</span>}</div>
         <div className="snap-reaction-row" onClick={event => event.stopPropagation()}><span>React</span>{["❤️","😂","🔥","😍","👏"].map(emoji => <button type="button" key={emoji} onClick={() => void react(emoji)}>{emoji}</button>)}</div>
