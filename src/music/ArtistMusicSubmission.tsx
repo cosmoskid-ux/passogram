@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Music2, UploadCloud } from "lucide-react";
-import { submitArtistTrack } from "./musicCatalog";
+import { listMyMusicSubmissions, submitArtistTrack } from "./musicCatalog";
 import "./music-picker.css";
 
 const MAX_AUDIO_BYTES = 30 * 1024 * 1024;
@@ -18,6 +18,17 @@ export function ArtistMusicSubmission() {
   const [rightsConfirmed, setRightsConfirmed] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState("");
+  const [mySubmissions, setMySubmissions] = useState<Awaited<ReturnType<typeof listMyMusicSubmissions>>>([]);
+  const [loadingSubmissions, setLoadingSubmissions] = useState(true);
+
+  const refreshSubmissions = useCallback(async () => {
+    setLoadingSubmissions(true);
+    try { setMySubmissions(await listMyMusicSubmissions()); }
+    catch (error) { console.warn("Artist submission history could not load:", error); }
+    finally { setLoadingSubmissions(false); }
+  }, []);
+
+  useEffect(() => { void refreshSubmissions(); }, [refreshSubmissions]);
 
   const chooseAudio = (file?: File) => {
     setAudio(null); setDuration(0);
@@ -93,6 +104,16 @@ export function ArtistMusicSubmission() {
       <label className="passogram-artist-consent"><input type="checkbox" checked={rightsConfirmed} onChange={e=>setRightsConfirmed(e.target.checked)}/><span>I own or control the necessary rights and have authority to grant Passogram permission to host, stream, and let users synchronize this track with Thoughts, Reels, Posts, Spotlight, Moments and the Passogram Editor in the territories listed above. I have disclosed any co-writers, samples, performers, publishers or other rights holders whose permission is required.</span></label>
       <button className="passogram-artist-submit" type="submit" disabled={submitting || !rightsConfirmed}>{submitting ? "Submitting…" : <><UploadCloud size={17}/> Submit for review</>}</button>
       {message && <p className="passogram-music-message" role="status">{message}</p>}
+      <section className="passogram-artist-submissions" aria-label="Your music submissions">
+        <header><strong>My submissions</strong><span>{mySubmissions.length}</span></header>
+        {loadingSubmissions ? <p className="passogram-music-message">Loading your submissions…</p> :
+          mySubmissions.length === 0 ? <p className="passogram-music-message">Your submitted tracks will appear here.</p> :
+          mySubmissions.map(item => <article key={item.id}>
+            <div><strong>{item.title}</strong><small>{item.artist_name} · {new Date(item.created_at).toLocaleDateString()}</small>{item.moderation_note && <small>{item.moderation_note}</small>}</div>
+            <span className={`passogram-submission-status is-${item.status}`}>{item.status}</span>
+          </article>)
+        }
+      </section>
     </form>
   );
 }
