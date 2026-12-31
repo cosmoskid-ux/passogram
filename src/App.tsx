@@ -635,6 +635,34 @@ async function createSharedMediaUrl(mediaPath: string) {
   return data.signedUrl;
 }
 
+async function createSharedMediaUrls(mediaPaths: string[]): Promise<Map<string, string>> {
+  const paths = [...new Set(mediaPaths.filter(path => typeof path === "string" && path.length > 0))];
+  const urls = new Map<string, string>();
+  if (!paths.length) return urls;
+  const { data, error } = await supabase.storage.from("passogram-media")
+    .createSignedUrls(paths, 24 * 60 * 60);
+  if (!error) {
+    for (const item of data ?? []) {
+      if (item.path && item.signedUrl) urls.set(item.path, item.signedUrl);
+    }
+  } else {
+    console.warn("Batched media signing was unavailable; falling back to individual links:", error);
+  }
+  // Recover individual failures without making one failed path block the whole feed.
+  const missing = paths.filter(path => !urls.has(path));
+  if (missing.length) {
+    const resolved = await Promise.all(missing.map(async path => {
+      try { return [path, await createSharedMediaUrl(path)] as const; }
+      catch (signError) {
+        console.warn("A Passogram photo could not be prepared:", signError);
+        return null;
+      }
+    }));
+    for (const item of resolved) if (item) urls.set(item[0], item[1]);
+  }
+  return urls;
+}
+
 type Comment = { id: string; post_id: string; user_id: string; parent_id: string | null; content: string; created_at: string; };
 type FollowRequestItem = {
   id: string;
@@ -3190,13 +3218,21 @@ export default function App() {
         const { data, error } = await supabase.from("media_items").select("*").order("created_at", { ascending: false }).limit(100);
         if (error) throw error;
         const rows = (data ?? []) as Omit<SharedMediaItem, "mediaUrl">[];
+        // Photos and other Storage-backed still media share one signing request.
+        // Feed videos remain deferred until their player approaches the viewport.
+        const stillMediaPaths = rows
+          .filter(row => !row.media_mime_type.startsWith("video/") && !row.media_path.startsWith("mux://"))
+          .map(row => row.media_path);
+        const stillMediaUrls = await createSharedMediaUrls(stillMediaPaths);
         const hydrated = await Promise.all(rows.map(async row => {
           try {
-            // Feed videos are resolved only when their player approaches the viewport.
-            // Moments keep their existing eager URL behavior because their viewers use
-            // the resolved URL outside the Home/Reels playback components.
             if (row.media_mime_type.startsWith("video/") && (row.content_type === "Post" || row.content_type === "Reel")) {
               return { ...row, mediaUrl: "" } as SharedMediaItem;
+            }
+            if (!row.media_mime_type.startsWith("video/") && !row.media_path.startsWith("mux://")) {
+              const mediaUrl = stillMediaUrls.get(row.media_path);
+              if (!mediaUrl) return null;
+              return { ...row, mediaUrl } as SharedMediaItem;
             }
             return { ...row, mediaUrl: await getSharedMediaPlaybackUrl(row) } as SharedMediaItem;
           } catch (error) { console.warn("Passogram media is not currently playable:", row.id, error); return null; }
