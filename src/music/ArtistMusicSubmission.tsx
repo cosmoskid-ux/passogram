@@ -1,0 +1,79 @@
+import { useState } from "react";
+import { Music2, UploadCloud } from "lucide-react";
+import { submitArtistTrack } from "./musicCatalog";
+import "./music-picker.css";
+
+const MAX_AUDIO_BYTES = 30 * 1024 * 1024;
+
+export function ArtistMusicSubmission() {
+  const [title, setTitle] = useState("");
+  const [artistName, setArtistName] = useState("");
+  const [licenseName, setLicenseName] = useState("");
+  const [licenseUrl, setLicenseUrl] = useState("");
+  const [territories, setTerritories] = useState("Worldwide");
+  const [attribution, setAttribution] = useState("");
+  const [audio, setAudio] = useState<File | null>(null);
+  const [artwork, setArtwork] = useState<File | null>(null);
+  const [duration, setDuration] = useState(0);
+  const [rightsConfirmed, setRightsConfirmed] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [message, setMessage] = useState("");
+
+  const chooseAudio = (file?: File) => {
+    setAudio(null); setDuration(0);
+    if (!file) return;
+    if (file.size > MAX_AUDIO_BYTES) { setMessage("Audio must be 30 MB or smaller."); return; }
+    if (!file.type.startsWith("audio/")) { setMessage("Choose a supported audio file."); return; }
+    const objectUrl = URL.createObjectURL(file);
+    const probe = new Audio();
+    probe.preload = "metadata";
+    probe.onloadedmetadata = () => {
+      URL.revokeObjectURL(objectUrl);
+      if (!Number.isFinite(probe.duration) || probe.duration <= 0 || probe.duration > 3600) {
+        setMessage("Track duration must be between 1 second and 60 minutes."); return;
+      }
+      setDuration(Math.ceil(probe.duration)); setAudio(file); setMessage("");
+    };
+    probe.onerror = () => { URL.revokeObjectURL(objectUrl); setMessage("We couldn't read this audio file. Try another supported format."); };
+    probe.src = objectUrl;
+  };
+
+  const submit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault(); setMessage("");
+    if (!audio || !duration) { setMessage("Choose an audio file before submitting."); return; }
+    if (!rightsConfirmed) { setMessage("Please confirm that you have the rights to license this track."); return; }
+    setSubmitting(true);
+    try {
+      await submitArtistTrack({
+        title, artistName, durationSeconds: duration, licenseName, licenseUrl,
+        permittedTerritories: territories.split(",").map(value => value.trim()).filter(Boolean),
+        attributionText: attribution, audioFile: audio, artworkFile: artwork
+      });
+      setMessage("Submission received. Your track is pending Passogram's rights review and won't appear in the music library until approved.");
+      setTitle(""); setArtistName(""); setLicenseName(""); setLicenseUrl("");
+      setTerritories("Worldwide"); setAttribution(""); setAudio(null); setArtwork(null); setDuration(0); setRightsConfirmed(false);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Music submission failed. Please try again.");
+    } finally { setSubmitting(false); }
+  };
+
+  return (
+    <form className="passogram-music-picker passogram-artist-form" onSubmit={submit}>
+      <header className="passogram-music-header">
+        <div><span>PASSOGRAM ARTIST PROGRAM</span><h2>Submit your music</h2></div><Music2 size={25}/>
+      </header>
+      <p className="passogram-artist-intro">Share an original track with the Passogram community. Every submission is reviewed before it can be used in published content.</p>
+      <label className="passogram-artist-field">Track title<input required maxLength={120} value={title} onChange={e=>setTitle(e.target.value)} placeholder="Track name"/></label>
+      <label className="passogram-artist-field">Artist name<input required maxLength={120} value={artistName} onChange={e=>setArtistName(e.target.value)} placeholder="Your artist or stage name"/></label>
+      <label className="passogram-artist-field">Audio file <span>Supported audio · up to 30 MB</span><input required type="file" accept="audio/*" onChange={e=>chooseAudio(e.target.files?.[0])}/>{audio && <small>{audio.name} · {Math.floor(duration/60)}:{String(duration%60).padStart(2,"0")}</small>}</label>
+      <label className="passogram-artist-field">Cover artwork <span>Optional · JPG, PNG or WebP, up to 5 MB</span><input type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>setArtwork(e.target.files?.[0] ?? null)}/></label>
+      <label className="passogram-artist-field">Licence name<input required maxLength={120} value={licenseName} onChange={e=>setLicenseName(e.target.value)} placeholder="Direct licence granted to Passogram"/></label>
+      <label className="passogram-artist-field">Licence document URL<input required type="url" value={licenseUrl} onChange={e=>setLicenseUrl(e.target.value)} placeholder="https://…"/></label>
+      <label className="passogram-artist-field">Permitted territories<input required value={territories} onChange={e=>setTerritories(e.target.value)} placeholder="Worldwide or list countries"/></label>
+      <label className="passogram-artist-field">Required attribution<input required maxLength={240} value={attribution} onChange={e=>setAttribution(e.target.value)} placeholder="Credit text Passogram should display"/></label>
+      <label className="passogram-artist-consent"><input type="checkbox" checked={rightsConfirmed} onChange={e=>setRightsConfirmed(e.target.checked)}/><span>I own or control the necessary rights and have authority to grant Passogram permission to host, stream, and let users synchronize this track with Thoughts, Reels, Posts, Spotlight, Moments and the Passogram Editor in the territories listed above. I have disclosed any co-writers, samples, performers, publishers or other rights holders whose permission is required.</span></label>
+      <button className="passogram-artist-submit" type="submit" disabled={submitting || !rightsConfirmed}>{submitting ? "Submitting…" : <><UploadCloud size={17}/> Submit for review</>}</button>
+      {message && <p className="passogram-music-message" role="status">{message}</p>}
+    </form>
+  );
+}
