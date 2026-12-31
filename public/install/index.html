@@ -75,7 +75,6 @@
       const progress = document.getElementById("install-progress");
       const progressLabel = document.getElementById("progress-label");
       const status = document.getElementById("install-status");
-      const installedKey = "passogram:pwa-installed";
       const isStandalone = () => window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
 
       // Keep this static gateway independent from the app's service-worker navigation fallback.
@@ -95,7 +94,6 @@
       const showInstalled = () => {
         installed = true;
         installing = false;
-        try { localStorage.setItem(installedKey, "true"); } catch { /* Storage may be unavailable in private browsing. */ }
         installPrompt = null;
         progress.hidden = false;
         progress.classList.remove("is-installing");
@@ -121,18 +119,12 @@
 
       window.addEventListener("appinstalled", showInstalled);
 
-      // Detect an app opened in its installed window, or a previous install in this browser.
-      if (isStandalone()) {
-        showInstalled();
-      } else {
-        try {
-          if (localStorage.getItem(installedKey) === "true") showInstalled();
-        } catch { /* Continue with browser-native install detection. */ }
-        if (!installed && typeof navigator.getInstalledRelatedApps === "function") {
-          navigator.getInstalledRelatedApps().then(apps => {
-            if (apps.length > 0) showInstalled();
-          }).catch(() => undefined);
-        }
+      // Detect an app opened in its installed window, or a related installed app where supported.
+      if (isStandalone()) showInstalled();
+      else if (typeof navigator.getInstalledRelatedApps === "function") {
+        navigator.getInstalledRelatedApps().then(apps => {
+          if (apps.length > 0) showInstalled();
+        }).catch(() => undefined);
       }
 
       button.addEventListener("click", async () => {
