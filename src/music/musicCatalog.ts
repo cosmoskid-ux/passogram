@@ -223,6 +223,10 @@ export async function reviewMusicSubmission(trackId: string, decision: "approved
       reviewed_at: new Date().toISOString(), updated_at: new Date().toISOString()
     }).eq("id", trackId).eq("status", "pending");
     if (updateError) throw updateError;
+    const privatePaths = [audioPath];
+    if (track.artwork_url) privatePaths.push(getSubmissionObjectPath(track.artwork_url, "passogram-music-submissions"));
+    const { error: cleanupError } = await supabase.storage.from("passogram-music-submissions").remove(privatePaths);
+    if (cleanupError) console.warn("Approved music was published, but private upload cleanup needs retry:", cleanupError);
   } catch (error) {
     const cleanup = [publishedAudioPath, ...(publishedArtworkPath ? [publishedArtworkPath] : [])];
     await supabase.storage.from("passogram-music-library").remove(cleanup);
