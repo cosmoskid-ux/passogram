@@ -34,19 +34,39 @@ export function ArtistMusicSubmission() {
     setAudio(null); setDuration(0);
     if (!file) return;
     if (file.size > MAX_AUDIO_BYTES) { setMessage("Audio must be 30 MB or smaller."); return; }
-    if (!file.type.startsWith("audio/")) { setMessage("Choose a supported audio file."); return; }
+    // Android document providers sometimes return an empty or generic MIME type
+    // for valid audio files, so use the filename extension as a safe fallback.
+    const extension = file.name.split(".").pop()?.toLowerCase() ?? "";
+    const supportedExtensions = new Set(["mp3", "m4a", "aac", "wav", "ogg", "oga", "opus", "flac", "webm"]);
+    if (!file.type.startsWith("audio/") && !supportedExtensions.has(extension)) {
+      setMessage("Choose an MP3, M4A, AAC, WAV, OGG, Opus, FLAC or WebM audio file.");
+      return;
+    }
     const objectUrl = URL.createObjectURL(file);
-    const probe = new Audio();
+    const probe = document.createElement("audio");
     probe.preload = "metadata";
-    probe.onloadedmetadata = () => {
+    const cleanup = () => {
+      probe.removeAttribute("src");
+      probe.load();
       URL.revokeObjectURL(objectUrl);
-      if (!Number.isFinite(probe.duration) || probe.duration <= 0 || probe.duration > 3600) {
-        setMessage("Track duration must be between 1 second and 60 minutes."); return;
-      }
-      setDuration(Math.ceil(probe.duration)); setAudio(file); setMessage("");
     };
-    probe.onerror = () => { URL.revokeObjectURL(objectUrl); setMessage("We couldn't read this audio file. Try another supported format."); };
+    probe.onloadedmetadata = () => {
+      const trackDuration = probe.duration;
+      cleanup();
+      if (!Number.isFinite(trackDuration) || trackDuration <= 0 || trackDuration > 3600) {
+        setMessage("Track duration must be between 1 second and 60 minutes. If this is a valid file, try exporting it as MP3 or M4A.");
+        return;
+      }
+      setDuration(Math.ceil(trackDuration));
+      setAudio(file);
+      setMessage("");
+    };
+    probe.onerror = () => {
+      cleanup();
+      setMessage("Chrome couldn't read this audio format. Try an MP3 or M4A file.");
+    };
     probe.src = objectUrl;
+    probe.load();
   };
 
   const chooseArtwork = (file?: File) => {
