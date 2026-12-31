@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import "./creation-studio.css";
 import { StickerLibrary } from "./StickerLibrary";
+import { MusicPicker } from "./music/MusicPicker";
 import type { MomentCollection } from "./App";
 // Moment collections are selected after editing, before any Moment upload begins.
 
@@ -283,12 +284,6 @@ async function deleteRecord(store: string, id: string) {
   db.close();
 }
 
-const musicSamples = [
-  { id: "open-skies", title: "Open Skies", artist: "Passogram Sessions", duration: "3:04" },
-  { id: "soft-horizons", title: "Soft Horizons", artist: "Passogram Library", duration: "3:32" },
-  { id: "golden-hour", title: "Golden Hour", artist: "Passogram Demo", duration: "3:16" },
-  { id: "midnight-walk", title: "Midnight Walk", artist: "Passogram Demo", duration: "3:48" }
-];
 const stickerChoices = ["✨", "⭐", "💜", "🌸", "🦋", "☀️", "🌙", "💫", "🎉", "🤍", "🔥", "🌿", "🥹", "😎", "💭", "📍"];
 const filterChoices = [
   { name: "Original", value: "none" }, { name: "Soft", value: "saturate(.82) contrast(.96)" },
@@ -380,7 +375,7 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
   const [taggedPeople, setTaggedPeople] = useState("");
   const [audience, setAudience] = useState("Everyone");
   const [selectedTrack, setSelectedTrack] = useState<string | null>(null);
-  const [musicSearch, setMusicSearch] = useState("");
+  const [selectedTrackDuration, setSelectedTrackDuration] = useState(0);
   const [musicStart, setMusicStart] = useState(0);
   const [musicEnd, setMusicEnd] = useState(30);
   const [filter, setFilter] = useState("none");
@@ -1859,11 +1854,20 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
         </div>}
       </div>}
       {tool === "Music" && <div className="studio-panel-content">
-        <label className="studio-search"><Search size={16}/><input value={musicSearch} onChange={event => setMusicSearch(event.target.value)} placeholder="Search songs or artists"/></label>
-        <p className="studio-muted">Sample catalogue preview. Licensed music and playback will be connected when the music catalogue is available.</p>
-        {musicSamples.filter(track => `${track.title} ${track.artist}`.toLowerCase().includes(musicSearch.toLowerCase())).map(track =>
-          <button type="button" key={track.id} className={selectedTrack === track.id ? "studio-track selected" : "studio-track"} onClick={() => setSelectedTrack(track.id)}><span className="studio-track-art"><Music2/></span><span><strong>{track.title}</strong><small>{track.artist} · {track.duration}</small></span><span>{selectedTrack === track.id ? <Check/> : <Play size={17}/>}</span></button>)}
-        {selectedTrack && <div className="studio-song-range"><strong>Choose song section</strong><div><label>Start <input type="range" min="0" max="150" value={musicStart} onChange={event => setMusicStart(Number(event.target.value))}/></label><label>End <input type="range" min="1" max="180" value={musicEnd} onChange={event => setMusicEnd(Number(event.target.value))}/></label></div><small>{musicStart}s – {Math.max(musicStart + 1, musicEnd)}s selected</small></div>}
+        <MusicPicker
+          surface={destination === "Post" ? "posts" : destination === "Reel" ? "reels" : destination === "Spotlight" ? "spotlight" : "moments"}
+          selectedTrackId={selectedTrack}
+          onSelect={track => {
+            setSelectedTrack(track?.id ?? null);
+            setSelectedTrackDuration(track?.duration_seconds ?? 0);
+            setMusicStart(0);
+            setMusicEnd(track ? Math.min(30, track.duration_seconds) : 30);
+          }}
+        />
+        {selectedTrack && <div className="studio-song-range"><strong>Choose song section</strong><div>
+          <label>Start <input type="range" min="0" max={Math.max(0, selectedTrackDuration - 1)} value={Math.min(musicStart, Math.max(0, selectedTrackDuration - 1))} onChange={event => setMusicStart(Number(event.target.value))}/></label>
+          <label>End <input type="range" min={Math.max(1, musicStart + 1)} max={Math.max(1, selectedTrackDuration)} value={Math.min(Math.max(musicStart + 1, musicEnd), Math.max(1, selectedTrackDuration))} onChange={event => setMusicEnd(Number(event.target.value))}/></label>
+        </div><small>{musicStart}s – {Math.min(selectedTrackDuration, Math.max(musicStart + 1, musicEnd))}s selected</small></div>}
       </div>}
       {tool === "GIFs" && <div className="studio-panel-content">
         <label className="studio-search"><Search size={16}/><input value={gifSearch} onChange={event => setGifSearch(event.target.value)} placeholder="Search GIPHY GIFs"/></label>
