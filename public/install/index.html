@@ -8,7 +8,7 @@
   <meta name="application-name" content="Passogram" />
   <link rel="manifest" href="../manifest.webmanifest" />
   <link rel="icon" href="../passogram-logo.jpg" type="image/jpeg" />
-  <title>Install Passogram</title>
+  <title>Join Passogram</title>
   <style>
     :root { color-scheme: dark; font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: #071329; color: #f7f9ff; }
     * { box-sizing: border-box; }
@@ -19,10 +19,13 @@
     .logo { display: block; width: 112px; height: 112px; object-fit: contain; border-radius: 27px; filter: drop-shadow(0 12px 30px rgba(0,0,0,.22)); }
     h1 { margin: 0; font-size: clamp(32px, 9vw, 40px); line-height: 1.08; letter-spacing: -.045em; font-weight: 760; }
     .slogan { margin: -5px 0 0; color: #c2cde0; font-size: 15px; letter-spacing: .025em; font-weight: 520; }
+    .intro { max-width: 310px; margin: 4px 0 0; color: #aebed6; font-size: 14px; line-height: 1.6; }
     .install { width: 100%; min-height: 58px; border: 0; border-radius: 16px; display: flex; align-items: center; justify-content: center; gap: 11px; background: #19b85b; color: #fff; font: inherit; font-size: 16px; font-weight: 800; letter-spacing: .035em; box-shadow: 0 9px 26px rgba(25,184,91,.2); cursor: pointer; -webkit-tap-highlight-color: transparent; transition: transform .16s ease, background .16s ease, opacity .16s ease; }
     .install:active { transform: scale(.985); background: #159e4d; }
     .install:focus-visible { outline: 3px solid #b9f6d0; outline-offset: 4px; }
-    .install:disabled { cursor: default; opacity: .8; }
+    .install:disabled { cursor: default; opacity: .86; }
+    .install.is-open { background: #7028d8; box-shadow: 0 9px 26px rgba(112,40,216,.28); }
+    .install.is-open:active { background: #5e20bd; }
     .install svg { width: 21px; height: 21px; }
     .status { min-height: 20px; margin: 12px 4px 0; color: #c2cde0; text-align: center; font-size: 13px; line-height: 1.45; }
     .progress { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 42px; margin-top: 18px; color: #dce8f7; font-size: 13px; }
@@ -34,8 +37,8 @@
     .progress.is-installing .progress-value { animation: install-spin 1.15s ease-in-out infinite; }
     .progress.is-complete .progress-value { stroke-dashoffset: 0; transition: stroke-dashoffset .45s ease; }
     .progress.is-complete .progress-ring { transform: rotate(-90deg); }
-    @keyframes install-spin { 0% { stroke-dashoffset: 82; } 50% { stroke-dashoffset: 18; } 100% { stroke-dashoffset: 82; } }
     footer { margin-top: auto; padding-top: 26px; color: #8799b7; font-size: 12px; letter-spacing: .025em; text-align: center; }
+    @keyframes install-spin { 0% { stroke-dashoffset: 82; } 50% { stroke-dashoffset: 18; } 100% { stroke-dashoffset: 82; } }
     @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; } }
   </style>
 </head>
@@ -45,6 +48,7 @@
       <img class="logo" src="../passogram-logo.jpg" alt="Passogram logo" />
       <h1>Passogram</h1>
       <p class="slogan">Share. Connect. Express.</p>
+      <p class="intro">Share your posts, upload Reels, meet people and help grow a new social community.</p>
     </section>
     <button class="install" id="install-button" type="button">
       <svg id="install-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v11m0 0 4-4m-4 4-4-4M5 17v3h14v-3" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -64,74 +68,99 @@
     (() => {
       let installPrompt = null;
       let installed = false;
+      let installing = false;
       const button = document.getElementById("install-button");
       const buttonLabel = document.getElementById("install-label");
+      const buttonIcon = document.getElementById("install-icon");
       const progress = document.getElementById("install-progress");
       const progressLabel = document.getElementById("progress-label");
       const status = document.getElementById("install-status");
-      const isStandalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+      const isStandalone = () => window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
 
-      // Keep the landing page independent from the main app's service worker.
+      // Keep this static gateway independent from the app's service-worker navigation fallback.
       window.addEventListener("beforeinstallprompt", event => {
         event.preventDefault();
         installPrompt = event;
+        if (!installed && !installing) {
+          button.disabled = false;
+          buttonLabel.textContent = "INSTALL PASSOGRAM";
+        }
       });
+
+      const openApp = () => {
+        window.location.assign(new URL("../", window.location.href).toString());
+      };
 
       const showInstalled = () => {
         installed = true;
+        installing = false;
         installPrompt = null;
         progress.hidden = false;
         progress.classList.remove("is-installing");
         progress.classList.add("is-complete");
-        progressLabel.textContent = "Passogram installed";
+        progressLabel.textContent = "Passogram is installed";
+        button.disabled = false;
+        button.classList.add("is-open");
+        buttonLabel.textContent = "OPEN PASSOGRAM";
+        buttonIcon.innerHTML = '<path d="M14 4h6v6m-1-5-9 9M18 13v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>';
+        status.textContent = "You're all set. Open Passogram and start connecting.";
+      };
+
+      const showInstalling = () => {
+        installing = true;
+        progress.hidden = false;
+        progress.classList.remove("is-complete");
+        progress.classList.add("is-installing");
+        progressLabel.textContent = "Installing Passogram…";
         button.disabled = true;
-        buttonLabel.textContent = "INSTALLED";
-        status.textContent = "";
+        buttonLabel.textContent = "INSTALLING…";
+        status.textContent = "Your browser doesn't provide an exact installation percentage. We'll confirm when installation finishes.";
       };
 
       window.addEventListener("appinstalled", showInstalled);
 
-      if (isStandalone) showInstalled();
+      // Detect an app opened in its installed window, or a related installed app where supported.
+      if (isStandalone()) showInstalled();
+      else if (typeof navigator.getInstalledRelatedApps === "function") {
+        navigator.getInstalledRelatedApps().then(apps => {
+          if (apps.length > 0) showInstalled();
+        }).catch(() => undefined);
+      }
 
       button.addEventListener("click", async () => {
-        if (installed || isStandalone) {
-          showInstalled();
+        if (installed || isStandalone()) {
+          openApp();
           return;
         }
 
         if (!installPrompt) {
-          status.textContent = "The install option is not available in this browser right now.";
+          status.textContent = "To install, open this link in Chrome, then use Chrome's Install app option.";
           return;
         }
 
         const promptEvent = installPrompt;
         installPrompt = null;
         status.textContent = "";
-        promptEvent.prompt();
-
-        let choice;
         try {
-          choice = await promptEvent.userChoice;
-        } catch {
-          status.textContent = "The install request could not be completed. Please try again.";
-          return;
-        }
-
-        if (choice.outcome === "accepted") {
-          if (!installed) {
-            progress.hidden = false;
-            progress.classList.remove("is-complete");
-            progress.classList.add("is-installing");
-            progressLabel.textContent = "Installing Passogram…";
-            button.disabled = true;
-            buttonLabel.textContent = "INSTALLING…";
+          promptEvent.prompt();
+          const choice = await promptEvent.userChoice;
+          if (choice.outcome === "accepted") {
+            showInstalling();
+          } else {
+            installing = false;
+            progress.hidden = true;
+            progress.classList.remove("is-installing", "is-complete");
+            button.disabled = false;
+            buttonLabel.textContent = "INSTALL PASSOGRAM";
+            status.textContent = "Installation cancelled. You can try again whenever you're ready.";
           }
-        } else {
+        } catch {
+          installing = false;
           progress.hidden = true;
           progress.classList.remove("is-installing", "is-complete");
           button.disabled = false;
           buttonLabel.textContent = "INSTALL PASSOGRAM";
-          status.textContent = "Installation cancelled.";
+          status.textContent = "The install request couldn't be completed. Please try again in Chrome.";
         }
       });
     })();
