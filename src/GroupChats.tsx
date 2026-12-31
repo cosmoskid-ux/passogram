@@ -148,10 +148,12 @@ export default function GroupChatsScreen({onBack,onOpenProfile,initialGroupId}:{
   if(profileError)throw profileError;
   const profileMap=new Map((profileRows??[]).map((item:any)=>[item.id,item]));
   const mediaUrls=new Map<string,string>();
-  await Promise.all((messageRows??[]).filter((row:any)=>row.attachment_path).map(async(row:any)=>{
-   const {data:signed}=await supabase.storage.from("passogram-group-media").createSignedUrl(row.attachment_path,3600);
-   if(signed?.signedUrl)mediaUrls.set(row.attachment_path,signed.signedUrl);
-  }));
+  const attachmentPaths=[...new Set((messageRows??[]).map((row:any)=>row.attachment_path).filter((path:any):path is string=>typeof path==="string"&&path.length>0))];
+  if(attachmentPaths.length){
+   const {data:signedRows,error:signedError}=await supabase.storage.from("passogram-group-media").createSignedUrls(attachmentPaths,3600);
+   if(signedError)console.warn("Some group-chat attachments could not be signed:",signedError);
+   for(const item of signedRows??[])if(item.path&&item.signedUrl)mediaUrls.set(item.path,item.signedUrl);
+  }
   const messagesByGroup=new Map<string,Msg[]>();
   for(const row of messageRows??[]){
    const profile=profileMap.get(row.sender_id) as any;
