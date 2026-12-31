@@ -11,7 +11,7 @@ export default defineConfig(({ mode }) => ({
       : [
           VitePWA({
             registerType: "prompt",
-            includeAssets: ["passogram-logo.jpg", "passogram-icon.svg"],
+            includeAssets: ["passogram-logo.jpg"],
             workbox: {
               navigateFallbackDenylist: [
                 /^\/passogram\/preview\//,
@@ -29,10 +29,10 @@ export default defineConfig(({ mode }) => ({
               scope: "/passogram/",
               icons: [
                 {
-                  src: "/passogram/passogram-icon.svg",
-                  sizes: "any",
-                  type: "image/svg+xml",
-                  purpose: "any maskable"
+                  src: "/passogram/passogram-logo.jpg?v=2",
+                  sizes: "320x320",
+                  type: "image/jpeg",
+                  purpose: "any"
                 }
               ]
             }

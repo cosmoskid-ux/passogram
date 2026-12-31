@@ -9,10 +9,10 @@
   "theme_color": "#071329",
   "icons": [
     {
-      "src": "/passogram/passogram-icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "src": "/passogram/passogram-logo.jpg?v=2",
+      "sizes": "320x320",
+      "type": "image/jpeg",
+      "purpose": "any"
     }
   ]
 }
