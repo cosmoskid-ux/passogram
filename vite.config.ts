@@ -10,7 +10,7 @@ export default defineConfig(({ mode }) => ({
       ? []
       : [
           VitePWA({
-            registerType: "autoUpdate",
+            registerType: "prompt",
             includeAssets: ["passogram-logo.jpg"],
             workbox: {
               navigateFallbackDenylist: [

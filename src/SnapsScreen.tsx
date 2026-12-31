@@ -110,14 +110,17 @@ export function SnapsScreen({ userId, username, fullName, avatarUrl }: {
     setError("");
     try {
       const now = new Date().toISOString();
-      const { data: expiredRows, error: expiredError } = await supabase.from("snaps").select("id,media_path")
-        .eq("owner_id", userId).lte("expires_at", now);
-      if (!expiredError && expiredRows?.length) {
+      // Expired-media cleanup is non-blocking: it must not delay opening the Snaps feed.
+      void (async () => {
+        const { data: expiredRows, error: expiredError } = await supabase.from("snaps").select("id,media_path")
+          .eq("owner_id", userId).lte("expires_at", now);
+        if (expiredError || !expiredRows?.length) return;
         const { error: storageCleanupError } = await supabase.storage.from("passogram-media").remove(expiredRows.map(row => row.media_path));
         if (!storageCleanupError) {
-          await supabase.from("snaps").delete().in("id", expiredRows.map(row => row.id)).eq("owner_id", userId);
+          const { error: deleteError } = await supabase.from("snaps").delete().in("id", expiredRows.map(row => row.id)).eq("owner_id", userId);
+          if (deleteError) console.warn("Expired Snap records could not be cleaned up:", deleteError);
         }
-      }
+      })().catch(error => console.warn("Expired Snap cleanup could not run:", error));
       const { data, error: snapError } = await supabase.from("snaps").select("id,owner_id,media_path,created_at,expires_at,theme_id,background_colors,sticker_overlays")
         .gt("expires_at", now).order("created_at", { ascending: false }).limit(150);
       if (snapError) throw snapError;
@@ -133,11 +136,17 @@ export function SnapsScreen({ userId, username, fullName, avatarUrl }: {
       if (likeResult.error) throw likeResult.error;
       if (viewResult.error) throw viewResult.error;
       const profileMap = new Map((profileResult.data ?? []).map(profile => [profile.id, profile as SnapProfile]));
-      const hydrated = await Promise.all(rows.map(async row => {
-        const { data: signed, error: signedError } = await supabase.storage.from("passogram-media").createSignedUrl(row.media_path, 60 * 60);
-        if (signedError || !signed?.signedUrl) return null;
-        return { ...row, mediaUrl: signed.signedUrl } as SnapRow;
-      }));
+      // Sign all visible Snap media paths in one Storage request instead of
+      // opening up to 150 separate network requests during feed startup.
+      const signedResult = rows.length
+        ? await supabase.storage.from("passogram-media").createSignedUrls(rows.map(row => row.media_path), 60 * 60)
+        : { data: [], error: null };
+      if (signedResult.error) throw signedResult.error;
+      const signedByPath = new Map((signedResult.data ?? []).map(item => [item.path, item.signedUrl]));
+      const hydrated = rows.map(row => {
+        const signedUrl = signedByPath.get(row.media_path);
+        return signedUrl ? { ...row, mediaUrl: signedUrl } as SnapRow : null;
+      });
       const validRows = hydrated.filter((row): row is SnapRow => Boolean(row));
       const grouped = new Map<string, SnapRow[]>();
       validRows.forEach(row => grouped.set(row.owner_id, [...(grouped.get(row.owner_id) ?? []), row]));
