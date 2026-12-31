@@ -146,6 +146,13 @@ function getSubmissionObjectPath(url: string, bucket: string) {
   return decodeURIComponent(url.slice(index + marker.length).split("?")[0]);
 }
 
+export async function isPassogramMusicAdmin() {
+  const { data, error } = await supabase.auth.getUser();
+  if (error) throw error;
+  const role = data.user?.app_metadata?.role;
+  return Boolean(data.user && (role === "admin" || role === "super_admin" || data.user.app_metadata?.is_admin === true));
+}
+
 export async function getPendingMusicReviews() {
   const { data: auth, error: authError } = await supabase.auth.getUser();
   if (authError) throw authError;
