@@ -6986,10 +6986,9 @@ body:has(.group-chat-screen) .dock {
 }
 .app-opening-glow { position:absolute; width:min(78vw,360px); aspect-ratio:1; border-radius:50%;
   background:radial-gradient(circle,rgba(128,96,213,.14),transparent 68%); pointer-events:none; }
-.app-opening-mark { position:relative; display:grid; width:58px; height:58px; place-items:center;
-  border:1px solid rgba(217,180,95,.55); border-radius:19px; color:#e7ca83;
-  background:linear-gradient(145deg,rgba(128,96,213,.26),rgba(217,180,95,.08));
-  box-shadow:0 8px 32px rgba(0,0,0,.22); font-family:Georgia,serif; font-size:2rem; font-style:italic; }
+.app-opening-mark { position:relative; display:block; width:76px; height:76px; flex:0 0 76px;
+  object-fit:contain; object-position:center; border:0; border-radius:0; background:transparent;
+  box-shadow:0 10px 30px rgba(0,0,0,.18); image-rendering:auto; }
 .app-opening-screen>strong { font-family:Georgia,serif; font-size:1.45rem; color:#e7ca83; }
 .app-opening-screen>span { color:#aeb6cc; font-size:.78rem; }
 .app-opening-track { width:min(170px,48vw); height:3px; margin-top:7px; overflow:hidden; border-radius:9px; background:rgba(255,255,255,.1); }
