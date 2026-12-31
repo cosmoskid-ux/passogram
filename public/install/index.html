@@ -30,7 +30,7 @@
     .status { min-height: 20px; margin: 12px 4px 0; color: #c2cde0; text-align: center; font-size: 13px; line-height: 1.45; }
     .progress { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 42px; margin-top: 18px; color: #dce8f7; font-size: 13px; }
     .progress[hidden] { display: none; }
-    .progress-ring { width: 28px; height: 28px; overflow: visible; transform: rotate(-90deg); }
+    .progress-ring { width: 42px; height: 42px; overflow: visible; transform: rotate(-90deg); flex: 0 0 42px; }
     .progress-track, .progress-value { fill: none; stroke-width: 3.5; }
     .progress-track { stroke: rgba(255,255,255,.16); }
     .progress-value { stroke: #25d366; stroke-linecap: round; stroke-dasharray: 100; stroke-dashoffset: 72; }
@@ -114,18 +114,32 @@
         progressLabel.textContent = "Installing Passogram…";
         button.disabled = true;
         buttonLabel.textContent = "INSTALLING…";
-        status.textContent = "Your browser doesn't provide an exact installation percentage. We'll confirm when installation finishes.";
+        status.textContent = "Installation is in progress. Chrome does not provide a live percentage for this step.";
       };
 
       window.addEventListener("appinstalled", showInstalled);
 
+      // Re-check when the user returns from Chrome's native install UI.
+      const checkInstalledState = async () => {
+        if (isStandalone()) {
+          showInstalled();
+          return;
+        }
+        if (typeof navigator.getInstalledRelatedApps === "function") {
+          try {
+            const apps = await navigator.getInstalledRelatedApps();
+            if (apps.length > 0) showInstalled();
+          } catch { /* Unsupported or blocked by this browser. */ }
+        }
+      };
+      window.addEventListener("pageshow", checkInstalledState);
+      window.addEventListener("focus", checkInstalledState);
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") checkInstalledState();
+      });
+
       // Detect an app opened in its installed window, or a related installed app where supported.
-      if (isStandalone()) showInstalled();
-      else if (typeof navigator.getInstalledRelatedApps === "function") {
-        navigator.getInstalledRelatedApps().then(apps => {
-          if (apps.length > 0) showInstalled();
-        }).catch(() => undefined);
-      }
+      checkInstalledState();
 
       button.addEventListener("click", async () => {
         if (installed || isStandalone()) {
@@ -142,6 +156,10 @@
         installPrompt = null;
         status.textContent = "";
         try {
+          progress.hidden = false;
+          progress.classList.remove("is-complete");
+          progress.classList.add("is-installing");
+          progressLabel.textContent = "Preparing Passogram installation…";
           promptEvent.prompt();
           const choice = await promptEvent.userChoice;
           if (choice.outcome === "accepted") {
