@@ -1391,6 +1391,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
   const longPressTimerRef = useRef<number | null>(null);
   const suppressMessageClickRef = useRef(false);
   const [replyDraft, setReplyDraft] = useState<ChatMessage | null>(null);
+  const messageGestureRef = useRef<{ pointerId: number; messageId: string; startX: number; startY: number; replied: boolean; longPressed: boolean } | null>(null);
   const [selectedGalleryMedia, setSelectedGalleryMedia] = useState<{ file: File; url: string; isVideo: boolean; cameraCapture?: boolean } | null>(null);
   const [photoEditorOpen, setPhotoEditorOpen] = useState(false);
   const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
@@ -2118,14 +2119,47 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     void supabase.rpc("get_passogram_unsend_status").then(({ data, error }) => { if (!error) setUnsendRemaining(Number(data?.remaining ?? 9)); });
   }
 
-  function startMessageLongPress(messageId: string) {
+  function startMessageLongPress(event: ReactPointerEvent<HTMLElement>, messageId: string) {
     cancelMessageLongPress();
-    longPressTimerRef.current = window.setTimeout(() => openMessageMenu(messageId), 480);
+    messageGestureRef.current = { pointerId: event.pointerId, messageId, startX: event.clientX, startY: event.clientY, replied: false, longPressed: false };
+    try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* Pointer capture is optional on older browsers. */ }
+    longPressTimerRef.current = window.setTimeout(() => {
+      const gesture = messageGestureRef.current;
+      if (gesture?.messageId === messageId && !gesture.replied) {
+        gesture.longPressed = true;
+        openMessageMenu(messageId);
+      }
+    }, 480);
+  }
+
+  function moveMessageGesture(event: ReactPointerEvent<HTMLElement>) {
+    const gesture = messageGestureRef.current;
+    if (!gesture || gesture.pointerId !== event.pointerId || gesture.replied || gesture.longPressed) return;
+    const dx = event.clientX - gesture.startX;
+    const dy = event.clientY - gesture.startY;
+    if (Math.abs(dy) > 18 && Math.abs(dy) > Math.abs(dx)) {
+      cancelMessageLongPress();
+      return;
+    }
+    if (dx < 48 || Math.abs(dy) > 58 || dx < Math.abs(dy) * 1.15) return;
+    gesture.replied = true;
+    cancelMessageLongPress();
+    const target = messages.find(item => item.id === gesture.messageId);
+    if (!target?.persisted) { showToast("This message cannot be replied to because it is not saved yet."); return; }
+    setReplyDraft(target);
+    setSelectedMessage(null);
+    setMessageMenuMore(false);
+    window.setTimeout(() => messageInputRef.current?.focus(), 0);
   }
 
   function cancelMessageLongPress() {
     if (longPressTimerRef.current !== null) window.clearTimeout(longPressTimerRef.current);
     longPressTimerRef.current = null;
+  }
+
+  function finishMessageGesture() {
+    cancelMessageLongPress();
+    messageGestureRef.current = null;
   }
 
   function handleMessageReaction(reaction: string, message: ChatMessage) {
@@ -2392,11 +2426,17 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
                   {!message.fromMe && endsSenderGroup && <TinyAvatar initials={person.initials} tone={person.tone} avatarUrl={person.avatarUrl}/>}
                   {!message.fromMe && !endsSenderGroup && <span className="private-message-avatar-space"/>}
                   <div className="private-message-stack">
-                    {message.replyToId && <button type="button" className="private-message-reply-quote" onClick={() => jumpToOriginalMessage(message.replyToId!)}><span>{originalReply ? (originalReply.fromMe ? "You" : person.name) : "Original message"}</span><strong>{originalReply ? getReplyPreviewText(originalReply) : "Original message unavailable"}</strong></button>}
+                    {message.replyToId && <button type="button" className="private-message-reply-quote" onClick={() => jumpToOriginalMessage(message.replyToId!)} aria-label={`Open original message from ${originalReply ? (originalReply.fromMe ? "you" : person.name) : "this conversation"}`} style={{display:"flex",alignItems:"center",gap:10,width:"100%",maxWidth:360,minWidth:0,boxSizing:"border-box",padding:"9px 11px",marginBottom:5,textAlign:"left",border:"1px solid rgba(155,125,232,.12)",borderLeft:"3px solid #9270e8",borderRadius:13,background:"rgba(10,16,35,.88)",color:"#f4f1ff",cursor:"pointer"}}>
+                      {originalReply?.imageUrl && <img src={originalReply.imageUrl} alt="" style={{width:38,height:38,flex:"0 0 38px",objectFit:"cover",borderRadius:8}}/>}
+                      {originalReply?.videoUrl && <span aria-hidden="true" style={{width:38,height:38,flex:"0 0 38px",display:"grid",placeItems:"center",borderRadius:8,background:"#252744"}}><Play size={16}/></span>}
+                      {originalReply?.mediaIsAudio && <span aria-hidden="true" style={{width:38,height:38,flex:"0 0 38px",display:"grid",placeItems:"center",borderRadius:8,background:"#252744"}}><Mic size={16}/></span>}
+                      <span style={{display:"flex",flexDirection:"column",gap:3,minWidth:0,flex:1}}><small style={{fontSize:11,fontWeight:700,color:"#c7b3ff"}}>{originalReply ? (originalReply.fromMe ? "You" : person.name) : "Original message"}</small><strong style={{fontSize:12,fontWeight:500,lineHeight:1.35,color:"#d8dced",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{originalReply ? getReplyPreviewText(originalReply) : "Original message unavailable"}</strong></span>
+                      <ChevronRight size={15} style={{flex:"0 0 auto",opacity:.65}}/>
+                    </button>}
                     {pinnedMessages.includes(message.id) && <span className="private-pinned-label"><Pin size={11}/> Pinned</span>}
                     {replyDraft?.id === message.id && <span className="private-reply-context">Replying to this message</span>}
                     {message.kind === "voice" && message.audioUrl ? (
-                      <div className="private-message-bubble private-message-voice-bubble" onPointerDown={() => startMessageLongPress(message.id)} onPointerUp={cancelMessageLongPress} onPointerLeave={cancelMessageLongPress} onPointerCancel={cancelMessageLongPress} onContextMenu={event => { event.preventDefault(); openMessageMenu(message.id); }}>
+                      <div className="private-message-bubble private-message-voice-bubble" onPointerDown={event => startMessageLongPress(event, message.id)} onPointerMove={moveMessageGesture} onPointerUp={finishMessageGesture} onPointerLeave={finishMessageGesture} onPointerCancel={finishMessageGesture} style={{touchAction:"pan-y"}} onContextMenu={event => { event.preventDefault(); openMessageMenu(message.id); }}>
                         <VoiceMessageBubble src={message.audioUrl} duration={message.duration || 0} initials={message.fromMe ? (ownProfileName.trim().charAt(0).toUpperCase() || "Y") : person.initials} tone={message.fromMe ? "violet" : person.tone} fromMe={message.fromMe} avatarUrl={message.fromMe ? ownProfileAvatarUrl : person.avatarUrl} senderName={message.fromMe ? ownProfileName : person.name}/>
                       </div>
                      ) : message.thoughtCard ? (
@@ -2644,7 +2684,11 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
         <form className="private-composer-row" onSubmit={event => sendMessage(event)} style={{background:"transparent"}}>
           <button type="button" className="private-icon-button private-plus-button" onClick={toggleAttachmentMenu} aria-label={attachmentOpen ? "Close attachments" : "Open attachments"} aria-expanded={attachmentOpen}>{attachmentOpen ? <X size={23}/> : <PlusCircle size={23}/>}</button>
           <div className="private-composer" style={{background:composerColour}}>
-            {replyDraft && <div className="private-reply-preview"><Reply size={13}/><span><small>Replying to {replyDraft.fromMe ? "your message" : person.name}</small><strong>{getReplyPreviewText(replyDraft)}</strong></span><button type="button" onClick={() => setReplyDraft(null)} aria-label="Cancel reply"><X size={14}/></button></div>}
+            {replyDraft && <div className="private-reply-preview" style={{display:"flex",alignItems:"center",gap:9,padding:"9px 11px",margin:"0 0 7px",borderRadius:12,border:"1px solid rgba(155,125,232,.16)",borderLeft:"3px solid #9270e8",background:"rgba(8,13,30,.72)"}}>
+              {replyDraft.imageUrl ? <img src={replyDraft.imageUrl} alt="" style={{width:34,height:34,objectFit:"cover",borderRadius:7}}/> : replyDraft.mediaIsAudio ? <Mic size={17}/> : replyDraft.videoUrl ? <Play size={17}/> : <Reply size={15} color="#bba3ff"/>}
+              <span style={{display:"flex",flexDirection:"column",gap:2,minWidth:0,flex:1}}><small style={{fontSize:11,color:"#c7b3ff",fontWeight:700}}>Replying to {replyDraft.fromMe ? "your message" : person.name}</small><strong style={{fontSize:12,color:"#e6e2f2",fontWeight:500,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{getReplyPreviewText(replyDraft)}</strong></span>
+              <button type="button" onClick={() => setReplyDraft(null)} aria-label="Cancel reply" style={{display:"grid",placeItems:"center",width:28,height:28,border:0,borderRadius:"50%",background:"rgba(255,255,255,.07)",color:"#eee"}}><X size={14}/></button>
+            </div>}
             <textarea ref={messageInputRef} value={draft} onChange={event => setDraft(event.target.value)} placeholder="Write a message..." rows={1} aria-label="Write a message" onKeyDown={event => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); sendMessage(); } }}/>
             {draft.trim() ? <button type="submit" className="private-send-button" aria-label="Send message"><Send size={19}/></button> : <>
               <button type="button" className="private-composer-icon" onClick={() => void openDeviceCamera()} aria-label="Open camera"><Camera size={19}/></button>
