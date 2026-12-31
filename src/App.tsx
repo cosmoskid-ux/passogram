@@ -1773,7 +1773,7 @@ function ReelsScreen({ reels, creatorProfiles, onStartSpotlight, selectedReelId,
           <span className="reel-follow-label">• For You</span>
         </div>
         {reelCaption && <CaptionPreview caption={reelCaption} className="reel-caption" />}
-        <div className="reel-audio"><span className="reel-disc">♫</span><span>{currentReel?.selected_track || "Original audio · Passogram"}</span></div>
+        {currentReel?.selected_track ? <MusicAttachmentPlayer surface="reels" contentId={currentReel.id}/> : <div className="reel-audio"><span className="reel-disc">♫</span><span>Original audio · Passogram</span></div>}
         <RepostersDisplay kind="reel" itemId={activeReelId} count={repostCount} className="reel-reposters reel-reposters-float" />
       </div>
       <div className="reel-actions" aria-label="Reel actions">
@@ -6076,6 +6076,7 @@ export default function App() {
                     <div className="media-caption"><CaptionPreview caption={post.caption} className="media-caption-copy" /><span>♫ {post.track}</span>{post.ownerId !== currentUserIdForFeed && <button type="button" className="post-follow-inline" onClick={() => openProfile({ id: post.ownerId, name: post.name, handle: post.handle, initials: post.initials ?? "P", tone: post.tone ?? "violet", bio: "", avatarUrl: post.avatarUrl ?? null })}>Follow</button>}</div>
                     <RepostersDisplay kind="post" itemId={post.id} count={postEngagementCounts[post.id]?.reposts ?? 0} className="post-reposters-float" />
                   </div>
+                  {"mediaItem" in post && post.mediaItem && <MusicAttachmentPlayer surface="posts" contentId={post.id}/>}
                   <div className="post-actions">
                     <div className="post-actions-left">
                       <button className={`action-button ${liked.includes(post.id) ? "liked" : ""}`} type="button" onClick={() => void toggleLike(post.id)} disabled={postLikeBusyIds.includes(post.id)} aria-label={`${liked.includes(post.id) ? "Unlike" : "Like"} post, ${postEngagementCounts[post.id]?.likes ?? 0} likes`}><Heart size={22} fill={liked.includes(post.id) ? "currentColor" : "none"} /><span className="action-count">{postEngagementCounts[post.id]?.likes ?? 0}</span></button>
@@ -6214,6 +6215,7 @@ export default function App() {
               <small>{activeProfileMoment.createdAt}</small>
               <p>{activeProfileMoment.caption}</p>
             </div>
+            { /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(activeProfileMoment.id) && <MusicAttachmentPlayer surface="moments" contentId={activeProfileMoment.id}/> }
             { /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(activeProfileMoment.id) && (
               <MomentEngagement
                 mediaItemId={activeProfileMoment.id}
