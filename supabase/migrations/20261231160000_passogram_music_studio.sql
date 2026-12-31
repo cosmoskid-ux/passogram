@@ -101,3 +101,46 @@ drop policy if exists "Users can delete their own music attachments" on public.m
 create policy "Users can delete their own music attachments"
   on public.music_attachments for delete to authenticated
   using (user_id = auth.uid());
+
+
+-- Moderation is restricted to trusted server-managed app_metadata roles.
+create or replace function private.is_passogram_music_admin()
+returns boolean language sql stable security definer set search_path = ''
+as $$
+  select coalesce((select auth.jwt()->'app_metadata'->>'role'), '') in ('admin','super_admin')
+    or coalesce((select (auth.jwt()->'app_metadata'->>'is_admin')::boolean), false);
+$$;
+revoke all on function private.is_passogram_music_admin() from public;
+grant execute on function private.is_passogram_music_admin() to authenticated;
+
+grant select, insert, update on public.music_tracks to authenticated;
+grant select, insert, update, delete on public.music_attachments to authenticated;
+
+drop policy if exists "Passogram admins can moderate music submissions" on public.music_tracks;
+create policy "Passogram admins can moderate music submissions"
+  on public.music_tracks for update to authenticated
+  using (private.is_passogram_music_admin())
+  with check (private.is_passogram_music_admin());
+
+-- Uploaded artist audio is stored under an unguessable per-submission object path.
+-- Public object URLs are only exposed in the picker after the matching DB row is approved.
+insert into storage.buckets (id,name,public,file_size_limit,allowed_mime_types)
+values ('passogram-music-submissions','passogram-music-submissions',true,31457280,
+  array['audio/mpeg','audio/mp3','audio/mp4','audio/aac','audio/ogg','audio/opus','audio/wav','audio/x-wav','audio/flac','audio/webm'])
+on conflict (id) do update set public=true,file_size_limit=excluded.file_size_limit,allowed_mime_types=excluded.allowed_mime_types;
+
+drop policy if exists "Artists can upload their own music submissions" on storage.objects;
+create policy "Artists can upload their own music submissions"
+  on storage.objects for insert to authenticated
+  with check (bucket_id='passogram-music-submissions' and split_part(name,'/',1)=(select auth.uid())::text);
+
+drop policy if exists "Artists can replace their own pending music files" on storage.objects;
+create policy "Artists can replace their own pending music files"
+  on storage.objects for update to authenticated
+  using (bucket_id='passogram-music-submissions' and split_part(name,'/',1)=(select auth.uid())::text)
+  with check (bucket_id='passogram-music-submissions' and split_part(name,'/',1)=(select auth.uid())::text);
+
+drop policy if exists "Artists can delete their own music files" on storage.objects;
+create policy "Artists can delete their own music files"
+  on storage.objects for delete to authenticated
+  using (bucket_id='passogram-music-submissions' and split_part(name,'/',1)=(select auth.uid())::text);
