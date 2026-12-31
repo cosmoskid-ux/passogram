@@ -2844,6 +2844,7 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileHandle, ownPr
 
       {musicScreenOpen && (
         <div className="music-screen-backdrop">
+          <section className="music-screen">
           <MusicPicker
             surface="thoughts"
             selectedTrackId={thoughtSelectedTrackId}
@@ -2859,6 +2860,7 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileHandle, ownPr
               setMusicScreenOpen(false);
             }}
           />
+          </section>
         </div>
       )}
 
