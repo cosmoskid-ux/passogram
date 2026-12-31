@@ -56,3 +56,7 @@
 
 .passogram-admin-rights-check{display:flex;align-items:flex-start;gap:9px;padding:10px;border:1px solid #a78bfa44;border-radius:11px;background:#8b5cf612;color:#e5ddfa;font-size:11px;line-height:1.45}
 .passogram-admin-rights-check input{margin-top:2px;accent-color:#8b5cf6}
+
+.spotlight-viewer>.passogram-attached-music{position:absolute;z-index:5;right:76px;bottom:calc(145px + env(safe-area-inset-bottom));left:12px;pointer-events:auto}
+.profile-moment-viewer-meta .passogram-attached-music{position:relative;z-index:7;max-width:100%;margin-top:7px;pointer-events:auto;text-shadow:none}
+.reel-details .passogram-attached-music{max-width:100%;margin-top:9px;pointer-events:auto}
