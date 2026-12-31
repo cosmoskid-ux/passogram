@@ -10,6 +10,8 @@ import type { SpotlightContent } from "./SpotlightViewer";
 import { MomentEngagement } from "./MomentEngagement";
 import { SnapsScreen } from "./SnapsScreen";
 import { SettingsScreen } from "./SettingsScreen";
+import { ArtistMusicSubmission } from "./music/ArtistMusicSubmission";
+import { AdminMusicReview } from "./music/AdminMusicReview";
 import type { SettingsAppearance } from "./SettingsScreen";
 import { WellnessReminders } from "./WellnessReminders";
 import { AsnoCompanion } from "./AsnoCompanion";
@@ -5658,6 +5660,7 @@ export default function App() {
               <ChevronDown size={17} className="official-users-entry-arrow"/>
             </button>
           ) : null}
+          musicStudioContent={<div className="passogram-music-settings-content"><ArtistMusicSubmission/><AdminMusicReview/></div>}
           followRequestsContent={
             <section className="ps-detail-group">
               <h2>FOLLOW REQUESTS <span>{followRequests.length}</span></h2>
