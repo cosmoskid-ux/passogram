@@ -2839,7 +2839,7 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileHandle, ownPr
               <button type="button" className="thought-song-disc" onClick={openMusicScreen} aria-label="Open music library"><span>𝅘𝅥𝅯</span></button>
               <button type="button" className="thought-edit-button" onClick={() => setThoughtEditOpen(true)} aria-label="Edit Thought"><Paintbrush size={23}/></button>
             </div>
-            {(songTitle || songArtist) && <div className="thought-song-selected"><Music2 size={15}/><span>{songTitle || "Song"}{songArtist ? ` · ${songArtist}` : ""}</span><button type="button" onClick={() => { setSongTitle(""); setSongArtist(""); setLyrics(""); setSongStart(0); setSongEnd(30); }} aria-label="Remove selected music">×</button></div>}
+            {(songTitle || songArtist) && <div className="thought-song-selected"><Music2 size={15}/><span>{songTitle || "Song"}{songArtist ? ` · ${songArtist}` : ""}</span><button type="button" onClick={() => { setSongTitle(""); setSongArtist(""); setLyrics(""); setSongStart(0); setSongEnd(30); setThoughtSelectedTrackId(null); setThoughtSelectedTrackDuration(0); }} aria-label="Remove selected music">×</button></div>}
             {thoughtError && <p className="thought-error" role="alert">{thoughtError}</p>}
           </section>
         </div>
