@@ -19,3 +19,14 @@
 .passogram-track-info small{font-size:10px;color:#a9adc0}
 .passogram-track .passogram-track-select{min-width:46px;padding:0 10px;background:#7c3aed;border-color:#9c75f5;font-weight:700}
 .passogram-music-selected{margin:0;font-size:12px;color:#d9ccff}
+
+.passogram-artist-form{overflow:auto;max-height:85dvh}
+.passogram-artist-intro{margin:0;color:#c5c9d8;font-size:13px;line-height:1.55}
+.passogram-artist-field{display:flex;flex-direction:column;gap:7px;font-size:13px;font-weight:700;color:#f3f0ff}
+.passogram-artist-field>span,.passogram-artist-field small{font-size:11px;font-weight:400;color:#aeb4c8}
+.passogram-artist-field input{width:100%;min-height:42px;padding:9px 11px;border:1px solid #ffffff22;border-radius:11px;background:#ffffff0a;color:#fff;font:inherit;font-weight:400;box-sizing:border-box}
+.passogram-artist-field input[type=file]{font-size:11px}
+.passogram-artist-consent{display:flex;align-items:flex-start;gap:10px;padding:12px;border:1px solid #8b5cf655;border-radius:13px;background:#8b5cf612;color:#ded9ef;font-size:12px;line-height:1.5}
+.passogram-artist-consent input{margin-top:3px;accent-color:#8b5cf6}
+.passogram-artist-submit{display:flex;align-items:center;justify-content:center;gap:8px;min-height:46px;border:0;border-radius:13px;background:#7c3aed;color:#fff;font-weight:800;font-size:14px}
+.passogram-artist-submit:disabled{opacity:.55}
