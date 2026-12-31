@@ -122,11 +122,16 @@ create policy "Passogram admins can moderate music submissions"
   using (private.is_passogram_music_admin())
   with check (private.is_passogram_music_admin());
 
--- Uploaded artist audio is stored under an unguessable per-submission object path.
--- Public object URLs are only exposed in the picker after the matching DB row is approved.
+-- Artist uploads stay private while pending. Approved assets are copied by an
+-- authorised moderator into the public playback bucket.
 insert into storage.buckets (id,name,public,file_size_limit,allowed_mime_types)
-values ('passogram-music-submissions','passogram-music-submissions',true,31457280,
-  array['audio/mpeg','audio/mp3','audio/mp4','audio/aac','audio/ogg','audio/opus','audio/wav','audio/x-wav','audio/flac','audio/webm'])
+values ('passogram-music-submissions','passogram-music-submissions',false,31457280,
+  array['audio/mpeg','audio/mp3','audio/mp4','audio/aac','audio/ogg','audio/opus','audio/wav','audio/x-wav','audio/flac','audio/webm','image/jpeg','image/png','image/webp'])
+on conflict (id) do update set public=false,file_size_limit=excluded.file_size_limit,allowed_mime_types=excluded.allowed_mime_types;
+
+insert into storage.buckets (id,name,public,file_size_limit,allowed_mime_types)
+values ('passogram-music-library','passogram-music-library',true,31457280,
+  array['audio/mpeg','audio/mp3','audio/mp4','audio/aac','audio/ogg','audio/opus','audio/wav','audio/x-wav','audio/flac','audio/webm','image/jpeg','image/png','image/webp'])
 on conflict (id) do update set public=true,file_size_limit=excluded.file_size_limit,allowed_mime_types=excluded.allowed_mime_types;
 
 drop policy if exists "Artists can upload their own music submissions" on storage.objects;
@@ -134,18 +139,19 @@ create policy "Artists can upload their own music submissions"
   on storage.objects for insert to authenticated
   with check (bucket_id='passogram-music-submissions' and split_part(name,'/',1)=(select auth.uid())::text);
 
-drop policy if exists "Artists can replace their own pending music files" on storage.objects;
-create policy "Artists can replace their own pending music files"
-  on storage.objects for update to authenticated
-  using (bucket_id='passogram-music-submissions' and split_part(name,'/',1)=(select auth.uid())::text)
-  with check (bucket_id='passogram-music-submissions' and split_part(name,'/',1)=(select auth.uid())::text);
+drop policy if exists "Artists can read their own music submissions" on storage.objects;
+create policy "Artists can read their own music submissions"
+  on storage.objects for select to authenticated
+  using (bucket_id='passogram-music-submissions' and (
+    split_part(name,'/',1)=(select auth.uid())::text or private.is_passogram_music_admin()
+  ));
 
 drop policy if exists "Artists can delete their own music files" on storage.objects;
 create policy "Artists can delete their own music files"
   on storage.objects for delete to authenticated
   using (bucket_id='passogram-music-submissions' and split_part(name,'/',1)=(select auth.uid())::text);
 
-drop policy if exists "Anyone can read approved Passogram music" on public.music_tracks;
-create policy "Anyone can read approved Passogram music"
-  on public.music_tracks for select to authenticated
-  using (status = 'approved' or artist_id = (select auth.uid()) or private.is_passogram_music_admin());
+drop policy if exists "Passogram moderators can publish approved music assets" on storage.objects;
+create policy "Passogram moderators can publish approved music assets"
+  on storage.objects for insert to authenticated
+  with check (bucket_id='passogram-music-library' and private.is_passogram_music_admin());
