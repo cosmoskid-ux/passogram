@@ -144,3 +144,8 @@ drop policy if exists "Artists can delete their own music files" on storage.obje
 create policy "Artists can delete their own music files"
   on storage.objects for delete to authenticated
   using (bucket_id='passogram-music-submissions' and split_part(name,'/',1)=(select auth.uid())::text);
+
+drop policy if exists "Anyone can read approved Passogram music" on public.music_tracks;
+create policy "Anyone can read approved Passogram music"
+  on public.music_tracks for select to authenticated
+  using (status = 'approved' or artist_id = (select auth.uid()) or private.is_passogram_music_admin());
