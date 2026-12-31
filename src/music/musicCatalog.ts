@@ -33,7 +33,7 @@ export async function searchApprovedMusic(query = "", surface?: PassogramMusicSu
     .limit(60);
 
   if (query.trim()) {
-    const escaped = query.trim().replace(/[,%_]/g, " ");
+    const escaped = query.trim().replace(/[^\\p{L}\\p{N}\\s-]/gu, " ").replace(/\\s+/g, " ").trim();
     request = request.or(`title.ilike.%${escaped}%,artist_name.ilike.%${escaped}%`);
   }
 
@@ -236,4 +236,14 @@ export async function reviewMusicSubmission(trackId: string, decision: "approved
     await supabase.storage.from("passogram-music-library").remove(cleanup);
     throw error;
   }
+}
+
+export async function getApprovedMusicTrackById(trackId: string, surface: PassogramMusicSurface) {
+  const { data, error } = await supabase.from("music_tracks")
+    .select("id,title,artist_name,duration_seconds,audio_url,preview_url,artwork_url,attribution_text,license_name,license_url,permitted_uses")
+    .eq("id", trackId).eq("status", "approved").single();
+  if (error) throw error;
+  const track = data as MusicTrack;
+  if (!track.permitted_uses.includes(surface)) throw new Error("This track is no longer licensed for this content type.");
+  return track;
 }
