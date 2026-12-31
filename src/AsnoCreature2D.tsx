@@ -75,8 +75,9 @@ export function AsnoCreature2D({
         <radialGradient id={id + "-iris"} cx="32%" cy="23%">
           <stop offset="0%" stopColor="#FFFFFF"/>
           <stop offset="13%" stopColor={irisColour}/>
-          <stop offset="68%" stopColor={irisColour}/>
-          <stop offset="100%" stopColor="#211538"/>
+          <stop offset="52%" stopColor={irisColour}/>
+          <stop offset="80%" stopColor="#5B3FA6"/>
+          <stop offset="100%" stopColor="#1A0F2E"/>
         </radialGradient>
         <linearGradient id={id + "-ear-inner"} x1="0" y1="0" x2="0.8" y2="1">
           <stop offset="0%" stopColor="#E8BFD5" stopOpacity=".82"/>
@@ -86,6 +87,15 @@ export function AsnoCreature2D({
           <stop offset="0%" stopColor="#FFFFFF"/>
           <stop offset="35%" stopColor="#E6DCFF"/>
           <stop offset="100%" stopColor="#9C7BFF"/>
+        </radialGradient>
+        <radialGradient id={id + "-shade"} cx="36%" cy="28%" r="74%">
+          <stop offset="55%" stopColor="#0F2E33" stopOpacity="0"/>
+          <stop offset="82%" stopColor="#0F2E33" stopOpacity=".14"/>
+          <stop offset="100%" stopColor="#0F2E33" stopOpacity=".34"/>
+        </radialGradient>
+        <radialGradient id={id + "-light"}>
+          <stop offset="0%" stopColor="#FFFFFF" stopOpacity=".55"/>
+          <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0"/>
         </radialGradient>
         <filter id={id + "-glow"} x="-250%" y="-250%" width="600%" height="600%">
           <feGaussianBlur stdDeviation="5" result="blur"/>
@@ -104,26 +114,38 @@ export function AsnoCreature2D({
 
       {/* The antennae sit behind the ears and lean outwards. */}
       <g className="asno-2d-antennae">
-        <path d="M143 137 C127 93 86 57 39 29" fill="none" stroke="#83B9A7" strokeWidth="13" strokeLinecap="round" opacity=".25"/>
-        <path d="M197 137 C213 93 254 57 301 29" fill="none" stroke="#83B9A7" strokeWidth="13" strokeLinecap="round" opacity=".25"/>
-        <path d="M143 137 C127 93 86 57 39 29" fill="none" stroke={"url(#" + id + "-fur)"} strokeWidth="8" strokeLinecap="round"/>
-        <path d="M197 137 C213 93 254 57 301 29" fill="none" stroke={"url(#" + id + "-fur)"} strokeWidth="8" strokeLinecap="round"/>
-        <path d="M143 137 C127 93 86 57 39 29 M197 137 C213 93 254 57 301 29" fill="none" stroke="#F2FFF8" strokeWidth="2" strokeLinecap="round" opacity=".72"/>
-        <g className="asno-2d-antenna-tip" filter={"url(#" + id + "-glow)"}>
-          <circle cx="39" cy="29" r="13" fill="#A58AFF" opacity=".48"/>
-          <circle cx="301" cy="29" r="13" fill="#A58AFF" opacity=".48"/>
-          <circle cx="39" cy="29" r="6.5" fill={"url(#" + id + "-tip)"}/>
-          <circle cx="301" cy="29" r="6.5" fill={"url(#" + id + "-tip)"}/>
+        <g className="asno-2d-antenna asno-2d-antenna-left">
+          <path d="M143 137 C127 93 86 57 39 29" fill="none" stroke="#83B9A7" strokeWidth="13" strokeLinecap="round" opacity=".25"/>
+          <path d="M143 137 C127 93 86 57 39 29" fill="none" stroke={"url(#" + id + "-fur)"} strokeWidth="8" strokeLinecap="round"/>
+          <path d="M143 137 C127 93 86 57 39 29" fill="none" stroke="#F2FFF8" strokeWidth="2" strokeLinecap="round" opacity=".72"/>
+          <g className="asno-2d-antenna-tip" filter={"url(#" + id + "-glow)"}>
+            <circle cx="39" cy="29" r="13" fill="#A58AFF" opacity=".48"/>
+            <circle cx="39" cy="29" r="6.5" fill={"url(#" + id + "-tip)"}/>
+          </g>
+        </g>
+        <g className="asno-2d-antenna asno-2d-antenna-right">
+          <path d="M197 137 C213 93 254 57 301 29" fill="none" stroke="#83B9A7" strokeWidth="13" strokeLinecap="round" opacity=".25"/>
+          <path d="M197 137 C213 93 254 57 301 29" fill="none" stroke={"url(#" + id + "-fur)"} strokeWidth="8" strokeLinecap="round"/>
+          <path d="M197 137 C213 93 254 57 301 29" fill="none" stroke="#F2FFF8" strokeWidth="2" strokeLinecap="round" opacity=".72"/>
+          <g className="asno-2d-antenna-tip" filter={"url(#" + id + "-glow)"}>
+            <circle cx="301" cy="29" r="13" fill="#A58AFF" opacity=".48"/>
+            <circle cx="301" cy="29" r="6.5" fill={"url(#" + id + "-tip)"}/>
+          </g>
         </g>
       </g>
 
       {/* Long soft rabbit ears: separate from the antennae. */}
       <g className="asno-2d-ears">
-        <path d="M137 153 C104 139 76 105 81 56 C84 25 105 25 119 54 C137 88 151 122 154 148Z" fill={"url(#" + id + "-fur)"} stroke="#E9FFF5" strokeWidth="3"/>
-        <path d="M203 153 C236 139 264 105 259 56 C256 25 235 25 221 54 C203 88 189 122 186 148Z" fill={"url(#" + id + "-fur)"} stroke="#E9FFF5" strokeWidth="3"/>
-        <path d="M112 54 C112 83 126 113 143 133 C127 126 99 96 96 62 C94 43 105 39 112 54Z" fill={"url(#" + id + "-ear-inner)"}/>
-        <path d="M228 54 C228 83 214 113 197 133 C213 126 241 96 244 62 C246 43 235 39 228 54Z" fill={"url(#" + id + "-ear-inner)"}/>
-        <path d="M105 47Q108 87 139 132 M235 47Q232 87 201 132" fill="none" stroke="#F7FFF9" strokeWidth="2" opacity=".6"/>
+        <g className="asno-2d-ear asno-2d-ear-left">
+          <path d="M137 153 C104 139 76 105 81 56 C84 25 105 25 119 54 C137 88 151 122 154 148Z" fill={"url(#" + id + "-fur)"} stroke="#E9FFF5" strokeWidth="3"/>
+          <path d="M112 54 C112 83 126 113 143 133 C127 126 99 96 96 62 C94 43 105 39 112 54Z" fill={"url(#" + id + "-ear-inner)"}/>
+          <path d="M105 47Q108 87 139 132" fill="none" stroke="#F7FFF9" strokeWidth="2" opacity=".6"/>
+        </g>
+        <g className="asno-2d-ear asno-2d-ear-right">
+          <path d="M203 153 C236 139 264 105 259 56 C256 25 235 25 221 54 C203 88 189 122 186 148Z" fill={"url(#" + id + "-fur)"} stroke="#E9FFF5" strokeWidth="3"/>
+          <path d="M228 54 C228 83 214 113 197 133 C213 126 241 96 244 62 C246 43 235 39 228 54Z" fill={"url(#" + id + "-ear-inner)"}/>
+          <path d="M235 47Q232 87 201 132" fill="none" stroke="#F7FFF9" strokeWidth="2" opacity=".6"/>
+        </g>
       </g>
 
       {/* Exactly two soft, flexible tentacles. They are the waving limbs. */}
@@ -149,6 +171,10 @@ export function AsnoCreature2D({
           {furLines.map((d, index) => <path key={index} d={d} fill="none" stroke="#F1FFF8" strokeWidth="2.2" strokeLinecap="round" opacity={index < 2 ? ".54" : ".38"}/>)}
           <g className="asno-2d-belly"><ellipse cx="170" cy="237" rx="55" ry="39" fill="#FFFFFF" opacity=".15"/><path d="M126 224Q139 211 151 222 M118 238Q133 226 145 239 M127 253Q140 242 151 253 M157 267Q170 254 183 267 M189 253Q201 242 213 253 M195 239Q207 226 222 238 M189 222Q201 211 214 224" fill="none" stroke="#FFFFFF" strokeWidth="2.5" strokeLinecap="round" opacity=".48"/><path d="M145 231q8-7 15 0 M179 231q8-7 15 0 M151 249q8-7 15 0 M174 249q8-7 15 0" fill="none" stroke="#F7FFF9" strokeWidth="2" strokeLinecap="round" opacity=".36"/></g>
           <path d="M84 163Q95 104 155 117" fill="none" stroke="#FFFFFF" strokeWidth="4" opacity=".17" strokeLinecap="round"/>
+          <circle cx="170" cy="208" r="91" fill={"url(#" + id + "-shade)"}/>
+          <ellipse cx="135" cy="155" rx="48" ry="30" fill={"url(#" + id + "-light)"} transform="rotate(-24 135 155)"/>
+          <ellipse cx="170" cy="117" rx="62" ry="17" fill="#173F40" opacity=".20" filter={"url(#" + id + "-soft-shadow)"}/>
+          <path d="M231 265Q205 293 166 297" fill="none" stroke="#C9B8FF" strokeWidth="4" opacity=".42" strokeLinecap="round"/>
           <path d="M253 230Q235 280 184 292" fill="none" stroke="#416F63" strokeWidth="5" opacity=".10" strokeLinecap="round"/>
         </g>
       </g>
@@ -156,15 +182,19 @@ export function AsnoCreature2D({
       {/* Glossy, dimensional eyes with deep violet rims and multiple catchlights. */}
       <g className="asno-2d-eyes">
         <g className="asno-2d-eye asno-2d-eye-left">
-          <ellipse cx="136" cy="202" rx="25" ry="34" fill="#302047" opacity=".96"/>
-          <ellipse cx="136" cy="201" rx="19" ry="28" fill={"url(#" + id + "-iris)"}/>
+          <ellipse cx="136" cy="202" rx="27" ry="36" fill="#302047" opacity=".96"/>
+          <ellipse cx="136" cy="201" rx="22" ry="31" fill={"url(#" + id + "-iris)"}/>
+          <ellipse cx="136" cy="199" rx="11" ry="16" fill="#150B28" opacity=".82"/>
+          <path d="M120 214Q136 234 152 214Q136 224 120 214Z" fill="#E3D6FF" opacity=".62"/>
           <ellipse cx="128" cy="189" rx="7.5" ry="10" fill="#FFFFFF"/>
           <ellipse cx="145" cy="213" rx="3.2" ry="4.2" fill="#E6DCFF"/>
           <path d="M115 185Q126 167 145 175" fill="none" stroke="#FFFFFF" strokeWidth="2" opacity=".32" strokeLinecap="round"/>
         </g>
         <g className="asno-2d-eye asno-2d-eye-right">
-          <ellipse cx="204" cy="202" rx="25" ry="34" fill="#302047" opacity=".96"/>
-          <ellipse cx="204" cy="201" rx="19" ry="28" fill={"url(#" + id + "-iris)"}/>
+          <ellipse cx="204" cy="202" rx="27" ry="36" fill="#302047" opacity=".96"/>
+          <ellipse cx="204" cy="201" rx="22" ry="31" fill={"url(#" + id + "-iris)"}/>
+          <ellipse cx="204" cy="199" rx="11" ry="16" fill="#150B28" opacity=".82"/>
+          <path d="M188 214Q204 234 220 214Q204 224 188 214Z" fill="#E3D6FF" opacity=".62"/>
           <ellipse cx="196" cy="189" rx="7.5" ry="10" fill="#FFFFFF"/>
           <ellipse cx="213" cy="213" rx="3.2" ry="4.2" fill="#E6DCFF"/>
           <path d="M183 185Q194 167 213 175" fill="none" stroke="#FFFFFF" strokeWidth="2" opacity=".32" strokeLinecap="round"/>
