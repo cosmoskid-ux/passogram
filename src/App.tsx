@@ -1721,7 +1721,7 @@ function ReelsScreen({ reels, creatorProfiles, onStartSpotlight, selectedReelId,
         className="reel-video"
         autoPlay
         preload="auto"
-        muted={muted}
+        muted={muted || Boolean(currentReel?.selected_track)}
         loop
         playsInline
         onLoadStart={() => { setBuffering(true); if (claimFirstPlaybackNotice()) setShowFirstPlaybackNotice(true); }}
@@ -1783,7 +1783,7 @@ function ReelsScreen({ reels, creatorProfiles, onStartSpotlight, selectedReelId,
         <button type="button" className="reel-action" onClick={shareReel} aria-label="Share Reel"><Send /><small>Share</small></button>
         <button type="button" className={saved ? "reel-action is-active" : "reel-action"} onClick={() => void toggleReelSave()} disabled={saveBusy} aria-pressed={saved} aria-label={saved ? "Remove Reel from Saved" : "Save Reel"}><Bookmark fill={saved ? "currentColor" : "none"} /><small>{saved ? "Saved" : "Save"}</small></button>
         <button type="button" className="reel-action spotlight-orb" onClick={() => onStartSpotlight(reelSource, currentReel?.media_name || "passogram-reel.mp4", reelCaption)} aria-label="Add Reel as Spotlight"><span><Star fill="currentColor" /></span><small>Spotlight</small></button>
-        <button type="button" className={`reel-action reel-sound ${muted ? "is-muted" : "is-unmuted"}`} onClick={() => void toggleReelSound()} aria-label={muted ? "Turn sound on" : "Mute Reel"} aria-pressed={muted}><span className="reel-sound-icon">{muted ? <Flame /> : <Volume2 />}</span><small>{muted ? "Sound off" : "Sound on"}</small></button>
+        {!currentReel?.selected_track && <button type="button" className={`reel-action reel-sound ${muted ? "is-muted" : "is-unmuted"}`} onClick={() => void toggleReelSound()} aria-label={muted ? "Turn sound on" : "Mute Reel"} aria-pressed={muted}><span className="reel-sound-icon">{muted ? <Flame /> : <Volume2 />}</span><small>{muted ? "Sound off" : "Sound on"}</small></button>}
         {(likeError || repostError || saveError) && <small className="reel-feedback" role="status">{likeError || repostError || saveError}</small>}
       </div>
       <div className="reel-progress-wrap">
