@@ -71,3 +71,69 @@ export async function saveMusicAttachment(
   if (error) throw error;
   return data.id as string;
 }
+
+
+export type MusicSubmission = {
+  title: string;
+  artistName: string;
+  durationSeconds: number;
+  licenseName: string;
+  licenseUrl: string;
+  permittedTerritories: string[];
+  attributionText: string;
+  audioFile: File;
+  artworkFile?: File | null;
+};
+
+export async function submitArtistTrack(submission: MusicSubmission) {
+  const { data: auth, error: authError } = await supabase.auth.getUser();
+  if (authError) throw authError;
+  if (!auth.user) throw new Error("Sign in to submit music.");
+
+  const userId = auth.user.id;
+  const safeAudioName = submission.audioFile.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+  const audioPath = `${userId}/${crypto.randomUUID()}-${safeAudioName}`;
+  const { error: uploadError } = await supabase.storage
+    .from("passogram-music-submissions")
+    .upload(audioPath, submission.audioFile, { contentType: submission.audioFile.type, upsert: false });
+  if (uploadError) throw uploadError;
+
+  let artworkUrl: string | null = null;
+  if (submission.artworkFile) {
+    const safeArtworkName = submission.artworkFile.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+    const artworkPath = `${userId}/art-${crypto.randomUUID()}-${safeArtworkName}`;
+    const { error: artworkError } = await supabase.storage
+      .from("passogram-music-submissions")
+      .upload(artworkPath, submission.artworkFile, { contentType: submission.artworkFile.type, upsert: false });
+    if (artworkError) {
+      await supabase.storage.from("passogram-music-submissions").remove([audioPath]);
+      throw artworkError;
+    }
+    artworkUrl = supabase.storage.from("passogram-music-submissions").getPublicUrl(artworkPath).data.publicUrl;
+  }
+
+  const audioUrl = supabase.storage.from("passogram-music-submissions").getPublicUrl(audioPath).data.publicUrl;
+  const { error } = await supabase.from("music_tracks").insert({
+    artist_id: userId,
+    title: submission.title.trim(),
+    artist_name: submission.artistName.trim(),
+    duration_seconds: submission.durationSeconds,
+    audio_url: audioUrl,
+    artwork_url: artworkUrl,
+    license_name: submission.licenseName.trim(),
+    license_url: submission.licenseUrl.trim(),
+    rights_confirmation: true,
+    permitted_uses: ["thoughts","reels","posts","spotlight","moments","editor"],
+    permitted_territories: submission.permittedTerritories,
+    attribution_text: submission.attributionText.trim(),
+    status: "pending"
+  });
+  if (error) {
+    await supabase.storage.from("passogram-music-submissions").remove([audioPath]);
+    if (artworkUrl) {
+      const artworkPath = artworkUrl.split("/passogram-music-submissions/")[1];
+      if (artworkPath) await supabase.storage.from("passogram-music-submissions").remove([decodeURIComponent(artworkPath)]);
+    }
+    throw error;
+  }
+}
