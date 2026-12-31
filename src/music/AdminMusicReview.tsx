@@ -21,8 +21,12 @@ export function AdminMusicReview() {
   useEffect(() => { void refresh(); }, [refresh]);
 
   const decide = async (track: PendingTrack, decision: "approved" | "rejected") => {
-    const note = decision === "rejected" ? window.prompt("Reason for rejection (optional):") ?? "" : "";
-    if (decision === "rejected" && note === null) return;
+    let note = "";
+    if (decision === "rejected") {
+      const response = window.prompt("Reason for rejection (optional):");
+      if (response === null) return;
+      note = response;
+    }
     setBusyId(track.id); setError("");
     try {
       await reviewMusicSubmission(track.id, decision, note);
