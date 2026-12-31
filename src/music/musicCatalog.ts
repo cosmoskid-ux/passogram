@@ -1,4 +1,5 @@
 import { supabase } from "../lib/supabase";
+import { searchMusicCatalog } from "./musicProviders";
 
 export type PassogramMusicSurface =
   | "thoughts" | "reels" | "posts" | "spotlight" | "moments" | "editor";
@@ -25,24 +26,7 @@ export type MusicAttachmentDraft = {
 };
 
 export async function searchApprovedMusic(query = "", surface?: PassogramMusicSurface) {
-  let request = supabase
-    .from("music_tracks")
-    .select("id,title,artist_name,duration_seconds,audio_url,preview_url,artwork_url,attribution_text,license_name,license_url,permitted_uses")
-    .eq("status", "approved")
-    .order("created_at", { ascending: false })
-    .limit(60);
-
-  if (query.trim()) {
-    const escaped = query.trim().replace(/[^\p{L}\p{N}\s-]/gu, " ").replace(/\s+/g, " ").trim();
-    request = request.or(`title.ilike.%${escaped}%,artist_name.ilike.%${escaped}%`);
-  }
-
-  const { data, error } = await request;
-  if (error) throw error;
-
-  return ((data ?? []) as MusicTrack[]).filter(track =>
-    !surface || track.permitted_uses.includes(surface)
-  );
+  return searchMusicCatalog(query, surface);
 }
 
 export async function saveMusicAttachment(
