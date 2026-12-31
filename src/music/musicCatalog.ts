@@ -139,19 +139,34 @@ export async function submitArtistTrack(submission: MusicSubmission) {
 }
 
 
+function getSubmissionObjectPath(url: string, bucket: string) {
+  const marker = `/object/public/${bucket}/`;
+  const index = url.indexOf(marker);
+  if (index < 0) throw new Error("The stored music upload path is invalid.");
+  return decodeURIComponent(url.slice(index + marker.length).split("?")[0]);
+}
+
 export async function getPendingMusicReviews() {
-  const { data: auth } = await supabase.auth.getUser();
+  const { data: auth, error: authError } = await supabase.auth.getUser();
+  if (authError) throw authError;
   const role = auth.user?.app_metadata?.role;
   const isAdmin = role === "admin" || role === "super_admin" || auth.user?.app_metadata?.is_admin === true;
   if (!isAdmin) throw new Error("You are not authorized to review music submissions.");
   const { data, error } = await supabase
     .from("music_tracks")
-    .select("id,title,artist_name,duration_seconds,audio_url,license_name,license_url,permitted_territories,attribution_text,created_at")
+    .select("id,title,artist_name,duration_seconds,audio_url,artwork_url,license_name,license_url,permitted_territories,attribution_text,created_at")
     .eq("status", "pending")
     .order("created_at", { ascending: true })
     .limit(100);
   if (error) throw error;
-  return data ?? [];
+  const tracks = data ?? [];
+  return Promise.all(tracks.map(async track => {
+    const audioPath = getSubmissionObjectPath(track.audio_url, "passogram-music-submissions");
+    const { data: signed, error: signedError } = await supabase.storage
+      .from("passogram-music-submissions").createSignedUrl(audioPath, 15 * 60);
+    if (signedError || !signed?.signedUrl) throw signedError ?? new Error("Could not prepare the private review preview.");
+    return { ...track, audio_url: signed.signedUrl };
+  }));
 }
 
 export async function reviewMusicSubmission(trackId: string, decision: "approved" | "rejected", note = "") {
@@ -162,12 +177,55 @@ export async function reviewMusicSubmission(trackId: string, decision: "approved
   if (!user || !(role === "admin" || role === "super_admin" || user.app_metadata?.is_admin === true)) {
     throw new Error("You are not authorized to review music submissions.");
   }
-  const { error } = await supabase.from("music_tracks").update({
-    status: decision,
-    moderation_note: note.trim() || null,
-    reviewed_by: user.id,
-    reviewed_at: new Date().toISOString(),
-    updated_at: new Date().toISOString()
-  }).eq("id", trackId).eq("status", "pending");
-  if (error) throw error;
+  const { data: track, error: trackError } = await supabase.from("music_tracks")
+    .select("id,audio_url,artwork_url,status")
+    .eq("id", trackId).eq("status", "pending").single();
+  if (trackError || !track) throw trackError ?? new Error("This submission is no longer pending.");
+
+  if (decision === "rejected") {
+    const { error } = await supabase.from("music_tracks").update({
+      status: "rejected", moderation_note: note.trim() || null,
+      reviewed_by: user.id, reviewed_at: new Date().toISOString(), updated_at: new Date().toISOString()
+    }).eq("id", trackId).eq("status", "pending");
+    if (error) throw error;
+    return;
+  }
+
+  const audioPath = getSubmissionObjectPath(track.audio_url, "passogram-music-submissions");
+  const { data: audioBlob, error: audioDownloadError } = await supabase.storage
+    .from("passogram-music-submissions").download(audioPath);
+  if (audioDownloadError || !audioBlob) throw audioDownloadError ?? new Error("Could not read the original audio.");
+  const extension = audioPath.split(".").pop()?.toLowerCase().replace(/[^a-z0-9]/g, "") || "audio";
+  const publishedAudioPath = `${trackId}/original.${extension}`;
+  const { error: audioUploadError } = await supabase.storage.from("passogram-music-library")
+    .upload(publishedAudioPath, audioBlob, { contentType: audioBlob.type || "application/octet-stream", upsert: false });
+  if (audioUploadError) throw audioUploadError;
+
+  let publishedArtworkPath: string | null = null;
+  try {
+    let artworkUrl: string | null = null;
+    if (track.artwork_url) {
+      const artworkPath = getSubmissionObjectPath(track.artwork_url, "passogram-music-submissions");
+      const { data: artworkBlob, error: artworkDownloadError } = await supabase.storage
+        .from("passogram-music-submissions").download(artworkPath);
+      if (artworkDownloadError || !artworkBlob) throw artworkDownloadError ?? new Error("Could not read the submitted artwork.");
+      const artworkExtension = artworkPath.split(".").pop()?.toLowerCase().replace(/[^a-z0-9]/g, "") || "image";
+      publishedArtworkPath = `${trackId}/artwork.${artworkExtension}`;
+      const { error: artworkUploadError } = await supabase.storage.from("passogram-music-library")
+        .upload(publishedArtworkPath, artworkBlob, { contentType: artworkBlob.type || "application/octet-stream", upsert: false });
+      if (artworkUploadError) throw artworkUploadError;
+      artworkUrl = supabase.storage.from("passogram-music-library").getPublicUrl(publishedArtworkPath).data.publicUrl;
+    }
+    const audioUrl = supabase.storage.from("passogram-music-library").getPublicUrl(publishedAudioPath).data.publicUrl;
+    const { error: updateError } = await supabase.from("music_tracks").update({
+      status: "approved", audio_url: audioUrl, artwork_url: artworkUrl,
+      moderation_note: note.trim() || null, reviewed_by: user.id,
+      reviewed_at: new Date().toISOString(), updated_at: new Date().toISOString()
+    }).eq("id", trackId).eq("status", "pending");
+    if (updateError) throw updateError;
+  } catch (error) {
+    const cleanup = [publishedAudioPath, ...(publishedArtworkPath ? [publishedArtworkPath] : [])];
+    await supabase.storage.from("passogram-music-library").remove(cleanup);
+    throw error;
+  }
 }
