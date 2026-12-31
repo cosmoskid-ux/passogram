@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Dispatch, SetStateAction, ChangeEvent, ReactNode } from "react";
 import {
-  ArrowLeft, Search, ChevronRight, ShieldCheck, LockKeyhole, Bell, Palette,
+  ArrowLeft, Search, ChevronRight, ShieldCheck, LockKeyhole, Bell, Palette, Music2,
   MessageCircle, UserRound, Database, Accessibility, CircleHelp, Info,
   LogOut, Smartphone, KeyRound, Mail, Check, Sun, Moon, Monitor,
   ShieldAlert, Settings2, Sparkles
@@ -38,6 +38,7 @@ type Props = {
   onEditProfile: () => void;
   followRequestsContent?: ReactNode;
   adminEntry?: ReactNode;
+  musicStudioContent?: ReactNode;
 };
 
 const categories = [
@@ -51,7 +52,8 @@ const categories = [
   { id: "accessibility", title: "Accessibility", description: "Text, motion and interface support", icon: Accessibility, group: "PREFERENCES" },
   { id: "management", title: "Account Management", description: "Data export, deactivation and deletion", icon: Settings2, group: "ACCOUNT" },
   { id: "help", title: "Help & Support", description: "Guides, reports and support", icon: CircleHelp, group: "SUPPORT" },
-  { id: "about", title: "About Passogram", description: "Version, policies and What's New", icon: Info, group: "SUPPORT" }
+  { id: "about", title: "About Passogram", description: "Version, policies and What's New", icon: Info, group: "SUPPORT" },
+  { id: "music", title: "Music Studio", description: "Submit original music and review licensing", icon: Music2, group: "SUPPORT" }
 ] as const;
 
 function ActiveSessionsPanel() {
@@ -188,6 +190,9 @@ export function SettingsScreen(props: Props) {
       <section className="ps-detail-group"><h2>COLOUR THEMES</h2><div className="universal-theme-grid">{props.themes.map(item => <button type="button" key={item.id} className={props.appearance.themeId === item.id ? "universal-theme-card is-selected" : "universal-theme-card"} onClick={() => props.setAppearance(current => ({ ...current, themeId: item.id, accent: item.accent }))}><span className="universal-theme-swatch" style={{ background: item.bg }}><i style={{ background: item.surface }}/><i style={{ background: props.appearance.themeId === item.id ? props.appearance.accent : item.accent }}/><b style={{ background: item.gold }}/></span><strong>{item.name}</strong>{props.appearance.themeId === item.id && <Check size={16}/>}</button>)}</div></section>
       <section className="ps-detail-group"><h2>PERSONALISE</h2><label className="appearance-colour-control"><span><strong>Accent colour</strong><small>Personalise buttons and highlights.</small></span><input type="color" value={props.appearance.accent} onChange={event => props.setAppearance(current => ({ ...current, accent: event.target.value }))}/></label><label className="appearance-background-picker"><Sparkles size={20}/><span><strong>Background image</strong><small>Choose an image from your device (up to 1.5 MB).</small></span><input type="file" accept="image/*" onChange={props.updateUniversalBackground}/></label>{props.appearance.backgroundImage && <button type="button" className="appearance-clear-background" onClick={() => props.setAppearance(current => ({ ...current, backgroundImage: "" }))}>Remove custom background</button>}</section>
       <div className="appearance-live-preview"><span className="section-kicker">LIVE PREVIEW</span><strong>Passogram, your way</strong><p>Your selected appearance is applied across the app.</p><span className="appearance-preview-action">Preview accent</span></div>
+    </> : section === "music" ? <>
+      <p className="ps-subtitle">A community-powered catalogue. Every track is checked before it can be used in Passogram content.</p>
+      {props.musicStudioContent}
     </> : <SettingsFeaturePanel
       section={section as SettingsFeatureSection}
       onEditProfile={props.onEditProfile}

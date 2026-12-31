@@ -430,3 +430,5 @@
 .studio-publish-progress-row progress::-webkit-progress-value{border-radius:99px;background:linear-gradient(90deg,#8c6bd2,#d5b8ff)}
 .studio-publish-progress-row progress::-moz-progress-bar{border-radius:99px;background:#b99aef}
 .studio-publish-progress-row strong{min-width:38px;color:#d9c7ff;font-size:.76rem;text-align:right;font-variant-numeric:tabular-nums}
+
+.studio-remove-soundtrack{align-self:flex-start;padding:5px 0;border:0;background:transparent;color:#c4b5fd;font-size:11px;font-weight:700;text-decoration:underline}

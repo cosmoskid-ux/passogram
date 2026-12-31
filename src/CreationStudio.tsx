@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ChangeEvent, type ReactNode } from "react";
 import {
   ArrowLeft, Check, ChevronDown, ChevronUp, Crop, Disc3, Eraser, Pipette,
-  Film, ImagePlus, Music2, Palette, Paintbrush, RotateCcw, RotateCw,
+  Film, ImagePlus, Palette, Paintbrush, RotateCcw, RotateCw,
   SlidersHorizontal, Smile, Sparkles, Sticker, Type, Undo2, Redo2, X, Plus,
   Search, Play, Trash2, FlipHorizontal2, FlipVertical2, Save, Image as ImageIcon, Volume2, VolumeX
 } from "lucide-react";
 import "./creation-studio.css";
 import { StickerLibrary } from "./StickerLibrary";
+import { MusicPicker } from "./music/MusicPicker";
+import { getApprovedMusicTrackById } from "./music/musicCatalog";
 import type { MomentCollection } from "./App";
 // Moment collections are selected after editing, before any Moment upload begins.
 
@@ -21,7 +23,7 @@ type SavedDraft = {
   brightness: number; contrast: number; saturation: number; warmth: number; highlights: number; shadows: number; sharpness: number;
   trimStart: number; trimEnd: number; videoMuted?: boolean; cropZoom?: number; cropX?: number; cropY?: number; location?: string; taggedPeople?: string; audience?: string; selectedTrack?: string | null; musicStart?: number; musicEnd?: number; cropRatio?: string; rotation?: number; flipX?: boolean; flipY?: boolean; updatedAt: number;
 };
-type PublishedItem = { id: string; type: CreationType; media: Blob; mediaName: string; additionalMedia?: Blob[]; additionalMediaNames?: string[]; caption: string; location?: string; taggedPeople?: string; audience?: string; selectedTrack?: string | null; trimStart?: number; trimEnd?: number; videoMuted?: boolean; filterStyle?: string; transformStyle?: string; textLayers?: TextLayer[]; stickers?: string[]; stickerTransforms?: Record<number,StickerTransform>; drawingDataUrl?: string; createdAt: number };
+type PublishedItem = { id: string; type: CreationType; media: Blob; mediaName: string; additionalMedia?: Blob[]; additionalMediaNames?: string[]; caption: string; location?: string; taggedPeople?: string; audience?: string; selectedTrack?: string | null; musicStart?: number; musicEnd?: number; trimStart?: number; trimEnd?: number; videoMuted?: boolean; filterStyle?: string; transformStyle?: string; textLayers?: TextLayer[]; stickers?: string[]; stickerTransforms?: Record<number,StickerTransform>; drawingDataUrl?: string; createdAt: number };
 
 export type MomentEditData = {
   id: string; mediaUrl: string; mediaType: string; caption: string;
@@ -283,12 +285,6 @@ async function deleteRecord(store: string, id: string) {
   db.close();
 }
 
-const musicSamples = [
-  { id: "open-skies", title: "Open Skies", artist: "Passogram Sessions", duration: "3:04" },
-  { id: "soft-horizons", title: "Soft Horizons", artist: "Passogram Library", duration: "3:32" },
-  { id: "golden-hour", title: "Golden Hour", artist: "Passogram Demo", duration: "3:16" },
-  { id: "midnight-walk", title: "Midnight Walk", artist: "Passogram Demo", duration: "3:48" }
-];
 const stickerChoices = ["✨", "⭐", "💜", "🌸", "🦋", "☀️", "🌙", "💫", "🎉", "🤍", "🔥", "🌿", "🥹", "😎", "💭", "📍"];
 const filterChoices = [
   { name: "Original", value: "none" }, { name: "Soft", value: "saturate(.82) contrast(.96)" },
@@ -380,7 +376,7 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
   const [taggedPeople, setTaggedPeople] = useState("");
   const [audience, setAudience] = useState("Everyone");
   const [selectedTrack, setSelectedTrack] = useState<string | null>(null);
-  const [musicSearch, setMusicSearch] = useState("");
+  const [selectedTrackDuration, setSelectedTrackDuration] = useState(0);
   const [musicStart, setMusicStart] = useState(0);
   const [musicEnd, setMusicEnd] = useState(30);
   const [filter, setFilter] = useState("none");
@@ -651,8 +647,20 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
     setTaggedPeople(draft.taggedPeople ?? "");
     setAudience(draft.audience ?? "Everyone");
     setSelectedTrack(draft.selectedTrack ?? null);
+    setSelectedTrackDuration(0);
     setMusicStart(draft.musicStart ?? 0);
     setMusicEnd(draft.musicEnd ?? 30);
+    if (draft.selectedTrack) {
+      const surface = draft.type === "Post" ? "posts" : "reels";
+      void getApprovedMusicTrackById(draft.selectedTrack, surface).then(track => {
+        setSelectedTrackDuration(track.duration_seconds);
+        setMusicStart(current => Math.min(current, Math.max(0, track.duration_seconds - 1)));
+        setMusicEnd(current => Math.min(Math.max(1, current), track.duration_seconds));
+      }).catch(() => {
+        setSelectedTrack(null);
+        showToast("The saved soundtrack is no longer available. Choose another track.");
+      });
+    }
     setCropRatio(draft.cropRatio ?? "Original");
     setRotation(draft.rotation ?? 0);
     setFlipX(draft.flipX ?? false);
@@ -1156,7 +1164,7 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
       await storeRecord(STORE_PUBLISHED, {
         id: destination.toLowerCase() + "-" + Date.now(), type: destination, media: uploadMedia, mediaName: uploadMediaName,
         ...(destination === "Post" ? { additionalMedia, additionalMediaNames } : {}),
-        caption, location, taggedPeople, audience, selectedTrack, ...publishEdits, createdAt: Date.now()
+        caption, location, taggedPeople, audience, selectedTrack, musicStart, musicEnd, ...publishEdits, createdAt: Date.now()
       } satisfies PublishedItem);
       await new Promise<void>((resolve, reject) => {
         const timeout = window.setTimeout(() => reject(new Error("The upload is taking too long. Your editor is still open; please try again.")), 120000);
@@ -1164,7 +1172,7 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
           detail: {
             type: destination, media: uploadMedia, mediaName: uploadMediaName,
             ...(destination === "Post" ? { additionalMedia, additionalMediaNames } : {}),
-            caption, location, taggedPeople, audience, selectedTrack, ...publishEdits,
+            caption, location, taggedPeople, audience, selectedTrack, musicStart, musicEnd, ...publishEdits,
             onProgress: (message: string) => setPublishStatus(message),
             onComplete: (error?: Error) => { window.clearTimeout(timeout); if (error) reject(error); else resolve(); }
           }
@@ -1859,11 +1867,20 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
         </div>}
       </div>}
       {tool === "Music" && <div className="studio-panel-content">
-        <label className="studio-search"><Search size={16}/><input value={musicSearch} onChange={event => setMusicSearch(event.target.value)} placeholder="Search songs or artists"/></label>
-        <p className="studio-muted">Sample catalogue preview. Licensed music and playback will be connected when the music catalogue is available.</p>
-        {musicSamples.filter(track => `${track.title} ${track.artist}`.toLowerCase().includes(musicSearch.toLowerCase())).map(track =>
-          <button type="button" key={track.id} className={selectedTrack === track.id ? "studio-track selected" : "studio-track"} onClick={() => setSelectedTrack(track.id)}><span className="studio-track-art"><Music2/></span><span><strong>{track.title}</strong><small>{track.artist} · {track.duration}</small></span><span>{selectedTrack === track.id ? <Check/> : <Play size={17}/>}</span></button>)}
-        {selectedTrack && <div className="studio-song-range"><strong>Choose song section</strong><div><label>Start <input type="range" min="0" max="150" value={musicStart} onChange={event => setMusicStart(Number(event.target.value))}/></label><label>End <input type="range" min="1" max="180" value={musicEnd} onChange={event => setMusicEnd(Number(event.target.value))}/></label></div><small>{musicStart}s – {Math.max(musicStart + 1, musicEnd)}s selected</small></div>}
+        <MusicPicker
+          surface={destination === "Post" ? "posts" : destination === "Reel" ? "reels" : destination === "Spotlight" ? "spotlight" : "moments"}
+          selectedTrackId={selectedTrack}
+          onSelect={track => {
+            setSelectedTrack(track?.id ?? null);
+            setSelectedTrackDuration(track?.duration_seconds ?? 0);
+            setMusicStart(0);
+            setMusicEnd(track ? Math.min(30, track.duration_seconds) : 30);
+          }}
+        />
+        {selectedTrack && <div className="studio-song-range"><strong>Choose song section</strong><div>
+          <label>Start <input type="range" min="0" max={Math.max(0, selectedTrackDuration - 1)} value={Math.min(musicStart, Math.max(0, selectedTrackDuration - 1))} onChange={event => setMusicStart(Number(event.target.value))}/></label>
+          <label>End <input type="range" min={Math.max(1, musicStart + 1)} max={Math.max(1, selectedTrackDuration)} value={Math.min(Math.max(musicStart + 1, musicEnd), Math.max(1, selectedTrackDuration))} onChange={event => setMusicEnd(Number(event.target.value))}/></label>
+        </div><small>{musicStart}s – {Math.min(selectedTrackDuration, Math.max(musicStart + 1, musicEnd))}s selected</small><button type="button" className="studio-remove-soundtrack" onClick={() => { setSelectedTrack(null); setSelectedTrackDuration(0); setMusicStart(0); setMusicEnd(30); }}>Remove soundtrack</button></div>}
       </div>}
       {tool === "GIFs" && <div className="studio-panel-content">
         <label className="studio-search"><Search size={16}/><input value={gifSearch} onChange={event => setGifSearch(event.target.value)} placeholder="Search GIPHY GIFs"/></label>

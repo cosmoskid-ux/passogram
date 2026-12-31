@@ -10,6 +10,11 @@ import type { SpotlightContent } from "./SpotlightViewer";
 import { MomentEngagement } from "./MomentEngagement";
 import { SnapsScreen } from "./SnapsScreen";
 import { SettingsScreen } from "./SettingsScreen";
+import { saveMusicAttachment } from "./music/musicCatalog";
+import { ArtistMusicSubmission } from "./music/ArtistMusicSubmission";
+import { AdminMusicReview } from "./music/AdminMusicReview";
+import { MusicPicker } from "./music/MusicPicker";
+import { MusicAttachmentPlayer } from "./music/MusicAttachmentPlayer";
 import type { SettingsAppearance } from "./SettingsScreen";
 import { WellnessReminders } from "./WellnessReminders";
 import { AsnoCompanion } from "./AsnoCompanion";
@@ -592,7 +597,7 @@ async function uploadSharedMedia(detail: {
     selected_track: detail.selectedTrack || null,
     trim_start: detail.trimStart ?? null,
     trim_end: detail.trimEnd ?? null,
-    video_muted: detail.videoMuted ?? false,
+    video_muted: detail.selectedTrack ? true : detail.videoMuted ?? false,
     filter_style: detail.filterStyle || null,
     transform_style: detail.transformStyle || null,
     text_layers: detail.textLayers ?? [],
@@ -691,8 +696,6 @@ type SharedMediaItem = {
   text_layers: NonNullable<SpotlightContent["textLayers"]>; stickers: string[];
   drawing_data_url: string | null; created_at: string; mediaUrl: string; moment_collection_id?: string | null; processing_status?: "processing" | "ready" | "failed"; processing_error?: string | null; mux_asset_id?: string | null; playback_variants?: { hls_path?: string; low?: string; medium?: string; high?: string } | null;
 };
-type MusicTrack = { id: string; title: string; artist: string; duration: number; category: "Popular" | "Suggested"; keywords: string; artwork: string; };
-
 function formatActivityLabel(timestamp: string) {
   const elapsed = Math.max(0, Date.now() - new Date(timestamp).getTime());
   const minutes = Math.floor(elapsed / 60000);
@@ -851,13 +854,6 @@ function NotificationsScreen({ items, loading, error, onBack, onMarkAllRead, onO
     </section>
   );
 }
-
-const MUSIC_TRACKS: MusicTrack[] = [
-  { id: "open-skies", title: "Open Skies", artist: "Passogram Sessions", duration: 184, category: "Popular", keywords: "horizon morning journey bright freedom sky", artwork: "sky" },
-  { id: "soft-horizons", title: "Soft Horizons", artist: "Passogram Library", duration: 212, category: "Popular", keywords: "calm sunset golden peaceful ambient", artwork: "sunset" },
-  { id: "golden-hour-demo", title: "Golden Hour", artist: "Passogram Demo", duration: 196, category: "Suggested", keywords: "warm light evening mellow", artwork: "gold" },
-  { id: "midnight-walk-demo", title: "Midnight Walk", artist: "Passogram Demo", duration: 228, category: "Suggested", keywords: "night city soft electronic", artwork: "night" }
-];
 
 type UniversalAppearance = SettingsAppearance;
 const UNIVERSAL_THEMES = [
@@ -1726,7 +1722,7 @@ function ReelsScreen({ reels, creatorProfiles, onStartSpotlight, selectedReelId,
         className="reel-video"
         autoPlay
         preload="auto"
-        muted={muted}
+        muted={muted || Boolean(currentReel?.selected_track)}
         loop
         playsInline
         onLoadStart={() => { setBuffering(true); if (claimFirstPlaybackNotice()) setShowFirstPlaybackNotice(true); }}
@@ -1778,7 +1774,7 @@ function ReelsScreen({ reels, creatorProfiles, onStartSpotlight, selectedReelId,
           <span className="reel-follow-label">• For You</span>
         </div>
         {reelCaption && <CaptionPreview caption={reelCaption} className="reel-caption" />}
-        <div className="reel-audio"><span className="reel-disc">♫</span><span>{currentReel?.selected_track || "Original audio · Passogram"}</span></div>
+        {currentReel?.selected_track ? <MusicAttachmentPlayer surface="reels" contentId={currentReel.id}/> : <div className="reel-audio"><span className="reel-disc">♫</span><span>Original audio · Passogram</span></div>}
         <RepostersDisplay kind="reel" itemId={activeReelId} count={repostCount} className="reel-reposters reel-reposters-float" />
       </div>
       <div className="reel-actions" aria-label="Reel actions">
@@ -1788,7 +1784,7 @@ function ReelsScreen({ reels, creatorProfiles, onStartSpotlight, selectedReelId,
         <button type="button" className="reel-action" onClick={shareReel} aria-label="Share Reel"><Send /><small>Share</small></button>
         <button type="button" className={saved ? "reel-action is-active" : "reel-action"} onClick={() => void toggleReelSave()} disabled={saveBusy} aria-pressed={saved} aria-label={saved ? "Remove Reel from Saved" : "Save Reel"}><Bookmark fill={saved ? "currentColor" : "none"} /><small>{saved ? "Saved" : "Save"}</small></button>
         <button type="button" className="reel-action spotlight-orb" onClick={() => onStartSpotlight(reelSource, currentReel?.media_name || "passogram-reel.mp4", reelCaption)} aria-label="Add Reel as Spotlight"><span><Star fill="currentColor" /></span><small>Spotlight</small></button>
-        <button type="button" className={`reel-action reel-sound ${muted ? "is-muted" : "is-unmuted"}`} onClick={() => void toggleReelSound()} aria-label={muted ? "Turn sound on" : "Mute Reel"} aria-pressed={muted}><span className="reel-sound-icon">{muted ? <Flame /> : <Volume2 />}</span><small>{muted ? "Sound off" : "Sound on"}</small></button>
+        {!currentReel?.selected_track && <button type="button" className={`reel-action reel-sound ${muted ? "is-muted" : "is-unmuted"}`} onClick={() => void toggleReelSound()} aria-label={muted ? "Turn sound on" : "Mute Reel"} aria-pressed={muted}><span className="reel-sound-icon">{muted ? <Flame /> : <Volume2 />}</span><small>{muted ? "Sound off" : "Sound on"}</small></button>}
         {(likeError || repostError || saveError) && <small className="reel-feedback" role="status">{likeError || repostError || saveError}</small>}
       </div>
       <div className="reel-progress-wrap">
@@ -1893,11 +1889,8 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileHandle, ownPr
   const [songStart, setSongStart] = useState(0);
   const [songEnd, setSongEnd] = useState(30);
   const [musicScreenOpen, setMusicScreenOpen] = useState(false);
-  const [musicSearch, setMusicSearch] = useState("");
-  const [musicCategory, setMusicCategory] = useState<"Popular" | "Saved" | "Favourite Music" | "Suggested">("Popular");
-  const [musicPreviewTrack, setMusicPreviewTrack] = useState<MusicTrack | null>(null);
-  const [savedMusic, setSavedMusic] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem("passogram-saved-music") || "[]"); } catch { return []; } });
-  const [favouriteMusic, setFavouriteMusic] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem("passogram-favourite-music") || "[]"); } catch { return []; } });
+  const [thoughtSelectedTrackId, setThoughtSelectedTrackId] = useState<string | null>(null);
+  const [thoughtSelectedTrackDuration, setThoughtSelectedTrackDuration] = useState(0);
   const [thoughtBusy, setThoughtBusy] = useState(false);
   const [thoughtError, setThoughtError] = useState("");
   const [thoughtStatus, setThoughtStatus] = useState("");
@@ -2009,6 +2002,11 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileHandle, ownPr
     setThoughtBusy(true); setThoughtError(""); setThoughtStatus("");
     try {
       const userId = await getOrCreatePassogramUserId();
+      if (ownThought?.id) {
+        const { error: oldMusicError } = await supabase.from("music_attachments")
+          .delete().eq("user_id", userId).eq("content_type", "thoughts").eq("content_id", ownThought.id);
+        if (oldMusicError) throw oldMusicError;
+      }
       const { error: expireError } = await supabase.from("thoughts")
         .delete().eq("user_id", userId);
       if (expireError) throw expireError;
@@ -2021,6 +2019,18 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileHandle, ownPr
       }).select("id,user_id,content,song_title,song_artist,lyrics,song_start_seconds,song_end_seconds,created_at,expires_at,text_color,text_size,text_align,thought_background,font_style").single();
       if (error) throw error;
       setOwnThought(data);
+      if (thoughtSelectedTrackId) {
+        try {
+          await saveMusicAttachment("thoughts", data.id, {
+            trackId: thoughtSelectedTrackId, startSeconds: songStart,
+            endSeconds: Math.max(songStart + 1, Math.min(songEnd, thoughtSelectedTrackDuration)),
+            musicVolume: 0.8
+          });
+        } catch (musicError) {
+          console.error("Thought was shared, but its selected music could not be attached:", musicError);
+          setThoughtError("Your Thought was shared, but its music couldn't be attached. Please try again.");
+        }
+      }
       setThoughtOpen(false); setThoughtEditOpen(false);
       setThoughtStatus("Your Thought has been shared.");
     } catch (error) {
@@ -2074,9 +2084,8 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileHandle, ownPr
     setLyrics("");
     setSongStart(0);
     setSongEnd(30);
-    setMusicPreviewTrack(null);
-    setMusicSearch("");
-    setMusicCategory("Popular");
+    setThoughtSelectedTrackId(null);
+    setThoughtSelectedTrackDuration(0);
     setTextColor("#f7fbfd");
     setTextSize("1.35rem");
     setTextAlign("center");
@@ -2090,33 +2099,7 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileHandle, ownPr
     setThoughtOpen(true);
   }
 
-  function persistMusicLists(nextSaved: string[], nextFavourites: string[]) {
-    setSavedMusic(nextSaved); setFavouriteMusic(nextFavourites);
-    localStorage.setItem("passogram-saved-music", JSON.stringify(nextSaved));
-    localStorage.setItem("passogram-favourite-music", JSON.stringify(nextFavourites));
-  }
-  function toggleMusicList(trackId: string, list: "saved" | "favourite") {
-    if (list === "saved") {
-      persistMusicLists(savedMusic.includes(trackId) ? savedMusic.filter(id => id !== trackId) : [...savedMusic, trackId], favouriteMusic);
-    } else {
-      persistMusicLists(savedMusic, favouriteMusic.includes(trackId) ? favouriteMusic.filter(id => id !== trackId) : [...favouriteMusic, trackId]);
-    }
-  }
-  const visibleMusicTracks = MUSIC_TRACKS.filter(track => {
-    const inCategory = musicCategory === "Popular" ? track.category === "Popular" : musicCategory === "Suggested" ? track.category === "Suggested" : musicCategory === "Saved" ? savedMusic.includes(track.id) : favouriteMusic.includes(track.id);
-    return inCategory && (!musicSearch.trim() || `${track.title} ${track.artist} ${track.keywords}`.toLowerCase().includes(musicSearch.trim().toLowerCase()));
-  });
-  function openMusicScreen() { setMusicSearch(""); setMusicCategory("Popular"); setMusicPreviewTrack(null); setMusicScreenOpen(true); }
-  function chooseMusicTrack(track: MusicTrack) { setMusicPreviewTrack(track); setSongStart(0); setSongEnd(Math.min(30, track.duration)); }
-  function attachMusicTrack() {
-    if (!musicPreviewTrack) return;
-    setSongTitle(musicPreviewTrack.title); setSongArtist(musicPreviewTrack.artist); setLyrics("");
-    setMusicPreviewTrack(null); setMusicScreenOpen(false);
-  }
-  function formatMusicTime(seconds: number) {
-    const safe = Math.max(0, Math.floor(seconds));
-    return `${Math.floor(safe / 60)}:${String(safe % 60).padStart(2, "0")}`;
-  }
+  function openMusicScreen() { setMusicScreenOpen(true); }
 
   async function deleteOwnThought() {
     if (!ownThought) return;
@@ -2718,6 +2701,7 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileHandle, ownPr
                 <p>{ownThought.lyrics}</p>
               </div>
             )}
+            <MusicAttachmentPlayer surface="thoughts" contentId={ownThought.id}/>
             <div className="thought-viewer-actions">
               <p className="thought-reply-private-note">Replies to your Thought are delivered to your private messages.</p>
               <button type="button" className={thoughtLiked ? "thought-viewer-like is-liked" : "thought-viewer-like"} onClick={() => void toggleThoughtLike()} disabled={thoughtLikeBusy} aria-label={thoughtLiked ? "Unlike Thought" : "Like Thought"} aria-pressed={thoughtLiked}><Heart size={21} fill={thoughtLiked ? "currentColor" : "none"}/></button>
@@ -2785,6 +2769,7 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileHandle, ownPr
             {selectedSharedThought.thought.lyrics?.trim() && (
               <div className="thought-lyrics"><p>{selectedSharedThought.thought.lyrics}</p></div>
             )}
+            <MusicAttachmentPlayer surface="thoughts" contentId={selectedSharedThought.thought.id}/>
             <div className="shared-thought-engagement">
               <div className="shared-thought-action-row">
                 <button type="button" className={sharedThoughtLiked ? "shared-thought-like is-liked" : "shared-thought-like"} onClick={() => void toggleSharedThoughtLike()} disabled={sharedThoughtLikeBusy} aria-label={sharedThoughtLiked ? "Unlike Thought" : "Like Thought"} aria-pressed={sharedThoughtLiked}>
@@ -2854,7 +2839,7 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileHandle, ownPr
               <button type="button" className="thought-song-disc" onClick={openMusicScreen} aria-label="Open music library"><span>𝅘𝅥𝅯</span></button>
               <button type="button" className="thought-edit-button" onClick={() => setThoughtEditOpen(true)} aria-label="Edit Thought"><Paintbrush size={23}/></button>
             </div>
-            {(songTitle || songArtist) && <div className="thought-song-selected"><Music2 size={15}/><span>{songTitle || "Song"}{songArtist ? ` · ${songArtist}` : ""}</span><button type="button" onClick={() => { setSongTitle(""); setSongArtist(""); setLyrics(""); setSongStart(0); setSongEnd(30); }} aria-label="Remove selected music">×</button></div>}
+            {(songTitle || songArtist) && <div className="thought-song-selected"><Music2 size={15}/><span>{songTitle || "Song"}{songArtist ? ` · ${songArtist}` : ""}</span><button type="button" onClick={() => { setSongTitle(""); setSongArtist(""); setLyrics(""); setSongStart(0); setSongEnd(30); setThoughtSelectedTrackId(null); setThoughtSelectedTrackDuration(0); }} aria-label="Remove selected music">×</button></div>}
             {thoughtError && <p className="thought-error" role="alert">{thoughtError}</p>}
           </section>
         </div>
@@ -2862,40 +2847,22 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileHandle, ownPr
 
       {musicScreenOpen && (
         <div className="music-screen-backdrop">
-          <section className="music-screen" role="dialog" aria-modal="true" aria-label="Passogram Music">
-            <header className="music-screen-header">
-              <button type="button" onClick={() => { setMusicScreenOpen(false); setMusicPreviewTrack(null); }} aria-label="Close music screen"><ArrowLeft size={21}/></button>
-              <div><span className="music-kicker">PASSOGRAM</span><h2>Music</h2></div><span className="music-header-note">♫</span>
-            </header>
-            <label className="music-search"><Search size={18}/><input value={musicSearch} onChange={event => setMusicSearch(event.target.value)} placeholder="Search songs, artists or lyrics" aria-label="Search songs, artists or lyrics"/></label>
-            <nav className="music-categories" aria-label="Music categories">
-              {(["Popular","Saved","Favourite Music","Suggested"] as const).map(category => <button type="button" key={category} className={musicCategory === category ? "is-active" : ""} onClick={() => setMusicCategory(category)}>{category}</button>)}
-            </nav>
-            <div className="music-library-label"><span>{musicCategory}</span><small>Sample catalogue</small></div>
-            <div className="music-results">
-              {visibleMusicTracks.length ? visibleMusicTracks.map(track => (
-                <article className="music-track-row" key={track.id}>
-                  <button type="button" className={`music-art music-art-${track.artwork}`} onClick={() => chooseMusicTrack(track)} aria-label={`Preview ${track.title}`}><Music2 size={24}/></button>
-                  <button type="button" className="music-track-copy" onClick={() => chooseMusicTrack(track)}><strong>{track.title}</strong><span>{track.artist}</span></button>
-                  <button type="button" className={savedMusic.includes(track.id) ? "music-list-action is-active" : "music-list-action"} onClick={() => toggleMusicList(track.id,"saved")} aria-label={savedMusic.includes(track.id) ? "Remove from Saved" : "Save song"}><Bookmark size={18} fill={savedMusic.includes(track.id) ? "currentColor" : "none"}/></button>
-                  <button type="button" className={favouriteMusic.includes(track.id) ? "music-list-action is-favourite" : "music-list-action"} onClick={() => toggleMusicList(track.id,"favourite")} aria-label={favouriteMusic.includes(track.id) ? "Remove from Favourite Music" : "Add to Favourite Music"}><Heart size={18} fill={favouriteMusic.includes(track.id) ? "currentColor" : "none"}/></button>
-                </article>
-              )) : <div className="music-empty"><Music2 size={27}/><strong>{musicSearch ? "No matching songs" : "Nothing here yet"}</strong><span>{musicSearch ? "Try another song, artist or lyric keyword." : "Songs you add to this collection will appear here."}</span></div>}
-            </div>
-            <p className="music-catalogue-note">Sample library only. Live music search and audio playback need a licensed music catalogue connection.</p>
-            {musicPreviewTrack && (
-              <div className="music-preview-panel">
-                <header><div><span>SONG PREVIEW</span><strong>{musicPreviewTrack.title}</strong><small>{musicPreviewTrack.artist}</small></div><button type="button" onClick={() => setMusicPreviewTrack(null)} aria-label="Close song preview">×</button></header>
-                <div className="music-trim-heading"><strong>Trim your song</strong><span>{formatMusicTime(songEnd-songStart)} selected</span></div>
-                <div className="music-waveform" aria-label="Audio trimming timeline">{Array.from({length:44},(_,i)=><i key={i} style={{height:`${12+((i*17+7)%25)}px`}}/>)}<div className="music-trim-window" style={{left:`${songStart/musicPreviewTrack.duration*100}%`,width:`${(songEnd-songStart)/musicPreviewTrack.duration*100}%`}}/></div>
-                <div className="music-range-controls">
-                  <label>Start <input type="range" min="0" max={Math.max(1,musicPreviewTrack.duration-5)} step="1" value={songStart} onChange={event => setSongStart(Math.min(Number(event.target.value),songEnd-5))}/><b>{formatMusicTime(songStart)}</b></label>
-                  <label>End <input type="range" min={songStart+5} max={musicPreviewTrack.duration} step="1" value={Math.max(songStart+5,songEnd)} onChange={event => setSongEnd(Number(event.target.value))}/><b>{formatMusicTime(songEnd)}</b></label>
-                </div>
-                <p className="music-preview-unavailable">Audio preview will be available when the music catalogue is connected.</p>
-                <button type="button" className="music-attach-button" onClick={attachMusicTrack}>Add to Thought</button>
-              </div>
-            )}
+          <section className="music-screen">
+          <MusicPicker
+            surface="thoughts"
+            selectedTrackId={thoughtSelectedTrackId}
+            onClose={() => setMusicScreenOpen(false)}
+            onSelect={track => {
+              setThoughtSelectedTrackId(track?.id ?? null);
+              setThoughtSelectedTrackDuration(track?.duration_seconds ?? 0);
+              setSongTitle(track?.title ?? "");
+              setSongArtist(track?.artist_name ?? "");
+              setLyrics("");
+              setSongStart(0);
+              setSongEnd(track ? Math.min(30, track.duration_seconds) : 30);
+              setMusicScreenOpen(false);
+            }}
+          />
           </section>
         </div>
       )}
@@ -3513,7 +3480,7 @@ export default function App() {
 
   useEffect(() => {
     const handleCreationPublished = (event: Event) => {
-      const detail = (event as CustomEvent<{ type: "Spotlight" | "Moments" | "Post" | "Reel"; media: Blob; mediaName: string; additionalMedia?: Blob[]; additionalMediaNames?: string[]; caption: string; location?: string; taggedPeople?: string; audience?: string; selectedTrack?: string | null; trimStart?: number; trimEnd?: number; videoMuted?: boolean; filterStyle?: string; transformStyle?: string; textLayers?: NonNullable<SpotlightContent["textLayers"]>; stickers?: string[]; drawingDataUrl?: string; momentCollectionId?: string; collectionTitle?: string; setAsCover?: boolean; coverMedia?: Blob; coverMediaName?: string; onProgress?: (message: string) => void; onComplete?: (error?: Error) => void }>).detail;
+      const detail = (event as CustomEvent<{ type: "Spotlight" | "Moments" | "Post" | "Reel"; media: Blob; mediaName: string; additionalMedia?: Blob[]; additionalMediaNames?: string[]; caption: string; location?: string; taggedPeople?: string; audience?: string; selectedTrack?: string | null; musicStart?: number; musicEnd?: number; trimStart?: number; trimEnd?: number; videoMuted?: boolean; filterStyle?: string; transformStyle?: string; textLayers?: NonNullable<SpotlightContent["textLayers"]>; stickers?: string[]; drawingDataUrl?: string; momentCollectionId?: string; collectionTitle?: string; setAsCover?: boolean; coverMedia?: Blob; coverMediaName?: string; onProgress?: (message: string) => void; onComplete?: (error?: Error) => void }>).detail;
       if (!detail?.media) return;
       if (detail.type === "Spotlight") {
         void (async () => {
@@ -3566,7 +3533,7 @@ export default function App() {
               caption: detail.caption ?? "",
               trim_start: detail.trimStart ?? null,
               trim_end: detail.trimEnd ?? null,
-              video_muted: detail.videoMuted ?? false,
+              video_muted: detail.selectedTrack ? true : detail.videoMuted ?? false,
               filter_style: detail.filterStyle ?? null,
               transform_style: detail.transformStyle ?? null,
               text_layers: detail.textLayers ?? [],
@@ -3579,6 +3546,17 @@ export default function App() {
               if (uploadId) await supabase.functions.invoke("mux-cancel-upload", { body: { uploadId } }).catch(() => undefined);
               else await supabase.storage.from("spotlight-media").remove([mediaPath]);
               throw insertError ?? new Error("Passogram could not save your Spotlight.");
+            }
+            if (detail.selectedTrack) {
+              try {
+                await saveMusicAttachment("spotlight", inserted.id, {
+                  trackId: detail.selectedTrack, startSeconds: detail.musicStart ?? 0,
+                  endSeconds: Math.max((detail.musicStart ?? 0) + 1, detail.musicEnd ?? 30), musicVolume: 0.8
+                });
+              } catch (musicError) {
+                console.error("Spotlight published, but its selected music could not be attached:", musicError);
+                window.alert("Your Spotlight was saved, but its selected music couldn't be attached. Please edit it and try again.");
+              }
             }
             if (uploadId) {
               const { data: linkData, error: linkError } = await supabase.functions.invoke("mux-link-spotlight", {
@@ -3670,6 +3648,18 @@ export default function App() {
               }
             } else {
               shared = await uploadSharedMedia(mediaDetail);
+            }
+            if (detail.selectedTrack) {
+              const musicSurface = detail.type === "Post" ? "posts" : detail.type === "Reel" ? "reels" : "moments";
+              try {
+                await saveMusicAttachment(musicSurface, shared.id, {
+                  trackId: detail.selectedTrack, startSeconds: detail.musicStart ?? 0,
+                  endSeconds: Math.max((detail.musicStart ?? 0) + 1, detail.musicEnd ?? 30), musicVolume: 0.8
+                });
+              } catch (musicError) {
+                console.error("Content published, but its selected music could not be attached:", musicError);
+                window.alert("Your content was saved, but its selected music couldn't be attached. Please edit it and try again.");
+              }
             }
             const chosenCoverId = createdCoverItem?.id ?? (detail.setAsCover ? shared.id : null);
             if (detail.type === "Moments" && collectionId) {
@@ -5658,6 +5648,7 @@ export default function App() {
               <ChevronDown size={17} className="official-users-entry-arrow"/>
             </button>
           ) : null}
+          musicStudioContent={<div className="passogram-music-settings-content"><ArtistMusicSubmission/><AdminMusicReview/></div>}
           followRequestsContent={
             <section className="ps-detail-group">
               <h2>FOLLOW REQUESTS <span>{followRequests.length}</span></h2>
@@ -6086,6 +6077,7 @@ export default function App() {
                     <div className="media-caption"><CaptionPreview caption={post.caption} className="media-caption-copy" /><span>♫ {post.track}</span>{post.ownerId !== currentUserIdForFeed && <button type="button" className="post-follow-inline" onClick={() => openProfile({ id: post.ownerId, name: post.name, handle: post.handle, initials: post.initials ?? "P", tone: post.tone ?? "violet", bio: "", avatarUrl: post.avatarUrl ?? null })}>Follow</button>}</div>
                     <RepostersDisplay kind="post" itemId={post.id} count={postEngagementCounts[post.id]?.reposts ?? 0} className="post-reposters-float" />
                   </div>
+                  {"mediaItem" in post && post.mediaItem && <MusicAttachmentPlayer surface="posts" contentId={post.id}/>}
                   <div className="post-actions">
                     <div className="post-actions-left">
                       <button className={`action-button ${liked.includes(post.id) ? "liked" : ""}`} type="button" onClick={() => void toggleLike(post.id)} disabled={postLikeBusyIds.includes(post.id)} aria-label={`${liked.includes(post.id) ? "Unlike" : "Like"} post, ${postEngagementCounts[post.id]?.likes ?? 0} likes`}><Heart size={22} fill={liked.includes(post.id) ? "currentColor" : "none"} /><span className="action-count">{postEngagementCounts[post.id]?.likes ?? 0}</span></button>
@@ -6223,6 +6215,7 @@ export default function App() {
               <span>{activeProfileMoment.owner === "@you" ? myProfileName : profiles.find(profile => profile.handle === activeProfileMoment.owner)?.name ?? "Passogram user"}</span>
               <small>{activeProfileMoment.createdAt}</small>
               <p>{activeProfileMoment.caption}</p>
+              { /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(activeProfileMoment.id) && <MusicAttachmentPlayer surface="moments" contentId={activeProfileMoment.id}/> }
             </div>
             { /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(activeProfileMoment.id) && (
               <MomentEngagement
