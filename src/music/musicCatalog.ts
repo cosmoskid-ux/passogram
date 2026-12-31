@@ -33,7 +33,7 @@ export async function searchApprovedMusic(query = "", surface?: PassogramMusicSu
     .limit(60);
 
   if (query.trim()) {
-    const escaped = query.trim().replace(/[^\\p{L}\\p{N}\\s-]/gu, " ").replace(/\\s+/g, " ").trim();
+    const escaped = query.trim().replace(/[^\p{L}\p{N}\s-]/gu, " ").replace(/\s+/g, " ").trim();
     request = request.or(`title.ilike.%${escaped}%,artist_name.ilike.%${escaped}%`);
   }
 
