@@ -65,7 +65,7 @@ export function ArtistMusicSubmission() {
     try {
       await submitArtistTrack({
         title, artistName, durationSeconds: duration, licenseName, licenseUrl,
-        permittedTerritories: territories.split(",").map(value => value.trim()).filter(Boolean),
+        permittedTerritories: territories.split(",").map(value => value.trim().toLowerCase()).filter(Boolean),
         attributionText: attribution, audioFile: audio, artworkFile: artwork
       });
       setMessage("Submission received. Your track is pending Passogram's rights review and won't appear in the music library until approved.");
@@ -88,7 +88,7 @@ export function ArtistMusicSubmission() {
       <label className="passogram-artist-field">Cover artwork <span>Optional · JPG, PNG or WebP, up to 5 MB</span><input type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>chooseArtwork(e.target.files?.[0])}/></label>
       <label className="passogram-artist-field">Licence name<input required maxLength={120} value={licenseName} onChange={e=>setLicenseName(e.target.value)} placeholder="Direct licence granted to Passogram"/></label>
       <label className="passogram-artist-field">Licence document URL<input required type="url" value={licenseUrl} onChange={e=>setLicenseUrl(e.target.value)} placeholder="https://…"/></label>
-      <label className="passogram-artist-field">Permitted territories<input required value={territories} onChange={e=>setTerritories(e.target.value)} placeholder="Worldwide or list countries"/></label>
+      <label className="passogram-artist-field">Permitted territories <span>For launch, tracks must be licensed worldwide. Regional-only licences can be supported after territory restrictions are built.</span><input required value={territories} onChange={e=>setTerritories(e.target.value)} placeholder="Worldwide"/></label>
       <label className="passogram-artist-field">Required attribution<input required maxLength={240} value={attribution} onChange={e=>setAttribution(e.target.value)} placeholder="Credit text Passogram should display"/></label>
       <label className="passogram-artist-consent"><input type="checkbox" checked={rightsConfirmed} onChange={e=>setRightsConfirmed(e.target.checked)}/><span>I own or control the necessary rights and have authority to grant Passogram permission to host, stream, and let users synchronize this track with Thoughts, Reels, Posts, Spotlight, Moments and the Passogram Editor in the territories listed above. I have disclosed any co-writers, samples, performers, publishers or other rights holders whose permission is required.</span></label>
       <button className="passogram-artist-submit" type="submit" disabled={submitting || !rightsConfirmed}>{submitting ? "Submitting…" : <><UploadCloud size={17}/> Submit for review</>}</button>
