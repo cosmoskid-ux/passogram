@@ -50,13 +50,18 @@ type ChatMessage = {
   duration?: number;
   readAt?: string | null;
   persisted?: boolean;
+  gameInvite?: { matchId: string; gameId: string };
 };
 
+import { decodeGameInvite, GameInviteCard } from "./games/GameInviteCard";
+import { challenge, GAMES, type GameId } from "./games/api";
 const GIPHY_MESSAGE_PREFIX = "[[PASSOGRAM_GIPHY]]";
 const STICKER_MESSAGE_PREFIX = "[[PASSOGRAM_STICKER]]";
 const DIRECT_MEDIA_MESSAGE_PREFIX = "[[PASSOGRAM_DIRECT_MEDIA]]";
 const THOUGHT_REPLY_MESSAGE_PREFIX = "[[PASSOGRAM_THOUGHT_REPLY]]";
-function decodeChatMessageBody(body: string): { text: string; imageUrl?: string; kind?: "sticker" | "voice"; mediaPath?: string; mediaIsVideo?: boolean; mediaIsAudio?: boolean; duration?: number; thoughtCard?: ChatMessage["thoughtCard"] } {
+function decodeChatMessageBody(body: string): { text: string; imageUrl?: string; kind?: "sticker" | "voice"; mediaPath?: string; mediaIsVideo?: boolean; mediaIsAudio?: boolean; duration?: number; thoughtCard?: ChatMessage["thoughtCard"]; gameInvite?: ChatMessage["gameInvite"] } {
+  const invite = decodeGameInvite(body);
+  if (invite) return { text: invite.label, gameInvite: { matchId: invite.matchId, gameId: invite.gameId } };
   if (body.startsWith(THOUGHT_REPLY_MESSAGE_PREFIX)) {
     try {
       const payload = JSON.parse(body.slice(THOUGHT_REPLY_MESSAGE_PREFIX.length)) as {
@@ -1286,7 +1291,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
   const [attachmentOpen, setAttachmentOpen] = useState(false);
   const [attachmentClosing, setAttachmentClosing] = useState(false);
   const [gameOpen, setGameOpen] = useState(false);
-  const [selectedGame, setSelectedGame] = useState("Quick Quiz");
+  const [selectedGame, setSelectedGame] = useState<GameId>("tic-tac-toe");
   const [composerColour, setComposerColour] = useState(() => {
     try { return localStorage.getItem(`passogram-composer-${person.handle}`) || "#191e32"; } catch { return "#191e32"; }
   });
@@ -2106,9 +2111,18 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     showToast(`${label} sharing will be connected with the messaging services.`);
   }
 
-  function sendGameInvite() {
-    sendMessage(undefined, `🎮 Game invitation: ${selectedGame}`);
+  async function sendGameInvite() {
+    if (!messagePeerId) { showToast("This Passogram conversation isn't ready yet. Please try again."); return; }
     setGameOpen(false);
+    try {
+      // The database creates the match and posts the invitation message together.
+      await challenge(selectedGame, [messagePeerId]);
+      pendingOwnMessageScrollRef.current = true;
+      setShowFirstContactIntro(false);
+    } catch (error) {
+      console.error("Passogram game invitation could not be sent:", error);
+      showToast(error instanceof Error ? error.message : "Your invitation couldn't be sent. Please try again.");
+    }
   }
 
   function openMessageMenu(messageId: string) {
@@ -2439,6 +2453,8 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
                       <div className="private-message-bubble private-message-voice-bubble" onPointerDown={event => startMessageLongPress(event, message.id)} onPointerMove={moveMessageGesture} onPointerUp={finishMessageGesture} onPointerLeave={finishMessageGesture} onPointerCancel={finishMessageGesture} style={{touchAction:"pan-y"}} onContextMenu={event => { event.preventDefault(); openMessageMenu(message.id); }}>
                         <VoiceMessageBubble src={message.audioUrl} duration={message.duration || 0} initials={message.fromMe ? (ownProfileName.trim().charAt(0).toUpperCase() || "Y") : person.initials} tone={message.fromMe ? "violet" : person.tone} fromMe={message.fromMe} avatarUrl={message.fromMe ? ownProfileAvatarUrl : person.avatarUrl} senderName={message.fromMe ? ownProfileName : person.name}/>
                       </div>
+                     ) : message.gameInvite ? (
+                      <GameInviteCard {...message.gameInvite} />
                      ) : message.thoughtCard ? (
                       <div className="private-thought-reply-message">
                         <div className="private-thought-reply-card" style={{
@@ -2711,8 +2727,8 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
       {gameOpen && <div className="private-menu-backdrop" onClick={() => setGameOpen(false)}><section className="private-menu-panel private-game-panel" role="dialog" aria-modal="true" aria-label="Game invitation" onClick={event => event.stopPropagation()}>
         <header><strong>Invite to play</strong><button type="button" onClick={() => setGameOpen(false)} aria-label="Close"><X size={18}/></button></header>
         <p>Choose a game to play together.</p>
-        {["Quick Quiz","Word Challenge","Tic-Tac-Toe","Chess"].map(game => <button type="button" className={selectedGame === game ? "private-game-choice is-selected" : "private-game-choice"} key={game} onClick={() => setSelectedGame(game)}><Gamepad2 size={17}/>{game}{selectedGame === game && <Check size={15}/>}</button>)}
-        <button type="button" className="private-apply-theme" onClick={sendGameInvite}>Send game invitation</button>
+        {GAMES.map(game => <button type="button" className={selectedGame === game.id ? "private-game-choice is-selected" : "private-game-choice"} key={game.id} onClick={() => setSelectedGame(game.id)}><Gamepad2 size={17}/>{game.name}{selectedGame === game.id && <Check size={15}/>}</button>)}
+        <button type="button" className="private-apply-theme" onClick={() => void sendGameInvite()}>Send game invitation</button>
       </section></div>}
 
       {incomingCall && callStage === "idle" && (

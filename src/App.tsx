@@ -18,6 +18,7 @@ import { MusicAttachmentPlayer } from "./music/MusicAttachmentPlayer";
 import type { SettingsAppearance } from "./SettingsScreen";
 import { WellnessReminders } from "./WellnessReminders";
 import { AsnoCompanion } from "./AsnoCompanion";
+import { decodeGameInvite } from "./games/GameInviteCard";
 import { unregisterPushDevice } from "./lib/pushNotifications";
 import {
   ArrowLeft, Bookmark, Heart, House, MessageCircle, MoreHorizontal, Plus,
@@ -32,6 +33,7 @@ const ProfileEditor = lazy(() => import("./ProfileEditor").then(module => ({ def
 const PrivateChatScreen = lazy(() => import("./PrivateChat").then(module => ({ default: module.PrivateChatScreen })));
 const NewMessageScreen = lazy(() => import("./PrivateChat").then(module => ({ default: module.NewMessageScreen })));
 const GroupChatsScreen = lazy(() => import("./GroupChats"));
+const GamesScreen = lazy(() => import("./games/GamesScreen").then(module => ({ default: module.GamesScreen })));
 // Group conversations currently use a local-first prototype; live sync is a later backend phase.
 const CreationStudio = lazy(() => import("./CreationStudio").then(module => ({ default: module.CreationStudio })));
 const SpotlightViewer = lazy(() => import("./SpotlightViewer").then(module => ({ default: module.SpotlightViewer })));
@@ -2279,6 +2281,8 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileHandle, ownPr
     { label: "Education", icon: GraduationCap }
   ];
   const inboxMessageText = (body: string) => {
+    const gameInvite = decodeGameInvite(body);
+    if (gameInvite) return gameInvite.label;
     const prefix = "[[PASSOGRAM_THOUGHT_REPLY]]";
     if (!body.startsWith(prefix)) return body;
     try {
@@ -2619,7 +2623,10 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileHandle, ownPr
             className="messages-shortcut"
             key={label}
             onPointerDown={() => { if (label === "Groups") void import("./GroupChats"); }}
-            onClick={() => { if (label === "Groups") setGroupsOpen(true); }}
+            onClick={() => {
+              if (label === "Groups") setGroupsOpen(true);
+              if (label === "Games") window.dispatchEvent(new CustomEvent("passogram-open-game", { detail: null }));
+            }}
           >
             <span className="messages-shortcut-icon"><Icon size={19} strokeWidth={1.75} /></span>
             <span>{label}</span>
@@ -3005,6 +3012,17 @@ export default function App() {
     return () => window.clearTimeout(idleTimer);
   }, [dockExpanded, dockLastInteraction]);
   const [pendingMessageUserId, setPendingMessageUserId] = useState<string | null>(null);
+  const [gameMatchId, setGameMatchId] = useState<string | null>(null);
+  useEffect(() => {
+    // Chat invitations and the Games shortcut ask the shell to show Games.
+    const openGames = (event: Event) => {
+      const matchId = (event as CustomEvent<string | null>).detail;
+      setSelectedProfile(null); setSearchOpen(false); setSettingsOpen(false);
+      setGameMatchId(matchId || null); setActiveTab("Games");
+    };
+    window.addEventListener("passogram-open-game", openGames);
+    return () => window.removeEventListener("passogram-open-game", openGames);
+  }, []);
   const [pendingPushNotification, setPendingPushNotification] = useState<{ id?: string; announcementId?: string } | null>(null);
   useEffect(() => { try { const target = sessionStorage.getItem("passogram:open-message-user:v1"); if (target) { sessionStorage.removeItem("passogram:open-message-user:v1"); setPendingMessageUserId(target); setActiveTab("Messages"); } } catch { /* optional onboarding handoff */ } }, []);
   useEffect(() => {
@@ -4381,7 +4399,7 @@ export default function App() {
   useEffect(() => {
     const initialRoute = {
       activeTab, selectedProfile, searchOpen, settingsOpen,
-      activeCollectionReel, profileEditOpen
+      activeCollectionReel, profileEditOpen, gameMatchId
     };
     window.history.replaceState({ ...(window.history.state ?? {}), passogramRoute: initialRoute }, "", window.location.href);
     const handleDeviceBack = (event: PopStateEvent) => {
@@ -4395,6 +4413,7 @@ export default function App() {
       setSettingsOpen(Boolean(route.settingsOpen));
       setActiveCollectionReel(route.activeCollectionReel ?? null);
       setProfileEditOpen(Boolean(route.profileEditOpen));
+      setGameMatchId(route.gameMatchId ?? null);
     };
     window.addEventListener("popstate", handleDeviceBack);
     return () => window.removeEventListener("popstate", handleDeviceBack);
@@ -4407,7 +4426,7 @@ export default function App() {
     }
     const route = {
       activeTab, selectedProfile, searchOpen, settingsOpen,
-      activeCollectionReel, profileEditOpen
+      activeCollectionReel, profileEditOpen, gameMatchId
     };
     if (restoringNavigationRef.current) {
       restoringNavigationRef.current = false;
@@ -4416,7 +4435,7 @@ export default function App() {
     }
     window.history.pushState({ ...(window.history.state ?? {}), passogramRoute: route }, "", window.location.href);
     navigationDepthRef.current += 1;
-  }, [activeTab, selectedProfile, searchOpen, settingsOpen, activeCollectionReel, profileEditOpen]);
+  }, [activeTab, selectedProfile, searchOpen, settingsOpen, activeCollectionReel, profileEditOpen, gameMatchId]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -5727,6 +5746,9 @@ export default function App() {
         </section>
       ) : activeCollectionReel ? (
         <ReelsScreen reels={remoteMedia.filter(item => item.content_type === "Reel" && item.media_mime_type.startsWith("video/"))} creatorProfiles={reelCreatorProfiles} selectedReelId={activeCollectionReel.id} onClose={goBack} onStartSpotlight={(url, name, caption) => void startSpotlightFromSource(url, name, caption)} />
+      ) : activeTab === "Games" ? (
+        <Suspense fallback={<ScreenLoading />}><GamesScreen matchId={gameMatchId} onOpenMatch={setGameMatchId}
+          onCloseMatch={() => setGameMatchId(null)} onBack={() => setActiveTab("Messages")} /></Suspense>
       ) : activeTab === "Reels" ? (
         <ReelsScreen reels={remoteMedia.filter(item => item.content_type === "Reel" && item.media_mime_type.startsWith("video/"))} creatorProfiles={reelCreatorProfiles} onStartSpotlight={(url, name, caption) => void startSpotlightFromSource(url, name, caption)} />
       ) : activeTab === "Messages" ? (
