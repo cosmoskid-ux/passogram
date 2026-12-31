@@ -265,3 +265,26 @@ export async function getApprovedMusicTrackById(trackId: string, surface: Passog
   if (!track.permitted_uses.includes(surface)) throw new Error("This track is no longer licensed for this content type.");
   return track;
 }
+
+export type ArtistMusicSubmissionRecord = {
+  id: string;
+  title: string;
+  artist_name: string;
+  status: "pending" | "approved" | "rejected" | "withdrawn";
+  moderation_note: string | null;
+  created_at: string;
+  reviewed_at: string | null;
+};
+
+export async function listMyMusicSubmissions(): Promise<ArtistMusicSubmissionRecord[]> {
+  const { data: auth, error: authError } = await supabase.auth.getUser();
+  if (authError) throw authError;
+  if (!auth.user) throw new Error("Sign in to view your music submissions.");
+  const { data, error } = await supabase.from("music_tracks")
+    .select("id,title,artist_name,status,moderation_note,created_at,reviewed_at")
+    .eq("artist_id", auth.user.id)
+    .order("created_at", { ascending: false })
+    .limit(50);
+  if (error) throw error;
+  return (data ?? []) as ArtistMusicSubmissionRecord[];
+}
