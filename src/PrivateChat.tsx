@@ -127,6 +127,28 @@ async function resolveDirectChatMedia(message: ChatMessage): Promise<ChatMessage
   return message.mediaIsVideo ? { ...message, videoUrl: data.signedUrl } : { ...message, imageUrl: data.signedUrl };
 }
 
+async function resolveDirectChatMediaBatch(messages: ChatMessage[]): Promise<ChatMessage[]> {
+  const mediaMessages = messages.filter(message => Boolean(message.mediaPath));
+  if (!mediaMessages.length) return messages;
+  const { data, error } = await supabase.storage.from("passogram-media")
+    .createSignedUrls(mediaMessages.map(message => message.mediaPath!), 7 * 24 * 60 * 60);
+  if (error) throw error;
+  const urls = new Map((data ?? []).map(item => [item.path, item.signedUrl]));
+  return messages.map(message => {
+    if (!message.mediaPath) return message;
+    const signedUrl = urls.get(message.mediaPath);
+    if (!signedUrl) return {
+      ...message,
+      text: message.mediaIsVideo ? "Video unavailable" : "Photo unavailable",
+      mediaPath: undefined
+    };
+    if (message.mediaIsAudio) return { ...message, audioUrl: signedUrl };
+    return message.mediaIsVideo
+      ? { ...message, videoUrl: signedUrl }
+      : { ...message, imageUrl: signedUrl };
+  });
+}
+
 type PrivateChatProps = {
   person: ChatPerson;
   initialPreview?: string;
@@ -324,6 +346,9 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     fromMe: initialPreview.startsWith("You:"),
     time: "10:42"
   }] : []);
+  const [hasOlderMessages, setHasOlderMessages] = useState(false);
+  const [loadingOlderMessages, setLoadingOlderMessages] = useState(false);
+  const loadOlderMessagesRef = useRef<(() => void) | null>(null);
   const [draft, setDraft] = useState("");
   const messageInputRef = useRef<HTMLTextAreaElement>(null);
   const historyRef = useRef<HTMLDivElement>(null);
@@ -348,6 +373,11 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
     hasInitialChatScrollRef.current = false;
     shouldAutoScrollRef.current = true;
     pendingOwnMessageScrollRef.current = false;
+  }, [person.handle]);
+  useEffect(() => {
+    setHasOlderMessages(false);
+    setLoadingOlderMessages(false);
+    loadOlderMessagesRef.current = null;
   }, [person.handle]);
 
   useEffect(() => {
@@ -484,39 +514,28 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
         if (!active) return;
         setMessagePeerId(peerId);
 
-        // Fetch each direction independently. This avoids an ambiguous OR
-        // filter and pages through long conversations instead of silently
-        // truncating history at a fixed 500-message limit.
-        const pageSize = 500;
-        const fetchMessageDirection = async (senderId: string, recipientId: string) => {
-          const directionRows: Array<{
-            id: string;
-            sender_id: string;
-            recipient_id: string;
-            body: string;
-            created_at: string;
-            read_at: string | null;
-            reply_to_id: string | null;
-          }> = [];
-          for (let offset = 0; ; offset += pageSize) {
-            const { data: page, error } = await supabase.from("direct_messages")
-              .select("id,sender_id,recipient_id,body,created_at,read_at,reply_to_id")
-              .eq("sender_id", senderId)
-              .eq("recipient_id", recipientId)
-              .order("created_at", { ascending: true })
-              .order("id", { ascending: true })
-              .range(offset, offset + pageSize - 1);
-            if (error) throw error;
-            directionRows.push(...(page ?? []));
-            if (!page || page.length < pageSize) break;
-          }
-          return directionRows;
+        // Load the newest 100 messages per direction first. Older history is
+        // fetched only when the user asks for it, so opening a long chat stays fast.
+        const pageSize = 100;
+        const fetchMessageDirection = async (senderId: string, recipientId: string, offset = 0) => {
+          const { data: page, error } = await supabase.from("direct_messages")
+            .select("id,sender_id,recipient_id,body,created_at,read_at,reply_to_id")
+            .eq("sender_id", senderId)
+            .eq("recipient_id", recipientId)
+            .order("created_at", { ascending: false })
+            .order("id", { ascending: false })
+            .range(offset, offset + pageSize - 1);
+          if (error) throw error;
+          return page ?? [];
         };
         const [sentRows, receivedRows] = await Promise.all([
           fetchMessageDirection(currentUserId!, peerId),
           fetchMessageDirection(peerId, currentUserId!)
         ]);
         if (!active) return;
+        let sentOffset = sentRows.length;
+        let receivedOffset = receivedRows.length;
+        setHasOlderMessages(sentRows.length === pageSize || receivedRows.length === pageSize);
         const loadedRows = [...sentRows, ...receivedRows]
           .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
         const loadedIds = new Set(loadedRows.map(row => row.id));
@@ -535,7 +554,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
           .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
         // Paint message text immediately. Signed attachment URLs are resolved
         // independently so one slow photo or voice note cannot hold the chat open.
-        const history = historyRows.map(row => ({
+        const mapHistoryRows = (rows: typeof historyRows): ChatMessage[] => rows.map(row => ({
           id: row.id,
           ...decodeChatMessageBody(row.body),
           fromMe: row.sender_id === currentUserId,
@@ -544,22 +563,65 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
           replyToId: row.reply_to_id ?? undefined,
           persisted: true
         } satisfies ChatMessage));
+        const history = mapHistoryRows(historyRows);
         setMessages(history);
         setShowFirstContactIntro(history.length === 0);
-        const mediaMessages = history.filter(message => Boolean(message.mediaPath));
-        if (mediaMessages.length) {
-          void Promise.all(mediaMessages.map(async message => {
-            try {
-              return await resolveDirectChatMedia(message);
-            } catch (error) {
-              console.warn("A saved chat attachment could not be opened:", error);
-              return { ...message, text: message.mediaIsVideo ? "Video unavailable" : "Photo unavailable", mediaPath: undefined };
-            }
-          })).then(resolved => {
+        void resolveDirectChatMediaBatch(history).then(resolved => {
+          if (!active) return;
+          setMessages(current => current.map(message => resolved.find(item => item.id === message.id) ?? message));
+        }).catch(error => console.warn("Saved chat attachments could not be resolved:", error));
+
+        loadOlderMessagesRef.current = async () => {
+          if (!active || !hasOlderMessages || loadingOlderMessages) return;
+          setLoadingOlderMessages(true);
+          const historyElement = historyRef.current;
+          const previousHeight = historyElement?.scrollHeight ?? 0;
+          const previousTop = historyElement?.scrollTop ?? 0;
+          try {
+            const [olderSent, olderReceived] = await Promise.all([
+              fetchMessageDirection(currentUserId!, peerId, sentOffset),
+              fetchMessageDirection(peerId, currentUserId!, receivedOffset)
+            ]);
             if (!active) return;
-            setMessages(current => current.map(message => resolved.find(item => item.id === message.id) ?? message));
-          });
-        }
+            sentOffset += olderSent.length;
+            receivedOffset += olderReceived.length;
+            setHasOlderMessages(olderSent.length === pageSize || olderReceived.length === pageSize);
+            const olderRows = [...olderSent, ...olderReceived]
+              .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
+            const knownIds = new Set([...historyRows, ...olderRows].map(row => row.id));
+            const replyIds = Array.from(new Set(olderRows
+              .map(row => row.reply_to_id)
+              .filter((id): id is string => typeof id === "string" && !knownIds.has(id))));
+            let olderReferences: typeof olderRows = [];
+            if (replyIds.length) {
+              const { data: originals, error: originalsError } = await supabase.from("direct_messages")
+                .select("id,sender_id,recipient_id,body,created_at,read_at,reply_to_id")
+                .in("id", replyIds);
+              if (originalsError) throw originalsError;
+              olderReferences = originals ?? [];
+            }
+            const olderMessages = mapHistoryRows([...olderRows, ...olderReferences]);
+            const resolvedOlder = await resolveDirectChatMediaBatch(olderMessages);
+            if (!active) return;
+            setMessages(current => {
+              const existing = new Set(current.map(message => message.id));
+              return [...resolvedOlder.filter(message => !existing.has(message.id)), ...current]
+                .sort((a, b) => {
+                  const left = new Date(a.time).getTime();
+                  const right = new Date(b.time).getTime();
+                  return left - right;
+                });
+            });
+            requestAnimationFrame(() => {
+              if (historyElement) historyElement.scrollTop = previousTop + (historyElement.scrollHeight - previousHeight);
+            });
+          } catch (error) {
+            console.error("Older Passogram messages could not be loaded:", error);
+            if (active) showToast("Older messages couldn't load. Please try again.");
+          } finally {
+            if (active) setLoadingOlderMessages(false);
+          }
+        };
         const markIncomingMessagesRead = async (messageId?: string) => {
           const { data: receiptPreferences, error: receiptPreferencesError } = await supabase.from("passogram_member_settings")
             .select("read_receipts").eq("user_id", currentUserId).maybeSingle();
@@ -2274,6 +2336,7 @@ export function PrivateChatScreen({ person, initialPreview, onBack, onOpenProfil
       )}
 
       <div ref={historyRef} onScroll={event => { const element = event.currentTarget; shouldAutoScrollRef.current = element.scrollHeight - element.scrollTop - element.clientHeight < 88; }} className="private-chat-history" style={chatHistoryBackgroundStyle}>
+        {hasOlderMessages && <div className="private-chat-load-older"><button type="button" onClick={() => void loadOlderMessagesRef.current?.()} disabled={loadingOlderMessages}>{loadingOlderMessages ? "Loading older messages…" : "Load older messages"}</button></div>}
         {callHistory.map(item => (
           <div className="private-call-history-row" key={item.id}>
             <TinyAvatar initials={person.initials} tone={person.tone} avatarUrl={person.avatarUrl}/>
