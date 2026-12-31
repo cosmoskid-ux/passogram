@@ -1841,7 +1841,20 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileHandle, ownPr
   const [groupsOpen, setGroupsOpen] = useState(false);
   const [initialGroupId, setInitialGroupId] = useState<string | null>(() => { try { return sessionStorage.getItem("passogram:open-group-id:v1"); } catch { return null; } });
   useEffect(() => { if (!initialGroupId) return; try { sessionStorage.removeItem("passogram:open-group-id:v1"); } catch { /* optional navigation handoff */ } setGroupsOpen(true); }, [initialGroupId]);
-  useEffect(() => { void import("./GroupChats"); }, []);
+  useEffect(() => {
+    const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+    if (connection?.saveData || connection?.effectiveType === "2g" || connection?.effectiveType === "slow-2g") return;
+    const idleWindow = window as Window & {
+      requestIdleCallback?: (callback: () => void, options?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (idleWindow.requestIdleCallback) {
+      const idleId = idleWindow.requestIdleCallback(() => { void import("./GroupChats"); }, { timeout: 3500 });
+      return () => idleWindow.cancelIdleCallback?.(idleId);
+    }
+    const timeoutId = window.setTimeout(() => { void import("./GroupChats"); }, 1800);
+    return () => window.clearTimeout(timeoutId);
+  }, []);
   const [newMessageOpen, setNewMessageOpen] = useState(false);
   const [thoughtOpen, setThoughtOpen] = useState(false);
   const [thoughtEditOpen, setThoughtEditOpen] = useState(false);
@@ -2587,7 +2600,7 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileHandle, ownPr
         </div>
       </div>
 
-      <div className="messages-title-row"><h1>Messages</h1><div className="messages-title-actions"><span className="messages-count">Inbox</span><button type="button" className="new-message-button" onClick={() => setNewMessageOpen(true)} aria-label="New message"><Plus size={19}/></button></div></div>
+      <div className="messages-title-row"><h1>Messages</h1><div className="messages-title-actions"><span className="messages-count">Inbox</span><button type="button" className="new-message-button" onPointerDown={() => { void import("./PrivateChat"); }} onClick={() => setNewMessageOpen(true)} aria-label="New message"><Plus size={19}/></button></div></div>
       <div className="messages-groups-row" aria-label="Message shortcuts">
         {[{ label: "Groups", icon: Users }, ...shortcuts].map(({ label, icon: Icon }) => (
           <button
@@ -2606,10 +2619,11 @@ function MessagesScreen({ onOpenProfile, ownProfileName, ownProfileHandle, ownPr
       <div className="conversation-list" aria-label="Recent conversations">
         {filtered.length ? filtered.map(chat => (
           <article className="conversation-row" key={chat.handle} role="button" tabIndex={0}
+            onPointerDown={() => { void import("./PrivateChat"); }}
             onClick={() => setActiveChat({ person: chat, preview: chat.message, hasHistory: true })}
             onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setActiveChat({ person: chat, preview: chat.message, hasHistory: true }); } }}>
             <span className="conversation-avatar-wrap">
-              <button type="button" className="conversation-profile-button" aria-label={"Open " + chat.name + "'s profile"} onClick={event => { event.stopPropagation(); onOpenProfile(chat); }}>
+              <button type="button" className="conversation-profile-button" aria-label={"Open " + chat.name + "'s profile"} onPointerDown={() => { void import("./ProfileEditor"); }} onClick={event => { event.stopPropagation(); onOpenProfile(chat); }}>
                 <Avatar profile={chat} large />
               </button>
               {chat.online && <span className="conversation-online-dot" />}
