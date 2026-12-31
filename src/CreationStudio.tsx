@@ -1880,7 +1880,7 @@ export function CreationStudio({ initialType, onClose, initialMedia, initialMedi
         {selectedTrack && <div className="studio-song-range"><strong>Choose song section</strong><div>
           <label>Start <input type="range" min="0" max={Math.max(0, selectedTrackDuration - 1)} value={Math.min(musicStart, Math.max(0, selectedTrackDuration - 1))} onChange={event => setMusicStart(Number(event.target.value))}/></label>
           <label>End <input type="range" min={Math.max(1, musicStart + 1)} max={Math.max(1, selectedTrackDuration)} value={Math.min(Math.max(musicStart + 1, musicEnd), Math.max(1, selectedTrackDuration))} onChange={event => setMusicEnd(Number(event.target.value))}/></label>
-        </div><small>{musicStart}s – {Math.min(selectedTrackDuration, Math.max(musicStart + 1, musicEnd))}s selected</small></div>}
+        </div><small>{musicStart}s – {Math.min(selectedTrackDuration, Math.max(musicStart + 1, musicEnd))}s selected</small><button type="button" className="studio-remove-soundtrack" onClick={() => { setSelectedTrack(null); setSelectedTrackDuration(0); setMusicStart(0); setMusicEnd(30); }}>Remove soundtrack</button></div>}
       </div>}
       {tool === "GIFs" && <div className="studio-panel-content">
         <label className="studio-search"><Search size={16}/><input value={gifSearch} onChange={event => setGifSearch(event.target.value)} placeholder="Search GIPHY GIFs"/></label>
