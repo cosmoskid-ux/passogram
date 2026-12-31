@@ -119,27 +119,9 @@
 
       window.addEventListener("appinstalled", showInstalled);
 
-      // Re-check when the user returns from Chrome's native install UI.
-      const checkInstalledState = async () => {
-        if (isStandalone()) {
-          showInstalled();
-          return;
-        }
-        if (typeof navigator.getInstalledRelatedApps === "function") {
-          try {
-            const apps = await navigator.getInstalledRelatedApps();
-            if (apps.length > 0) showInstalled();
-          } catch { /* Unsupported or blocked by this browser. */ }
-        }
-      };
-      window.addEventListener("pageshow", checkInstalledState);
-      window.addEventListener("focus", checkInstalledState);
-      document.addEventListener("visibilitychange", () => {
-        if (document.visibilityState === "visible") checkInstalledState();
-      });
-
-      // Detect an app opened in its installed window, or a related installed app where supported.
-      checkInstalledState();
+      // Only treat standalone mode as already installed on page load.
+      // A browser tab must wait for the appinstalled event before showing completion.
+      if (isStandalone()) showInstalled();
 
       button.addEventListener("click", async () => {
         if (installed || isStandalone()) {
