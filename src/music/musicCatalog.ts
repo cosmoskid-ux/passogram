@@ -147,18 +147,15 @@ function getSubmissionObjectPath(url: string, bucket: string) {
 }
 
 export async function isPassogramMusicAdmin() {
-  const { data, error } = await supabase.auth.getUser();
+  const { data, error } = await supabase.rpc("is_sticker_moderator");
   if (error) throw error;
-  const role = data.user?.app_metadata?.role;
-  return Boolean(data.user && (role === "admin" || role === "super_admin" || data.user.app_metadata?.is_admin === true));
+  return data === true;
 }
 
 export async function getPendingMusicReviews() {
-  const { data: auth, error: authError } = await supabase.auth.getUser();
-  if (authError) throw authError;
-  const role = auth.user?.app_metadata?.role;
-  const isAdmin = role === "admin" || role === "super_admin" || auth.user?.app_metadata?.is_admin === true;
-  if (!isAdmin) throw new Error("You are not authorized to review music submissions.");
+  if (!(await isPassogramMusicAdmin())) {
+    throw new Error("You are not authorized to review music submissions.");
+  }
   const { data, error } = await supabase
     .from("music_tracks")
     .select("id,title,artist_name,duration_seconds,audio_url,artwork_url,license_name,license_url,permitted_territories,attribution_text,created_at")
@@ -177,13 +174,13 @@ export async function getPendingMusicReviews() {
 }
 
 export async function reviewMusicSubmission(trackId: string, decision: "approved" | "rejected", note = "") {
+  if (!(await isPassogramMusicAdmin())) {
+    throw new Error("You are not authorized to review music submissions.");
+  }
   const { data: auth, error: authError } = await supabase.auth.getUser();
   if (authError) throw authError;
   const user = auth.user;
-  const role = user?.app_metadata?.role;
-  if (!user || !(role === "admin" || role === "super_admin" || user.app_metadata?.is_admin === true)) {
-    throw new Error("You are not authorized to review music submissions.");
-  }
+  if (!user) throw new Error("Sign in to review music submissions.");
   const { data: track, error: trackError } = await supabase.from("music_tracks")
     .select("id,audio_url,artwork_url,status")
     .eq("id", trackId).eq("status", "pending").single();
