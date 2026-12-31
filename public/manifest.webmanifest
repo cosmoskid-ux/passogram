@@ -12,5 +12,12 @@
       "src": "/passogram/passogram-logo.jpg",
       "type": "image/jpeg"
     }
-  ]
+  ],
+  "related_applications": [
+    {
+      "platform": "webapp",
+      "url": "https://cosmoskid-ux.github.io/passogram/manifest.webmanifest"
+    }
+  ],
+  "prefer_related_applications": false
 }
