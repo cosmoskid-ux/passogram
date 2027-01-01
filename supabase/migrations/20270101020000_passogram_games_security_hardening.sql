@@ -1,8 +1,8 @@
 -- Games-only security hardening for Passogram.
--- Keeps existing RPC signatures, chat triggers, RLS policies and all non-Games features unchanged.
+-- Existing RPC signatures and all non-Games systems remain unchanged.
 
 create table if not exists private.passogram_game_rate_limits (
-  user_id uuid not null,
+  user_id uuid not null references auth.users(id) on delete cascade,
   action text not null,
   window_started_at timestamptz not null,
   request_count integer not null check (request_count > 0),
@@ -61,33 +61,167 @@ begin
 end;
 $$;
 
-create or replace function private.passogram_game_match_rate_guard()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+-- Challenge limits are checked before processing the supplied opponent array.
+create or replace function public.passogram_game_challenge(p_game text, p_opponents uuid[])
+returns uuid language plpgsql security definer set search_path = '' as $$
+declare
+  v_me uuid := private.passogram_game_require_user();
+  v_catalog public.passogram_game_catalog%rowtype;
+  v_opponents uuid[]; v_id uuid; v_opponent uuid;
 begin
-  if tg_op = 'INSERT' then
-    -- Challenge creation is the most abuse-prone entry point.
-    perform private.passogram_game_enforce_rate_limit('challenge', 8, interval '1 hour');
-  else
-    -- Covers respond, cancel, move, resign and timeout RPC writes.
-    perform private.passogram_game_enforce_rate_limit('match_write', 60, interval '1 minute');
+  perform private.passogram_game_enforce_rate_limit('challenge', 8, interval '1 hour');
+  if coalesce(cardinality(p_opponents), 0) > 3 then
+    raise exception 'Choose no more than three opponents for a game.';
   end if;
-  return new;
-end;
-$$;
 
-drop trigger if exists passogram_game_match_rate_guard on public.passogram_game_matches;
-create trigger passogram_game_match_rate_guard
-before insert or update on public.passogram_game_matches
-for each row execute function private.passogram_game_match_rate_guard();
+  select * into v_catalog from public.passogram_game_catalog where id = p_game and active;
+  if not found then raise exception 'This game is not available.'; end if;
 
--- Reduce the impact of repeated rating exchanges between the same accounts.
--- The first two games in a 24-hour player pairing retain normal Elo impact.
--- From the third repeated pairing onward, rating movement is quarter-weighted,
--- and no single match can move a rating by more than 16 points.
+  select coalesce(array_agg(distinct x), '{}') into v_opponents
+    from unnest(coalesce(p_opponents, '{}'::uuid[])) x where x is not null and x <> v_me;
+  if cardinality(v_opponents) + 1 not between v_catalog.min_players and v_catalog.max_players then
+    raise exception 'Choose the right number of opponents for this game.';
+  end if;
+  if (select count(*) from public.profiles where id = any(v_opponents)) <> cardinality(v_opponents) then
+    raise exception 'That member could not be found.';
+  end if;
+
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('passogram-game:' || v_me::text, 0));
+  if (select count(*) from public.passogram_game_matches where host_id = v_me and status = 'pending') >= 10 then
+    raise exception 'You have too many challenges waiting. Cancel one first.';
+  end if;
+  if exists (select 1 from public.passogram_game_matches
+             where host_id = v_me and status = 'pending' and game_id = p_game
+               and players @> v_opponents and cardinality(players) = cardinality(v_opponents) + 1) then
+    raise exception 'You already have this challenge waiting.';
+  end if;
+
+  insert into public.passogram_game_matches (game_id, host_id, players, accepted)
+  values (p_game, v_me, array[v_me] || v_opponents, array[v_me])
+  returning id into v_id;
+
+  -- The existing direct_messages trigger enforces recipient message-request preferences.
+  foreach v_opponent in array v_opponents loop
+    insert into public.direct_messages (sender_id, recipient_id, body)
+    values (v_me, v_opponent, '[[PASSOGRAM_GAME_INVITE]]' || jsonb_build_object('matchId', v_id, 'gameId', p_game)::text);
+  end loop;
+  return v_id;
+end $$;
+
+create or replace function public.passogram_game_respond(p_match uuid, p_accept boolean)
+returns void language plpgsql security definer set search_path = '' as $$
+declare
+  v_me uuid := private.passogram_game_require_user();
+  m public.passogram_game_matches%rowtype;
+  v_min int;
+begin
+  perform private.passogram_game_enforce_rate_limit('respond', 30, interval '1 minute');
+  select * into m from public.passogram_game_matches where id = p_match for update;
+  if not found or not (v_me = any(m.players)) then raise exception 'Game not found.'; end if;
+  if m.status <> 'pending' or v_me = any(m.accepted) then raise exception 'This invitation is no longer waiting for you.'; end if;
+
+  if p_accept then
+    m.accepted := m.accepted || v_me;
+  else
+    select min_players into v_min from public.passogram_game_catalog where id = m.game_id;
+    if cardinality(m.players) - 1 < v_min then
+      update public.passogram_game_matches set status = 'declined', updated_at = now(), version = version + 1 where id = p_match;
+      return;
+    end if;
+    m.players := array_remove(m.players, v_me);
+  end if;
+
+  if cardinality(m.accepted) = cardinality(m.players) then
+    m.status := 'active';
+    m.state := private.passogram_game_initial_state(m.game_id);
+    m.turn_started_at := now();
+  end if;
+
+  update public.passogram_game_matches set
+    players = m.players, accepted = m.accepted, status = m.status, state = m.state,
+    turn_started_at = m.turn_started_at, updated_at = now(), version = version + 1
+  where id = p_match;
+end $$;
+
+create or replace function public.passogram_game_cancel(p_match uuid)
+returns void language plpgsql security definer set search_path = '' as $$
+declare v_me uuid := private.passogram_game_require_user();
+begin
+  perform private.passogram_game_enforce_rate_limit('cancel', 20, interval '1 minute');
+  update public.passogram_game_matches set status = 'cancelled', updated_at = now(), version = version + 1
+  where id = p_match and host_id = v_me and status = 'pending';
+  if not found then raise exception 'Only the challenger can cancel a waiting challenge.'; end if;
+end $$;
+
+create or replace function public.passogram_game_move(p_match uuid, p_move jsonb, p_version integer)
+returns void language plpgsql security definer set search_path = '' as $$
+declare
+  v_me uuid := private.passogram_game_require_user();
+  m public.passogram_game_matches%rowtype;
+  v_seat int; v_out int[]; v_result jsonb; v_winners uuid[]; v_done boolean;
+begin
+  perform private.passogram_game_enforce_rate_limit('move', 60, interval '1 minute');
+  if p_move is null or jsonb_typeof(p_move) <> 'object' or pg_column_size(p_move) > 2048
+     or p_version is null or p_version < 0 then
+    raise exception 'Invalid game move.' using errcode = '22023';
+  end if;
+
+  select * into m from public.passogram_game_matches where id = p_match for update;
+  if not found or not (v_me = any(m.players)) then raise exception 'Game not found.'; end if;
+  if m.status <> 'active' then raise exception 'This game is not in play.'; end if;
+  if m.version <> p_version then raise exception 'The board has changed. Please try again.'; end if;
+  v_seat := array_position(m.players, v_me) - 1;
+  if v_seat <> m.turn then raise exception 'It is not your turn.'; end if;
+
+  select coalesce(array_agg(x::int), '{}') into v_out from jsonb_array_elements_text(coalesce(m.state->'out', '[]')) x;
+  v_result := private.passogram_game_apply(m.game_id, m.state, v_seat, cardinality(m.players), p_move, v_out);
+  v_done := (v_result->>'finished')::boolean;
+  select coalesce(array_agg(m.players[x::int + 1]), '{}') into v_winners
+    from jsonb_array_elements_text(v_result->'winners') x;
+
+  update public.passogram_game_matches set
+    state = (v_result->'state') || jsonb_build_object('out', to_jsonb(v_out)),
+    turn = (v_result->>'turn')::int,
+    status = case when v_done then 'finished' else 'active' end,
+    winners = v_winners,
+    is_draw = v_done and cardinality(v_winners) = 0,
+    end_reason = case when v_done then 'played' end,
+    finished_at = case when v_done then now() end,
+    turn_started_at = now(), updated_at = now(), version = version + 1
+  where id = p_match;
+  if v_done then perform private.passogram_game_record_result(p_match); end if;
+end $$;
+
+create or replace function public.passogram_game_resign(p_match uuid)
+returns void language plpgsql security definer set search_path = '' as $$
+declare
+  v_me uuid := private.passogram_game_require_user();
+  m public.passogram_game_matches%rowtype;
+begin
+  perform private.passogram_game_enforce_rate_limit('resign', 10, interval '1 minute');
+  select * into m from public.passogram_game_matches where id = p_match for update;
+  if not found or not (v_me = any(m.players)) or m.status <> 'active' then raise exception 'This game is not in play.'; end if;
+  perform private.passogram_game_forfeit(p_match, array_position(m.players, v_me) - 1, 'resigned');
+end $$;
+
+create or replace function public.passogram_game_claim_timeout(p_match uuid)
+returns void language plpgsql security definer set search_path = '' as $$
+declare
+  v_me uuid := private.passogram_game_require_user();
+  m public.passogram_game_matches%rowtype;
+begin
+  perform private.passogram_game_enforce_rate_limit('timeout', 10, interval '1 minute');
+  select * into m from public.passogram_game_matches where id = p_match for update;
+  if not found or not (v_me = any(m.players)) or m.status <> 'active' then raise exception 'This game is not in play.'; end if;
+  if m.players[m.turn + 1] = v_me
+     or (array_position(m.players, v_me) - 1) in (select x::int from jsonb_array_elements_text(coalesce(m.state->'out', '[]')) x)
+     or m.turn_started_at > now() - interval '72 hours' then
+    raise exception 'A turn can be claimed after 72 hours without a move.';
+  end if;
+  perform private.passogram_game_forfeit(p_match, m.turn, 'timeout');
+end $$;
+
+-- Repeated pairings have lower Elo impact; a single match is capped at 16 points.
 create or replace function private.passogram_game_rating_guard()
 returns trigger
 language plpgsql
@@ -115,7 +249,6 @@ begin
    limit 1;
 
   if not found then
-    -- A stats update not tied to the current match must not gain a rating change.
     new.rating := old.rating;
     return new;
   end if;
@@ -137,9 +270,7 @@ begin
   end loop;
 
   v_change := new.rating - old.rating;
-  if v_repeat_pairing then
-    v_change := round(v_change * 0.25)::integer;
-  end if;
+  if v_repeat_pairing then v_change := round(v_change * 0.25)::integer; end if;
   v_change := greatest(-16, least(16, v_change));
   new.rating := greatest(100, old.rating + v_change);
   return new;
@@ -152,11 +283,10 @@ before update on public.passogram_game_stats
 for each row execute function private.passogram_game_rating_guard();
 
 revoke all on function private.passogram_game_enforce_rate_limit(text, integer, interval),
-  private.passogram_game_match_rate_guard(),
   private.passogram_game_rating_guard()
 from public, anon, authenticated;
 
--- No block-list table or block relation exists in the current repository schema.
--- Game invitations continue to pass through the existing direct_messages preference
--- trigger. A block check must be added when the canonical blocking system exists;
--- this migration deliberately does not invent or alter a parallel block system.
+-- The repository has no canonical account-blocking table or function yet.
+-- Invitations still pass through the existing direct_messages request-preference trigger.
+-- Do not create a parallel block system here; wire this check to the canonical feature
+-- when that feature is present.
