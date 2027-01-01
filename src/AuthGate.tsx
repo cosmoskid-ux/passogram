@@ -67,25 +67,38 @@ async function clearProfilePhotoDraft(userId: string): Promise<void> {
 }
 
 async function prepareOnboardingAvatar(file: File): Promise<File> {
-  const maxUploadBytes = 5 * 1024 * 1024;
+  const maxUploadBytes = 8 * 1024 * 1024;
   if (file.size <= maxUploadBytes) return file;
   let bitmap: ImageBitmap | null = null;
   try {
     bitmap = await createImageBitmap(file);
-    const maxSide = 1440;
-    const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-    const context = canvas.getContext("2d");
-    if (!context) throw new Error("Your photo couldn't be prepared for upload. Please choose a smaller image.");
-    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, "image/jpeg", 0.82));
-    if (!blob || blob.size > maxUploadBytes) throw new Error("Your photo is still too large after resizing. Please choose a smaller image.");
-    return new File([blob], "profile-photo.jpg", { type: "image/jpeg", lastModified: Date.now() });
+    const contextCanvas = document.createElement("canvas");
+    const context = contextCanvas.getContext("2d");
+    if (!context) throw new Error("Your photo couldn't be prepared for upload. Please choose another image.");
+
+    // Keep high-resolution portraits crisp while fitting the larger avatar bucket.
+    for (const maxSide of [2048, 1800, 1600, 1440]) {
+      const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+      contextCanvas.width = Math.max(1, Math.round(bitmap.width * scale));
+      contextCanvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      context.drawImage(bitmap, 0, 0, contextCanvas.width, contextCanvas.height);
+
+      for (const quality of [0.88, 0.84, 0.8, 0.76, 0.72]) {
+        const blob = await new Promise<Blob | null>(resolve =>
+          contextCanvas.toBlob(resolve, "image/jpeg", quality)
+        );
+        if (blob && blob.size <= maxUploadBytes) {
+          return new File([blob], "profile-photo.jpg", {
+            type: "image/jpeg",
+            lastModified: Date.now()
+          });
+        }
+      }
+    }
+    throw new Error("Your photo couldn't be reduced to the 8 MB profile-photo limit. Please choose a smaller image.");
   } catch (cause) {
-    if (cause instanceof Error && /too large|couldn't be prepared/.test(cause.message)) throw cause;
-    throw new Error("Passogram couldn't prepare this photo. Please choose another JPG, PNG or WebP image.");
+    if (cause instanceof Error && /8 MB|couldn't be prepared/.test(cause.message)) throw cause;
+    throw new Error("Passogram couldn't prepare this photo. Please choose another JPG, PNG, WebP or AVIF image.");
   } finally {
     bitmap?.close();
   }
@@ -150,6 +163,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
   const [profilePhoto, setProfilePhoto] = useState<File | null>(null);
   const [profilePhotoPreview, setProfilePhotoPreview] = useState("");
   const profileDraftUserIdRef = useRef("");
+  const profileSetupUserRef = useRef("");
   const profilePhotoDraftWriteRef = useRef<Promise<void>>(Promise.resolve());
   const profilePhotoSelectionVersionRef = useRef(0);
   const profileDraftRestoreUserRef = useRef("");
@@ -203,7 +217,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
   }, []);
 
   async function routeAuthenticatedAccount(user: { id: string; is_anonymous?: boolean; user_metadata?: Record<string, unknown>; app_metadata?: Record<string, unknown> }, showReturningConfirmation = false) {
-    if (oauthGateInProgressRef.current) return;
+    if (oauthGateInProgressRef.current || profileSetupUserRef.current === user.id) return;
     oauthGateInProgressRef.current = true;
     profileDraftUserIdRef.current = user.id;
     setChecking(true);
@@ -225,6 +239,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
       );
 
       if (profileIsComplete) {
+        profileSetupUserRef.current = "";
         clearProfileTextDraft(user.id);
         void clearProfilePhotoDraft(user.id);
         if (user.user_metadata?.passogram_discovery_pending) {
@@ -246,6 +261,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
           const { error: registrationTrackingError } = await supabase.rpc("mark_incomplete_google_registration");
           if (registrationTrackingError) throw registrationTrackingError;
         }
+        profileSetupUserRef.current = user.id;
         setProfileName(String(existingProfile?.full_name ?? metadata.full_name ?? metadata.name ?? ""));
         setProfileUsername(String(existingProfile?.username ?? metadata.username ?? "").replace(/^@/, "").toLowerCase());
         setProfilePhoto(null);
@@ -253,6 +269,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
         setScreen("profileSetup");
       }
     } catch (cause) {
+      profileSetupUserRef.current = "";
       setError("Passogram couldn't check your profile yet. Please try again. " + messageFor(cause));
       setScreen("welcome");
     } finally {
@@ -294,6 +311,9 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
     const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
       if (!active) return;
       if (event === "SIGNED_OUT") {
+        profileSetupUserRef.current = "";
+        profileDraftRestoreUserRef.current = "";
+        profileDraftUserIdRef.current = "";
         setHasAppSession(false);
         setScreen("welcome");
         setPassword("");
@@ -371,8 +391,8 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
       setError("Choose a JPG, PNG, WebP or AVIF profile photo.");
       return;
     }
-    if (file.size > 20 * 1024 * 1024) {
-      setError("Choose a profile photo smaller than 20 MB.");
+    if (file.size > 30 * 1024 * 1024) {
+      setError("Choose a profile photo smaller than 30 MB.");
       return;
     }
     setError("");
@@ -575,6 +595,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
       if (metadataError) throw metadataError;
       clearProfileTextDraft(userId);
       await clearProfilePhotoDraft(userId);
+      profileSetupUserRef.current = "";
       profileDraftRestoreUserRef.current = "";
       setNotice("Your profile is ready.");
       setExpectedUsername(cleanUsername);
