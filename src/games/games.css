@@ -1,0 +1,107 @@
+/* Passogram Games. Uses the app's theme variables so every theme and light mode apply. */
+.games-screen{max-width:620px;margin:0 auto;padding:8px 16px 130px;color:var(--pearl,#f7fbfd)}
+.games-screen button,.games-sheet button,.game-invite-card{font:inherit;color:inherit;cursor:pointer}
+.games-screen button:disabled,.games-sheet button:disabled{cursor:default}
+.games-screen button:focus-visible,.games-sheet button:focus-visible{outline:2px solid var(--gold,#d9b45f);outline-offset:2px}
+.games-screen h2{margin:22px 0 10px;font-size:.95rem}
+.games-header{display:flex;align-items:center;gap:12px;min-height:58px}
+.games-header h1{margin:0;font-size:1.45rem}
+.games-kicker{color:var(--gold,#d9b45f);font-size:.62rem;font-weight:800;letter-spacing:.18em}
+.games-icon-button{display:grid;place-items:center;width:40px;height:40px;border:1px solid var(--line);border-radius:50%;background:var(--passogram-surface,#151b32)}
+.games-tabs{display:flex;gap:4px;padding:4px;border-radius:999px;background:var(--passogram-surface,#151b32)}
+.games-tabs button{flex:1;padding:9px 4px;border:0;border-radius:999px;background:transparent;font-size:.82rem;font-weight:700}
+.games-tabs button.is-active{background:var(--passogram-accent,#8060d5);color:#fff}
+.games-tabs i{display:inline-block;min-width:17px;margin-left:5px;border-radius:999px;background:var(--gold,#d9b45f);color:#111;font-size:.66rem;font-style:normal;line-height:17px}
+.games-library{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.games-library button{display:flex;flex-direction:column;gap:4px;padding:10px;text-align:left;border:1px solid var(--line);border-radius:20px;background:var(--passogram-surface,#151b32);transition:transform .18s,box-shadow .18s;animation:game-rise .35s both}
+.games-library button:hover{transform:translateY(-3px);box-shadow:0 12px 28px color-mix(in srgb,var(--hue) 35%,transparent)}
+.games-art{display:grid;place-items:center;aspect-ratio:16/10;border-radius:14px;background:radial-gradient(circle at 30% 20%,color-mix(in srgb,var(--hue) 90%,#fff),var(--hue) 45%,#171a33);color:#fff;font-size:2rem;text-shadow:0 4px 14px rgba(0,0,0,.45)}
+.games-library small,.games-row small,.games-sheet small,.game-invite-card small{display:block;color:var(--passogram-muted,#aeb6cc);font-size:.72rem}
+.games-list{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+.games-row{display:flex;align-items:center;gap:12px;width:100%;padding:11px 13px;text-align:left;border:1px solid var(--line);border-radius:16px;background:var(--passogram-surface,#151b32);box-sizing:border-box}
+.games-row>span:not(.game-avatar){flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.games-row em{font-style:normal;font-weight:800;font-size:.8rem;color:var(--gold,#d9b45f)}
+.games-row.is-urgent{border-color:var(--passogram-accent,#8060d5)}
+.games-rank{width:26px;text-align:center}
+.game-avatar{display:grid;flex:0 0 38px;place-items:center;width:38px;height:38px;overflow:hidden;border:2px solid transparent;border-radius:50%;background:var(--passogram-accent,#8060d5);color:#fff;font-weight:800}
+.game-avatar img{width:100%;height:100%;object-fit:cover}
+.game-empty{padding:28px 12px;text-align:center;color:var(--passogram-muted,#aeb6cc);font-size:.86rem}
+.games-error{padding:10px 12px;border-radius:12px;background:rgba(200,50,80,.18);font-size:.82rem}
+.games-filters{display:flex;gap:8px;margin:14px 0}
+.games-filters select,.games-filters button,.games-sheet input{padding:10px 14px;border:1px solid var(--line);border-radius:999px;background:var(--passogram-surface,#151b32);color:inherit;font:inherit}
+.games-filters select{flex:1}
+.games-filters button.is-active{background:var(--passogram-accent,#8060d5);color:#fff}
+.games-sheet-backdrop{position:fixed;inset:0;z-index:140;display:flex;align-items:flex-end;justify-content:center;background:rgba(3,4,10,.62)}
+.games-sheet{display:flex;flex-direction:column;gap:10px;width:min(100%,520px);max-height:82vh;padding:16px 16px max(16px,env(safe-area-inset-bottom));box-sizing:border-box;border-radius:24px 24px 0 0;background:var(--passogram-bg,#080d20);color:var(--pearl,#f7fbfd);animation:game-rise .25s both}
+.games-sheet header{display:flex;justify-content:space-between;align-items:center}
+.games-sheet p{margin:0;font-size:.82rem;color:var(--passogram-muted,#aeb6cc)}
+.games-sheet-list{display:grid;align-content:start;gap:6px;overflow-y:auto;min-height:90px}
+.games-sheet-list button{display:flex;align-items:center;gap:10px;padding:8px 10px;text-align:left;border:1px solid var(--line);border-radius:14px;background:var(--passogram-surface,#151b32)}
+.games-sheet-list button>span:not(.game-avatar){flex:1}
+.games-sheet-list button.is-selected{border-color:var(--passogram-accent,#8060d5)}
+.games-primary,.game-actions button{padding:12px 18px;border:1px solid var(--line);border-radius:999px;background:var(--passogram-surface,#151b32);font-weight:700}
+.games-screen .games-primary,.games-sheet .games-primary{background:var(--passogram-accent,#8060d5);color:#fff}
+.games-screen button.games-danger{background:#a82e48;color:#fff}
+.games-primary:disabled{opacity:.5}
+.game-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:14px}
+.game-players{display:flex;gap:8px;margin:6px 0;padding:0;list-style:none}
+.game-players li{flex:1;min-width:0;border:1px solid var(--line);border-radius:16px;background:var(--passogram-surface,#151b32);transition:box-shadow .25s,border-color .25s}
+.game-players li.is-turn{border-color:var(--seat);box-shadow:0 0 18px color-mix(in srgb,var(--seat) 45%,transparent)}
+.game-players li.is-out{opacity:.45}
+.game-players button{display:flex;flex-direction:column;align-items:center;gap:4px;width:100%;padding:10px 4px;border:0;background:transparent}
+.game-players span:not(.game-avatar){max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.76rem}
+.game-players small{font-weight:800;color:var(--seat)}
+.game-status{margin:14px 0;text-align:center;font-weight:800;font-size:1.05rem}
+.game-status small{display:block;font-weight:500;color:var(--passogram-muted,#aeb6cc)}
+.game-status.is-you{color:var(--gold,#d9b45f)}
+.game-status.is-win{font-size:1.6rem;color:var(--gold,#d9b45f);animation:game-win .7s both}
+.game-rules{text-align:center;color:var(--passogram-muted,#aeb6cc);font-size:.76rem}
+.game-board{width:min(100%,440px,58vh);margin:0 auto;padding:10px;box-sizing:border-box;border:1px solid var(--line);border-radius:22px;background:var(--passogram-surface,#151b32);box-shadow:0 18px 44px rgba(0,0,0,.35)}
+.games-screen .game-board button{padding:0}
+.game-ttt{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.game-ttt button{aspect-ratio:1;border:1px solid var(--line);border-radius:14px;background:var(--passogram-bg,#080d20)}
+.game-ttt button.is-last{border-color:var(--seat)}
+.game-mark{display:block;color:var(--seat);font-size:clamp(2rem,13vw,4rem);line-height:1;animation:game-pop .25s both}
+.game-c4{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;overflow:hidden}
+.game-c4-column{display:grid;gap:4px;min-width:0;border:0;border-radius:999px;background:transparent}
+.game-c4-column:not(:disabled):hover{background:rgba(255,255,255,.08)}
+.game-c4 i{display:block;aspect-ratio:1;border-radius:50%;background:var(--passogram-bg,#080d20)}
+.game-c4 i.is-filled{background:radial-gradient(circle at 35% 30%,#fff8,transparent 40%),var(--seat)}
+.game-c4 i.is-last{animation:game-drop .4s cubic-bezier(.4,1.4,.6,1) both;box-shadow:0 0 0 2px #fff}
+.game-reversi{display:grid;grid-template-columns:repeat(8,1fr);gap:2px;padding:6px}
+.game-reversi button{display:grid;place-items:center;aspect-ratio:1;min-width:0;border:0;border-radius:4px;background:#17584a}
+.game-reversi button.is-last{background:#27806b}
+.game-reversi button.is-hint::after{content:"";width:28%;aspect-ratio:1;border-radius:50%;background:rgba(255,255,255,.4)}
+.game-reversi i{width:80%;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff9,transparent 42%),var(--seat);box-shadow:0 2px 3px rgba(0,0,0,.45);animation:game-flip .35s both}
+.game-dots{display:grid;grid-template-columns:repeat(4,14px minmax(0,1fr)) 14px;aspect-ratio:1;grid-template-rows:repeat(4,14px minmax(0,1fr)) 14px;padding:16px}
+.game-dot{width:14px;height:14px;border-radius:50%;background:var(--pearl,#f7fbfd)}
+.game-edge{position:relative;border:0;background:transparent}
+.game-edge::before{content:"";position:absolute;inset:4px 2px;border-radius:4px;background:rgba(160,170,210,.2)}
+.game-edge-v::before{inset:2px 4px}
+.game-edge::after{content:"";position:absolute;inset:-8px 0;z-index:1}
+.game-edge-v::after{inset:0 -8px}
+.game-edge.is-drawn::before{background:var(--seat)}
+.game-edge.is-last::before{box-shadow:0 0 10px var(--seat)}
+.game-edge:not(:disabled):hover::before{background:var(--passogram-accent,#8060d5)}
+.game-box{display:grid;place-items:center;border-radius:6px;font-weight:800;font-size:.8rem}
+.game-box.is-claimed{background:color-mix(in srgb,var(--seat) 38%,transparent);animation:game-pop .3s both}
+.games-profile-card{display:flex;flex-direction:column;align-items:center;gap:8px;margin-top:14px;padding:18px;border:1px solid var(--line);border-radius:22px;background:var(--passogram-surface,#151b32)}
+.games-profile-card dl{display:flex;justify-content:space-around;width:100%;margin:6px 0 0;text-align:center}
+.games-profile-card dt{color:var(--passogram-muted,#aeb6cc);font-size:.72rem}
+.games-profile-card dd{margin:0;font-weight:800;font-size:1.3rem}
+.games-achievements{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0;padding:0;list-style:none}
+.games-achievements li{display:flex;flex-direction:column;align-items:center;gap:3px;padding:12px 8px;text-align:center;border:1px solid var(--line);border-radius:16px;opacity:.4;filter:grayscale(1)}
+.games-achievements li.is-earned{opacity:1;filter:none;border-color:var(--gold,#d9b45f)}
+.games-achievements span{font-size:1.6rem}
+.games-achievements small{color:var(--passogram-muted,#aeb6cc);font-size:.7rem}
+.games-visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.game-invite-card{display:flex;align-items:center;gap:12px;min-width:220px;padding:12px 14px;text-align:left;border:1px solid var(--passogram-accent,#8060d5);border-radius:18px;background:var(--passogram-surface,#151b32);color:var(--pearl,#f7fbfd)!important}
+.game-invite-card span{flex:1}
+.game-invite-card em{font-style:normal;font-weight:800;color:var(--gold,#d9b45f);font-size:.78rem}
+@keyframes game-rise{from{opacity:0;transform:translateY(14px)}}
+@keyframes game-pop{from{opacity:0;transform:scale(.4)}}
+@keyframes game-drop{from{transform:translateY(calc(var(--row) * -110%))}}
+@keyframes game-flip{from{transform:rotateY(90deg)}}
+@keyframes game-win{0%{opacity:0;transform:scale(.6)}60%{transform:scale(1.15)}}
+@media(prefers-reduced-motion:reduce){.games-screen *,.games-sheet{animation:none!important;transition:none!important}}
+html.passogram-reduced-motion .games-screen *,html.passogram-reduced-motion .games-sheet{animation:none!important;transition:none!important}
