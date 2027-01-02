@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Music2, UploadCloud } from "lucide-react";
 import { listMyMusicSubmissions, submitArtistTrack } from "./musicCatalog";
 import "./music-picker.css";
@@ -20,6 +20,7 @@ export function ArtistMusicSubmission() {
   const [message, setMessage] = useState("");
   const [mySubmissions, setMySubmissions] = useState<Awaited<ReturnType<typeof listMyMusicSubmissions>>>([]);
   const [loadingSubmissions, setLoadingSubmissions] = useState(true);
+  const audioSelectionRef = useRef(0);
 
   const refreshSubmissions = useCallback(async () => {
     setLoadingSubmissions(true);
@@ -30,29 +31,50 @@ export function ArtistMusicSubmission() {
 
   useEffect(() => { void refreshSubmissions(); }, [refreshSubmissions]);
 
+  useEffect(() => () => { audioSelectionRef.current += 1; }, []);
+
   const chooseAudio = (file?: File) => {
-    setAudio(null); setDuration(0);
+    const selectionId = ++audioSelectionRef.current;
+    setAudio(null);
+    setDuration(0);
+    setMessage("");
     if (!file) return;
     if (file.size > MAX_AUDIO_BYTES) { setMessage("Audio must be 30 MB or smaller."); return; }
-    // Android document providers sometimes return an empty or generic MIME type
-    // for valid audio files, so use the filename extension as a safe fallback.
+
+    // Android document providers can return an empty or generic MIME type
+    // for valid audio files, so also validate the filename extension.
     const extension = file.name.split(".").pop()?.toLowerCase() ?? "";
     const supportedExtensions = new Set(["mp3", "m4a", "aac", "wav", "ogg", "oga", "opus", "flac", "webm"]);
     if (!file.type.startsWith("audio/") && !supportedExtensions.has(extension)) {
       setMessage("Choose an MP3, M4A, AAC, WAV, OGG, Opus, FLAC or WebM audio file.");
       return;
     }
+
     const objectUrl = URL.createObjectURL(file);
     const probe = document.createElement("audio");
     probe.preload = "metadata";
+    let settled = false;
     const cleanup = () => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timeoutId);
+      probe.onloadedmetadata = null;
+      probe.onerror = null;
       probe.removeAttribute("src");
       probe.load();
       URL.revokeObjectURL(objectUrl);
     };
+    const timeoutId = window.setTimeout(() => {
+      cleanup();
+      if (audioSelectionRef.current === selectionId) {
+        setMessage("Audio details are taking too long to load. Try an MP3 or M4A file.");
+      }
+    }, 15000);
+
     probe.onloadedmetadata = () => {
       const trackDuration = probe.duration;
       cleanup();
+      if (audioSelectionRef.current !== selectionId) return;
       if (!Number.isFinite(trackDuration) || trackDuration <= 0 || trackDuration > 3600) {
         setMessage("Track duration must be between 1 second and 60 minutes. If this is a valid file, try exporting it as MP3 or M4A.");
         return;
@@ -63,7 +85,9 @@ export function ArtistMusicSubmission() {
     };
     probe.onerror = () => {
       cleanup();
-      setMessage("Chrome couldn't read this audio format. Try an MP3 or M4A file.");
+      if (audioSelectionRef.current === selectionId) {
+        setMessage("Chrome couldn't read this audio format. Try an MP3 or M4A file.");
+      }
     };
     probe.src = objectUrl;
     probe.load();
@@ -115,7 +139,7 @@ export function ArtistMusicSubmission() {
       <p className="passogram-artist-intro">Share an original track with the Passogram community. Every submission is reviewed before it can be used in published content.</p>
       <label className="passogram-artist-field">Track title<input required maxLength={120} value={title} onChange={e=>setTitle(e.target.value)} placeholder="Track name"/></label>
       <label className="passogram-artist-field">Artist name<input required maxLength={120} value={artistName} onChange={e=>setArtistName(e.target.value)} placeholder="Your artist or stage name"/></label>
-      <label className="passogram-artist-field">Audio file <span>Supported audio · up to 30 MB</span><input required type="file" accept="audio/*" onChange={e=>chooseAudio(e.currentTarget.files?.[0])}/>{audio && <small>{audio.name} · {Math.floor(duration/60)}:{String(duration%60).padStart(2,"0")}</small>}</label>
+      <label className="passogram-artist-field">Audio file <span>Supported audio · up to 30 MB</span><input required type="file" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg,.oga,.opus,.flac,.webm" onChange={e=>{ const file = e.currentTarget.files?.[0]; e.currentTarget.value = ""; chooseAudio(file); }}/>{audio && <small>{audio.name} · {Math.floor(duration/60)}:{String(duration%60).padStart(2,"0")}</small>}</label>
       <label className="passogram-artist-field">Cover artwork <span>Optional · JPG, PNG or WebP, up to 5 MB</span><input type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>chooseArtwork(e.currentTarget.files?.[0])}/>{artwork && <small>{artwork.name}</small>}</label>
       <label className="passogram-artist-field">Licence name<input required maxLength={120} value={licenseName} onChange={e=>setLicenseName(e.target.value)} placeholder="Direct licence granted to Passogram"/></label>
       <label className="passogram-artist-field">Licence document URL<input required type="url" value={licenseUrl} onChange={e=>setLicenseUrl(e.target.value)} placeholder="https://…"/></label>
