@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import * as api from "./api";
 import { GameBoard } from "./boards";
@@ -12,13 +12,19 @@ export function MatchView({ matchId, userId, onBack, onOpenMatch, onOpenPlayer }
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [confirmResign, setConfirmResign] = useState(false);
+  const refreshRequest = useRef(0);
 
   const refresh = useCallback(async () => {
+    const request = ++refreshRequest.current;
     try {
       const next = await api.loadMatch(matchId);
-      // Never let a slow, older response replace a newer board.
+      // Ignore out-of-order responses so an older fetch never rolls the board back.
+      if (request !== refreshRequest.current) return;
       setMatch(current => next && current && current.id === next.id && current.version > next.version ? current : next);
-    } catch (problem) { setError(problem instanceof Error ? problem.message : "This game couldn't be loaded."); }
+      setError("");
+    } catch (problem) {
+      if (request === refreshRequest.current) setError(problem instanceof Error ? problem.message : "This game couldn't be loaded.");
+    }
   }, [matchId]);
 
   useEffect(() => { setMatch(undefined); setError(""); void refresh(); return api.watchMatches(() => void refresh()); }, [refresh]);

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import * as api from "./api";
 import { MatchView } from "./MatchView";
@@ -20,18 +20,21 @@ export function GamesScreen({ matchId, onOpenMatch, onCloseMatch, onBack }: {
   const [challengeGame, setChallengeGame] = useState<{ gameId: api.GameId; member?: api.Member } | null>(null);
   const [playerId, setPlayerId] = useState<string | null>(null);
   const [playerMember, setPlayerMember] = useState<api.Member | undefined>();
+  const refreshRequest = useRef(0);
 
   useEffect(() => { void api.currentUserId().then(setUserId); }, []);
 
   const refresh = useCallback(async () => {
+    const request = ++refreshRequest.current;
     try {
       const rows = await api.loadMatches();
+      if (request !== refreshRequest.current) return;
       setMatches(rows);
       setError("");
       const found = await api.loadMembers(rows.flatMap(row => row.players));
-      setMembers(found);
+      if (request === refreshRequest.current) setMembers(found);
     } catch {
-      setError("Games couldn't be loaded. Check your connection and try again.");
+      if (request === refreshRequest.current) setError("Games couldn't be loaded. Check your connection and try again.");
     }
   }, []);
   useEffect(() => {
