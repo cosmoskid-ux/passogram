@@ -49,11 +49,10 @@ async function unwrap<T>(query: PromiseLike<{ data: unknown; error: { message: s
 }
 
 export async function loadMatches(): Promise<Match[]> {
-  const [open, done] = await Promise.all([
-    unwrap<Match[]>(supabase.from("passogram_game_matches").select("*").in("status", ["pending", "active"]).order("updated_at", { ascending: false }).limit(100)),
-    unwrap<Match[]>(supabase.from("passogram_game_matches").select("*").eq("status", "finished").order("updated_at", { ascending: false }).limit(50))
-  ]);
-  return [...open, ...done];
+  // One indexed round trip for the same 150 most recently updated visible matches.
+  return unwrap<Match[]>(supabase.from("passogram_game_matches").select("*")
+    .in("status", ["pending", "active", "finished"])
+    .order("updated_at", { ascending: false }).limit(150));
 }
 export const loadMatch = (id: string) =>
   unwrap<Match | null>(supabase.from("passogram_game_matches").select("*").eq("id", id).maybeSingle());
